@@ -28,7 +28,7 @@ extern const std::array<FHero, 8> Heroes;
 extern const std::array<const char*, 2> DragonNames;
 
 // what the player is asking for this frame
-struct FInput { float Forward = 0, Right = 0, LookYaw = 0, LookPitch = 0; bool bAttack = false, bGuard = false, bRun = false, bDodge = false, bSlow = false; };
+struct FHeroInput { float Forward = 0, Right = 0, LookYaw = 0, LookPitch = 0; bool bAttack = false, bGuard = false, bRun = false, bDodge = false, bSlow = false; };
 
 class FDragon
 {
@@ -52,7 +52,7 @@ public:
 	FFighter(FBattle& InBattle, const FHero& InHero);
 	~FFighter() { Battle.OnPlayerHit = nullptr; Battle.RemovePlayer(); }
 	FFighter(const FFighter&) = delete; FFighter& operator=(const FFighter&) = delete;
-	void Update(float Dt, const FInput& In, FDragon& EnemyDragon);
+	void Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon);
 	int Command(EOrder Order) { return Battle.GiveOrder(Order, Hero.Side, Pos.X, Pos.Z); }
 	bool IsDown() const { return Dead > 0.f; }
 	const FHero& Hero; FVec Pos; float Yaw = 0, LookYaw = 0, LookPitch = -0.2f, Health = 100, Stamina = 1, Attack = 0, Draw = 0, Guard = 0, Dead = 0, Phase = 0, Amp = 0, Hurt = 0, Shake = 0, SinceHit = 9, Wait = 0; int Falls = 0, Combo = 0;

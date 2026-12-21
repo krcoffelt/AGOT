@@ -45,8 +45,8 @@ struct FCompany
 	EArm Arm = Blade; EState State = EState::Form; EOrder Order = EOrder::None; bool bRallied = false;
 	float GoalX = 0, GoalZ = 0, X = 0, Z = 0, Yaw = 0, Distance = 999, Morale = 1, Delay = 0, Speed = 0, OrderUntil = 0;
 };
-struct FPoint { const char* Name; float X, Z, R; float Y = 0, Hold = 0; int Owner = -1; bool bFlooded = false; };
-struct FEvent { EEvent Type; float X, Y, Z, VX, VY, VZ; int Side; bool bKilled; int Index; };
+struct FHoldPoint { const char* Name; float X, Z, R; float Y = 0, Hold = 0; int Owner = -1; bool bFlooded = false; };
+struct FBattleEvent { EEvent Type; float X, Y, Z, VX, VY, VZ; int Side; bool bKilled; int Index; };
 struct FHits { int Struck = 0, Killed = 0; };
 
 class FBattle
@@ -73,11 +73,11 @@ public:
 	std::vector<uint8_t> Side, Arm, Out;
 	std::vector<int> Company, Slot, Target;
 	std::vector<FCompany> Companies;
-	std::array<FPoint, 3> Points;
+	std::array<FHoldPoint, 3> Points;
 	std::array<int, 2> Initial{}, Alive{}, Fielded{};
 	std::array<float, 2> Resolve{100.f, 100.f}, Drained{};
 	struct FArrows { std::array<float, MaxArrows> X{}, Y{}, Z{}, VX{}, VY{}, VZ{}, Damage{}; std::array<uint8_t, MaxArrows> On{}, Side{}, Mine{}; int Next = 0; } Arrows;
-	std::vector<FEvent> Events;                     // the renderer reads these after each step, then clears them
+	std::vector<FBattleEvent> Events;                     // the renderer reads these after each step, then clears them
 	std::function<void(float)> OnPlayerHit;
 
 private:

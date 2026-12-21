@@ -37,7 +37,7 @@ const std::vector<float>& HeightGrid()
 }
 
 const std::array<FArmy, 2> Armies{{
-	{"The Merrow Wardens", 9000, 1.f, 1.95f, {0.42f, 0.34f, 0.24f}},
+	{"The Merrow Wardens", 9000, 1.f, 2.07f, {0.42f, 0.34f, 0.24f}},
 	{"The Harrow Levy", 12000, -1.f, 1.f, {0.5f, 0.3f, 0.2f}},
 }};
 
@@ -73,9 +73,9 @@ float ShoreZ(float Tide) { return (Mid - Tide + 0.45f) / Slope; }
 bool PierExists(int K) { const float Z = K * BridgeStep; return Z >= BridgeZ0 && Z <= BridgeZ1; }
 bool PierPush(float& X, float& Z, float Radius)
 {
-	if (X > 9.f || X < -9.f) return false;
+	if (X > 7.f || X < -7.f) return false;
 	const int K = int(std::lround(Z / BridgeStep)); if (!PierExists(K)) return false;
-	const float DZ = Z - K * BridgeStep, OX = 4.6f + Radius - std::fabs(X), OZ = 2.6f + Radius - std::fabs(DZ);
+	const float DZ = Z - K * BridgeStep, OX = 5.4f + Radius - std::fabs(X), OZ = 3.2f + Radius - std::fabs(DZ);
 	if (OX <= 0 || OZ <= 0) return false;
 	if (OX < OZ) X += X < 0 ? -OX : OX; else Z += DZ < 0 ? -OZ : OZ;
 	return true;
@@ -89,7 +89,7 @@ FBattle::FBattle(uint32_t InSeed, float Scale) : Points{{{"Bell Mound", -10.f, -
 	for (auto* V : {&X, &Y, &Z, &VX, &VZ, &WantX, &WantZ, &Yaw, &Health, &Cooldown, &Attack, &Dead, &Phase, &Amp, &Ready, &Seed}) V->assign(N, 0.f);
 	for (auto* V : {&Side, &Arm, &Out, &Struck}) V->assign(N, 0);
 	Company.assign(N, -1); Slot.assign(N, 0); Target.assign(N, -1); NextIn.assign(N, -1); Head.assign(size_t(GX) * GZ, -1);
-	for (FPoint& P : Points) P.Y = HeightAt(P.X, P.Z);
+	for (FHoldPoint& P : Points) P.Y = HeightAt(P.X, P.Z);
 	Muster(); Out[Player] = 1; Health[Player] = 1.f; BuildGrid(); Census();
 }
 void FBattle::Muster()
@@ -314,7 +314,7 @@ void FBattle::ScorePoints(float Dt)
 {
 	for (int I = 0; I < 3; ++I)
 	{
-		FPoint& P = Points[I]; float C[2] = {0, 0}; Near(P.X, P.Z, P.R, [&](int K, float) { C[Side[K]] += 1.f; }); const float Sum = C[0] + C[1]; if (Sum > 20.f) P.Hold = std::clamp(P.Hold + (C[1] - C[0]) / Sum * Dt * 0.09f, -1.f, 1.f);
+		FHoldPoint& P = Points[I]; float C[2] = {0, 0}; Near(P.X, P.Z, P.R, [&](int K, float) { C[Side[K]] += 1.f; }); const float Sum = C[0] + C[1]; if (Sum > 20.f) P.Hold = std::clamp(P.Hold + (C[1] - C[0]) / Sum * Dt * 0.09f, -1.f, 1.f);
 		P.bFlooded = Tide - P.Y > 0.7f; const int Was = P.Owner; if (P.Hold < -0.5f) P.Owner = 0; else if (P.Hold > 0.5f) P.Owner = 1; if (P.Owner != Was) Emit(EEvent::PointTaken, P.X, P.Y, P.Z, P.Owner, I);
 		if (P.Owner >= 0 && !P.bFlooded) Drained[1 - P.Owner] += Dt * 0.022f;
 	}

@@ -30,7 +30,7 @@ void FDragon::Reset()
 	Fuel = 1; Down = Clock = FireTick = 0; bBreathing = bScorching = false; Mode = EMode::Wait; Prey = -1; Aim = Heading(Yaw, 0);
 }
 void FDragon::Harm(float Amount) { if (Down > 0.f) return; Health -= Amount; if (Health <= 0.f) { Health = 0; Down = 14.f; } }
-FVec FDragon::Mouth() const { const float N = Side ? 13.2f : 15.2f; return Pos + Heading(Yaw, Pitch) * N + FVec{0, 1.9f, 0}; }
+FVec FDragon::Mouth() const { return Pos + Heading(Yaw, Pitch) * (Side ? 8.9f : 11.7f) + FVec{0, Side ? -0.2f : 0.6f, 0}; }      // measured from the baked flight clips
 void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, float Throttle, bool bBreathe, bool bByPlayer)
 {
 	const FHero& Spec = Heroes[Side * 4 + 3];
@@ -55,7 +55,7 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 		const FVec M = Mouth(); float Reach = 95.f;
 		for (float S = 4.f; S <= 95.f; S += 3.f) if (M.Y + Aim.Y * S - 0.0016f * S * S < std::max(Battle.Tide, HeightAt(M.X + Aim.X * S, M.Z + Aim.Z * S)) + 0.4f) { Reach = S; bScorching = true; break; }
 		Hit = M + Aim * Reach; if (bScorching) Hit.Y = std::max(Battle.Tide, HeightAt(Hit.X, Hit.Z)); FireTick -= Dt;
-		if (bScorching && FireTick <= 0.f) { FireTick = 0.09f; Battle.Burn(Hit.X, Hit.Z, 5.2f, 0.55f, Side, bByPlayer); Battle.Burn(Hit.X + Aim.X * 5.f, Hit.Z + Aim.Z * 5.f, 4.f, 0.4f, Side, bByPlayer); }
+		if (bScorching && FireTick <= 0.f) { FireTick = 0.09f; Battle.Burn(Hit.X + Aim.X * 2.f, Hit.Z + Aim.Z * 2.f, 4.6f, 0.45f, Side, bByPlayer); }
 	}
 	if (Down <= 0.f && Pos.Y - HeightAt(Pos.X, Pos.Z) < 62.f) { int Archers = 0; Battle.Near(Pos.X, Pos.Z, 50.f, [&](int K, float) { if (Battle.Side[K] != Side && Battle.Arm[K] == Bow) ++Archers; }); if (Archers) Harm(Archers * 0.011f * Dt); }
 }
@@ -104,7 +104,7 @@ void FFighter::Struck(float Damage)
 	Health -= Damage * 100.f; SinceHit = 0; Hurt = std::min(1.f, Hurt + Damage * 4.f); Shake = std::max(Shake, Damage * 2.f);
 	if (Health <= 0.f) { Health = 0; Dead = 0.001f; Wait = 5.f; ++Falls; Battle.RemovePlayer(); Battle.Drain(Hero.Side, 2.5f); }
 }
-void FFighter::Update(float Dt, const FInput& In, FDragon& EnemyDragon)
+void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 {
 	bLanded = bBlocked = bLoosed = false; Shake = std::max(0.f, Shake - Dt * 1.6f); Hurt = std::max(0.f, Hurt - Dt * 1.3f); LookYaw = WrapAngle(LookYaw + In.LookYaw); LookPitch = std::clamp(LookPitch + In.LookPitch, -1.2f, 0.75f);
 	if (Dead > 0.f) { Dead = std::min(1.f, Dead + Dt * 1.5f); Wait -= Dt; if (Wait <= 0.f) Spawn(); return; }

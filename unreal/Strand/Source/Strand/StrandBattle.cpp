@@ -1,0 +1,293 @@
+#include "StrandBattle.h"
+#include "Camera/CameraComponent.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PostProcessComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/VolumetricCloudComponent.h"
+#include "Engine/StaticMesh.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+
+using namespace Strand;
+
+namespace
+{
+const TCHAR* SoldierNames[6] = {TEXT("wardens_swordsman"), TEXT("wardens_spearman"), TEXT("wardens_archer"), TEXT("levy_swordsman"), TEXT("levy_spearman"), TEXT("levy_archer")};
+const TCHAR* DragonFiles[2] = {TEXT("dragon_pale"), TEXT("dragon_rust")};
+const int32 LodCap[4] = {60, 600, 3000, 7000};      // for each of the six kinds
+const float LodRange[3] = {18.f, 60.f, 190.f};      // metres
+constexpr int32 MaxPuffs = 2400, MaxStuck = 1800;
+constexpr float DragonHip = 4.7f;                   // the model stands on its feet; the battle flies its chest
+const FLinearColor FireColour[2] = {FLinearColor(0.45f, 0.75f, 1.2f), FLinearColor(1.3f, 0.5f, 0.12f)};
+
+FVector At(const FVec& V) { return ToUnreal(V.X, V.Y, V.Z); }
+float Turns(float YawRadians) { return -FMath::RadiansToDegrees(YawRadians); }      // battle heading to Unreal yaw, for meshes that face +Y
+}
+
+// ---------------------------------------------------------------- pools
+bool FStrandPool::Add(const FVector& Spot, const float* Values, const FQuat& Turn, const FVector& Size)
+{
+	if (!Mesh || Used >= Where.Num()) return false;
+	Where[Used] = FTransform(Turn, Spot, Size); FMemory::Memcpy(&Data[Used * Floats], Values, sizeof(float) * Floats); ++Used; return true;
+}
+void FStrandPool::Flush()
+{
+	if (!Mesh) return;
+	const int32 Touch = FMath::Max(Used, LastUsed); for (int32 I = Used; I < Touch; ++I) Where[I] = FTransform(FQuat::Identity, FVector(0, 0, -1e5), FVector::ZeroVector);
+	LastUsed = Used; Mesh->SetVisibility(Used > 0); if (!Touch) return;
+	for (int32 I = 0; I < Used; ++I) Mesh->SetCustomData(I, MakeArrayView(&Data[I * Floats], Floats), false);
+	Mesh->BatchUpdateInstancesTransforms(0, MakeArrayView(Where.GetData(), Touch), true, true, true); Used = 0;
+}
+
+// ---------------------------------------------------------------- setting up
+AStrandBattle::AStrandBattle()
+{
+	PrimaryActorTick.bCanEverTick = true; RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); RootComponent->SetMobility(EComponentMobility::Movable);
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera")); Camera->SetupAttachment(RootComponent); Camera->SetUsingAbsoluteLocation(true); Camera->SetUsingAbsoluteRotation(true);
+}
+UInstancedStaticMeshComponent* AStrandBattle::MakePool(FStrandPool& Pool, UStaticMesh* Mesh, UMaterialInterface* Material, int32 Count, bool bShadow, int32 Floats)
+{
+	UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this); C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(RootComponent); C->SetStaticMesh(Mesh); C->SetMaterial(0, Material);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(bShadow); C->SetNumCustomDataFloats(Floats); C->SetCanEverAffectNavigation(false); C->SetGenerateOverlapEvents(false);
+	Pool.Mesh = C; Pool.Floats = Floats; Pool.Where.Init(FTransform(FQuat::Identity, FVector(0, 0, -1e5), FVector::ZeroVector), Count); Pool.Data.SetNumZeroed(Count * Floats); C->AddInstances(Pool.Where, false, true); C->RegisterComponent(); return C;
+}
+UStaticMeshComponent* AStrandBattle::Place(UStaticMesh* Mesh, const FTransform& Where)
+{
+	UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this); C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(RootComponent); C->SetStaticMesh(Mesh); C->SetWorldTransform(Where); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->RegisterComponent(); return C;
+}
+UMaterialInstanceDynamic* AStrandBattle::Skinned(const FString& Set, const FStrandRig& Rig, bool bTwoSided)
+{
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(bTwoSided ? TEXT("M_StrandWing") : TEXT("M_StrandSkinned")), this); Keep.Add(M);
+	M->SetTextureParameterValue(TEXT("Bones"), Rig.Bones); M->SetScalarParameterValue(TEXT("BoneColumns"), float(Rig.Joints * 3)); M->SetScalarParameterValue(TEXT("BoneRows"), float(Rig.Rows));
+	const TCHAR* Kinds[3] = {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}; for (const TCHAR* Kind : Kinds) if (!(bTwoSided && Kind == Kinds[2])) if (UTexture2D* T = StrandAssets::Texture(FString::Printf(TEXT("T_%s_%s"), *Set, Kind))) M->SetTextureParameterValue(Kind, T);
+	return M;
+}
+void AStrandBattle::BeginPlay()
+{
+	Super::BeginPlay(); BuildField(); BuildArmies(); Muster();
+	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0)) PC->SetViewTargetWithBlend(this);
+}
+void AStrandBattle::EndPlay(const EEndPlayReason::Type Reason) { Fighter.Reset(); Super::EndPlay(Reason); }
+void AStrandBattle::Muster()
+{
+	Fighter.Reset();      // it holds a reference to the old battle, so it goes first
+	Sim = MakeUnique<FBattle>(uint32(FMath::Rand()) + 1u); for (int32 S = 0; S < 2; ++S) Dragons[S] = MakeUnique<FDragon>(S);
+	Puffs.Reset(); Stuck.Reset(); NextStuck = 0; bSnap = true; DragonFalls = 0; bWasDown = false; Shake = DragonHurt = 0;
+}
+void AStrandBattle::Begin(int32 InHero)
+{
+	HeroIndex = FMath::Clamp(InHero, 0, int32(Heroes.size()) - 1); Muster(); Yaw = Hero().Side ? -UE_HALF_PI : UE_HALF_PI; Pitch = -0.1f; if (Hero().Kind != EHeroKind::Rider) Fighter = MakeUnique<FFighter>(*Sim, Hero()); else Sim->PlayerKills = 0;
+	Phase = EStrandPhase::Playing; Say(Hero().Kind == EHeroKind::Rider ? TEXT("Ride with the first charge") : TEXT("Advance with your line"), 4.f);
+}
+void AStrandBattle::ToMenu() { Phase = EStrandPhase::Menu; Muster(); }
+void AStrandBattle::SetPaused(bool bPause) { if (Phase == EStrandPhase::Playing && bPause) Phase = EStrandPhase::Paused; else if (Phase == EStrandPhase::Paused && !bPause) Phase = EStrandPhase::Playing; }
+
+void AStrandBattle::BuildField()
+{
+	auto Add = [this]<typename T>(T* C) { C->SetupAttachment(RootComponent); return C; };
+	UDirectionalLightComponent* Sun = Add(NewObject<UDirectionalLightComponent>(this)); Sun->SetMobility(EComponentMobility::Movable); Sun->SetWorldRotation(FRotator(-12.5f, -49.6f, 0.f)); Sun->SetIntensity(9.f); Sun->bUseTemperature = true; Sun->SetTemperature(4300.f); Sun->SetAtmosphereSunLight(true); Sun->SetEnableLightShaftBloom(true); Sun->RegisterComponent();
+	Add(NewObject<USkyAtmosphereComponent>(this))->RegisterComponent(); UVolumetricCloudComponent* Clouds = Add(NewObject<UVolumetricCloudComponent>(this)); if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"))) Clouds->SetMaterial(M); Clouds->RegisterComponent();
+	USkyLightComponent* Sky = Add(NewObject<USkyLightComponent>(this)); Sky->SetMobility(EComponentMobility::Movable); Sky->bRealTimeCapture = true; Sky->RegisterComponent();
+	UExponentialHeightFogComponent* Fog = Add(NewObject<UExponentialHeightFogComponent>(this)); Fog->SetFogDensity(0.012f); Fog->SetFogHeightFalloff(0.08f); Fog->SetVolumetricFog(true); Fog->RegisterComponent();
+	UPostProcessComponent* Post = Add(NewObject<UPostProcessComponent>(this)); Post->bUnbound = true; FPostProcessSettings& P = Post->Settings;
+	P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.7f; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = 0.45f; P.bOverride_FilmGrainIntensity = true; P.FilmGrainIntensity = 0.12f; P.bOverride_MotionBlurAmount = true; P.MotionBlurAmount = 0.25f; P.bOverride_AutoExposureMinBrightness = true; P.AutoExposureMinBrightness = 8.f; P.bOverride_AutoExposureMaxBrightness = true; P.AutoExposureMaxBrightness = 13.f; Post->RegisterComponent();
+
+	// the strand, in tiles so that what is behind the camera is not drawn
+	UMaterialInterface* Ground = Sand = UMaterialInstanceDynamic::Create(StrandAssets::Material(TEXT("M_StrandGround")), this); constexpr int32 Tiles = 6, Quads = 100;
+	for (int32 TZ = 0; TZ < Tiles; ++TZ) for (int32 TX = 0; TX < Tiles; ++TX)
+	{
+		TArray<TArray<FStrandVertex>> V; TArray<TArray<uint32>> I;
+		for (int32 L = 0; L < 3; ++L)
+		{
+			const int32 N = Quads >> (L * 2), Row = N + 1; TArray<FStrandVertex>& Out = V.AddDefaulted_GetRef(); TArray<uint32>& Idx = I.AddDefaulted_GetRef();
+			for (int32 J = 0; J <= N; ++J) for (int32 K = 0; K <= N; ++K)
+			{
+				const float X = -HalfW + (TX + float(K) / N) * FieldW / Tiles, Z = -HalfD + (TZ + float(J) / N) * FieldD / Tiles, E = 1.5f; FStrandVertex Q{}; Q.P = FVector3f(X, HeightAt(X, Z), Z); Q.N = FVector3f(HeightAt(X - E, Z) - HeightAt(X + E, Z), 2.f * E, HeightAt(X, Z - E) - HeightAt(X, Z + E)); Q.N.Normalize(); Q.UV = FVector2f(X, Z) * 0.1f; Q.Shade = 1.f; Out.Add(Q);
+			}
+			for (int32 J = 0; J < N; ++J) for (int32 K = 0; K < N; ++K) { const uint32 A = J * Row + K, B = A + 1, C = A + Row, D = C + 1; Idx.Append({A, C, B, B, C, D}); }
+		}
+		UStaticMesh* M = StrandAssets::BuildMesh(this, V, I, Ground); Keep.Add(M); Place(M, FTransform::Identity)->bUseAsOccluder = false;
+	}
+	if (UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"))) { Water = Place(Plane, FTransform(FQuat::Identity, ToUnreal(0, TideLow, 0), FVector(9000.f, 9000.f, 1.f))); Water->SetMaterial(0, StrandAssets::Material(TEXT("M_StrandWater"))); Water->SetCastShadow(false); }
+
+	// the sea-bridge: a pier every 24 m, with a span between two whole piers unless it has fallen
+	auto Prop = [this](const TCHAR* Name, const TCHAR* Set, int32 Lods)
+	{
+		TArray<FString> Files; for (int32 L = 0; L < Lods; ++L) Files.Add(FString::Printf(TEXT("%s_lod%d.smesh"), Name, L)); UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(TEXT("M_StrandProp")), this); Keep.Add(M);
+		for (const TCHAR* Kind : {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}) if (UTexture2D* T = StrandAssets::Texture(FString::Printf(TEXT("T_%s_%s"), Set, Kind))) M->SetTextureParameterValue(Kind, T);
+		UStaticMesh* Mesh = StrandAssets::LoadMesh(this, Files, M); Keep.Add(Mesh); return Mesh;
+	};
+	UStaticMesh* Pier = Prop(TEXT("bridge_pier"), TEXT("Masonry"), 3); UStaticMesh* PierBroken = Prop(TEXT("bridge_pier_broken"), TEXT("Masonry"), 3); UStaticMesh* Span = Prop(TEXT("bridge_span"), TEXT("Masonry"), 3); UStaticMesh* SpanBroken = Prop(TEXT("bridge_span_broken"), TEXT("Masonry"), 3);
+	UStaticMesh* Rubble[2] = {Prop(TEXT("rubble_a"), TEXT("Masonry"), 3), Prop(TEXT("rubble_b"), TEXT("Masonry"), 3)}; UStaticMesh* Wreck[2] = {Prop(TEXT("wreck_long"), TEXT("Timber"), 1), Prop(TEXT("wreck_ribs"), TEXT("Timber"), 1)};
+	const TSet<int32> Fallen = {-8, -7, -1, 0, 8, 9, 10, 15, 19, 20, 22}; FRandomStream R(5); const int32 K0 = FMath::CeilToInt(BridgeZ0 / BridgeStep), K1 = FMath::FloorToInt(BridgeZ1 / BridgeStep);
+	auto Turned = [](float X, float Y, float Z, float Heading) { return FTransform(FRotator(0.f, Turns(Heading), 0.f), ToUnreal(X, Y, Z)); };
+	for (int32 K = K0; K <= K1; ++K)
+	{
+		const float Z = K * BridgeStep; const bool bNext = K < K1 && !Fallen.Contains(K), bLast = K > K0 && !Fallen.Contains(K - 1);
+		if (UStaticMesh* M = bNext || bLast ? Pier : PierBroken) Place(M, Turned(0, 0, Z, 0)); if (K == K1) continue;
+		if (bNext) { if (Span) Place(Span, Turned(0, 0, Z + 12.f, 0)); }
+		else { if (SpanBroken && R.FRand() < 0.4f) Place(SpanBroken, Turned(0, 0, Z + 12.f, 0)); for (int32 Q = 0; Q < 2; ++Q) if (Rubble[Q]) { const float X = R.FRandRange(-5.f, 5.f), RZ = Z + 8.f + Q * 8.f; Place(Rubble[Q], Turned(X, HeightAt(X, RZ), RZ, R.FRand() * 6.28f)); } }
+	}
+	const float Wrecks[7][3] = {{52, 218, 0.5f}, {-48, 262, 2.2f}, {118, 300, 1.2f}, {-150, 330, 0.1f}, {330, 240, 2.6f}, {-420, 290, 1.f}, {560, 330, 0.7f}};
+	for (int32 I = 0; I < 7; ++I) if (UStaticMesh* M = Wreck[I % 2]) Place(M, Turned(Wrecks[I][0], HeightAt(Wrecks[I][0], Wrecks[I][1]), Wrecks[I][1], Wrecks[I][2]));
+}
+void AStrandBattle::BuildArmies()
+{
+	for (int32 K = 0; K < 6; ++K)
+	{
+		if (!StrandAssets::LoadRig(this, FString(SoldierNames[K]) + TEXT(".sanim"), Rigs[K])) continue; Keep.Add(Rigs[K].Bones); UMaterialInstanceDynamic* M = Skinned(K < 3 ? TEXT("Wardens") : TEXT("Levy"), Rigs[K], false);
+		for (int32 L = 0; L < 4; ++L) { UStaticMesh* Mesh = StrandAssets::LoadMesh(this, {FString::Printf(TEXT("%s_lod%d.smesh"), SoldierNames[K], L)}, M); Keep.Add(Mesh); MakePool(Soldiers[K][L], Mesh, M, LodCap[L], L < 3); }
+	}
+	for (int32 S = 0; S < 2; ++S)
+	{
+		if (!StrandAssets::LoadRig(this, FString(DragonFiles[S]) + TEXT(".sanim"), DragonRigs[S])) continue; Keep.Add(DragonRigs[S].Bones);
+		for (int32 Q = 0; Q < 2; ++Q) { UMaterialInstanceDynamic* M = Skinned(FString(S ? TEXT("Rust") : TEXT("Pale")) + (Q ? TEXT("_WingSkin") : TEXT("_Hide")), DragonRigs[S], Q == 1); UStaticMesh* Mesh = StrandAssets::LoadMesh(this, {FString(DragonFiles[S]) + (Q ? TEXT("_wingskin.smesh") : TEXT("_hide.smesh"))}, M); Keep.Add(Mesh); MakePool(DragonPools[S][Q], Mesh, M, 1, true)->SetBoundsScale(3.f); }
+	}
+	UStaticMesh* Rod = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")); UStaticMesh* Card = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
+	MakePool(ArrowPool, Rod, StrandAssets::Material(TEXT("M_StrandShaft")), FBattle::MaxArrows + MaxStuck, false); MakePool(PuffPool, Card, StrandAssets::Material(TEXT("M_StrandPuff")), MaxPuffs, false); MakePool(FlagPool, Card, StrandAssets::Material(TEXT("M_StrandFlag")), 160, true);
+}
+
+// ---------------------------------------------------------------- every frame
+FHeroInput AStrandBattle::ReadInput(float)
+{
+	FHeroInput In; APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0); if (!PC) return In; auto Down = [PC](const FKey& K) { return PC->IsInputKeyDown(K); }; float DX = 0, DY = 0; PC->GetInputMouseDelta(DX, DY);
+	const bool bAim = Hero().Kind == EHeroKind::Bow && Down(EKeys::RightMouseButton); const float Fine = bAim ? 0.02f : 0.04f;
+	In.LookYaw = -DX * Fine - PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX) * 0.04f; In.LookPitch = DY * Fine + PC->GetInputAnalogKeyState(EKeys::Gamepad_RightY) * 0.03f;
+	auto Dead = [](float V) { return FMath::Abs(V) < 0.2f ? 0.f : V; };
+	In.Forward = float(Down(EKeys::W)) - float(Down(EKeys::S)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY)); In.Right = float(Down(EKeys::D)) - float(Down(EKeys::A)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX));
+	In.bAttack = Down(EKeys::LeftMouseButton) || Down(EKeys::Gamepad_RightTrigger); In.bGuard = Down(EKeys::RightMouseButton) || Down(EKeys::Gamepad_LeftTrigger); In.bRun = Down(EKeys::LeftShift) || Down(EKeys::Gamepad_LeftThumbstick); In.bDodge = PC->WasInputKeyJustPressed(EKeys::SpaceBar) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right); In.bSlow = Down(EKeys::S);
+	auto Order = [&](const FKey& Key, EOrder O, const TCHAR* Text) { if (Fighter && !Fighter->IsDown() && PC->WasInputKeyJustPressed(Key)) { const int32 N = Fighter->Command(O); Say(N ? FString::Printf(TEXT("%s: %d %s"), Text, N, N == 1 ? TEXT("company answers") : TEXT("companies answer")) : FString(TEXT("No company close enough to hear you"))); } };
+	Order(EKeys::Q, EOrder::Charge, TEXT("Charge")); Order(EKeys::F, EOrder::Follow, TEXT("Form on me")); Order(EKeys::E, EOrder::Hold, TEXT("Hold the line")); return In;
+}
+void AStrandBattle::PlayRider(float Dt, const FHeroInput& In)
+{
+	FDragon& D = *Dragons[Hero().Side]; Yaw = FMath::UnwindRadians(Yaw + In.LookYaw - In.Right * Dt * 0.9f); Pitch = FMath::Clamp(Pitch + In.LookPitch, -1.2f, 0.9f);
+	// the breath goes where the centre of the view meets the ground
+	const FVec Look = Heading(Yaw, Pitch - 0.03f), From{float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}; float Reach = 140.f; for (float Q = 20.f; Q < 160.f; Q += 3.f) { const FVec P = From + Look * Q; if (P.Y < FMath::Max(Sim->Tide, HeightAt(P.X, P.Z))) { Reach = Q; break; } } D.Aim = (From + Look * Reach - D.Mouth()).Unit();
+	const int32 Before = Sim->PlayerKills; const float Health = D.Health; D.Fly(*Sim, Dt, Yaw, Pitch + 0.1f, In.bRun ? 1.35f : In.Forward > 0.f ? 0.9f : In.bSlow ? 0.05f : 0.5f, In.bAttack, true); if (D.bBreathing) Shake = FMath::Max(Shake, 0.07f);
+	if (D.Scald(*Dragons[1 - D.Side], Dt)) { MarkKind = 0; MarkLeft = 0.2f; } if (Sim->PlayerKills > Before) { MarkKind = 1; MarkLeft = 0.2f; } DragonHurt = FMath::Clamp(DragonHurt + (D.Health < Health ? 1.5f : -1.f) * Dt, 0.f, 0.6f);
+	if (D.Down > 0.f && !bWasDown) { ++DragonFalls; Sim->Drain(D.Side, 3.f); Say(FString::Printf(TEXT("%s is hurt and pulls out of the fight. Hold on."), ANSI_TO_TCHAR(DragonNames[D.Side])), 4.f); } bWasDown = D.Down > 0.f;
+}
+void AStrandBattle::Tick(float Dt)
+{
+	Super::Tick(Dt); Dt = FMath::Min(Dt, 0.05f); MessageLeft -= Dt; MarkLeft -= Dt; if (!Sim || !Dragons[0] || !Dragons[1]) return; if (Phase == EStrandPhase::Paused) return;
+	Clock += Dt; Shake = FMath::Max(0.f, Shake - Dt * 1.6f); const bool bField = Phase != EStrandPhase::Menu, bPlaying = Phase == EStrandPhase::Playing, bRider = bField && Hero().Kind == EHeroKind::Rider;
+	if (bField) Sim->Step(Dt);
+	if (bPlaying)
+	{
+		const FHeroInput In = ReadInput(Dt);
+		if (Fighter)
+		{
+			const int32 WasFallen = Fighter->Falls; Fighter->Update(Dt, In, *Dragons[1 - Hero().Side]); Yaw = Fighter->LookYaw; Pitch = Fighter->LookPitch; if (Fighter->bLanded) { MarkKind = Fighter->LastHits.Killed > 0; MarkLeft = 0.2f; } if (Fighter->Falls > WasFallen) Say(TEXT("You have fallen. Another takes up your arms."), 4.4f);
+			if (Fighter->bBlocked) for (int32 I = 0; I < 6; ++I) Puff(At(Fighter->Pos) + FVector(0, 0, 130) + FMath::VRand() * 20.f, FMath::VRand() * 350.f, 0.25f, 5.f, 1.f, FLinearColor(1.f, 0.7f, 0.35f), 9.f, -900.f);
+		}
+		else PlayRider(Dt, In);
+	}
+	for (int32 S = 0; S < 2; ++S) if (!(bRider && S == Hero().Side)) Dragons[S]->Pilot(*Sim, Dt, *Dragons[1 - S], bRider && S != Hero().Side); else if (!bPlaying) Dragons[S]->Fly(*Sim, Dt, Dragons[S]->Yaw, 0.1f, 0.5f, false, true);
+	ReadEvents(); MoveCamera(Dt); DrawArmies(Dt); DrawDragons(Dt); DrawEffects(Dt); if (Water) Water->SetWorldLocation(ToUnreal(0, Sim->Tide, 0)); if (Sand) Sand->SetScalarParameterValue(TEXT("Tide"), Sim->Tide);
+	if (bPlaying && Sim->Winner >= 0) Phase = EStrandPhase::Over;
+}
+void AStrandBattle::ReadEvents()
+{
+	const int32 Mine = Hero().Side;
+	for (const FBattleEvent& E : Sim->Events)
+	{
+		const FVector Spot = ToUnreal(E.X, E.Y, E.Z); const float Far = FVector::Dist2D(Spot, Eye) / 100.f;
+		switch (E.Type)
+		{
+		case EEvent::Clash: if (Far < 45.f) for (int32 I = 0; I < 5; ++I) Puff(Spot, FMath::VRand() * 400.f, 0.25f, 5.f, 1.f, FLinearColor(1.f, 0.7f, 0.35f), 9.f, -900.f); break;
+		case EEvent::ArrowStuck: { const FVector Way = FVector(E.VX, E.VZ, E.VY).GetSafeNormal(); const FTransform T(FRotationMatrix::MakeFromZ(Way).ToQuat(), Spot - Way * 22.f, FVector(0.014f, 0.014f, 0.8f)); if (Stuck.Num() < MaxStuck) Stuck.Add(T); else { Stuck[NextStuck] = T; NextStuck = (NextStuck + 1) % MaxStuck; } break; }
+		case EEvent::PlayerArrow: MarkKind = E.bKilled; MarkLeft = 0.2f; break;
+		case EEvent::PointTaken: Say(FString::Printf(TEXT("%s: %s"), ANSI_TO_TCHAR(Sim->Points[E.Index].Name), E.Side ? TEXT("held by the Levy") : TEXT("held by the Wardens"))); break;
+		case EEvent::Rout: if (Far < 90.f) Say(E.Side == Mine ? TEXT("One of your companies is breaking") : TEXT("They are breaking")); break;
+		case EEvent::Charge: break;      // a horn belongs here once there is sound
+		}
+	}
+	Sim->Events.clear();
+}
+
+// ---------------------------------------------------------------- drawing
+void AStrandBattle::ShowSoldier(int32 Kind, int32 Lod, const FVector& Spot, float Heading, float RowA, float RowB, float Blend, float Seed, float Hurt)
+{
+	const float D[6] = {RowA, RowB, Blend, Heading, Seed, Hurt}; for (int32 L = Lod; L < 4; ++L) if (Soldiers[Kind][L].Add(Spot, D)) return;
+}
+void AStrandBattle::DrawArmies(float)
+{
+	const FBattle& B = *Sim; struct FSet { const FStrandClip *Idle, *Walk, *Run, *Attack, *Block, *Death; } Sets[6]; for (int32 K = 0; K < 6; ++K) { const FStrandRig& R = Rigs[K]; Sets[K] = {&R.Clip(TEXT("Idle")), &R.Clip(TEXT("Walk")), &R.Clip(TEXT("Run")), &R.Clip(TEXT("Attack")), &R.Clip(TEXT("Block")), &R.Clip(TEXT("Death"))}; }
+	const FVector Forward = Camera->GetForwardVector(); const float CosHalf = FMath::Cos(FMath::DegreesToRadians(FMath::Min(80.f, Camera->FieldOfView * 0.5f + 12.f)));
+	auto Rows = [&](const FSet& S, float StridePhase, float Amp, float Attack, float Dead, float Ready, float Seed, float& A, float& C, float& Mix)
+	{
+		const float Stride = FMath::Frac(StridePhase / UE_TWO_PI), Breath = FMath::Frac(Clock / S.Idle->Seconds + Seed * 7.f); A = S.Idle->Row(Breath); C = A; Mix = 0.f;
+		if (Dead > 0.f) { C = S.Death->Row(Dead); Mix = FMath::Min(1.f, Dead * 5.f); return; }
+		if (Attack > 0.f) { if (Amp > 0.15f) A = S.Walk->Row(Stride); C = S.Attack->Row(Attack); Mix = FMath::Min(1.f, FMath::Min(Attack, 1.f - Attack) * 7.f); return; }
+		if (Amp > 0.6f) { A = S.Walk->Row(Stride); C = S.Run->Row(Stride); Mix = FMath::GetRangePct(0.6f, 0.95f, FMath::Min(0.95f, Amp)); } else if (Amp > 0.02f) { C = S.Walk->Row(Stride); Mix = FMath::Min(1.f, Amp / 0.35f); } else if (Ready > 0.05f) { C = S.Block->Row(0.35f); Mix = Ready * 0.6f; }
+	};
+	for (int32 I = 0; I < B.Count; ++I)
+	{
+		if (B.Out[I]) continue; const FVector Spot = ToUnreal(B.X[I], B.Y[I], B.Z[I]), To = Spot - Eye; const float Far = float(To.Size()) / 100.f;
+		if (Far > 25.f && FVector::DotProduct(To, Forward) < To.Size() * CosHalf) continue;      // behind the view; the near ring stays for its shadows
+		const int32 Kind = B.Side[I] * 3 + B.Arm[I], Lod = Far < LodRange[0] ? 0 : Far < LodRange[1] ? 1 : Far < LodRange[2] ? 2 : 3; float A, C, Mix; Rows(Sets[Kind], B.Phase[I], B.Amp[I], B.Attack[I], B.Dead[I], B.Ready[I], B.Seed[I], A, C, Mix); ShowSoldier(Kind, Lod, Spot, B.Yaw[I], A, C, Mix, B.Seed[I], 0.f);
+	}
+	if (Fighter && Phase != EStrandPhase::Menu)
+	{
+		const FFighter& F = *Fighter; const int32 Kind = F.Hero.Side * 3 + int32(F.Hero.Kind); const FSet& S = Sets[Kind]; float A, C, Mix; Rows(S, F.Phase, F.Amp, F.Attack, F.Dead, 0.3f, 0.42f, A, C, Mix);
+		if (F.Dead <= 0.f && F.Draw > 0.f) { C = S.Attack->Row(F.Draw * 0.5f); Mix = FMath::Min(1.f, F.Draw * 4.f); } else if (F.Dead <= 0.f && F.Guard > 0.05f) { C = S.Block->Row(0.5f); Mix = F.Guard; } ShowSoldier(Kind, 0, At(F.Pos), F.Yaw, A, C, Mix, 2.f, F.Hurt);      // a seed of 2 marks the player: the material gives them a clean, brighter coat
+	}
+	for (auto& Kind : Soldiers) for (FStrandPool& P : Kind) P.Flush();
+	int32 Id = 0; for (const FCompany& U : B.Companies) { ++Id; if (U.State >= EState::Rout) continue; const float D[6] = {float(U.Side), Id * 0.37f, 0, 0, 0, 0}; FlagPool.Add(ToUnreal(U.X, HeightAt(U.X, U.Z) + 3.4f, U.Z), D, FRotator(0.f, 25.f, 90.f).Quaternion(), FVector(1.5f, 2.1f, 1.f)); } FlagPool.Flush();
+}
+void AStrandBattle::DrawDragons(float Dt)
+{
+	for (int32 S = 0; S < 2; ++S)
+	{
+		const FDragon& D = *Dragons[S]; const FStrandRig& R = DragonRigs[S]; if (!R.Bones) continue; const bool bDive = D.Pitch < -0.35f; const FStrandClip &Fly = R.Clip(TEXT("Fly")), &Glide = R.Clip(bDive ? TEXT("Dive") : TEXT("Glide")), &Breathe = R.Clip(TEXT("Breathe"));
+		DragonClip[S] = FMath::Frac(DragonClip[S] + Dt * (0.55f + D.FlapAmount * 0.5f) / Fly.Seconds * 1.2f); const float Want = D.bBreathing ? 1.f : FMath::Clamp((D.FlapAmount - 0.35f) * 2.6f, 0.f, 1.f); DragonBlend[S] += (Want - DragonBlend[S]) * FMath::Min(1.f, Dt * 3.f);
+		const float Slow = FMath::Frac(Clock / Glide.Seconds), V[6] = {Glide.Row(Slow), D.bBreathing ? Breathe.Row(FMath::Frac(Clock / Breathe.Seconds)) : Fly.Row(DragonClip[S]), DragonBlend[S], 0.f, 0.f, 0.f};
+		// heading, then climb about the wing axis, then bank about the spine; the material is told to add no yaw of its own
+		const FVec F = Heading(D.Yaw, D.Pitch); const FVector Nose = FVector(F.X, F.Z, F.Y), Side0 = FVector::CrossProduct(Nose, FVector::UpVector).GetSafeNormal(), Up0 = FVector::CrossProduct(Side0, Nose), Up = Up0.RotateAngleAxisRad(-D.Roll, Nose); const FQuat Turn = FRotationMatrix::MakeFromYZ(Nose, Up).ToQuat(); const FVector Spot = At(D.Pos) - Turn.RotateVector(FVector(0, 0, DragonHip * 100.f));
+		for (FStrandPool& P : DragonPools[S]) { P.Add(Spot, V, Turn); P.Flush(); }
+	}
+}
+void AStrandBattle::Puff(const FVector& Spot, const FVector& Vel, float Life, float Size0, float Size1, const FLinearColor& Colour, float Glow, float Rise, float Drag)
+{
+	if (Puffs.Num() >= MaxPuffs) return; FStrandPuff& P = Puffs.AddDefaulted_GetRef(); P.At = Spot; P.Vel = Vel; P.Life = Life; P.Size0 = Size0; P.Size1 = Size1; P.Colour = Colour; P.Glow = Glow; P.Rise = Rise; P.Drag = Drag;
+}
+void AStrandBattle::DrawEffects(float Dt)
+{
+	for (int32 S = 0; S < 2; ++S)
+	{
+		const FDragon& D = *Dragons[S]; if (!D.bBreathing) continue; const FVector M = At(D.Mouth()), Aim(D.Aim.X, D.Aim.Z, D.Aim.Y), Vel(D.Vel.X, D.Vel.Z, D.Vel.Y); const float Reach = float(FVector::Dist(M, At(D.Hit))) / 100.f; SparePuff += Dt * 150.f;
+		while (SparePuff > 1.f) { SparePuff -= 1.f; Puff(M + Aim * FMath::FRand() * Dt * 7800.f, Aim * 7800.f + Vel * 60.f + FMath::VRand() * 420.f, Reach / 78.f * FMath::FRandRange(0.85f, 1.2f), 45.f, FMath::FRandRange(420.f, 620.f), FireColour[S], 6.f, 200.f, 0.12f); }
+		if (D.bScorching) { const FVector H = At(D.Hit) + FMath::VRand() * FVector(320, 320, 0); if (FMath::FRand() < Dt * 40.f) Puff(H, FVector(0, 0, 250), FMath::FRandRange(1.f, 3.f), 80.f, 220.f, FireColour[S], 3.5f, 220.f, 0.5f); if (FMath::FRand() < Dt * 14.f) Puff(H, FVector(160, 40, 260), FMath::FRandRange(5.f, 9.f), 150.f, 850.f, FLinearColor(0.05f, 0.047f, 0.045f), 0.f, 40.f, 0.2f); }
+	}
+	if (Phase != EStrandPhase::Menu) for (int32 I = 0; I < 5; ++I)      // dust and spray where companies are fighting
+	{
+		const FCompany& U = Sim->Companies[FMath::RandHelper(int32(Sim->Companies.size()))]; if (U.State != EState::Melee || FMath::FRand() > Dt * 25.f) continue; const float X = U.X + FMath::FRandRange(-9.f, 9.f), Z = U.Z + FMath::FRandRange(-9.f, 9.f), H = HeightAt(X, Z); const bool bWet = H < Sim->Tide;
+		Puff(ToUnreal(X, FMath::Max(H, Sim->Tide) + 0.4f, Z), FVector(60, 0, bWet ? 280 : 50), bWet ? 0.7f : 5.f, bWet ? 20.f : 90.f, bWet ? 90.f : 460.f, bWet ? FLinearColor(0.7f, 0.68f, 0.64f) : FLinearColor(0.36f, 0.29f, 0.21f), 0.f, bWet ? -900.f : 15.f, 0.5f);
+	}
+	for (int32 I = Puffs.Num() - 1; I >= 0; --I)
+	{
+		FStrandPuff& P = Puffs[I]; P.Age += Dt / P.Life; if (P.Age >= 1.f) { Puffs.RemoveAtSwap(I); continue; } P.Vel *= FMath::Exp(-P.Drag * Dt); P.Vel.Z += P.Rise * Dt; P.At += P.Vel * Dt; if (P.Glow > 3.f) { const float Floor = FMath::Max(Sim->Tide, HeightAt(float(P.At.X) / 100.f, float(P.At.Y) / 100.f)) * 100.f + 50.f; if (P.At.Z < Floor) { P.At.Z = Floor; P.Vel *= 0.7f; } }
+		const float Size = FMath::Lerp(P.Size0, P.Size1, FMath::Sqrt(P.Age)) / 50.f, D[6] = {P.Colour.R, P.Colour.G, P.Colour.B, P.Glow, P.Age, FMath::Frac(I * 0.618f)}; PuffPool.Add(P.At, D, FRotationMatrix::MakeFromZ(Eye - P.At).ToQuat(), FVector(Size, Size, 1.f));
+	}
+	PuffPool.Flush(); const FBattle::FArrows& A = Sim->Arrows; const float None[6] = {}; for (int32 I = 0; I < FBattle::MaxArrows; ++I) if (A.On[I]) ArrowPool.Add(ToUnreal(A.X[I], A.Y[I], A.Z[I]), None, FRotationMatrix::MakeFromZ(FVector(A.VX[I], A.VZ[I], A.VY[I])).ToQuat(), FVector(0.014f, 0.014f, 0.8f));
+	for (const FTransform& T : Stuck) ArrowPool.Add(T.GetLocation(), None, T.GetRotation(), T.GetScale3D()); ArrowPool.Flush();
+}
+void AStrandBattle::MoveCamera(float Dt)
+{
+	FVec Want, Look; float Fov = 62.f, Follow = 22.f; const float Jolt = (Fighter ? Fighter->Shake * 0.32f : Shake * 1.4f);
+	if (Phase == EStrandPhase::Menu) { const float A = Clock * 0.035f; Want = {-262.f + FMath::Sin(A) * 26.f, HeightAt(-262.f, 30.f) + 6.2f, -78.f + FMath::Cos(A) * 20.f}; Look = (FVec{-120.f, 13.f, 62.f} - Want).Unit(); Fov = 46.f; Follow = 60.f; }
+	else if (Fighter)
+	{
+		const bool bAim = Hero().Kind == EHeroKind::Bow && Fighter->Draw > 0.f; const float Back = bAim ? 2.2f : 4.7f, Beside = bAim ? 0.74f : 0.62f, H = bAim ? 1.85f : 2.15f; Look = Heading(Yaw, Pitch); Want = Fighter->Pos + Look * -Back + FVec{-FMath::Cos(Yaw) * Beside, H, FMath::Sin(Yaw) * Beside}; float X = Want.X, Z = Want.Z; if (PierPush(X, Z, 0.3f)) { Want.X = X; Want.Z = Z; } Fov = bAim ? 42.f : 66.f;
+	}
+	else { const FDragon& D = *Dragons[Hero().Side]; Look = Heading(Yaw, Pitch); Want = D.Pos + Look * -(30.f + D.Speed * 0.13f) + FVec{0, 8.5f, 0}; Fov = 62.f + D.Speed * 0.22f; Follow = 9.f; }
+	Want.Y = FMath::Max3(Want.Y, HeightAt(Want.X, Want.Z) + 0.35f, Sim->Tide + 0.35f); const FVector Goal = At(Want); Eye = bSnap ? Goal : FMath::Lerp(Eye, Goal, 1.f - FMath::Exp(-Follow * Dt)); bSnap = false; const FVector Dir(Look.X, Look.Z, Look.Y);
+	Camera->SetWorldLocationAndRotation(Eye + FMath::VRand() * Jolt * 50.f, Dir.Rotation()); Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Fov + 10.f, Dt, 6.f)); const float Red = Fighter ? FMath::Max(Fighter->Hurt, 0.35f - Fighter->Health / Hero().Health) : DragonHurt; Camera->PostProcessSettings.bOverride_SceneColorTint = true; Camera->PostProcessSettings.SceneColorTint = FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.45f, 0.4f), Phase == EStrandPhase::Menu ? 0.f : FMath::Clamp(Red, 0.f, 0.8f));
+}
