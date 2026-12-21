@@ -142,4 +142,3 @@ body.photo #ui { display: none; }
 /* the aim is on something the breath can reach */
 .reticle.hot { border-color: rgba(255,170,70,0.95); box-shadow: 0 0 8px rgba(255,120,30,0.8); }
 .reticle.hot::after { background: #ffb040; }
-.battle-link { color: inherit; font-size: 18px; text-underline-offset: 4px; pointer-events: auto; }

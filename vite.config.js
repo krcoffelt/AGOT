@@ -41,4 +41,4 @@ const saveShots = {
 };
 
 // the Unreal prototype in unreal/ holds tens of thousands of build files the dev server has no reason to watch
-export default defineConfig({ plugins: [saveBaked, saveShots], build: { rollupOptions: { input: ['index.html', 'battle.html'] } }, server: { watch: { ignored: ['**/unreal/**', '**/.shots/**'] } } });
+export default defineConfig({ plugins: [saveBaked, saveShots], server: { watch: { ignored: ['**/unreal/**', '**/.shots/**'] } } });

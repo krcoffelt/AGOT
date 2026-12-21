@@ -22,4 +22,4 @@ An original battle: 21,000 soldiers simulated one by one, two armies, eight play
 ## Known gaps
 
 No sound. Playable people use their army's soldier model. Fire and dust are simple cards.
-Fallen soldiers stay on the field. The browser prototype (`battle.html`) is the reference for how it should play.
+Fallen soldiers stay on the field.
