@@ -26,10 +26,14 @@ VOX, TRIS, GEAR, LODS = .0095, 3000, 1.0, ((400, .4), (60, .25))      # --hero s
 def body(army, kind):
     W = army == 'wardens'; g = {m: Volume((-.62, -.03, -.42), (.62, 2.12, .42), VOX) for m in MATS}; both = lambda f: [f(A(s, 1, 1)) for s in (1, -1)]; sk, hr, cl, c2, pd, le, ml, mt, tr = [g[m] for m in MATS]
     # face
-    sk.ell((0, 1.665, .012), (.074, .105, .092), .02); sk.ell((0, 1.60, .035), (.052, .05, .058), .03); sk.cone((0, 1.44, -.01), (0, 1.58, 0), .058, .054, .03); sk.cone((0, 1.672, .1), (0, 1.638, .119), .009, .0145, .014); both(lambda m: (sk.ell(A(.03, 1.685, .092) * m, (.026, .009, .014), .012), sk.ell(A(.04, 1.635, .072) * m, (.022, .02, .02), .02), sk.ell(A(.03, 1.668, .102) * m, (.015, .009, .012), .012, op='cut'), sk.ell(A(.03, 1.668, .087) * m, (.0125, .0115, .0125), .003)))
-    sk.ell((0, 1.609, .092), (.024, .006, .012), .008); both(lambda m: (sk.ell(HA * m + A(0, -.005, .012), (.032, .048, .045), .02), sk.cone(HA * m + A(-.02 * m[0], .01, .035), HA * m + A(-.03 * m[0], -.035, .045), .014, .012, .012)))
-    if kind != 'archer' or not W: hr.ell((0, 1.585, .055), (.056, .048, .052), .02); hr.cone((-.03, 1.622, .098), (.03, 1.622, .098), .009, .009, .01)
-    if kind == 'spearman' and not W: hr.ell((0, 1.53, .075), (.045, .08, .035), .04)
+    sk.ell((0, 1.675, .006), (.072, .1, .09), .02); sk.ell((0, 1.612, .034), (.049, .046, .058), .03); sk.ell((0, 1.575, .076), (.021, .016, .018), .025); sk.cone((0, 1.44, -.01), (0, 1.58, 0), .056, .052, .03)
+    sk.cone((0, 1.682, .094), (0, 1.644, .111), .0075, .0115, .010); sk.ell((0, 1.640, .108), (.012, .0085, .011), .006)
+    both(lambda m: (sk.ell(A(.011, 1.638, .102) * m, (.0065, .006, .009), .004), sk.cone(A(.012, 1.690, .096) * m, A(.046, 1.687, .076) * m, .0085, .008, .012), sk.ell(A(.044, 1.645, .066) * m, (.017, .014, .02), .018), sk.ell(A(.031, 1.667, .102) * m, (.015, .0095, .013), .010, op='cut'), sk.ell(A(.031, 1.667, .0835) * m, (.0122, .0115, .0122), .002), sk.cone(A(.019, 1.6745, .0935) * m, A(.043, 1.6735, .086) * m, .003, .003, .004), sk.cone(A(.040, 1.60, .058) * m, A(.054, 1.64, .02) * m, .013, .014, .02)))
+    sk.ell((0, 1.6155, .0905), (.021, .0045, .010), .005); sk.ell((0, 1.6055, .0885), (.018, .0055, .010), .005)
+    both(lambda m: (sk.ell(HA * m + A(0, .012, .006), (.026, .036, .04), .015), *[sk.path([(HA * m + A(.004 * m[0], -.012 - .004 * abs(q - 1.4), -.022 + q * .019), .0095), (HA * m + A(-.016 * m[0], -.035, -.018 + q * .018), .009), (HA * m + A(-.036 * m[0], -.022, -.014 + q * .017), .008)], .004) for q in range(4)], sk.path([(HA * m + A(-.012 * m[0], .016, .036), .012), (HA * m + A(-.034 * m[0], -.004, .044), .009)], .01)))      # a fist closed on whatever it holds
+    if kind != 'archer' or not W:
+        both(lambda m: (hr.path([(A(.003, 1.6255, .1005) * m, .006), (A(.024, 1.617, .092) * m, .0055), (A(.034, 1.597, .080) * m, .004)], .004), hr.path([(A(.0, 1.583, .083) * m, .015), (A(.030, 1.592, .068) * m, .013), (A(.052, 1.625, .035) * m, .010), (A(.060, 1.665, .015) * m, .007)], .012)))
+        if kind == 'spearman': hr.path([((0, 1.585, .078), .022), ((0, 1.55, .086), .019), ((0, 1.51, .09), .007)], .02)
     # torso and skirts
     torso = lambda v, r=0., top=1.44: (v.ell((0, 1.31, 0), (.175 + r, .20, .118 + r), .05), v.ell((0, 1.1, .005), (.155 + r, .16, .112 + r), .05), v.cone((-.12, 1.405, -.012), (.12, 1.405, -.012), .072 + r, .072 + r, .05))
     def skirt(v, y0, y1, r0, r1, z=.78):
@@ -37,7 +41,7 @@ def body(army, kind):
         v.box((0, y1 - .13, 0), (.5, .1, .4), .001, .008, op='cut')
     sleeve = lambda v, a, b, ra, rb: both(lambda m: v.path([(mix(SH, EL, a) * m, ra), (mix(SH, EL, 1) * m if b > 1 else mix(SH, EL, b) * m, mix(ra, rb, .6)), *([(mix(EL, WR, b - 1) * m, rb)] if b > 1 else [])], .03))
     if W:
-        torso(ml, .0); sleeve(ml, 0, 1.25, .078, .056); skirt(ml, 1.02, .66, .165, .205); torso(cl, .013); skirt(cl, 1.0, .56 if kind != 'archer' else .74, .17, .235); sleeve(pd, .8, 1.95, .055, .043)
+        torso(ml, .0); sleeve(ml, 0, 1.25, .078, .056); skirt(ml, 1.02, .66, .150, .185); torso(cl, .013); skirt(cl, 1.0, .56 if kind != 'archer' else .74, .17, .235); sleeve(pd, .8, 1.95, .055, .043)
         if kind == 'archer': g['cloth'].d = np.minimum(cl.d, 9); torso(le, .02); le.box((0, 1.5, 0), (.4, .07, .3), .01, .02, op='cut')
         # surcoat hem in bone, bronze-browed helm over a mail coif
         hem = np.maximum(cl.d - .004, 0); y = cl.lo[1] + cl.vox * np.arange(cl.n[1]); lowy = .56 if kind != 'archer' else .74; c2.d = np.where(((y > lowy - .1) & (y < lowy + .045))[None, :, None], cl.d - .003, 9).astype(np.float32)
@@ -47,15 +51,19 @@ def body(army, kind):
             mt.path([((0, 1.715, -.008), .112), ((0, 1.80, -.014), .088), ((0, 1.90, -.03), .04), ((0, 1.955, -.045), .012)], .05); mt.box((0, 1.60, 0), (.3, .09, .3), .001, .005, op='cut'); tr.ell((0, 1.713, -.008), (.121, .024, .124), .01); tr.box((0, 1.67, .114), (.011, .042, .007), .004, .008); tr.cone((0, 1.71, .118), (0, 1.95, -.035), .011, .006, .008)
             both(lambda m: (mt.ell(SH * m + A(.012 * m[0], .02, 0), (.092, .075, .095), .02), mt.ell(SH * m + A(.03 * m[0], -.035, 0), (.082, .065, .088), .012), mt.path([(mix(EL, WR, .25) * m, .055), (mix(EL, WR, .95) * m, .047)], .02), le.ell(HA * m + A(0, .002, .008), (.038, .053, .05), .015)))
     else:
-        torso(pd, .022); sleeve(pd, 0, 1.92, .088, .054); skirt(pd, 1.02, .68 if kind != 'swordsman' else .62, .178, .222)
+        torso(pd, .022); sleeve(pd, 0, 1.92, .078, .052); skirt(pd, 1.02, .68 if kind != 'swordsman' else .62, .178, .222)
         cl.cone((0, 1.45, -.005), (0, 1.53, 0), .15, .088, .04); cl.ell((0, 1.42, 0), (.225, .075, .15), .04); cl.ell((0, 1.655, -.02), (.097, .118, .105), .03); cl.ell((0, 1.655, .112), (.06, .085, .075), .012, op='cut')            # hood and shoulder cape
         if kind == 'swordsman': torso(ml, .03, 0); skirt(ml, 1.04, .82, .185, .212); sleeve(ml, 0, .75, .098, .09); both(lambda m: (le.path([(mix(EL, WR, .2) * m, .062), (mix(EL, WR, .95) * m, .052)], .02), le.ell(HA * m + A(0, .002, .008), (.038, .053, .05), .015)))
         if kind == 'spearman': c2.ell((0, 1.24, .02), (.12, .26, .128), .02); c2.box((0, .82, .152), (.105, .16, .022), .01, .03); c2.box((0, 1.52, 0), (.4, .08, .3), .01, .02, op='cut')
         if kind != 'archer': mt.ell((0, 1.735, -.012), (.112, .085, .118), .02); mt.box((0, 1.64, 0), (.3, .08, .3), .001, .004, op='cut'); mt.ell((0, 1.722, -.008), (.188, .011, .198), .025); tr.ell((0, 1.742, -.012), (.115, .01, .12), .005); tr.cone((0, 1.81, -.012), (0, 1.83, -.012), .012, .008, .01)
         else: cl.cone((0, 1.75, -.06), (0, 1.62, -.17), .055, .02, .05)
     # legs, boots
-    both(lambda m: (pd.path([(HI * m, .098), (mix(HI, KN, .5) * m, .083), (KN * m, .062)], .03), pd.path([(KN * m, .062), (mix(KN, AN, .35) * m + A(0, 0, -.018), .061), (AN * m, .045)], .03), le.path([(mix(KN, AN, .28) * m + A(0, 0, -.012), .068), (mix(KN, AN, .5) * m + A(0, 0, -.012), .064), (AN * m, .052)], .02), le.path([(AN * m + A(0, -.045, -.02), .046), (TO * m + A(0, .012, -.03), .045), (TO * m + A(0, .004, .035), .034)], .03), le.cone(mix(KN, AN, .28) * m + A(0, 0, -.012), mix(KN, AN, .31) * m + A(0, 0, -.012), .074, .074, .01)))
+    both(lambda m: (pd.path([(HI * m, .082), (mix(HI, KN, .5) * m, .079), (KN * m, .062)], .03), pd.path([(KN * m, .062), (mix(KN, AN, .35) * m + A(0, 0, -.018), .061), (AN * m, .045)], .03), le.path([(mix(KN, AN, .28) * m + A(0, 0, -.012), .068), (mix(KN, AN, .5) * m + A(0, 0, -.012), .064), (AN * m, .052)], .02), le.path([(AN * m + A(0, -.045, -.02), .046), (TO * m + A(0, .012, -.03), .045), (TO * m + A(0, .004, .035), .034)], .03), le.cone(mix(KN, AN, .28) * m + A(0, 0, -.012), mix(KN, AN, .31) * m + A(0, 0, -.012), .074, .074, .01)))
     if kind == 'swordsman': both(lambda m: (mt.ell(KN * m + A(0, 0, .035), (.062, .07, .055), .02), mt.path([(mix(KN, AN, .2) * m + A(0, 0, .012), .062), (mix(KN, AN, .85) * m + A(0, 0, .004), .05)], .02)))
+    def folds(v, y0, y1, amp, n, seed):
+        x, y, z = [v.lo[i] + v.vox * np.arange(v.n[i]) for i in range(3)]; X, Y, Z = np.meshgrid(x, y, z, indexing='ij', sparse=True); a = np.arctan2(X, Z); w = sstep(y0, y1, Y) * (np.hypot(X, Z) > .1); v.d += (amp * w * (np.sin(n * a + 1.7 * np.sin(2 * a + seed) + 1.2 * (Y - y1)) + .45 * np.sin(2.3 * n * a + seed + 3 * Y))).astype(np.float32) * (v.d < 1)
+    folds(cl, .98, .62, .013, 9, 1.0) if W else (folds(pd, .96, .7, .010, 7, 2.0), folds(c2, .96, .7, .010, 7, 2.0)); folds(ml, .98, .62, .013, 9, 1.0) if W else folds(ml, .98, .7, .010, 7, 2.0)
+    if W: hem_ = (cl.lo[1] + cl.vox * np.arange(cl.n[1])); lowy = .56 if kind != 'archer' else .74; keep = c2.d.copy(); band = ((hem_ > lowy - .1) & (hem_ < lowy + .045))[None, :, None]; c2.d = np.where(band, cl.d - .003, np.where(hem_[None, :, None] < 1.0, 9, keep)).astype(np.float32)
     # belt, straps, pouches
     le.ell((0, 1.045, .003), (.187 + .016 * (not W), .024, .142 + .016 * (not W)), .005); tr.box((0, 1.045, .146 + .014 * (not W)), (.024, .022, .007), .004, .004); le.box((-.15, .985, .1), (.036, .042, .024), .014, .012); le.box((.12, .99, -.125), (.045, .035, .025), .014, .012)
     if kind == 'archer':
@@ -108,12 +116,12 @@ def paint_body(g, vol, p, n, S, army, kind):
         th = np.arctan2(p[:, 0], p[:, 2]); D = np.stack([g[m].at(p) for m in MATS], 1); D[:, MATS.index('trim')] -= .003; D[:, MATS.index('metal')] -= .002; mid = D.argmin(1); h = .0012 * noise(p, 40, 3); arm = (np.abs(p[:, 0]) > .215) & (p[:, 1] > .85); x = np.where(arm, p[:, 2], th * .16)
         ml = mid == MATS.index('mail'); q = np.sin(x * 2 * np.pi / .0115 + (np.floor(p[:, 1] / .0085) % 2) * np.pi) * np.sin(p[:, 1] * np.pi / .0085) ; h = np.where(ml, .0022 * np.abs(q) + .004 * noise(p, 7, 2), h); pd = mid == MATS.index('pad'); torso_ = p[:, 1] > .55; qx = np.abs(np.sin(np.where(arm, p[:, 1] * 1.0, th * .17) * np.pi / .034)); h = np.where(pd & torso_, .007 * np.sqrt(qx) + .003 * noise(p, 18, 2), np.where(pd, .009 * noise(p * [1, 2.2, 1], 9, 3), h))
         for m, a in (('cloth', .012), ('cloth2', .009)): fold = noise(np.stack([th * 1.4, p[:, 1] * .55, 0 * th], 1), 5, 3); h = np.where(mid == MATS.index(m), a * (fold + .5 * noise(p, 12, 2)) + .0016 * noise(p, 55, 2), h)
-        h = np.where(mid == MATS.index('leather'), .003 * noise(p, 30, 4), h); h = np.where((mid == MATS.index('metal')), .0035 * noise(p, 16, 3), h); return np.where(mid == MATS.index('hair'), .005 * noise(p * [3, .5, 3], 26, 2), h)
+        h = np.where(mid == MATS.index('leather'), .003 * noise(p, 30, 4), h); h = np.where((mid == MATS.index('metal')), .0035 * noise(p, 16, 3), h); return np.where(mid == MATS.index('hair'), .006 * noise(p * [3, .45, 3], 42, 2), h)
     c *= mix(.62, 1.35, N1)[:, None] * mix(.8, 1.2, N3)[:, None]; h = height(p)
     ml, mt, tr, le, pd, sk = map(is_, ('mail', 'metal', 'trim', 'leather', 'pad', 'skin')); c[ml] = A(.20, .20, .205) * mix(.35, 1.4, sat((h[ml] - .001) / .004))[:, None] * mix(.7, 1.2, N1[ml])[:, None]; ro[ml] = .46; me[ml] = .85; me[mt] = me[tr] = 1; rust = sstep(.52, .72, N1 * .6 + N2 * .4) * (.9 if army == 'levy' else .35); ro[mt | tr] = mix(.30, .62, N2)[mt | tr] + .25 * rust[mt | tr]; both_ = mt | tr; c[both_] = mix(c[both_], A(.16, .062, .028), (rust[both_] * .75)[:, None]); me[both_] *= 1 - .6 * rust[both_]; ro[le] = mix(.5, .8, N2[le])
     qx = np.abs(np.sin(np.where((np.abs(p[:, 0]) > .215) & (p[:, 1] > .85), p[:, 1], th * .17) * np.pi / .034)); c[pd & (p[:, 1] > .55)] *= mix(.45, 1.05, sat(qx * 2.2))[pd & (p[:, 1] > .55)][:, None]; c[pd & (p[:, 1] < .7)] *= .62
     # face: eyes, lips, flush, stubble
-    e = np.minimum(np.linalg.norm(p - A(.03, 1.668, .098), axis=1), np.linalg.norm(p - A(-.03, 1.668, .098), axis=1)); ex = np.minimum(np.hypot(p[:, 0] - .03, p[:, 1] - 1.668), np.hypot(p[:, 0] + .03, p[:, 1] - 1.668)); fr = sk & (p[:, 2] > .08); ax_, ay_ = np.abs(np.abs(p[:, 0]) - .03), p[:, 1] - 1.6675; lid = .0052 * np.sqrt(sat(1 - (ax_ / .0125) ** 2)); wh = fr & (np.abs(ay_) < lid); c[wh] = A(.36, .32, .28); c[wh & (ex < .0052)] = A(.05, .04, .028); c[fr & (np.abs(ay_ - lid) < .0016) & (ax_ < .0135)] *= .3; ro[wh] = .25; soc = np.exp(-(e / .02) ** 2); c[sk & ~wh] *= mix(1, .68, soc[sk & ~wh])[:, None]; brow = fr & (np.abs(p[:, 1] - 1.688 + .15 * np.abs(np.abs(p[:, 0]) - .03)) < .0055) & (np.abs(np.abs(p[:, 0]) - .031) < .021); c[brow] = A(*S['hair']) * .8; lp = np.exp(-((p[:, 1] - 1.609) / .007) ** 2 - (p[:, 0] / .022) ** 2) * fr; c = mix(c, A(.30, .11, .09), (.7 * lp)[:, None]); ro[sk] = np.minimum(ro[sk], .55); c[sk] *= mix(.8, 1.12, N2[sk])[:, None]
+    e = np.minimum(np.linalg.norm(p - A(.03, 1.668, .098), axis=1), np.linalg.norm(p - A(-.03, 1.668, .098), axis=1)); ex = np.minimum(np.hypot(p[:, 0] - .03, p[:, 1] - 1.668), np.hypot(p[:, 0] + .03, p[:, 1] - 1.668)); fr = sk & (p[:, 2] > .08); ax_, ay_ = np.abs(np.abs(p[:, 0]) - .031), p[:, 1] - 1.6672; lid = .0052 * np.sqrt(sat(1 - (ax_ / .0125) ** 2)); wh = fr & (np.abs(ay_) < lid); c[wh] = A(.36, .32, .28); c[wh & (ex < .0052)] = A(.05, .04, .028); c[fr & (np.abs(ay_ - lid) < .0016) & (ax_ < .0135)] *= .3; ro[wh] = .25; soc = np.exp(-(e / .02) ** 2); c[sk & ~wh] *= mix(1, .68, soc[sk & ~wh])[:, None]; brow = fr & (np.abs(p[:, 1] - 1.688 + .15 * np.abs(np.abs(p[:, 0]) - .03)) < .0055) & (np.abs(np.abs(p[:, 0]) - .031) < .021); c[brow] = (c * .35 + A(*S['hair']) * .5)[brow]; lp = np.exp(-((p[:, 1] - 1.6105) / .008) ** 2 - (p[:, 0] / .022) ** 2) * fr; c = mix(c, A(.30, .11, .09), (.7 * lp)[:, None]); ro[sk] = np.minimum(ro[sk], .55); c[sk] *= mix(.82, 1.1, N2[sk])[:, None]; flush = (np.exp(-((np.abs(p[:, 0]) - .042) / .018) ** 2 - ((p[:, 1] - 1.642) / .018) ** 2) + np.exp(-(p[:, 0] / .014) ** 2 - ((p[:, 1] - 1.642) / .012) ** 2)) * sk * (p[:, 2] > .03); c *= mix(np.ones(3), A(1.12, .80, .76), (.8 * flush.clip(0, 1))[:, None]); dirt = sstep(.52, .7, N1) * sk; c = mix(c, A(.16, .11, .075), (.35 * dirt)[:, None])
     # badge on the surcoat, wet and muddy hems
     if army == 'wardens' and kind != 'archer': b = emblem(army, p[:, 0] / .13, (p[:, 1] - 1.27) / .13); on = is_('cloth') & (p[:, 2] > 0); c = mix(c, A(*S['cloth2']) * mix(.75, 1.1, N2)[:, None], (b * on)[:, None])
     if army == 'levy' and kind == 'spearman': b = emblem(army, p[:, 0] / .11, (p[:, 1] - 1.26) / .11); on = is_('cloth2') & (p[:, 2] > 0); c = mix(c, A(*S['cloth']) * .8, (b * on)[:, None])
@@ -156,9 +164,26 @@ def clips_for(kind, rig):
         p = {}; base(p, 0); w, h = ss(0, .32, x) * (1 - ss(.36, .52, x)), ss(.34, .5, x) * (1 - ss(.66, 1, x)); stand(p, .10, .4 + 1.6 * h); arms(p)
         if kind == 'swordsman': p['armAR'] = rot(-.05 * (1 - w - h) - 2.35 * w - 1.05 * h, 0, .16 * (1 - h) + .35 * h); p['armBR'] = rot(-.75 * (1 - w - h) - 1.25 * w - .22 * h); p['handR'] = rot(-.15 - .5 * w + .85 * h); p['chest'] = rot(-.10 * w + .22 * h, -.35 * w + .42 * h); p['spine'] = rot(-.06 * w + .16 * h, -.15 * w + .2 * h)
         elif kind == 'spearman': l = max(w, h); p['armAR'] = rot(-.12 * (1 - l) + .55 * w - 1.02 * h, 0, .16); p['armBR'] = rot(-1.38 * (1 - l) - 1.1 * w - .55 * h, 0, .12 * (1 - l)); p['handR'] = rot(.1 * (1 - l) + .55 * w + 1.57 * h if l < .99 else .55 * w + 1.57 * h); p['chest'] = rot(.12 * h, -.32 * w + .38 * h); p['spine'] = rot(.05 * w + .2 * h, -.12 * w + .2 * h)
-        else:
-            r = ss(0, .22, x) * (1 - ss(.86, 1, x)); dr = ss(.2, .55, x) * (1 - ss(.66, .69, x)); p['chest'] = rot(0, -.95 * r); p['spine'] = rot(-.03 * r, -.35 * r); p['head'] = rot(0, 1.0 * r); p['neck'] = rot(0, .28 * r); p['armAL'] = qmul(rot(0, 1.3 * r), rot(-.35 * (1 - r) - 1.62 * r, 0, -.16 * (1 - r) - .33 * r)); p['armBL'] = rot(-.75 * (1 - r) - .04 * r, .3 * (1 - r)); p['armAR'] = qmul(rot(0, 1.3 * r - 1.25 * dr), rot(.05 * (1 - r) - 1.5 * r, 0, .16)); p['armBR'] = qmul(rot(0, .35 * r + 1.9 * dr), rot(-.35 * (1 - r) - .15 * r))
+        else: return shoot(x)
         return p, (0, -.02 - .07 * h, .0 + .16 * h)
+    BL = {k: nrm(b - a) for k, a, b in (('armAL', SH, EL), ('armBL', EL, WR))}; BL.update({k[:-1] + 'R': d * A(-1, 1, 1) for k, d in list(BL.items())}); qr = lambda q, v: qmul(qmul(q, np.r_[v, 0]), q * A(-1, -1, -1, 1))[:3]; inv = lambda q: q * A(-1, -1, -1, 1)
+    def fk(p, j):
+        ch = []; i = rig[j]
+        while i >= 0: ch.append(i); i = rig.par[i]
+        q, x = rot(), A(0, 0, 0)
+        for i in ch[::-1]: x = x + qr(q, rig.pos[i] - (rig.pos[rig.par[i]] if rig.par[i] >= 0 else 0)); q = qmul(q, p.get(rig.names[i], rot()))
+        return x, q
+    def between(a, b): h = np.r_[np.cross(a, b), 1 + a @ b]; return h / np.linalg.norm(h)
+    def slerp(a, b, t): b = b if a @ b >= 0 else -b; q = a * (1 - t) + b * t; return q / np.linalg.norm(q)
+    def point(p, j, d, t):       # swing a limb bone so it lies along d in the soldier's own space
+        q = fk(p, rig.names[rig.par[rig[j]]])[1]; p[j] = slerp(p.get(j, rot()), between(BL[j], nrm(qr(inv(q), nrm(d)))), t)
+    def reach(p, side, to, hint, t):
+        s = fk(p, 'armA' + side)[0]; a, b = np.linalg.norm(EL - SH), np.linalg.norm(HA - EL); v = to - s; L = min(np.linalg.norm(v), (a + b) * .995); v = nrm(v); k = (a * a + L * L - b * b) / (2 * L); hp = nrm(hint - v * (hint @ v)); e = s + v * k + hp * math.sqrt(max(a * a - k * k, 0)); point(p, 'armA' + side, e - s, t); point(p, 'armB' + side, s + v * L - fk(p, 'armB' + side)[0], t)
+    def shoot(x):
+        p = {}; r_ = ss(0, .2, x) * (1 - ss(.84, 1, x)); dr = ss(.26, .56, x) * (1 - ss(.665, .69, x)); fol = ss(.665, .70, x) * (1 - ss(.74, .84, x)); base(p, 0); stand(p, .13, .5); arms(p); lower = {'armAL': rot(0, 0, -SPREAD), 'armAR': rot(0, 0, SPREAD)}; [p.__setitem__(k, qmul(p[k], q)) for k, q in lower.items()]
+        p['hips'] = rot(0, -.45 * r_); p['spine'] = rot(-.03 * dr, -.35 * r_); p['chest'] = rot(-.02 * dr, -.42 * r_); p['neck'] = rot(0, .5 * r_); p['head'] = rot(.04 * dr, .68 * r_); p['legAL'] = rot(-.2 * r_ - .08, .2 * r_, .09 + .05 * r_); p['legAR'] = rot(.16 * r_ - .08, -.25 * r_, -.09 - .05 * r_)
+        point(p, 'armAL', A(.10, .02, 1), r_); point(p, 'armBL', A(.0, .03, 1), r_); q = fk(p, 'armBL')[1]; M = A(1, 0, 0), A(0, 0, -1), A(0, 1, 0)      # limbs upright, string towards the archer
+        full = np.array([-.70710678, 0, 0, .70710678]); p['handL'] = slerp(rot(), qmul(inv(q), full), r_); h = fk(p, 'handL')[0]; face = fk(p, 'head')[0] + A(-.03, .0, .06); grip = h + A(0, .0, -.16); reach(p, 'R', mix(grip, face, dr) + A(-.05, .03, -.10) * fol, A(-.75, .25, -.6), r_); return p, (0, -.03 * r_, 0)
     def block(x): p = {}; e = math.sin(math.pi * x) ** .5 if x < 1 else 0; base(p, 0); stand(p, .10, .8); arms(p); p['armAL'] = rot(-.42 - .75 * e, 0, .10 + .1 * e); p['armBL'] = rot(-1.12 - .25 * e, -1.05, 0); p['spine'] = rot(.12 * e); p['head'] = rot(.08 * e); return p, (0, -.03 - .06 * e, 0)
     def hit(x): p = {}; e = math.sin(math.pi * min(1, x * 1.6)) ** 2 if x < .625 else 0; base(p, 0); stand(p, .10, .3 - .8 * e); arms(p); p['chest'] = rot(-.24 * e, .30 * e); p['spine'] = rot(-.16 * e, .15 * e); p['head'] = rot(.22 * e, -.25 * e, .12 * e); p['armAR'] = rot(-.05 + .35 * e, 0, .16 - .35 * e); return p, (0, -.02 - .05 * e, -.14 * e)
     def die(x): p = {}; e = ss(.05, .75, x); k = ss(0, .35, x); base(p, 0); arms(p); p['hips'] = rot(-1.45 * e, .25 * e, 0); p['spine'] = rot(-.12 * k * (1 - e) + .05 * e); p['head'] = rot(-.2 * e, .5 * e); p['armAR'] = rot(-.3 * k, 0, -.9 * e); p['armAL'] = rot(-.42 * (1 - e), 0, .10 + .7 * e); p['armBL'] = rot(-1.12 * (1 - e) - .3 * e, -1.05 * (1 - e)); p['armBR'] = rot(-.4); p['legAL'] = rot(-.7 * k * (1 - e) - .25 * e, 0, .12 * e); p['legBL'] = rot(1.2 * k * (1 - e) + .5 * e); p['legAR'] = rot(-.5 * k * (1 - e), 0, -.15 * e); p['legBR'] = rot(1.0 * k * (1 - e) + .1 * e); return p, (0, -.30 * k * (1 - e) - .85 * e, -.35 * e)
@@ -172,9 +197,15 @@ def clips_for(kind, rig):
     drop = {'armAL': rot(0, 0, -SPREAD), 'armAR': rot(0, 0, SPREAD)}
     for nm, dur, fn, loop in (('Idle', 3, idle, 1), ('Walk', 1.05, walk, 1), ('Run', .7, run, 1), ('Attack', 2.4 if kind == 'archer' else 1.15, attack, 0), ('Block', .8, block, 0), ('Hit', .6, hit, 0), ('Death', 1.5, die, 0), ('Cheer', 1.6, cheer, 1)):
         n = int(round(dur * FPS)); t = np.linspace(0, dur, n + 1); R = {k: [] for k in rig.names}; T = []
-        for i in range(n + 1): p, o = fn((i / n) % 1 if loop else i / n); p.update({k: qmul(p.get(k, rot()), q) for k, q in drop.items()}); x_ = i / n; level(p, A(-.05, 1, .10), ss(.05, .3, x_) * (1 - ss(.7, 1, x_)) if nm == 'Attack' else 0) if kind == 'spearman' and nm != 'Death' else None; [R[k].append(p.get(k, rot())) for k in rig.names]; T.append(rig.pos[0] + A(*o))
+        for i in range(n + 1): p, o = fn((i / n) % 1 if loop else i / n); (kind == 'archer' and nm == 'Attack') or p.update({k: qmul(p.get(k, rot()), q) for k, q in drop.items()}); x_ = i / n; level(p, A(-.05, 1, .10), ss(.05, .3, x_) * (1 - ss(.7, 1, x_)) if nm == 'Attack' else 0) if kind == 'spearman' and nm != 'Death' else None; [R[k].append(p.get(k, rot())) for k in rig.names]; T.append(rig.pos[0] + A(*o))
         out.append((nm, t, {k: v for k, v in R.items() if max(1 - abs(q[3]) for q in v) > 1e-6}, dict(hips=T)))
     return out
+
+def main(v, f):
+    """Faces of the pieces large enough to matter at a distance."""
+    import scipy.sparse as sp
+    n, l = sp.csgraph.connected_components(sp.coo_matrix((np.ones(len(f) * 2), (f[:, [0, 1]].T.ravel(), f[:, [1, 2]].T.ravel())), shape=(len(v),) * 2), directed=False); c = np.bincount(l[f[:, 0]], minlength=n); return c[l[f[:, 0]]] > .04 * len(f)
+def compact(v, f): u, i = np.unique(f, return_inverse=True); return v[u], i.reshape(-1, 3)
 
 def build(army, out, size=2048):
     T0 = time.time(); S = ARMY[army]; rig = Rig(); [rig.add(*j) for j in JOINTS]; P = lambda n: rig.pos[rig[n]]; half = size // 2; col = np.zeros((size, size, 3)); nm = np.zeros((size, size, 3)); nm[..., 2] = 1; orm = np.ones((size, size, 3)) * [1, .8, 0]; models = {}; info = []
@@ -201,7 +232,7 @@ def build(army, out, size=2048):
         ms = []; tri = {}
         for i, (cnt, d) in enumerate(((None, GEAR), *LODS)):
             gm = Mesh(); gear(army, kind, gm, rig, uvq, d)
-            if cnt: fv, ff, fu = lod(v, f, uv, max(cnt - gm.tris(), 30), False); ix = cKDTree(v).query(fv)[1]; fN, fW = N[ix], W[ix]
+            if cnt: big = np.ones(len(f), bool) if cnt > 1000 else main(v, f); fv, ff, fu = lod(*compact(v, f[big]), uv[big], max(cnt - gm.tris(), 30), False); ix = cKDTree(v).query(fv)[1]; fN, fW = N[ix], W[ix]
             else: fv, ff, fu, fN, fW = v, f, uv, N, W
             key = np.c_[ff.reshape(-1), np.round(fu.reshape(-1, 2) * 16384)]; _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); vi = ff.reshape(-1)[first]; J, w = top4(fW[vi], list(range(len(rig.names))), len(rig.names)); M = Mesh(); M.add(fv[vi], fN[vi], fu.reshape(-1, 2)[first], inv.reshape(-1, 3), J, w); gm = Mesh(); gear(army, kind, M, rig, uvq, d); ms.append((f'lod{i}', M, 0)); tri[f'lod{i}'] = M.tris()
         fn = f'{army}_{kind}.glb'; write_glb(os.path.join(out, fn), ms, rig, clips_for(kind, rig), [dict(name=army)]); info.append(dict(file=fn, atlas=[f'{army}_color.jpg', f'{army}_normal.jpg', f'{army}_orm.jpg'], triangles=tri, joints=len(rig.names), clips=['Idle', 'Walk', 'Run', 'Attack', 'Block', 'Hit', 'Death', 'Cheer'], walkSpeed=1.45, runSpeed=3.9)); print(kind, tri, flush=True)
