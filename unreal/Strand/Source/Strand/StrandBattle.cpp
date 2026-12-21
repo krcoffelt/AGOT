@@ -147,7 +147,7 @@ void AStrandBattle::BuildArmies()
 	for (int32 S = 0; S < 2; ++S)
 	{
 		if (!StrandAssets::LoadRig(this, FString(DragonFiles[S]) + TEXT(".sanim"), DragonRigs[S])) continue; Keep.Add(DragonRigs[S].Bones);
-		for (int32 Q = 0; Q < 2; ++Q) { UMaterialInstanceDynamic* M = Skinned(FString(S ? TEXT("Rust") : TEXT("Pale")) + (Q ? TEXT("_WingSkin") : TEXT("_Hide")), DragonRigs[S], Q == 1); UStaticMesh* Mesh = StrandAssets::LoadMesh(this, {FString(DragonFiles[S]) + (Q ? TEXT("_wingskin.smesh") : TEXT("_hide.smesh"))}, M); Keep.Add(Mesh); MakePool(DragonPools[S][Q], Mesh, M, 1, true)->SetBoundsScale(3.f); }
+		for (int32 Q = 0; Q < 2; ++Q) { const FString Part = Q ? TEXT("_wingskin.smesh") : TEXT("_hide.smesh"); UMaterialInstanceDynamic* M = Skinned(FString(S ? TEXT("Rust") : TEXT("Pale")) + (Q ? TEXT("_WingSkin") : TEXT("_Hide")), DragonRigs[S], Q == 1); UStaticMesh* Mesh = StrandAssets::LoadMesh(this, {FString(DragonFiles[S]) + Part, FString(DragonFiles[S]) + TEXT("_lod1") + Part, FString(DragonFiles[S]) + TEXT("_lod2") + Part}, M); Keep.Add(Mesh); MakePool(DragonPools[S][Q], Mesh, M, 1, true)->SetBoundsScale(3.f); }
 	}
 	UStaticMesh* Rod = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")); UStaticMesh* Card = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"));
 	MakePool(ArrowPool, Rod, StrandAssets::Material(TEXT("M_StrandShaft")), FBattle::MaxArrows + MaxStuck, false); MakePool(PuffPool, Card, StrandAssets::Material(TEXT("M_StrandPuff")), MaxPuffs, false); MakePool(FlagPool, Card, StrandAssets::Material(TEXT("M_StrandFlag")), 160, true);
@@ -221,23 +221,24 @@ void AStrandBattle::DrawArmies(float)
 {
 	const FBattle& B = *Sim; struct FSet { const FStrandClip *Idle, *Walk, *Run, *Attack, *Block, *Death; } Sets[6]; for (int32 K = 0; K < 6; ++K) { const FStrandRig& R = Rigs[K]; Sets[K] = {&R.Clip(TEXT("Idle")), &R.Clip(TEXT("Walk")), &R.Clip(TEXT("Run")), &R.Clip(TEXT("Attack")), &R.Clip(TEXT("Block")), &R.Clip(TEXT("Death"))}; }
 	const FVector Forward = Camera->GetForwardVector(); const float CosHalf = FMath::Cos(FMath::DegreesToRadians(FMath::Min(80.f, Camera->FieldOfView * 0.5f + 12.f)));
-	auto Rows = [&](const FSet& S, float StridePhase, float Amp, float Attack, float Dead, float Ready, float Seed, float& A, float& C, float& Mix)
+	// the archers' clip looses its arrow about two thirds through, and the battle looses at the start of the attack, so theirs plays from the release
+	auto Rows = [&](const FSet& S, bool bBow, float StridePhase, float Amp, float Attack, float Dead, float Ready, float Seed, float& A, float& C, float& Mix)
 	{
 		const float Stride = FMath::Frac(StridePhase / UE_TWO_PI), Breath = FMath::Frac(Clock / S.Idle->Seconds + Seed * 7.f); A = S.Idle->Row(Breath); C = A; Mix = 0.f;
 		if (Dead > 0.f) { C = S.Death->Row(Dead); Mix = FMath::Min(1.f, Dead * 5.f); return; }
-		if (Attack > 0.f) { if (Amp > 0.15f) A = S.Walk->Row(Stride); C = S.Attack->Row(Attack); Mix = FMath::Min(1.f, FMath::Min(Attack, 1.f - Attack) * 7.f); return; }
+		if (Attack > 0.f) { if (Amp > 0.15f) A = S.Walk->Row(Stride); C = S.Attack->Row(bBow ? FMath::Lerp(0.6f, 1.f, Attack) : Attack); Mix = FMath::Min(1.f, FMath::Min(Attack, 1.f - Attack) * 7.f); return; }
 		if (Amp > 0.6f) { A = S.Walk->Row(Stride); C = S.Run->Row(Stride); Mix = FMath::GetRangePct(0.6f, 0.95f, FMath::Min(0.95f, Amp)); } else if (Amp > 0.02f) { C = S.Walk->Row(Stride); Mix = FMath::Min(1.f, Amp / 0.35f); } else if (Ready > 0.05f) { C = S.Block->Row(0.35f); Mix = Ready * 0.6f; }
 	};
 	for (int32 I = 0; I < B.Count; ++I)
 	{
 		if (B.Out[I]) continue; const FVector Spot = ToUnreal(B.X[I], B.Y[I], B.Z[I]), To = Spot - Eye; const float Far = float(To.Size()) / 100.f;
 		if (Far > 25.f && FVector::DotProduct(To, Forward) < To.Size() * CosHalf) continue;      // behind the view; the near ring stays for its shadows
-		const int32 Kind = B.Side[I] * 3 + B.Arm[I], Lod = Far < LodRange[0] ? 0 : Far < LodRange[1] ? 1 : Far < LodRange[2] ? 2 : 3; float A, C, Mix; Rows(Sets[Kind], B.Phase[I], B.Amp[I], B.Attack[I], B.Dead[I], B.Ready[I], B.Seed[I], A, C, Mix); ShowSoldier(Kind, Lod, Spot, B.Yaw[I], A, C, Mix, B.Seed[I], 0.f);
+		const int32 Kind = B.Side[I] * 3 + B.Arm[I], Lod = Far < LodRange[0] ? 0 : Far < LodRange[1] ? 1 : Far < LodRange[2] ? 2 : 3; float A, C, Mix; Rows(Sets[Kind], B.Arm[I] == Bow, B.Phase[I], B.Amp[I], B.Attack[I], B.Dead[I], B.Ready[I], B.Seed[I], A, C, Mix); ShowSoldier(Kind, Lod, Spot, B.Yaw[I], A, C, Mix, B.Seed[I], 0.f);
 	}
 	if (Fighter && Phase != EStrandPhase::Menu)
 	{
-		const FFighter& F = *Fighter; const int32 Kind = F.Hero.Side * 3 + int32(F.Hero.Kind); const FSet& S = Sets[Kind]; float A, C, Mix; Rows(S, F.Phase, F.Amp, F.Attack, F.Dead, 0.3f, 0.42f, A, C, Mix);
-		if (F.Dead <= 0.f && F.Draw > 0.f) { C = S.Attack->Row(F.Draw * 0.5f); Mix = FMath::Min(1.f, F.Draw * 4.f); } else if (F.Dead <= 0.f && F.Guard > 0.05f) { C = S.Block->Row(0.5f); Mix = F.Guard; } ShowSoldier(Kind, 0, At(F.Pos), F.Yaw, A, C, Mix, 2.f, F.Hurt);      // a seed of 2 marks the player: the material gives them a clean, brighter coat
+		const FFighter& F = *Fighter; const int32 Kind = F.Hero.Side * 3 + int32(F.Hero.Kind); const FSet& S = Sets[Kind]; float A, C, Mix; Rows(S, F.Hero.Kind == EHeroKind::Bow, F.Phase, F.Amp, F.Attack, F.Dead, 0.3f, 0.42f, A, C, Mix);
+		if (F.Dead <= 0.f && F.Draw > 0.f) { C = S.Attack->Row(F.Draw * 0.62f); Mix = FMath::Min(1.f, F.Draw * 4.f); } else if (F.Dead <= 0.f && F.Guard > 0.05f) { C = S.Block->Row(0.5f); Mix = F.Guard; } ShowSoldier(Kind, 0, At(F.Pos), F.Yaw, A, C, Mix, 2.f, F.Hurt);      // a seed of 2 marks the player: the material gives them a clean, brighter coat
 	}
 	for (auto& Kind : Soldiers) for (FStrandPool& P : Kind) P.Flush();
 	int32 Id = 0; for (const FCompany& U : B.Companies) { ++Id; if (U.State >= EState::Rout) continue; const float D[6] = {float(U.Side), Id * 0.37f, 0, 0, 0, 0}; FlagPool.Add(ToUnreal(U.X, HeightAt(U.X, U.Z) + 3.4f, U.Z), D, FRotator(0.f, 25.f, 90.f).Quaternion(), FVector(1.5f, 2.1f, 1.f)); } FlagPool.Flush();

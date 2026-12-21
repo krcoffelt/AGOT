@@ -75,7 +75,7 @@ def main():
                 verts.append(np.hstack([v, g.get(a['NORMAL']), g.get(a['TEXCOORD_0']), j, w, c]).astype('<f4')); faces.append(g.get(p['indices'])[:, 0].astype('<u4') + base); base += n
             verts, faces = np.vstack(verts), np.concatenate(faces); assert np.isfinite(verts).all() and faces.max() < len(verts)
             (out / f"{name}_{node['name']}.smesh").write_bytes(b'SMSH' + struct.pack('<II', len(verts), len(faces)) + verts.tobytes() + faces.tobytes())
-        if not skin: continue
+        if not skin or not g.j.get('animations') or '_lod' in name: continue      # lighter copies of a dragon move with the full one's clips
         joints = skin['joints']; inverse = g.get(skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1); head, rows, first = [], [], 0
         for anim in g.j['animations']:
             length = max(float(g.get(s['input']).max()) for s in anim['samplers']); count = max(2, round(length * FPS) + 1); world = pose(g, anim, np.linspace(0, length, count))
