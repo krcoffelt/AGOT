@@ -1,4 +1,4 @@
-# The Battle of Gullmarch Strand (Unreal Engine 5.8)
+# The Battle of Gullmarch Strand (Unreal Engine 5.9)
 
 An original battle: 21,000 soldiers simulated one by one, two armies, eight playable people, two dragons and a rising tide.
 
@@ -6,7 +6,7 @@ An original battle: 21,000 soldiers simulated one by one, two armies, eight play
 
 ## First run (Windows)
 
-1. Install Unreal Engine 5.8 and Visual Studio 2022 with "Game development with C++".
+1. Install Unreal Engine 5.9 and Visual Studio 2026 with "Desktop development with C++", "Game development with C++", and the MSVC v14.50 build tools and Windows 11 SDK 10.0.26100 under Individual components. Unreal 5.9 does not support the 14.51 tools.
 2. Right-click `Strand.uproject`, choose "Generate Visual Studio project files", then open it and accept the offer to build.
 3. The first time, the editor imports the textures and makes the materials (`Content/Python/init_unreal.py`). Wait for "ready" in the Output Log.
 4. Press Play. The map is empty on purpose: the game builds the battlefield itself.

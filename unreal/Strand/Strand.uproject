@@ -1,6 +1,6 @@
 {
 	"FileVersion": 3,
-	"EngineAssociation": "5.8",
+	"EngineAssociation": "5.9",
 	"Category": "Games",
 	"Description": "The Battle of Gullmarch Strand",
 	"Modules": [ { "Name": "Strand", "Type": "Runtime", "LoadingPhase": "Default" } ],
