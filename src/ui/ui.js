@@ -28,6 +28,7 @@ export class UI {
       <div class="menu-bottom">
         <div class="tod"><span>Time of day</span><button data-t="7.1" class="on">Dawn</button><button data-t="11">Day</button><button data-t="17.25">Dusk</button><button data-t="22.5">Night</button></div>
         <button class="cta" id="fly">Take Flight</button>
+        <a class="battle-link" href="/battle.html">Fight the Battle of Gullmarch Strand</a>
         <div class="keys">Mouse looks and steers · <b>↑ ↓</b> climb / dive · <b>A D</b> turn · <b>W</b> faster · <b>S</b> brake / land · <b>Shift</b> surge · <b>Space</b> dragonfire · <b>M</b> map</div>
       </div>
       <button class="credits-link" id="credits-open">Credits</button>
