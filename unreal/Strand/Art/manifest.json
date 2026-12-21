@@ -85,7 +85,9 @@
   {
    "file": "dragon_pale.glb",
    "triangles": {
-    "lod0": 192286
+    "lod0": 192286,
+    "lod1": 58004,
+    "lod2": 16042
    },
    "joints": 54,
    "clips": [
@@ -136,9 +138,21 @@
    }
   },
   {
+   "file": "dragon_pale_lod1.glb",
+   "materials": [],
+   "type": "dragon"
+  },
+  {
+   "file": "dragon_pale_lod2.glb",
+   "materials": [],
+   "type": "dragon"
+  },
+  {
    "file": "dragon_rust.glb",
    "triangles": {
-    "lod0": 213656
+    "lod0": 213656,
+    "lod1": 59458,
+    "lod2": 17554
    },
    "joints": 54,
    "clips": [
@@ -189,6 +203,16 @@
    }
   },
   {
+   "file": "dragon_rust_lod1.glb",
+   "materials": [],
+   "type": "dragon"
+  },
+  {
+   "file": "dragon_rust_lod2.glb",
+   "materials": [],
+   "type": "dragon"
+  },
+  {
    "file": "levy_archer.glb",
    "atlas": [
     "levy_color.jpg",
@@ -196,7 +220,7 @@
     "levy_orm.jpg"
    ],
    "triangles": {
-    "lod0": 26000,
+    "lod0": 25998,
     "lod1": 3000,
     "lod2": 400,
     "lod3": 60
@@ -233,7 +257,7 @@
     "levy_orm.jpg"
    ],
    "triangles": {
-    "lod0": 25998,
+    "lod0": 26000,
     "lod1": 3000,
     "lod2": 400,
     "lod3": 60
@@ -383,7 +407,7 @@
     "lod0": 26000,
     "lod1": 3000,
     "lod2": 400,
-    "lod3": 140
+    "lod3": 134
    },
    "joints": 17,
    "clips": [
@@ -420,7 +444,7 @@
     "lod0": 26000,
     "lod1": 3000,
     "lod2": 400,
-    "lod3": 144
+    "lod3": 140
    },
    "joints": 17,
    "clips": [

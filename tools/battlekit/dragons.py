@@ -287,9 +287,9 @@ def build(kind, out, size=2048, tris=16000, tag=''):
     LV = [(assemble(v, f, uv, N, W, 1.0), skins(1.0))]; info = {}
     for i, (body, mem) in enumerate(LV): info[f'lod{i}'] = body.tris() + mem.tris()
     write_glb(os.path.join(out, base + '.glb'), [('hide', LV[0][0], 0), ('wingskin', LV[0][1], 1)], rig, clips, mats, dict(eye=eye.tolist(), mouth=hp(0, -.15, .95).tolist(), saddle=(Sp(1.25 if pale else 1.1) + A(0, rr(1.2) + (.32 if pale else .1), 0)).tolist()))
-    if not tag:             # far versions share the skeleton and clip names; same atlas, so they carry no textures of their own
+    # far versions share the skeleton and clip names; same atlas, so they carry no textures of their own
+    if tris:
         for i, (n_, d) in enumerate(((tris // 4, .5), (tris // 16, .34)), 1):
-            import bpy
             fv, ff, fu = lod(v, f, uv, n_); fN = N[cKDTree(v).query(fv)[1]]; fW = W[cKDTree(v).query(fv)[1]]; b_, m_ = assemble(fv, ff, fu, fN, fW, d), skins(d); info[f'lod{i}'] = b_.tris() + m_.tris(); write_glb(os.path.join(out, f'{base}_lod{i}.glb'), [('hide', b_, 0), ('wingskin', m_, 1)], rig)
     say('done', info, len(names), 'joints'); return dict(file=base + '.glb', triangles=info, joints=len(names), clips=[c_[0] for c_ in clips], materials=['hide', 'wingskin'])
 
