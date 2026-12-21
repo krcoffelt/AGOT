@@ -4,4 +4,9 @@ Intermediate/
 Saved/
 .vs/
 *.sln
-Content/Strand/
+
+# Only our own files under Content are kept. Bought and free asset packs must never reach this public repository.
+Content/*
+!Content/Python/
+!Content/StrandData/
+Content/StrandData/cast_*

@@ -15,11 +15,25 @@ An original battle: 21,000 soldiers simulated one by one, two armies, eight play
 
 - `Source/Strand/Core`: the battle, fighters and dragons in plain C++, with no engine types.
 - `Source/Strand/StrandBattle.*`: draws it all, reads the controls and moves the camera.
+- `Source/Strand/StrandCast.h`: the settings for outside characters. `StrandTroupe.*` hands them out near the camera, `StrandAnim.*` poses them and `StrandCrowdBake.cpp` makes the crowd version.
 - `Source/Strand/StrandGameMode.*`: menu, battle display, pause and result.
 - `Art`: source models. After changing them, run `python3 tools/battle/bake_unreal.py` from the repository root (needs numpy).
 - `Tests/sim_test.cpp`: run the rules without Unreal; the command is at the top of the file.
 
+## Using outside characters
+
+Characters, armour, weapons, dragons and animations from Fab, MetaHuman or elsewhere are chosen in **Project Settings > Game > Strand Cast**, with no code.
+
+1. Add the pack to the project. Git ignores everything under `Content` except our own files, so it cannot be committed by accident.
+2. Under **Moves**, make one entry for each animation set: idle, walk, run, attacks, deaths, and block and hits if there are any. The clips must be on the character's skeleton. If they are not, select them in the Content Browser and use Retarget Animations first.
+3. Under **Looks**, make one entry for each character: a Blueprint (MetaHuman), or a body with its armour parts and weapons. Give it the moves it uses and the roles it plays. The tooltips list the roles. Several looks can share a role, which mixes them through the ranks.
+4. For soldiers, also choose the crowd version: one mesh with one material and its textures. Then type `Strand.BakeCrowd` in the editor's console.
+5. Press Play. Anything that did not load is named in the Output Log.
+
+People within 25 m of the camera, 60 at most, are drawn in full. Everyone farther away is crowd, drawn from the baked files. Both limits are in Strand Cast; lower **Close Bodies** first if the frame rate falls.
+Before packaging the game, add each pack's folder to "Additional Asset Directories to Cook" in Project Settings. The baked `cast_*` files hold licensed shapes in our own format, so check each pack's license before sharing a build.
+
 ## Known gaps
 
-No sound. Playable people use their army's soldier model. Fire and dust are simple cards.
+No sound. Until outside characters are chosen, playable people use their army's soldier model and dragons have no riders. Fire and dust are simple cards.
 Fallen soldiers stay on the field.
