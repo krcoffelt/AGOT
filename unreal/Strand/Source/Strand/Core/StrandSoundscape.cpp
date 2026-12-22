@@ -5,21 +5,21 @@ namespace Strand
 namespace
 {
 constexpr float SoundSpeed = 343.f, Near = 45.f;      // beyond Near, single soldiers are part of the crowd's own sound
-constexpr float Pi = 3.1415927f;
+constexpr float Pi = 3.1415927f, Level = 0.4f, OwnLevel = 0.42f;      // single sounds are recorded at full scale; this leaves room for dozens at once
 float Dist(const FVec& A, const FVec& B) { return (A - B).Length(); }
 }
 
 const std::array<FSoundInfo, size_t(ESound::Count)> SoundInfo{{
-	{"clash", 8, 0.75f, 3, 90, EBus::Effects, 3, 9}, {"clash_heavy", 5, 0.85f, 4, 120, EBus::Effects, 2, 3}, {"shield", 7, 0.8f, 3, 80, EBus::Effects, 3, 8}, {"armor", 7, 0.7f, 3, 70, EBus::Effects, 3, 6}, {"flesh", 6, 0.7f, 2, 35, EBus::Effects, 2, 4},
-	{"swing", 6, 0.35f, 2, 25, EBus::Effects, 2, 4}, {"swing_heavy", 4, 0.45f, 2, 30, EBus::Effects, 2, 3}, {"fall", 6, 0.6f, 3, 50, EBus::Effects, 3, 5}, {"mail", 6, 0.22f, 2, 18, EBus::Effects, 2, 6},
-	{"bow", 5, 0.45f, 3, 70, EBus::Effects, 6, 18}, {"arrow_by", 6, 0.6f, 2, 20, EBus::Effects, 3, 8}, {"arrow_sand", 5, 0.5f, 2, 40, EBus::Effects, 4, 14}, {"arrow_wood", 5, 0.6f, 2, 50, EBus::Effects, 4, 12},
-	{"step_sand", 8, 0.3f, 2, 28, EBus::Effects, 3, 12}, {"step_mud", 8, 0.32f, 2, 28, EBus::Effects, 3, 12}, {"step_water", 8, 0.35f, 2, 35, EBus::Effects, 3, 12}, {"shout", 16, 0.5f, 4, 110, EBus::Voices, 4, 5},
+	{"clash", 8, 0.75f, 3, 90, EBus::Effects, 2, 4}, {"clash_heavy", 5, 0.85f, 4, 120, EBus::Effects, 1, 1.5f}, {"shield", 7, 0.8f, 3, 80, EBus::Effects, 2, 3.5f}, {"armor", 7, 0.7f, 3, 70, EBus::Effects, 2, 3}, {"flesh", 6, 0.7f, 2, 35, EBus::Effects, 2, 1.5f},
+	{"swing", 6, 0.35f, 2, 25, EBus::Effects, 1, 1.5f}, {"swing_heavy", 4, 0.45f, 2, 30, EBus::Effects, 1, 1}, {"fall", 6, 0.6f, 3, 50, EBus::Effects, 2, 1.5f}, {"mail", 6, 0.22f, 2, 18, EBus::Effects, 1, 2},
+	{"bow", 5, 0.45f, 5, 85, EBus::Effects, 4, 6}, {"arrow_by", 6, 0.6f, 2, 20, EBus::Effects, 2, 2}, {"arrow_sand", 5, 0.5f, 2, 40, EBus::Effects, 3, 3}, {"arrow_wood", 5, 0.6f, 2, 50, EBus::Effects, 3, 2.5f},
+	{"step_sand", 8, 0.3f, 2, 28, EBus::Effects, 2, 5}, {"step_mud", 8, 0.32f, 2, 28, EBus::Effects, 2, 5}, {"step_water", 8, 0.35f, 2, 35, EBus::Effects, 2, 5}, {"shout", 16, 0.5f, 4, 110, EBus::Voices, 4, 2.5f},
 	{"horn_wardens", 0, 0.8f, 25, 900, EBus::Voices, 1, 0.5f}, {"horn_levy", 0, 0.9f, 25, 900, EBus::Voices, 1, 0.5f}, {"roar_pale", 3, 1.f, 30, 1100, EBus::Effects, 1, 0.5f}, {"roar_rust", 3, 1.f, 35, 1300, EBus::Effects, 1, 0.5f},
 	{"flap_pale", 4, 0.8f, 12, 220, EBus::Effects, 1, 3}, {"flap_rust", 4, 0.95f, 15, 300, EBus::Effects, 1, 3}, {"firestart_pale", 0, 0.9f, 20, 450, EBus::Effects, 1, 1}, {"firestart_rust", 0, 1.f, 25, 550, EBus::Effects, 1, 1},
 	{"music_won", 0, 0.9f, 1, 1, EBus::Music, 1, 1}, {"music_lost", 0, 0.9f, 1, 1, EBus::Music, 1, 1},
 }};
 const std::array<FBedInfo, size_t(EBed::Count)> BedInfo{{
-	{"wind", 0, 0, EBus::Effects, false}, {"surf", 40, 500, EBus::Effects, true}, {"lapping", 0, 0, EBus::Effects, false}, {"crowd_far", 120, 1500, EBus::Voices, true}, {"fight_near_1", 12, 170, EBus::Voices, true}, {"fight_near_2", 12, 170, EBus::Voices, true}, {"fight_near_3", 12, 170, EBus::Voices, true},
+	{"wind", 0, 0, EBus::Effects, false}, {"surf", 60, 1100, EBus::Effects, true}, {"lapping", 0, 0, EBus::Effects, false}, {"crowd_far", 120, 1500, EBus::Voices, true}, {"fight_near_1", 20, 200, EBus::Voices, true}, {"fight_near_2", 20, 200, EBus::Voices, true}, {"fight_near_3", 20, 200, EBus::Voices, true},
 	{"march", 12, 120, EBus::Effects, true}, {"breath_pale", 20, 420, EBus::Effects, true}, {"breath_rust", 25, 500, EBus::Effects, true}, {"burning", 6, 90, EBus::Effects, true}, {"burning", 6, 90, EBus::Effects, true}, {"burning", 6, 90, EBus::Effects, true},
 	{"music_calm", 0, 0, EBus::Music, false}, {"music_battle", 0, 0, EBus::Music, false}, {"music_peak", 0, 0, EBus::Music, false},
 }};
@@ -31,7 +31,7 @@ void FSoundscape::Reset()
 void FSoundscape::Add(ESound S, const FVec& At, float Loud, float Delay, bool bMine)
 {
 	const float D = bMine ? 0.f : Dist(At, Ears.Pos); if (D > SoundInfo[size_t(S)].Inner + SoundInfo[size_t(S)].Falloff) return;
-	Cues.push_back({S, At, Loud * SoundInfo[size_t(S)].Gain, 0.93f + 0.14f * Rand.Next(), Delay + D / SoundSpeed, bMine});
+	const bool bMusic = SoundInfo[size_t(S)].Bus == EBus::Music; Cues.push_back({S, At, Loud * SoundInfo[size_t(S)].Gain * (bMusic ? 1.f : bMine ? OwnLevel : Level), 0.93f + 0.14f * Rand.Next(), Delay + D / SoundSpeed, bMine});
 }
 void FSoundscape::Ease(EBed B, float To, float Rate, float Dt) { float& L = Bed(B).Loud; L += (To - L) * (1.f - std::exp(-Rate * Dt)); if (L < 0.0005f && To <= 0.f) L = 0; }
 ESound FSoundscape::StepOn(const FBattle& B, float X, float Y, float Z) const
@@ -44,12 +44,11 @@ void FSoundscape::Update(float Dt, const FBattle& B, const FDragon& Pale, const 
 	Ears = InEars; Clock += Dt; Cues.clear();
 	if (LastCount != B.Count)
 	{
-		const size_t N = size_t(B.Count); WasPhase = B.Phase; WasAttack = B.Attack; WasDead.assign(N, 0); for (size_t I = 0; I < N; ++I) WasDead[I] = B.Dead[I] > 0.f;
-		ArrowOn.assign(B.Arrows.On.begin(), B.Arrows.On.end()); ArrowGap.assign(FBattle::MaxArrows, 1e9f); NextArrow = B.Arrows.Next; LastCount = B.Count;
+		WasPhase = B.Phase; WasAct = B.ActT; Passed.assign(FBattle::MaxArrows, 1); NextArrow = B.Arrows.Next; LastCount = B.Count;
 	}
 	const FDragon* const D[2] = {&Pale, &Rust};
 	if (Ears.bField) { Soldiers(B); Arrows(B, Dt); Events(B); Player(B); }
-	Dragons(B, D, Dt); Crowds(B, Dt); Shore(B, D, Dt); Music(B, Dt);
+	Dragons(D, Dt); Crowds(B, Dt); Shore(B, D, Dt); Music(B, Dt);
 
 	// the closest first, then no more of any one kind than the ear could follow
 	std::stable_sort(Cues.begin(), Cues.end(), [&](const FCue& P, const FCue& Q) { return P.bMine != Q.bMine ? P.bMine : P.Delay < Q.Delay; });
@@ -57,48 +56,58 @@ void FSoundscape::Update(float Dt, const FBattle& B, const FDragon& Pale, const 
 	Cues.erase(std::remove_if(Cues.begin(), Cues.end(), [&](const FCue& C) { if (C.bMine) return false; const size_t S = size_t(C.Sound); if (Tokens[S] < 1.f || Used[S] >= SoundInfo[S].Most) return true; Tokens[S] -= 1.f; ++Used[S]; return false; }), Cues.end());
 }
 
+// footsteps, harness and the shouts men give as they strike. Blows, falls and arrows come as events.
 void FSoundscape::Soldiers(const FBattle& B)
 {
 	const float EX = Ears.Pos.X, EZ = Ears.Pos.Z;
 	for (int I = 0; I < B.Count; ++I)
 	{
-		const float A = B.X[I] - EX, C = B.Z[I] - EZ, D2 = A * A + C * C; const bool bDead = B.Dead[I] > 0.f, bFell = bDead && !WasDead[I]; const float Phase = B.Phase[I], Attack = B.Attack[I], OldPhase = WasPhase[I], OldAttack = WasAttack[I];
-		WasDead[I] = bDead; WasPhase[I] = Phase; WasAttack[I] = Attack; if (B.Out[I] || D2 > Near * Near) continue;
-		const FVec At{B.X[I], B.Y[I] + 1.2f, B.Z[I]};
-		if (bFell) { Add(ESound::Flesh, At); if (Rand.Next() < 0.45f) Add(ESound::Shout, At, 0.7f); Add(ESound::Fall, {At.X, B.Y[I], At.Z}, 1.f, 0.4f); continue; }
-		if (bDead) continue;
+		const float Phase = B.Phase[I], OldPhase = WasPhase[I], ActT = B.ActT[I], OldAct = WasAct[I]; WasPhase[I] = Phase; WasAct[I] = ActT;
+		const float A = B.X[I] - EX, C = B.Z[I] - EZ, D2 = A * A + C * C; if (D2 > Near * Near || B.Out[I] || B.Dead[I] > 0.f) continue;
+		const FVec Foot{B.X[I], B.Y[I], B.Z[I]}, Chest = Foot + FVec{0, 1.4f, 0};
 		// two footfalls to a stride: where the phase passes half a turn and a whole one
-		if (D2 < 900.f && B.Amp[I] > 0.12f && (Phase < OldPhase || (OldPhase < Pi && Phase >= Pi))) { Add(StepOn(B, B.X[I], B.Y[I], B.Z[I]), {At.X, B.Y[I], At.Z}, 0.5f + 0.5f * B.Amp[I]); if (D2 < 200.f && Rand.Next() < 0.3f) Add(ESound::Mail, At); }
-		if (B.Arm[I] != Bow && OldAttack > 0.f && OldAttack <= 0.5f && Attack > 0.5f)      // the moment a blow lands
-		{
-			const int T = B.Target[I]; if (T < 0 || T == B.Player) { Add(ESound::Swing, At); continue; }
-			const float Q = Rand.Next(); Add(Q < 0.34f ? ESound::Shield : Q < 0.66f ? ESound::Clash : Q < 0.74f ? ESound::ClashHeavy : Q < 0.92f ? ESound::Armor : ESound::Swing, {(At.X + B.X[T]) / 2, At.Y, (At.Z + B.Z[T]) / 2}, 0.6f + 0.4f * Rand.Next()); if (Rand.Next() < 0.1f) Add(ESound::Shout, At, 0.6f);
-		}
+		if (D2 < 900.f && B.Amp[I] > 0.12f && (Phase < OldPhase || (OldPhase < Pi && Phase >= Pi))) { Add(StepOn(B, Foot.X, Foot.Y, Foot.Z), Foot, 0.5f + 0.5f * B.Amp[I]); if (D2 < 200.f && Rand.Next() < 0.3f) Add(ESound::Mail, Chest); }
+		if (B.Act[I] == EAct::Swing && (ActT < OldAct || OldAct == 0.f) && ActT > 0.f && Rand.Next() < 0.12f) Add(ESound::Shout, Chest, 0.45f + 0.25f * Rand.Next(), 0.1f);
 	}
 }
+// arrows going past the listener
 void FSoundscape::Arrows(const FBattle& B, float Dt)
 {
-	const FBattle::FArrows& A = B.Arrows; for (int K = NextArrow; K != A.Next; K = (K + 1) % FBattle::MaxArrows) { ArrowGap[K] = 1e9f; ArrowOn[K] = 1; if (!A.Mine[K]) Add(ESound::Bow, {A.X[K], A.Y[K], A.Z[K]}); } NextArrow = A.Next;
+	const FBattle::FArrows& A = B.Arrows; for (int K = NextArrow; K != A.Next; K = (K + 1) % FBattle::MaxArrows) Passed[K] = A.Mine[K]; NextArrow = A.Next;
 	for (int K = 0; K < FBattle::MaxArrows; ++K)
 	{
-		if (!A.On[K])
-		{
-			if (!ArrowOn[K]) continue; ArrowOn[K] = 0; const FVec At{A.X[K], A.Y[K], A.Z[K]}; if (Dist(At, Ears.Pos) < 60.f) Add(At.Y - HeightAt(At.X, At.Z) > 0.15f ? ESound::ArrowWood : ESound::ArrowSand, At); continue;
-		}
-		if (A.Mine[K]) continue; const FVec To = FVec{A.X[K], A.Y[K], A.Z[K]} - Ears.Pos; const float D = To.Length(); if (D > 60.f) { ArrowGap[K] = D; continue; }
-		// heard as it passes, not after: the sound's own rise takes a third of a second, so it is started that much early
-		const FVec V{A.VX[K], A.VY[K], A.VZ[K]}; const float V2 = std::max(1.f, V.Dot(V)), T = -To.Dot(V) / V2; if (ArrowGap[K] >= 0.f && T < 0.35f && T > 0.35f - 3.f * Dt) { if ((To + V * T).Length() < 7.f) Add(ESound::ArrowBy, Ears.Pos + To + V * T); ArrowGap[K] = -1.f; }
+		if (!A.On[K] || Passed[K]) continue; const FVec To = FVec{A.X[K], A.Y[K], A.Z[K]} - Ears.Pos; if (To.Dot(To) > 3600.f) continue;
+		// the sound's own rise takes a third of a second, so it is started that long before the arrow is closest
+		const FVec V{A.VX[K], A.VY[K], A.VZ[K]}; const float T = -To.Dot(V) / std::max(1.f, V.Dot(V)); if (T > 0.35f + Dt) continue; Passed[K] = 1; const FVec Closest = To + V * T; if (T > 0.2f && Closest.Length() < 7.f) Add(ESound::ArrowBy, Ears.Pos + Closest);
 	}
 }
 void FSoundscape::Events(const FBattle& B)
 {
+	int Own = 0;
 	for (const FBattleEvent& E : B.Events)
 	{
-		const FVec At{E.X, HeightAt(E.X, E.Z) + 1.8f, E.Z};
-		if (E.Type == EEvent::Clash) Add(ESound::ClashHeavy, {E.X, E.Y, E.Z});
-		else if (E.Type == EEvent::Charge) { if (HornRest[E.Side] <= Clock) { HornRest[E.Side] = Clock + 14.f + 8.f * Rand.Next(); Add(E.Side ? ESound::HornLevy : ESound::HornWardens, At); } for (int I = 0; I < 7; ++I) Add(ESound::Shout, At + FVec{Rand.Next() * 24.f - 12.f, 0, Rand.Next() * 24.f - 12.f}, 0.8f, Rand.Next() * 1.8f); }
-		else if (E.Type == EEvent::PointTaken) Add(E.Side ? ESound::HornLevy : ESound::HornWardens, At);
-		else if (E.Type == EEvent::Rout) for (int I = 0; I < 4; ++I) Add(ESound::Shout, At + FVec{Rand.Next() * 20.f - 10.f, 0, Rand.Next() * 20.f - 10.f}, 0.7f, Rand.Next());
+		const FVec At{E.X, E.Y, E.Z}, Over{E.X, HeightAt(E.X, E.Z) + 1.8f, E.Z};
+		switch (E.Type)
+		{
+		case EEvent::Blow:
+		{
+			// the player's own blows, given or taken, always sound, a few at most in one sweep
+			const FFighter* F = Ears.Fighter; const bool bTaken = E.Index == B.Player && E.Met != EMet::Air, bGiven = F && F->bLanded && E.Side == F->Hero.Side && std::hypot(E.X - F->Pos.X, E.Z - F->Pos.Z) < F->Hero.Range * 1.2f, bMine = (bTaken || bGiven) && ++Own <= 3;
+			const float Loud = (0.55f + 0.5f * E.Strength) * (bMine ? 1.15f : 1.f), Q = Rand.Next();
+			if (E.Met == EMet::Air) { Add(E.Strength > 0.7f ? ESound::SwingHeavy : ESound::Swing, At, Loud); break; }
+			Add(E.Met == EMet::Weapon ? (E.Strength > 0.75f ? ESound::ClashHeavy : ESound::Clash) : E.Met == EMet::Shield ? ESound::Shield : E.Met == EMet::Armour ? ESound::Armor : ESound::Flesh, At, Loud, 0, bMine);
+			if (E.Met == EMet::Shield && Q < 0.3f) Add(ESound::Clash, At, Loud * 0.5f, 0.01f, bMine); if (E.Met == EMet::Flesh) { if (Q < 0.5f) Add(ESound::Armor, At, Loud * 0.6f, 0, bMine); if (E.bKilled ? Q < 0.6f : Q < 0.2f) Add(ESound::Shout, At, 0.75f, 0.05f); }
+			break;
+		}
+		case EEvent::Fall: Add(ESound::Fall, At, 0.5f + 0.5f * E.Strength); break;
+		case EEvent::Loose: Add(ESound::Bow, At); break;
+		case EEvent::ArrowHit: Add(E.Met == EMet::Flesh ? ESound::Flesh : ESound::ArrowWood, At, 0.8f); if (E.bKilled && Rand.Next() < 0.6f) Add(ESound::Shout, At, 0.7f); break;
+		case EEvent::ArrowStuck: Add(ESound::ArrowSand, At); break;
+		case EEvent::PlayerArrow: break;
+		case EEvent::Charge: if (HornRest[E.Side] <= Clock) { HornRest[E.Side] = Clock + 14.f + 8.f * Rand.Next(); Add(E.Side ? ESound::HornLevy : ESound::HornWardens, Over); } for (int I = 0; I < 7; ++I) Add(ESound::Shout, Over + FVec{Rand.Next() * 24.f - 12.f, 0, Rand.Next() * 24.f - 12.f}, 0.8f, Rand.Next() * 1.8f); break;
+		case EEvent::PointTaken: Add(E.Side ? ESound::HornLevy : ESound::HornWardens, Over); break;
+		case EEvent::Rout: for (int I = 0; I < 4; ++I) Add(ESound::Shout, Over + FVec{Rand.Next() * 20.f - 10.f, 0, Rand.Next() * 20.f - 10.f}, 0.7f, Rand.Next()); break;
+		}
 	}
 }
 void FSoundscape::Player(const FBattle& B)
@@ -106,10 +115,10 @@ void FSoundscape::Player(const FBattle& B)
 	if (!Ears.Fighter) return; const FFighter& F = *Ears.Fighter; const FVec At = F.Pos; if (F.Dead > 0.f) { if (PlayerPhase >= 0.f) { Add(ESound::Fall, At, 1.f, 0.35f, true); Add(ESound::Shout, At, 0.6f, 0, true); } PlayerPhase = -1.f; PlayerAttack = 0; return; }
 	if (F.Amp > 0.12f && PlayerPhase >= 0.f && (F.Phase < PlayerPhase || (PlayerPhase < Pi && F.Phase >= Pi))) { Add(StepOn(B, At.X, At.Y, At.Z), At, 0.7f + 0.5f * F.Amp, 0, true); Add(ESound::Mail, At, 0.8f, 0, true); } PlayerPhase = F.Phase;
 	const bool bHeavy = F.Combo == 2; if (F.Attack > 0.f && (PlayerAttack == 0.f || F.Attack < PlayerAttack)) Add(bHeavy ? ESound::SwingHeavy : ESound::Swing, At, 1.f, 0.05f, true); PlayerAttack = F.Attack;
-	if (F.bLanded) { Add(F.LastHits.Killed > 0 ? ESound::Flesh : Rand.Next() < 0.5f ? ESound::Shield : ESound::Armor, At, 1.1f, 0, true); if (bHeavy || Rand.Next() < 0.4f) Add(bHeavy ? ESound::ClashHeavy : ESound::Clash, At, 0.8f, 0, true); }
-	if (F.bBlocked) Add(F.Hero.Kind == EHeroKind::Blade ? ESound::Shield : ESound::Clash, At, 1.f, 0, true); else if (F.SinceHit <= 0.f) Add(ESound::Armor, At, 1.f, 0, true); if (F.bLoosed) Add(ESound::Bow, At, 1.6f, 0, true);
+	if (F.bBlocked && F.SinceHit > 0.f) Add(ESound::ClashHeavy, At, 0.7f, 0, true);      // a guard raised at the last moment rings
+	if (F.bLoosed) Add(ESound::Bow, At, 1.6f, 0, true);
 }
-void FSoundscape::Dragons(const FBattle& B, const FDragon* const Both[2], float Dt)
+void FSoundscape::Dragons(const FDragon* const Both[2], float Dt)
 {
 	for (FFire& F : Fires) F.Left -= Dt;
 	for (int S = 0; S < 2; ++S)

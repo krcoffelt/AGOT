@@ -23,7 +23,7 @@ private:
 	UAudioComponent* Make(USoundAttenuation* Shape);
 	void Play(const Strand::FCue& Cue);
 	float Gain(Strand::EBus Bus) const { return Master * Volumes[int32(Bus)]; }
-	static constexpr int32 MaxVoices = 40;
+	static constexpr int32 MaxVoices = 48;
 	AActor* Owner = nullptr; TArray<TObjectPtr<UObject>>* Kept = nullptr; Strand::FSoundscape Scape; TArray<FVoice> Voices; TArray<FWait> Waiting; TArray<USoundWave*> Waves[int32(Strand::ESound::Count)]; TArray<int32> LastPick; TArray<USoundAttenuation*> Shapes;
 	UAudioComponent* Beds[int32(Strand::EBed::Count)] = {}; float Volumes[int32(Strand::EBus::Count)] = {1.f, 1.f, 0.8f}, Clock = 0; bool bHolding = false;
 };

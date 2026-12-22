@@ -37,12 +37,12 @@ public:
 	float Heat = 0;              // how hard the fighting is round the listener, 0 to 1
 private:
 	void Add(ESound S, const FVec& At, float Loud = 1.f, float Delay = 0.f, bool bMine = false);
-	void Soldiers(const FBattle& B); void Arrows(const FBattle& B, float Dt); void Events(const FBattle& B); void Player(const FBattle& B); void Dragons(const FBattle& B, const FDragon* const D[2], float Dt); void Crowds(const FBattle& B, float Dt); void Shore(const FBattle& B, const FDragon* const D[2], float Dt); void Music(const FBattle& B, float Dt);
+	void Soldiers(const FBattle& B); void Arrows(const FBattle& B, float Dt); void Events(const FBattle& B); void Player(const FBattle& B); void Dragons(const FDragon* const D[2], float Dt); void Crowds(const FBattle& B, float Dt); void Shore(const FBattle& B, const FDragon* const D[2], float Dt); void Music(const FBattle& B, float Dt);
 	void Ease(EBed Bed, float To, float Rate, float Dt);
 	FBedState& Bed(EBed B) { return Beds[size_t(B)]; }
 	ESound StepOn(const FBattle& B, float X, float Y, float Z) const;
 	FEars Ears; FRandom Rand; float Clock = 0, Duck = 0; int LastCount = -1;
-	std::vector<float> WasPhase, WasAttack; std::vector<uint8_t> WasDead, ArrowOn; std::vector<float> ArrowGap; int NextArrow = 0;
+	std::vector<float> WasPhase, WasAct; std::vector<uint8_t> Passed; int NextArrow = 0;
 	std::array<float, size_t(ESound::Count)> Tokens{}; std::array<int, 3> Knot{{-1, -1, -1}}; int Marching = -1; std::array<float, 2> HornRest{}, RoarRest{}, WasFlap{}; std::array<bool, 2> WasBreathing{}, WasDown{};
 	struct FFire { FVec At; float Left = 0; }; std::array<FFire, 3> Fires; float PlayerPhase = 0, PlayerAttack = 0; bool bWasOver = false;
 };
