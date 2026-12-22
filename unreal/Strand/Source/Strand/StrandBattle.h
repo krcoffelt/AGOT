@@ -4,6 +4,7 @@
 #include "Core/StrandHeroes.h"
 #include "GameFramework/Actor.h"
 #include "StrandAssets.h"
+#include "StrandSound.h"
 #include "StrandTroupe.h"
 #include "StrandBattle.generated.h"
 
@@ -45,6 +46,7 @@ public:
 	int32 HeroIndex = 0, MarkKind = 0; float MarkLeft = 0, MessageLeft = 0; FString Message;
 	TUniquePtr<Strand::FBattle> Sim; TUniquePtr<Strand::FFighter> Fighter; TUniquePtr<Strand::FDragon> Dragons[2];
 	const Strand::FHero& Hero() const { return Strand::Heroes[HeroIndex]; }
+	FStrandSound Sound;
 	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }
 
 private:

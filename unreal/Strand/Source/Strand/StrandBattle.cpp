@@ -76,7 +76,7 @@ UMaterialInstanceDynamic* AStrandBattle::Skinned(const FString& Set, const FStra
 }
 void AStrandBattle::BeginPlay()
 {
-	Super::BeginPlay(); BuildField(); BuildArmies(); Muster();
+	Super::BeginPlay(); BuildField(); BuildArmies(); Sound.Open(this, Keep); Muster();
 	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0)) PC->SetViewTargetWithBlend(this);
 	bDemo = FParse::Value(FCommandLine::Get(), TEXT("StrandDemo="), DemoHero);
 }
@@ -85,7 +85,7 @@ void AStrandBattle::Muster()
 {
 	Fighter.Reset(); Troupe.Release();      // the fighter holds a reference to the old battle, so it goes first
 	Sim = MakeUnique<FBattle>(uint32(FMath::Rand()) + 1u); for (int32 S = 0; S < 2; ++S) Dragons[S] = MakeUnique<FDragon>(S);
-	CrowdOf.Reset(); Puffs.Reset(); Stuck.Reset(); NextStuck = 0; bSnap = true; DragonFalls = 0; bWasDown = false; Shake = DragonHurt = 0;
+	CrowdOf.Reset(); Puffs.Reset(); Stuck.Reset(); NextStuck = 0; bSnap = true; DragonFalls = 0; bWasDown = false; Shake = DragonHurt = 0; Sound.Reset();
 }
 void AStrandBattle::Begin(int32 InHero)
 {
@@ -215,7 +215,7 @@ void AStrandBattle::Demo(float Dt)
 }
 void AStrandBattle::Tick(float Dt)
 {
-	Super::Tick(Dt); if (bDemo) Demo(Dt); Dt = FMath::Min(Dt, 0.05f); MessageLeft -= Dt; MarkLeft -= Dt; if (!Sim || !Dragons[0] || !Dragons[1]) return; if (Phase == EStrandPhase::Paused) return;
+	Super::Tick(Dt); if (bDemo) Demo(Dt); Dt = FMath::Min(Dt, 0.05f); MessageLeft -= Dt; MarkLeft -= Dt; if (!Sim || !Dragons[0] || !Dragons[1]) return; Sound.Hold(Phase == EStrandPhase::Paused); if (Phase == EStrandPhase::Paused) return;
 	Clock += Dt; Shake = FMath::Max(0.f, Shake - Dt * 1.6f); const bool bField = Phase != EStrandPhase::Menu, bPlaying = Phase == EStrandPhase::Playing, bRider = bField && Hero().Kind == EHeroKind::Rider;
 	if (bField) Sim->Step(Dt); else Troupe.Warm();
 	if (bPlaying)
@@ -229,6 +229,7 @@ void AStrandBattle::Tick(float Dt)
 		else PlayRider(Dt, In);
 	}
 	for (int32 S = 0; S < 2; ++S) if (!(bRider && S == Hero().Side)) Dragons[S]->Pilot(*Sim, Dt, *Dragons[1 - S], bRider && S != Hero().Side); else if (!bPlaying) Dragons[S]->Fly(*Sim, Dt, Dragons[S]->Yaw, 0.1f, 0.5f, false, true);
+	{ FEars Ears; Ears.Pos = {float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}; Ears.bField = bField; Ears.Fighter = bField ? Fighter.Get() : nullptr; Ears.Riding = bRider ? Hero().Side : -1; Ears.Mine = Hero().Side; Sound.Tick(Dt, *Sim, *Dragons[0], *Dragons[1], Ears); }      // hears the events before they are cleared
 	ReadEvents(); MoveCamera(Dt); DrawArmies(Dt); DrawDragons(Dt); DrawEffects(Dt); if (Water) Water->SetWorldLocation(ToUnreal(0, Sim->Tide, 0)); if (Sand) Sand->SetScalarParameterValue(TEXT("Tide"), Sim->Tide);
 	if (bPlaying && Sim->Winner >= 0) Phase = EStrandPhase::Over;
 }
