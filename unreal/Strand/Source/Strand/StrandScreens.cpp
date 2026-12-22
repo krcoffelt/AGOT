@@ -256,9 +256,9 @@ void AStrandHUD::Top(AStrandBattle& B)
 		const float X = I ? Mid + 62 : Mid - 62 - Wide; Emblem(I, I ? X + Wide - 15 : X + 15, 44, 32); Pen.Text(Pen.Say(TEXT("Short"), I), I ? X + Wide - 40 : X + 40, 44, BodyBold, 25 * K, Bone, I ? 1.f : 0.f); Pen.Text(Comma(S.Fielded[I]), I ? X : X + Wide, 44, NameBold, 30 * K, Bone, I ? 0.f : 1.f); Bar(X, 66, Wide, 10, S.Resolve[I] / 100.f, Colours[I], I == 0);
 	}
 	Pen.Text(Minutes(S.Time), Mid, 54, NameBold, 36 * K, Bone, 0.5f);
-	int32 Seat[2] = {0, 0}; for (const FDragon& D : B.Dragons)      // each dragon under the army it fights for now
+	int32 Seat[2] = {0, 0}, Many[2] = {0, 0}; for (const FDragon& D : B.Dragons) ++Many[D.Side]; for (const FDragon& D : B.Dragons)      // each dragon under the army it fights for now
 	{
-		const int32 I = D.Side; const float Each = 205, X = I ? Mid + 62 + Wide - Each - Seat[I] * (Each + 20) : Mid - 62 - Wide + Seat[I] * (Each + 20); ++Seat[I]; const bool bGone = D.Down > 0.f; Pen.Sign(TEXT("dragon"), X + 14, 104, 28, bGone ? Soft : Bone); Pen.Text(ANSI_TO_TCHAR(D.Breed().Name), X + 34, 98, Body, 22 * K, bGone ? Soft : Bone); Bar(X + 34, 113, Each - 34, 5, D.Health / D.MaxHealth, bGone ? Soft : Colours[I]);
+		const int32 I = D.Side; const float Each = Many[I] > 2 ? 130 : 205, X = I ? Mid + 62 + Wide - Each - Seat[I] * (Each + 20) : Mid - 62 - Wide + Seat[I] * (Each + 20); ++Seat[I]; const bool bGone = D.Down > 0.f; Pen.Sign(TEXT("dragon"), X + 14, 104, 28, bGone ? Soft : Bone); Pen.Text(ANSI_TO_TCHAR(D.Breed().Name), X + 34, 98, Body, 22 * K, bGone ? Soft : Bone); Bar(X + 34, 113, Each - 34, 5, D.Health / D.MaxHealth, bGone ? Soft : Colours[I]);
 	}
 	float Long = 0; for (const FHoldPoint& P : S.Points) Long += Pen.Long(ANSI_TO_TCHAR(P.Name), Body, 23 * K) + 32; float X = Mid - (Long + 68) * 0.5f; for (const FHoldPoint& P : S.Points) { Pennant(P.Owner, X + 12, 148, 24); X += 32 + Pen.Text(ANSI_TO_TCHAR(P.Name), X + 32, 148, Body, 23 * K, Bone) + 34; }
 }
