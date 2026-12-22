@@ -72,7 +72,7 @@ bool FStrandField::View(FVector& Eye, FVector& Look, float& Fov) const
 {
 	static const int32 Which = [] { int32 N = 0; FParse::Value(FCommandLine::Get(), TEXT("StrandView="), N); return N; }();
 	// where the camera stands, how far above the ground, and what it looks at: metres in battle axes
-	struct FSpot { float X, Z, Up, ToX, ToY, ToZ, Fov; }; static const FSpot Spots[5] = {{-74, -66, 1.9f, 6, 7, 78, 62}, {-60, -214, 3.f, 10, 4, 40, 58}, {58, 96, 1.7f, 0, 9, 30, 70}, {-190, 60, 24.f, 20, 2, 60, 62}, {-24, 150, 1.6f, 60, 5, 420, 66}};
+	struct FSpot { float X, Z, Up, ToX, ToY, ToZ, Fov; }; static const FSpot Spots[5] = {{66, 236, 2.f, -10, 7, 60, 68}, {-92, -286, 2.2f, -38, 12, -170, 66}, {-19, 44, 1.7f, 4, 6, 110, 74}, {-190, 60, 24.f, 20, 2, 60, 62}, {-34, -128, 1.8f, 6, 8, 20, 68}};
 	if (Which < 1 || Which > 5) return false; const FSpot& S = Spots[Which - 1];
 	Eye = ToUnreal(S.X, HeightAt(S.X, S.Z) + S.Up, S.Z); Look = (ToUnreal(S.ToX, S.ToY, S.ToZ) - Eye).GetSafeNormal(); Fov = S.Fov; return true;
 }
@@ -135,7 +135,7 @@ void FStrandField::Bridge()
 // ---------------------------------------------------------------- everything men walk around, and rock beyond the fight
 void FStrandField::Things()
 {
-	FRandomStream R(11); TArray<FTransform> Tower, Wall, WreckLong, WreckRibs, Rock[4], Engine, Wagon, Stakes; int32 Carts = 0;
+	FRandomStream R(11); TArray<FTransform> Tower, Wall, WreckLong, WreckRibs, Rock[4], Cobble[3], Engine, Wagon, Stakes; int32 Carts = 0;
 	for (const FSolid& S : Solids())
 	{
 		const FTransform T = On(S.X, S.Z, S.Yaw);
@@ -157,9 +157,10 @@ void FStrandField::Things()
 	const float Stacks[9][4] = {{-640, 720, 30, 0}, {-760, 690, 20, 1}, {-560, 860, 15, 3}, {720, 700, 26, 1}, {830, 780, 38, 0}, {610, 900, 14, 3}, {-1050, 980, 46, 1}, {1180, 1150, 52, 3}, {-300, 1500, 24, 0}};
 	for (const auto& S : Stacks) Rock[int32(S[3])].Add(FTransform(FRotator(0.f, R.FRand() * 360.f, 0.f), ToUnreal(S[0], -8.f, S[1]), FVector(S[2], S[2], S[2] * 1.5f)));
 	// stones on the shingle and shed from the causeway
-	for (int32 I = 0; I < 9000; ++I) { const float X = R.FRandRange(-620.f, 620.f), Z = R.FRandRange(-60.f, 420.f); if (R.FRand() > GroundMix(X, Z).Shingle * 0.8f) continue; const float S = 0.08f + 0.5f * FMath::Pow(R.FRand(), 4.f); Rock[R.RandHelper(4)].Add(On(X, Z, R.FRand() * UE_TWO_PI, S, S * 0.15f, true)); }
+	for (int32 I = 0; I < 16000; ++I) { const float X = R.FRandRange(-620.f, 620.f), Z = R.FRandRange(-60.f, 420.f); if (R.FRand() > GroundMix(X, Z).Shingle * 0.8f) continue; const float S = 0.1f + 0.8f * FMath::Pow(R.FRand(), 4.f); FTransform T = On(X, Z, 0.f, S, S * 0.1f); T.SetRotation(FQuat(R.GetUnitVector(), R.FRand() * UE_PI)); T.SetScale3D(FVector(S, S, S * R.FRandRange(0.55f, 1.f))); Cobble[R.RandHelper(3)].Add(T); }
 	Many(TEXT("tower"), Tower); Many(TEXT("wall"), Wall); Many(TEXT("wreck_long"), WreckLong); Many(TEXT("wreck_ribs"), WreckRibs); Many(TEXT("engine"), Engine); Many(TEXT("wagon"), Wagon); Many(TEXT("stakes"), Stakes);
 	const TCHAR* Rocks[4] = {TEXT("rock_a"), TEXT("rock_b"), TEXT("rock_c"), TEXT("rock_d")}; for (int32 I = 0; I < 4; ++I) Many(Rocks[I], Rock[I]);
+	const TCHAR* Cobbles[3] = {TEXT("cobble_a"), TEXT("cobble_b"), TEXT("cobble_c")}; for (int32 I = 0; I < 3; ++I) Many(Cobbles[I], Cobble[I], 200.f);
 }
 
 // ---------------------------------------------------------------- what the morning's fighting has left lying about
