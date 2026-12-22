@@ -27,6 +27,7 @@ def track(keys,loop=False):
         if loop: tt=[tt[-2]-1]+tt+[1+tt[1]]; v=[v[-2]]+v+[v[1]]
         out[n]=PchipInterpolator(tt,np.array(v),axis=0,extrapolate=True)
     return lambda n,t:out[n](np.clip(t,0,1) if not loop else t%1)
+NB_=nrm(A(.80,.02,.60)); BOW_HAND=False                                                              # True: the left fist closes round an upright bow instead of a shield bar
 LEAD=dict(pel=.045,hip=.045,sp=.022,look=.03)
 def solve(g):
     """g(name)->value : full set of global bone rotations and pelvis place"""
@@ -47,10 +48,12 @@ def solve(g):
         cl=IX['clavicle_'+k]; place('clavicle_'+k); d=ch.T@(tg-P[cl]); up=np.clip(d[1]*.9,-.10,.42); fw=np.clip(d[2]*.55-.05,-.15,.35); R[cl]=ch@Rz(s*up)@Ry(-s*fw); place('upperarm_'+k)
         m=A(s,1,1); hb=hd_*m; ha=nrm(LOC[IX['hand_'+k]]); gv=(GRIP-sol.WR)*m; hint_w=ch@hint
         if k=='r': Dw=nrm(g('sd')); axb=AXR*m
-        else: N=nrm(g('sn')); axb=None
+        else: N=nrm(g('sn')); axb=None; hint_w=nrm(hint_w-N*(max(hint_w@N,0)+.55))   # the elbow stays on the inner side of the shield
+        bh=k=='l' and BOW_HAND
+        if bh: upv=nrm(A(0,1.,0)-N*N[1]); Dw=upv; axb=AXR*m; hint_w=ch@hint
         f=nrm(tg-P[IX['upperarm_r' if k=='r' else 'upperarm_l']]); 
         for it in range(6):
-            if k=='r':
+            if k=='r' or bh:
                 # the wrist gives up to ~40 degrees; past that the hilt turns in the hand
                 dot=f@Dw; a=math.asin(np.clip(dot,-1,1)); ah=np.clip(a,-.35,.75); pd=nrm(Dw-f*dot) if abs(dot)<.999 else nrm(np.cross(f,A(1,0,0))); wr=np.clip(ah*.62,-.4,.6); h=nrm(f*math.cos(wr)-pd*math.sin(wr)); Da=nrm(pd*math.cos(wr)+f*math.sin(wr)); Hr=fr(h,Da)@fr(hb,axb-hb*(axb@hb)).T
             else:
@@ -60,7 +63,7 @@ def solve(g):
         # let the forearm carry half of the hand's roll
         lo=IX['lowerarm_'+k]; rel=R[lo].T@Hr; from_=rel@ha; tw=rot_ab(from_,ha)@rel; R[lo]=R[lo]@slerpI(tw,.45)
         if k=='r': P[IX['weapon_r']]=t+Hr@gv; R[IX['weapon_r']]=rot_ab(Hr@axb,Dw)@Hr
-        else: P[IX['shield_l']]=t+Hr@gv; R[IX['shield_l']]=Hr if an<1.3 else Hr
+        else: P[IX['shield_l']]=t+Hr@gv; R[IX['shield_l']]=fr(N,upv)@fr(NB_,nrm(A(0,1.,0)-NB_*NB_[1])).T if bh else Hr
     for k,s,ft,yp in(('l',1,g('fl'),g('yl')),('r',-1,g('fr'),g('yr'))):
         place('thigh_'+k); Fy=Ry(yp[0]*D2); pt=yp[1]*D2; m=A(s,1,1); an=sol.AN*m; ba=A(.128,.02,.095)*m; ball=np.array(ft)+A(0,.02,0)+Fy@A(0,0,.115); Rf=Fy@Rx(pt)@Rz(yp[2]*D2); ank=ball-Rf@(ba-an); kn=nrm(Hp@A(s*.10,0,1)*.45+Fy@A(0,0,1)); tilt=(root-A(0,.9,0)-ank)*0; e,t=two('thigh_'+k,'calf_'+k,'foot_'+k,ank,kn+tilt); limb('thigh_'+k,'calf_'+k,'foot_'+k,e,t,nrm(np.cross(nrm(t-P[IX['thigh_'+k]]),kn)*-1)); R[IX['foot_'+k]]=Rf; R[IX['ball_'+k]]=Rf if abs(yp[2])>20 or pt>1.1 else Fy@Rx(max(0,pt)*.15+min(pt,0)); place('ball_'+k)
     for k in'lmr':
@@ -83,14 +86,14 @@ def cape(Rs,Ps,dt,loop=False,vel=(0,0,0),passes=1):
                         for bone,r in(('pelvis',.20),('spine_03',.19),('calf_l',.115),('calf_r',.115),('thigh_l',.13),('thigh_r',.13)):
                             c=Ps[f][IX[bone]]; w=xn[i]-c; w[1]*=.35; q=np.linalg.norm(w)
                             if q<r: xn[i]+=w/max(q,1e-6)*(r-q)*np.array([1,.3,1])
-                        for bone,th in(('spine_03',.185),('pelvis',.20)):      # never through the body: stay behind the back
+                        for bone,th in(('spine_03',.238+.035*i),('pelvis',.225+.03*i)):      # never through the body: stay behind the back
                             j=IX[bone]; q=Rs[f][j].T@(xn[i]-Ps[f][j])
                             if abs(q[1])<.36 and abs(q[0])<.42 and q[2]>-th: q[2]=-th; xn[i]=Ps[f][j]+Rs[f][j]@q
                         xn[i][1]=max(xn[i][1],.02); pr=xn[i]
                 st[k]=[xn,xn-(xn-x)*np.clip(1.-12*np.maximum(np.linalg.norm(xn-xp,axis=1)-.01,0),.1,1)[:,None]]
                 if ps==(2 if loop else 1):
                     pr=a
-                    for i,b in enumerate(ids): dr=nrm(LOC[ids[i+1]]) if i<3 else nrm(A(0,-1,-.1)); u=nrm(xn[i]-pr); R0=Rs[f][c5]; Rs[f][b]=rot_ab(R0@dr,u)@R0; Ps[f][b]=pr; pr=xn[i]
+                    for i,b in enumerate(ids): dr=nrm(LOC[ids[i+1]]) if i<3 else nrm(A(0,-1,-.1)); u=nrm(xn[i]-pr); R0=Rs[f][c5]; Rs[f][b]=rot_ab(R0@dr,u)@R0; Ps[f][b]=pr; pr=pr+u*(np.linalg.norm(LOC[ids[i+1]]) if i<3 else 0)
     return Rs,Ps
 def clip(keys,sec,loop=False,life=.6,fps=30,seed=0,lead=1.,contact=None,vel=(0,0,0)):
     tr=track(keys,loop) if isinstance(keys,list) else keys; n=int(round(sec*fps)); N=n+1; Rs,Ps=[],[]; rng=np.random.default_rng(seed); ph=rng.uniform(0,6.28,8)

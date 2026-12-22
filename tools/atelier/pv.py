@@ -1,20 +1,28 @@
 """contact sheet of a clip on the game model: pv.py out.jpg clip t0,t1,.. [cam angle deg]"""
-from moves import *
+from moves2 import *; SET=os.environ.get('SET','sword')
 import glob
-COL=dict(head=(.6,.36,.25,1),helm=(.45,.45,.45,1),coif=(.3,.3,.32,1),coat=(.24,.12,.06,1),arms=(.35,.2,.1,1),mail=(.34,.35,.37,1),legs=(.2,.13,.08,1),cloth=(.05,.28,.27,1),arm2=(.6,.55,.42,1))
+COL=dict(eyes=(.7,.7,.7,1),head=(.6,.36,.25,1),helm=(.45,.45,.45,1),coif=(.3,.3,.32,1),coat=(.24,.12,.06,1),arms=(.35,.2,.1,1),mail=(.34,.35,.37,1),legs=(.2,.13,.08,1),cloth=(.05,.28,.27,1),arm2=(.6,.55,.42,1))
 def load():
     M=[]
-    for f in sorted(glob.glob('/tmp/w/at/low/*.npz')): g=os.path.basename(f)[:-4]; d=np.load(f); v=G(d['v']); M.append((g,v,d['f'],d['n'],d['uv'],weights(g,v,d['names'][d['part']])))
+    for f in sorted([x for x in glob.glob('/tmp/w/at/low/*.npz') if not os.path.basename(x).startswith('l_')]): g=os.path.basename(f)[:-4]; d=dict(np.load(f)); v=G(d['v']); M.append((g,v,d['f'],d['n'],d['uv'],weights(g,v,d['names'][d['part']])))
     return M
 def skin(v,W,R,P): return np.einsum('ij,jkl,il->ik',W,R,v)+W@(P-np.einsum('ijk,ik->ij',R,POS)) if 0 else np.einsum('ik->ik',sum((W[:,j:j+1]*((v-POS[j])@R[j].T+P[j])) for j in range(len(B_)) if W[:,j].any()))
 if __name__=='__main__':
-    a=sys.argv[1:]; ang_=[float(x) for x in (a[2] if len(a)>2 else '35').split(',')]; nf=int(os.environ.get('NF',10)); reset(); world('sunset.exr',.6,2.2); area((-2.4,-2.2,3),(0,0,1),.5,260,(1,.9,.75)); sc=bpy.context.scene; sc.cycles.max_bounces=2; M=load(); obs=[]
+    a=sys.argv[1:]; ang_=[float(x) for x in (a[2] if len(a)>2 else '35').split(',')]; nf=int(os.environ.get('NF',8)); reset(); world('sunset.exr',.6,2.2); area((-2.4,-2.2,3),(0,0,1),.5,260,(1,.9,.75)); sc=bpy.context.scene; sc.cycles.max_bounces=2; M=load(); obs=[]
     for g,v,f,n,uv,W in M:
         k=NT(g); fnm=f'/tmp/w/at/game/T_{g}_BC.png'; im=None; b=k.n('BsdfPrincipled',i={'Base Color':COL[g],'Roughness':.55}); k.put(k.out.inputs[0],b); st=np.r_[0,np.cumsum(n)]; obs.append(mesh(g,B(v),[f[st[i]:st[i+1]].tolist() for i in range(len(n))],uv,k.m))
+    if SET!='sword':
+        k=NT('pole'); k.put(k.out.inputs[0],k.n('BsdfDiffuse',i={'Color':(.35,.2,.1,1)})); wp,wa=POS[IX['weapon_r']],nrm(AXR*[-1,1,1]); lo,hi_=(-.95,1.55) if SET=='spear' else (0,.76); z=np.linspace(lo,hi_,12)[:,None]; o=sweep('pole',wp+wa*z,np.tile(nrm(np.cross(wa,A(0,1,.3))),(12,1)),circ(.016 if SET=='spear' else .006,8),k.m); vv=G(np.array([x.co[:] for x in o.data.vertices])); ww=np.zeros((len(vv),len(B_))); ww[:,IX['weapon_r']]=1; obs.append(o); M.append(('pole',vv,0,0,0,ww))
+        for q,m in zip(obs,M):
+            if m[0]=='arm2' and SET=='bow': q.hide_render=True
+        if SET=='bow':
+            c=POS[IX['shield_l']]; N=nrm(A(.80,.02,.60)); U=nrm(A(0,1.,0)-N*N[1]); z=np.linspace(-.9,.9,31); o=sweep('bow',c+U*z[:,None]-N*(z**2*.22)[:,None],np.tile(np.cross(U,N),(31,1)),circ(.014,8),k.m); vv=G(np.array([x.co[:] for x in o.data.vertices])); ww=np.zeros((len(vv),len(B_))); ww[:,IX['shield_l']]=1; obs.append(o); M.append(('bow',vv,0,0,0,ww))
+            for q,(m) in zip(obs,M):
+                if m[0]=='arm2': q.hide_render=True
     k=NT('fl'); k.put(k.out.inputs[0],k.n('BsdfDiffuse',i={'Color':(.2,.18,.15)})); gridmesh('floor',np.array([[A(x,0,z) for x in(-6,6)] for z in(-6,6)]),k.m,flip=True)
     from PIL import Image
     for name in a[1].split(','):
-        c=LIB.get(name) or LIB['Ready']; Rs,Ps=make(name if name in LIB else 'Ready'); rows=[]
+        Rs,Ps=make2(SETS[SET],name if name in LIB else 'Ready'); rows=[]
         if name=='BIND': Rs=np.tile(np.eye(3),(1,len(B_),1,1)); Ps=POS[None]
         for an in ang_:
             r=[]

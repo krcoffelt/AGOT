@@ -2,7 +2,7 @@
 from body import *
 pose()
 def _m(p): return np.array(p,float)*[-1,1,1]
-hd_=nrm(sol.HA-sol.WR); ax_=nrm(A(0,0,1.)-hd_*hd_[2]); AXR=nrm(ax_-hd_*.10+A(.16,0,0)); GRIP=sol.HA-hd_*.026          # sword line and grip centre, right hand (mirrored x)
+hd_=nrm(sol.HA-sol.WR); ax_=nrm(A(0,0,1.)-hd_*hd_[2]); AXR=nrm(ax_-hd_*.10-A(.16,0,0)); GRIP=sol.HA-hd_*.026          # sword line and grip centre, right hand (mirrored x)
 B_=[('root',None,(0,0,0)),('pelvis','root',(0,.985,-.005)),('spine_01','pelvis',(0,1.06,-.012)),('spine_02','spine_01',(0,1.14,-.015)),('spine_03','spine_02',(0,1.22,-.018)),('spine_04','spine_03',(0,1.31,-.022)),('spine_05','spine_04',(0,1.40,-.025)),('neck_01','spine_05',(0,1.50,-.024)),('neck_02','neck_01',(0,1.55,-.012)),('head','neck_02',(0,1.60,.004))]
 for s,k in((1,'l'),(-1,'r')):
     m=lambda p:np.array(p,float)*[s,1,1]
@@ -48,6 +48,21 @@ def weights(g,p,part=None):
     W[W<.02]=0; o=np.argsort(-W,1)[:,4:]; np.put_along_axis(W,o,0,1); s=W.sum(1); assert (s>0).all(),(g,(s==0).sum()); return W/s[:,None]
 def weights(g,p,part,_old=weights):
     n=len(p); y=p[:,1]; W=np.zeros((n,len(B_))); st=lambda *a:np.array([str(x).startswith(a) for x in part])
+    if g.startswith('l_'):
+        if g in('l_eyes','l_head','l_hat'): return weights(g[2:] if g!='l_hat' else 'eyes',p,part)
+        if g=='l_limbs':
+            h=st('glove'); W[h]=weights('arms',p,part)[h] if h.all() else _sub('arms',p,part,h); q=~h; W[q]=_sub('legs',p,part,q); return _cut(W)
+        if g=='l_coat':
+            sl=st('gamb_sl','cuff'); return _sub('mail',p,part,np.ones(n,bool))
+        if g=='l_tab':
+            W=skirt(soft(y,TOR),p,y)
+            for u in np.unique(part):
+                if str(u).startswith(('buckle','purse','knife')): m=part==u; W[m]=W[m].mean(0)
+            return _cut(W)
+        W=soft(y,[(1.44,'spine_05'),(1.51,'neck_01'),(1.555,'neck_02'),(1.60,'head')]); m=st('mantle'); T=soft(y,[(1.30,'spine_05'),(1.52,'spine_05'),(1.60,'neck_01')])
+        for s,k in((1,'l'),(-1,'r')): c=sstep(.10,.24,p[:,0]*s); T*=(1-c*.75)[:,None]; T[:,IX['clavicle_'+k]]+=c*.45; T[:,IX['upperarm_'+k]]+=c*.30
+        W[m]=T[m]; return _cut(W)
+    if g=='eyes': W[:,IX['head']]=1; return W
     if g in('helm','arm2','head','coif'):
         if g=='arm2':
             sh=st('board','rim','boss','grbar','rv_'); W[sh,IX['shield_l']]=1; W[~sh,IX['weapon_r']]=1; return W
@@ -88,3 +103,5 @@ def _cut(W):
 
 def skirt(T,p,y):
     leg=sstep(1.03,.70,y)*.92; T=T*(1-leg)[:,None]; R_=sstep(-.13,.13,p[:,0]); T[:,IX['thigh_l']]+=leg*R_; T[:,IX['thigh_r']]+=leg*(1-R_); return T
+
+def _sub(g,p,part,m): return weights(g,p[m],part[m])
