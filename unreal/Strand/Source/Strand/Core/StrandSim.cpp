@@ -211,9 +211,10 @@ void FBattle::Command(int Id, float Dt)
 	auto LetGo = [&] { if (U.Foe >= 0) { --Companies[U.Foe].Claims; U.Foe = -1; } };
 	if (U.State == EState::Rout)
 	{
-		if (std::fabs(U.X) > 520.f && U.Alive > 60 && !U.bRallied) { U.bRallied = true; U.Morale = 0.4f; U.State = EState::Form; U.GoalX = U.X; U.GoalZ = U.Z; }
+		if (Winner < 0 && std::fabs(U.X) > 520.f && U.Alive > 60 && !U.bRallied) { U.bRallied = true; U.Morale = 0.4f; U.State = EState::Form; U.GoalX = U.X; U.GoalZ = U.Z; }
 		return;
 	}
+	if (Winner == 1 - U.Side && Time > WonAt + float(Id * 37 % 60) * 0.1f) U.Morale = 0;      // the beaten side breaks, a company at a time, over six seconds
 	if (U.Morale <= 0.f || U.Alive < 22)
 	{
 		U.State = EState::Rout; LetGo(); for (FCompany& V : Companies) if (V.Side == U.Side && &V != &U && std::hypot(V.X - U.X, V.Z - U.Z) < 60.f) V.Morale -= 0.025f / Grit;
@@ -392,6 +393,6 @@ void FBattle::ScorePoints(float Dt)
 		if (P.Owner >= 0 && !P.bFlooded) Drained[1 - P.Owner] += Dt * 0.022f;
 	}
 	for (int S = 0; S < 2; ++S) Resolve[S] = std::clamp((float(Fielded[S]) / Initial[S] - BreakAt) / (1.f - BreakAt) * 100.f - Drained[S], 0.f, 100.f);
-	if (Winner < 0 && (Resolve[0] <= 0.f || Resolve[1] <= 0.f || Time > TideFull + 60.f)) Winner = Resolve[0] >= Resolve[1] ? 0 : 1;
+	if (Winner < 0 && (Resolve[0] <= 0.f || Resolve[1] <= 0.f || Time > TimeLimit)) { Winner = Resolve[0] >= Resolve[1] ? 0 : 1; WonAt = Time; }
 }
 }
