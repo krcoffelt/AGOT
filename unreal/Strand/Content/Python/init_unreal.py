@@ -212,5 +212,6 @@ try:
         import strand_effects; strand_effects.build()
         import strand_sound; strand_sound.build()
         import strand_field; strand_field.build()
+        import strand_people; strand_people.build()
 except Exception as problem:      # the editor must still open, so that the message can be read
     unreal.log_error(f'Gullmarch Strand set-up failed: {problem}')

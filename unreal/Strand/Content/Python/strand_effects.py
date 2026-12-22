@@ -183,7 +183,7 @@ def build(force=False):
     m = material('M_FxSpark', blend_mode=E.BlendMode.BLEND_ADDITIVE, shading_model=E.MaterialShadingModel.MSM_UNLIT, two_sided=True); info = card(m, SPARK_POSITION); fade = custom(m, 'return Show.y > 0 ? saturate(1.4 - Show.x / 45) : 1;', {'Show': info['Show']}, 1, y=300)
     out(custom(m, SPARK, {'UV': uv(m), 'Kind': info['Kind'], 'Fade': fade, 'Glow': scalar(m, 'Glow', 7.0, 400)}), P.MP_EMISSIVE_COLOR); finish(m, ISM)
 
-    m = material('M_FxScorch', material_domain=E.MaterialDomain.MD_DEFERRED_DECAL, blend_mode=E.BlendMode.BLEND_TRANSLUCENT); feed = {'WorldPos': node(m, E.MaterialExpressionWorldPosition, -1300, 0), 'UV': uv(m), 'Now': scalar(m, 'Now', 0.0, 200), 'Birth': scalar(m, 'Birth', 0.0, 260), 'Stay': scalar(m, 'Stay', 150.0, 320), 'Blood': scalar(m, 'Blood', 0.0, 380)}
+    m = material('M_FxScorch', blend_mode=E.BlendMode.BLEND_TRANSLUCENT, material_domain=E.MaterialDomain.MD_DEFERRED_DECAL); feed = {'WorldPos': node(m, E.MaterialExpressionWorldPosition, -1300, 0), 'UV': uv(m), 'Now': scalar(m, 'Now', 0.0, 200), 'Birth': scalar(m, 'Birth', 0.0, 260), 'Stay': scalar(m, 'Stay', 150.0, 320), 'Blood': scalar(m, 'Blood', 0.0, 380)}
     out(custom(m, 'return Blood > 0.5 ? float3(0.075, 0.006, 0.004) : float3(0.012, 0.011, 0.010);', {'Blood': feed['Blood']}), P.MP_BASE_COLOR); out(custom(m, 'return Blood > 0.5 ? 0.25 : 0.92;', {'Blood': feed['Blood']}, 1, y=150), P.MP_ROUGHNESS)
     out(custom(m, SCORCH_COVER, feed, 1, y=300), P.MP_OPACITY); out(custom(m, SCORCH_GLOW, {**feed, 'Tint': scalar(m, 'Tint', 1.0, 440), 'Glow': scalar(m, 'Glow', 7.0, 500)}, y=450), P.MP_EMISSIVE_COLOR); finish(m)
 

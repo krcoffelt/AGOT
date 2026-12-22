@@ -59,6 +59,7 @@ private:
 	UStaticMeshComponent* Place(UStaticMesh* Mesh, const FTransform& At);
 	UMaterialInstanceDynamic* Skinned(const FString& Set, const FStrandRig& Rig, bool bTwoSided);
 	Strand::FHeroInput ReadInput(float Dt);
+	void DriveDemo(Strand::FHeroInput& In, float Dt);
 	void PlayRider(float Dt, const Strand::FHeroInput& In);
 	void ReadEvents();
 	void DrawArmies(float Dt);

@@ -125,6 +125,19 @@ void AStrandBattle::BuildArmies()
 }
 
 // ---------------------------------------------------------------- every frame
+// Plays by itself for the unattended test: always turns to the nearest enemy, however far, and fights there.
+void AStrandBattle::DriveDemo(FHeroInput& In, float Dt)
+{
+	In = FHeroInput(); const bool bRider = Hero().Kind == EHeroKind::Rider, bShoot = Hero().Kind == EHeroKind::Bow; if (!bRider && !Fighter) return; const FVec P = bRider ? Dragons[Hero().Side]->Pos : Fighter->Pos; const float View = bRider ? Yaw : Fighter->LookYaw, Tilt = bRider ? Pitch : Fighter->LookPitch;
+	float X = 0, Z = 0, Best = 1e9f; if (const int32 Foe = bRider ? -1 : Sim->NearestFoe(P.X, P.Z, Hero().Side, 45.f); Foe >= 0) { X = Sim->X[Foe]; Z = Sim->Z[Foe]; Best = FMath::Sqrt(FMath::Square(X - P.X) + FMath::Square(Z - P.Z)); }
+	else for (const FCompany& U : Sim->Companies) if (U.Side != Hero().Side && U.State < EState::Rout) { const float D = FMath::Sqrt(FMath::Square(U.X - P.X) + FMath::Square(U.Z - P.Z)); if (D < Best) { Best = D; X = U.X; Z = U.Z; } }
+	In.Forward = 1.f; if (Best > 1e8f) return; const float Off = FMath::UnwindRadians(FMath::Atan2(X - P.X, Z - P.Z) - View);
+	if (bRider)
+	{      // runs in low with the fire on, flies past, then comes round again
+		const bool bPast = Best < 130.f && FMath::Abs(Off) > 0.9f; if (!bPast) In.LookYaw = Off * FMath::Min(1.f, Dt * 1.2f); const float Up = P.Y - HeightAt(P.X, P.Z); const float Want = bPast || Best > 160.f ? FMath::Clamp((38.f - Up) * 0.02f, -0.25f, 0.3f) : -FMath::Atan2(Up, FMath::Max(35.f, Best)); In.LookPitch = (Want - Tilt) * FMath::Min(1.f, Dt * 2.f); In.bAttack = !bPast && Best < 110.f && FMath::Abs(Off) < 0.5f; return;
+	}
+	In.LookYaw = Off * FMath::Min(1.f, Dt * 5.f); In.LookPitch = (-0.08f - Tilt) * FMath::Min(1.f, Dt * 3.f); In.Forward = Best > (bShoot ? 20.f : 2.f) ? 1.f : 0.f; In.bRun = Best > 12.f; In.bGuard = !bShoot && FMath::Frac(Clock * 0.17f) > 0.8f; In.bAttack = !In.bGuard && (bShoot || Best < 4.f) && FMath::Frac(Clock * 0.7f) < 0.75f;
+}
 FHeroInput AStrandBattle::ReadInput(float Dt)
 {
 	FHeroInput In; APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0); if (!PC) return In; auto Down = [PC](const FKey& K) { return PC->IsInputKeyDown(K); }; float DX = 0, DY = 0; PC->GetInputMouseDelta(DX, DY);
@@ -134,9 +147,7 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 	In.Forward = float(Down(EKeys::W)) - float(Down(EKeys::S)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY)); In.Right = float(Down(EKeys::D)) - float(Down(EKeys::A)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX));
 	In.bAttack = Down(EKeys::LeftMouseButton) || Down(EKeys::Gamepad_RightTrigger); In.bGuard = Down(EKeys::RightMouseButton) || Down(EKeys::Gamepad_LeftTrigger); In.bRun = Down(EKeys::LeftShift) || Down(EKeys::Gamepad_LeftThumbstick); In.bDodge = PC->WasInputKeyJustPressed(EKeys::SpaceBar) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right); In.bSlow = Down(EKeys::S);
 	auto Order = [&](const FKey& Key, EOrder O, const TCHAR* Text) { if (Fighter && !Fighter->IsDown() && PC->WasInputKeyJustPressed(Key)) { const int32 N = Fighter->Command(O); Say(N ? FString::Printf(TEXT("%s: %d %s"), Text, N, N == 1 ? TEXT("company answers") : TEXT("companies answer")) : FString(TEXT("No company close enough to hear you"))); } };
-	if (bDemo) { In = FHeroInput(); In.Forward = 1.f; if (Hero().Kind == EHeroKind::Rider) In.LookYaw = Dt * 0.35f;
-		else if (Fighter) { const int32 Foe = Sim->NearestFoe(Fighter->Pos.X, Fighter->Pos.Z, Hero().Side, 45.f); const bool bShoot = Hero().Kind == EHeroKind::Bow; if (Foe >= 0) { const float A = Sim->X[Foe] - Fighter->Pos.X, C = Sim->Z[Foe] - Fighter->Pos.Z; In.LookYaw = FMath::UnwindRadians(FMath::Atan2(A, C) - Fighter->LookYaw) * FMath::Min(1.f, Dt * 5.f); In.Forward = FMath::Sqrt(A * A + C * C) > (bShoot ? 20.f : 2.f) ? 1.f : 0.f; } In.LookPitch = (-0.08f - Fighter->LookPitch) * Dt * 3.f; if (Sim->Time < 90.f && Foe < 0) In.Right = 0.35f; }
-		 In.bRun = FMath::Frac(Clock * 0.1f) < 0.5f; In.bAttack = FMath::Frac(Clock * 0.7f) < 0.75f; return In; }
+	if (bDemo) { DriveDemo(In, Dt); return In; }
 	Order(EKeys::Q, EOrder::Charge, TEXT("Charge")); Order(EKeys::F, EOrder::Follow, TEXT("Form on me")); Order(EKeys::E, EOrder::Hold, TEXT("Hold the line")); return In;
 }
 void AStrandBattle::PlayRider(float Dt, const FHeroInput& In)
