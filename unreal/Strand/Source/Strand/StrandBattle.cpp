@@ -81,7 +81,7 @@ void AStrandBattle::Muster()
 {
 	Fighter.Reset(); Troupe.Release();      // the fighter holds a reference to the old battle, so it goes first
 	Sim = MakeUnique<FBattle>(uint32(FMath::Rand()) + 1u); for (int32 S = 0; S < 2; ++S) Dragons[S] = MakeUnique<FDragon>(S);
-	CrowdOf.Reset(); Effects.Reset(); bSnap = true; DragonFalls = 0; bWasDown = false; Shake = DragonHurt = 0; Sound.Reset(); Story.Reset();
+	Ask = FStrandAsk(); CrowdOf.Reset(); Effects.Reset(); bSnap = true; DragonFalls = 0; bWasDown = false; Shake = DragonHurt = 0; Sound.Reset(); Story.Reset();
 }
 void AStrandBattle::Begin(int32 InHero)
 {
@@ -142,8 +142,8 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 {
 	FHeroInput In; if (Story.Director.HasCamera()) { if (Hero().Kind == EHeroKind::Rider) In.LookYaw = Dt * UE_TWO_PI / FDirector::OpeningEnds; return In; }      // a dragon flies one wide ring while the scene plays
 	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0); if (!PC) return In; auto Down = [PC](const FKey& K) { return PC->IsInputKeyDown(K); }; float DX = 0, DY = 0; PC->GetInputMouseDelta(DX, DY);
-	const bool bAim = Hero().Kind == EHeroKind::Bow && Down(EKeys::RightMouseButton); const float Fine = bAim ? 0.02f : 0.04f;
-	In.LookYaw = -DX * Fine - PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX) * 0.04f; In.LookPitch = DY * Fine + PC->GetInputAnalogKeyState(EKeys::Gamepad_RightY) * 0.03f;
+	const bool bAim = Hero().Kind == EHeroKind::Bow && Down(EKeys::RightMouseButton); const float Fine = (bAim ? 0.02f : 0.04f) * FStrandOptions::Get().Mouse, Tilt = FStrandOptions::Get().bInvert ? -1.f : 1.f;
+	In.LookYaw = -DX * Fine - PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX) * 0.04f; In.LookPitch = (DY * Fine + PC->GetInputAnalogKeyState(EKeys::Gamepad_RightY) * 0.03f) * Tilt;
 	auto Dead = [](float V) { return FMath::Abs(V) < 0.2f ? 0.f : V; };
 	In.Forward = float(Down(EKeys::W)) - float(Down(EKeys::S)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY)); In.Right = float(Down(EKeys::D)) - float(Down(EKeys::A)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX));
 	In.bAttack = Down(EKeys::LeftMouseButton) || Down(EKeys::Gamepad_RightTrigger); In.bGuard = Down(EKeys::RightMouseButton) || Down(EKeys::Gamepad_LeftTrigger); In.bRun = Down(EKeys::LeftShift) || Down(EKeys::Gamepad_LeftThumbstick); In.bDodge = PC->WasInputKeyJustPressed(EKeys::SpaceBar) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right); In.bSlow = Down(EKeys::S);
@@ -326,13 +326,14 @@ void AStrandBattle::DrawDragons(float Dt)
 void AStrandBattle::MoveCamera(float Dt)
 {
 	FVector Facing; float Held; if (Field.View(Eye, Facing, Held)) { Camera->SetWorldLocationAndRotation(Eye, Facing.Rotation()); Camera->SetFieldOfView(Held); return; }
-	FVec Want, Look; float Fov = 62.f, Follow = 22.f; const float Jolt = (Fighter ? FMath::Max(Fighter->Shake, Story.Director.Jolt) * 0.32f : Shake * 1.4f);
-	if (Phase == EStrandPhase::Menu) { const float A = Clock * 0.035f; Want = {-262.f + FMath::Sin(A) * 26.f, HeightAt(-262.f, 30.f) + 6.2f, -78.f + FMath::Cos(A) * 20.f}; Look = (FVec{-120.f, 13.f, 62.f} - Want).Unit(); Fov = 46.f; Follow = 60.f; }
+	FVec Want, Look; float Fov = 62.f, Follow = 22.f; const float Jolt = (Fighter ? FMath::Max(Fighter->Shake, Story.Director.Jolt) * 0.32f : Shake * 1.4f) * FStrandOptions::Get().Shake; const bool bJump = bSnap;
+	if (Phase == EStrandPhase::Menu && bMenuView) { Want = MenuView.Eye; Look = MenuView.Look; Fov = MenuView.Fov - 10.f; Follow = 60.f; }
+	else if (Phase == EStrandPhase::Menu) { const float A = Clock * 0.035f; Want = {-262.f + FMath::Sin(A) * 26.f, HeightAt(-262.f, 30.f) + 6.2f, -78.f + FMath::Cos(A) * 20.f}; Look = (FVec{-120.f, 13.f, 62.f} - Want).Unit(); Fov = 46.f; Follow = 60.f; }
 	else if (Fighter)
 	{
-		const bool bAim = Hero().Kind == EHeroKind::Bow && Fighter->Draw > 0.f; const float Back = bAim ? 2.2f : 4.7f, Beside = bAim ? 0.74f : 0.62f, H = bAim ? 1.85f : 2.15f; Look = Heading(Yaw, Pitch); Want = Fighter->Pos + Look * -Back + FVec{-FMath::Cos(Yaw) * Beside, H, FMath::Sin(Yaw) * Beside}; float X = Want.X, Z = Want.Z; if (PierPush(X, Z, 0.3f)) { Want.X = X; Want.Z = Z; } Fov = bAim ? 42.f : 66.f;
+		const bool bAim = Hero().Kind == EHeroKind::Bow && Fighter->Draw > 0.f; const float Back = bAim ? 2.2f : 4.7f, Beside = bAim ? 0.74f : 0.62f, H = bAim ? 1.85f : 2.15f; Look = Heading(Yaw, Pitch); Want = Fighter->Pos + Look * -Back + FVec{-FMath::Cos(Yaw) * Beside, H, FMath::Sin(Yaw) * Beside}; float X = Want.X, Z = Want.Z; if (PierPush(X, Z, 0.3f)) { Want.X = X; Want.Z = Z; } Fov = bAim ? 42.f : FStrandOptions::Get().View - 10.f;
 	}
 	else { const FDragon& D = *Dragons[Hero().Side]; Look = Heading(Yaw, Pitch); Want = D.Pos + Look * -(30.f + D.Speed * 0.13f) + FVec{0, 8.5f, 0}; Fov = 62.f + D.Speed * 0.22f; Follow = 9.f; }
 	Want.Y = FMath::Max3(Want.Y, HeightAt(Want.X, Want.Z) + 0.35f, Sim->Tide + 0.35f); PlayView = {Want, Look, Fov + 10.f}; if (Phase != EStrandPhase::Menu && Story.Director.HasCamera()) { Story.Look(Camera, Eye); bSnap = false; return; } Fov += Story.Director.Widen; const FVector Goal = At(Want); Eye = bSnap ? Goal : FMath::Lerp(Eye, Goal, 1.f - FMath::Exp(-Follow * Dt)); bSnap = false; const FVector Dir(Look.X, Look.Z, Look.Y);
-	Camera->SetWorldLocationAndRotation(Eye + FMath::VRand() * Jolt * 50.f, Dir.Rotation()); Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Fov + 10.f, Dt, 6.f)); const float Red = Fighter ? FMath::Max(Fighter->Hurt, 0.35f - Fighter->Health / Hero().Health) : DragonHurt; Camera->PostProcessSettings.bOverride_SceneColorTint = true; Camera->PostProcessSettings.SceneColorTint = FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.45f, 0.4f), Phase == EStrandPhase::Menu ? 0.f : FMath::Clamp(Red, 0.f, 0.8f));
+	Camera->SetWorldLocationAndRotation(Eye + FMath::VRand() * Jolt * 50.f, Dir.Rotation()); Camera->SetFieldOfView(bJump ? Fov + 10.f : FMath::FInterpTo(Camera->FieldOfView, Fov + 10.f, Dt, 6.f)); const float Red = Fighter ? FMath::Max(Fighter->Hurt, 0.35f - Fighter->Health / Hero().Health) : DragonHurt; Camera->PostProcessSettings.bOverride_SceneColorTint = true; Camera->PostProcessSettings.SceneColorTint = FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.45f, 0.4f), Phase == EStrandPhase::Menu ? 0.f : FMath::Clamp(Red, 0.f, 0.8f));
 }
