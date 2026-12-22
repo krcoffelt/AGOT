@@ -5,39 +5,14 @@ namespace Strand
 {
 namespace
 {
-constexpr float Pi = 3.14159265f, Slope = 0.0075f, Mid = 2.2f, GridCell = 4.f, StartX = 190.f, BreakAt = 0.35f, SwingTime = 0.75f, WoundChance = 0.041f;
-constexpr int HX = int(FieldW / GridCell) + 1, HZ = int(FieldD / GridCell) + 1;
+constexpr float Pi = 3.14159265f, StartX = 190.f, BreakAt = 0.35f, SwingTime = 0.75f, WoundChance = 0.041f;
 constexpr std::array<float, 3> Reach{1.75f, 2.75f, 1.6f}, Period{1.9f, 2.3f, 2.4f};
 
-float Smooth(float A, float B, float V) { const float T = std::clamp((V - A) / (B - A), 0.f, 1.f); return T * T * (3.f - 2.f * T); }
 float Wrap(float A) { return std::atan2(std::sin(A), std::cos(A)); }
-float Hash(int I, int J)
-{
-	uint32_t H = uint32_t(I) * 374761393u + uint32_t(J) * 668265263u;
-	H = (H ^ uint32_t(int32_t(H) >> 13)) * 1274126177u;
-	return float(H ^ uint32_t(int32_t(H) >> 16)) / 4294967296.f;
-}
-float Noise(float X, float Z)
-{
-	const float FX = std::floor(X), FZ = std::floor(Z); const int I = int(FX), J = int(FZ);
-	const float U = X - FX, V = Z - FZ, A = U * U * (3.f - 2.f * U), B = V * V * (3.f - 2.f * V);
-	return (Hash(I, J) * (1 - A) + Hash(I + 1, J) * A) * (1 - B) + (Hash(I, J + 1) * (1 - A) + Hash(I + 1, J + 1) * A) * B;
-}
-float Fbm(float X, float Z, int Octaves)
-{
-	float S = 0, A = 0.5f;
-	for (int K = 0; K < Octaves; ++K) { S += A * Noise(X, Z); X = X * 2.03f + 17.1f; Z = Z * 2.03f + 9.7f; A *= 0.5f; }
-	return S;
-}
-const std::vector<float>& HeightGrid()
-{
-	static const std::vector<float> Grid = [] { std::vector<float> G(size_t(HX) * HZ); for (int J = 0; J < HZ; ++J) for (int I = 0; I < HX; ++I) G[size_t(J) * HX + I] = RawHeight(I * GridCell - HalfW, J * GridCell - HalfD); return G; }();
-	return Grid;
-}
 }
 
 const std::array<FArmy, 2> Armies{{
-	{"The Merrow Wardens", 9000, 1.f, 1.72f, {0.42f, 0.34f, 0.24f}},
+	{"The Merrow Wardens", 9000, 1.f, 1.66f, {0.42f, 0.34f, 0.24f}},
 	{"The Harrow Levy", 12000, -1.f, 1.f, {0.5f, 0.3f, 0.2f}},
 }};
 
@@ -45,40 +20,6 @@ float FRandom::Next()
 {
 	A += 0x6d2b79f5u; uint32_t T = (A ^ (A >> 15)) * (1u | A); T = (T + (T ^ (T >> 7)) * (61u | T)) ^ T;
 	return float((T ^ (T >> 14)) >> 8) / 16777216.f;
-}
-
-// ---------------------------------------------------------------- the ground
-float RawHeight(float X, float Z)
-{
-	float H = Mid - Z * Slope + (Fbm(X * 0.012f, Z * 0.012f, 3) - 0.44f) * 1.1f;
-	constexpr float Creeks[4][3] = {{-175.f, 38.f, 0.4f}, {190.f, 46.f, 2.1f}, {-560.f, 60.f, 1.2f}, {610.f, 52.f, 3.3f}};
-	for (const auto& C : Creeks)
-	{
-		const float D = std::fabs(X - C[0] - std::sin(Z * 0.011f + C[2]) * C[1] - std::sin(Z * 0.031f) * 9.f);
-		H -= (1.f - Smooth(4.f, 20.f, D)) * Smooth(-260.f, 60.f, Z);
-	}
-	H += 6.5f * (1.f - Smooth(8.f, 85.f, std::hypot(X + 55.f, Z + 230.f)));      // Bell Mound
-	H += Smooth(-400.f, -560.f, Z) * (5.f + 26.f * std::pow(Fbm(X * 0.0065f + 3.f, Z * 0.009f, 4), 1.5f));
-	H += Smooth(880.f, 1180.f, std::fabs(X)) * (6.f + 46.f * Fbm(X * 0.006f, Z * 0.006f + 40.f, 4)) * Smooth(520.f, 200.f, Z);
-	return H - Smooth(540.f, 780.f, Z) * 9.f;
-}
-float HeightAt(float X, float Z)
-{
-	const float U = std::clamp((X + HalfW) / GridCell, 0.f, HX - 1.001f), V = std::clamp((Z + HalfD) / GridCell, 0.f, HZ - 1.001f);
-	const int I = int(U), J = int(V); const float A = U - I, B = V - J; const float* D = HeightGrid().data() + size_t(J) * HX + I;
-	return (D[0] * (1 - A) + D[1] * A) * (1 - B) + (D[HX] * (1 - A) + D[HX + 1] * A) * B;
-}
-float TideAt(float Time) { return TideLow + (TideHigh - TideLow) * Smooth(TideStart, TideFull, Time); }
-float ShoreZ(float Tide) { return (Mid - Tide + 0.45f) / Slope; }
-bool PierExists(int K) { const float Z = K * BridgeStep; return Z >= BridgeZ0 && Z <= BridgeZ1; }
-bool PierPush(float& X, float& Z, float Radius)
-{
-	if (X > 7.f || X < -7.f) return false;
-	const int K = int(std::lround(Z / BridgeStep)); if (!PierExists(K)) return false;
-	const float DZ = Z - K * BridgeStep, OX = 5.4f + Radius - std::fabs(X), OZ = 3.2f + Radius - std::fabs(DZ);
-	if (OX <= 0 || OZ <= 0) return false;
-	if (OX < OZ) X += X < 0 ? -OX : OX; else Z += DZ < 0 ? -OZ : OZ;
-	return true;
 }
 
 // ---------------------------------------------------------------- mustering
@@ -211,9 +152,10 @@ void FBattle::Command(int Id, float Dt)
 	auto LetGo = [&] { if (U.Foe >= 0) { --Companies[U.Foe].Claims; U.Foe = -1; } };
 	if (U.State == EState::Rout)
 	{
-		if (std::fabs(U.X) > 520.f && U.Alive > 60 && !U.bRallied) { U.bRallied = true; U.Morale = 0.4f; U.State = EState::Form; U.GoalX = U.X; U.GoalZ = U.Z; }
+		if (Winner < 0 && std::fabs(U.X) > 520.f && U.Alive > 60 && !U.bRallied) { U.bRallied = true; U.Morale = 0.4f; U.State = EState::Form; U.GoalX = U.X; U.GoalZ = U.Z; }
 		return;
 	}
+	if (Winner == 1 - U.Side && Time > WonAt + float(Id * 37 % 60) * 0.1f) U.Morale = 0;      // the beaten side breaks, a company at a time, over six seconds
 	if (U.Morale <= 0.f || U.Alive < 22)
 	{
 		U.State = EState::Rout; LetGo(); for (FCompany& V : Companies) if (V.Side == U.Side && &V != &U && std::hypot(V.X - U.X, V.Z - U.Z) < 60.f) V.Morale -= 0.025f / Grit;
@@ -283,7 +225,7 @@ void FBattle::Swing(int I, int Foe)
 void FBattle::Think(int I, float Dt)
 {
 	const FCompany& U = Companies[Company[I]]; const float PX = X[I], PZ = Z[I]; const int S = Side[I]; const EArm T = EArm(Arm[I]); float DX = 0, DZ = 0;
-	const float Wade = Tide - Y[I], Slow = Wade > 0.35f ? std::max(0.35f, 1.f - Wade * 0.55f) : 1.f; if ((Wade > 1.55f && Hurt(I, 0.48f * Dt)) || (Wade > 0.5f && Act[I] == EAct::Down && Hurt(I, 0.12f * Dt))) return;
+	const float Wade = WaterAt(PX, PZ, Tide) - Y[I], Slow = Wade > 0.35f ? std::max(0.35f, 1.f - Wade * 0.55f) : 1.f; if ((Wade > 1.55f && Hurt(I, 0.48f * Dt)) || (Wade > 0.5f && Act[I] == EAct::Down && Hurt(I, 0.12f * Dt))) return;
 	Cooldown[I] -= Dt; Poise[I] = std::min(1.f, Poise[I] + Dt * 0.22f); Breath[I] = std::min(1.f, Breath[I] + Dt * 0.055f);
 	if (Act[I] == EAct::Down || Act[I] == EAct::Rise || Act[I] == EAct::Stagger) { WantX[I] = WantZ[I] = 0; return; }
 	if (U.State == EState::Rout)
@@ -392,6 +334,6 @@ void FBattle::ScorePoints(float Dt)
 		if (P.Owner >= 0 && !P.bFlooded) Drained[1 - P.Owner] += Dt * 0.022f;
 	}
 	for (int S = 0; S < 2; ++S) Resolve[S] = std::clamp((float(Fielded[S]) / Initial[S] - BreakAt) / (1.f - BreakAt) * 100.f - Drained[S], 0.f, 100.f);
-	if (Winner < 0 && (Resolve[0] <= 0.f || Resolve[1] <= 0.f || Time > TideFull + 60.f)) Winner = Resolve[0] >= Resolve[1] ? 0 : 1;
+	if (Winner < 0 && (Resolve[0] <= 0.f || Resolve[1] <= 0.f || Time > TimeLimit)) { Winner = Resolve[0] >= Resolve[1] ? 0 : 1; WonAt = Time; }
 }
 }

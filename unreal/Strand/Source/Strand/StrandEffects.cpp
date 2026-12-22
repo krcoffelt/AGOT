@@ -46,7 +46,7 @@ UInstancedStaticMeshComponent* FStrandEffects::Pool(UStaticMesh* Mesh, UMaterial
 }
 void FStrandEffects::Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& Keep)
 {
-	Owner = InOwner; FVector Sun(-0.63, 0.74, 0.22); if (const UDirectionalLightComponent* L = Owner->FindComponentByClass<UDirectionalLightComponent>()) Sun = -L->GetForwardVector();
+	Owner = InOwner; FVector Sun(0.463, 0.871, 0.165); if (const UDirectionalLightComponent* L = Owner->FindComponentByClass<UDirectionalLightComponent>()) Sun = -L->GetForwardVector();
 	for (int32 S = 0; S < Sheets; ++S)
 	{
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(SheetMaterials[S]), Owner); M->SetVectorParameterValue(TEXT("Sun"), FLinearColor(Sun)); UStaticMesh* Mesh = CardMesh(Owner, M); Keep.Add(M); Keep.Add(Mesh); Skins[S] = M;

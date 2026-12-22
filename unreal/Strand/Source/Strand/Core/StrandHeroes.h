@@ -39,11 +39,12 @@ public:
 	void Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer);
 	bool Scald(FDragon& Foe, float Dt) const;
 	void Harm(float Amount);
+	void Salute(const FVec& At) { Friend = At; bSalute = true; }      // its first flight crosses low over this spot, without fire, before it goes hunting
 	FVec Mouth() const;
 	int Side; FVec Pos, Vel, Aim, Hit; float Yaw = 0, Pitch = 0, Roll = 0, YawRate = 0, Speed = 30, Health = 100, MaxHealth = 100, Fuel = 1, Down = 0, Flap = 0, FlapAmount = 0.5f, Glow = 0; bool bBreathing = false, bScorching = false;
 private:
-	enum class EMode : uint8_t { Wait, Climb, Dive, Duel } Mode = EMode::Wait;
-	FVec Goal; int Prey = -1; float Clock = 0, FireTick = 0; FRandom Rand;
+	enum class EMode : uint8_t { Wait, Climb, Dive, Duel, Pass } Mode = EMode::Wait;
+	FVec Goal, Friend; bool bSalute = false; int Prey = -1; float Clock = 0, FireTick = 0; FRandom Rand;
 };
 
 class FFighter
