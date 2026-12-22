@@ -1,0 +1,65 @@
+// What the fighting throws into the air, as plain C++17 with no engine types: dragonfire, burning ground, sparks, blood, mud, spray and wing wind.
+// It only reads the battle. Each thing is a card: a picture that is given a start, a speed and a life once, and is then moved by its material, so
+// that a card costs the processor nothing after the frame it is born. StrandEffects.cpp draws them and tools/effects/preview.cpp shows them without Unreal.
+#pragma once
+#include "StrandHeroes.h"
+#include <array>
+#include <vector>
+
+namespace Strand
+{
+// one drawing order for each sheet: the later ones are drawn over the earlier ones
+enum class ESheet : uint8_t { Smoke, Fire, Drop, Spark, Count };
+enum class ELook : uint8_t
+{
+	Smoke, Dust, Steam,         // on the smoke sheet
+	Burst, Flame,               // on the fire sheets: a rolling ball of fire, and fire standing on the ground
+	Mud, Water, Blood           // on the drop sheet
+};
+struct FCard
+{
+	FVec At, Vel;                               // metres, metres a second
+	float Birth = 0, Life = 1, Size0 = 1, Size1 = 1;      // seconds; size is the full width at the start and end
+	float Lift = 0, Drag = 0, Floor = -1e3f, Seed = 0;    // upward pull, slowing, the ground beneath, and 0 to 1 to tell cards apart
+	float Tint = 0, Strength = 1; ELook Look = ELook::Smoke;      // Tint: 0 pale fire, 1 rust fire
+	FVec Where(float Now) const;                // the same sum as in the material
+	float Size(float Now) const;
+};
+struct FScorch { FVec At; float Size = 1, Turn = 0, Birth = 0, Tint = 0; bool bBlood = false; };
+struct FGlow { FVec At; float Reach = 0, Power = 0, Tint = 0; };      // a light to place this frame
+
+class FFx
+{
+public:
+	static constexpr std::array<int, size_t(ESheet::Count)> Room{1100, 900, 1400, 700};      // the most cards alive on each sheet
+	static constexpr int MaxGlows = 8;
+	void Reset();
+	void Event(const FBattle& B, const FBattleEvent& E, const FVec& Eye);
+	void Step(const FBattle& B, const FDragon* const Dragons[2], const FVec& Eye, const FVec& Look, float Dt);
+	void Guard(const FVec& At, const FVec& Facing);      // the player's own guard takes a blow
+
+	float Now = 0;                                       // never goes back, even when a new battle starts
+	std::array<std::vector<FCard>, size_t(ESheet::Count)> New;      // born this step; whoever draws them clears these
+	std::vector<FScorch> Marks;                                     // marks to leave on the ground, likewise
+	std::vector<FGlow> Glows;                                       // the lights for this frame, strongest first
+	static ESheet SheetOf(ELook L) { return L <= ELook::Steam ? ESheet::Smoke : L <= ELook::Flame ? ESheet::Fire : ESheet::Drop; }
+
+private:
+	struct FBed { FVec At; float Size, Birth, Life, Tint, NextFlame, NextSmoke; };
+	void Breath(const FBattle& B, const FDragon& D, int S, float Dt);
+	void Wind(const FBattle& B, const FDragon& D, int S, float Dt);
+	void Feet(const FBattle& B, const FVec& Eye, const FVec& Look);
+	void Haze(const FBattle& B, const FVec& Eye, float Dt);
+	void Beds(const FBattle& B, const FVec& Eye);
+	void Sparks(const FVec& At, const FVec& Way, int N, float Speed);
+	void Blood(const FVec& At, const FVec& Way, bool bKilled, float Far);
+	void Chips(const FVec& At, const FVec& Way);
+	void Splash(const FBattle& B, const FVec& At, const FVec& Way, float Force);
+	void Add(const FCard& C) { New[size_t(SheetOf(C.Look))].push_back(C); }
+	float Roll(float A, float B) { return A + (B - A) * Rand.Next(); }
+	FVec Ball(float R);
+	FRandom Rand{4021};
+	std::vector<FBed> Burning; std::vector<float> WasPhase; std::vector<uint8_t> WasDead;
+	float OwedHaze = 0; std::array<float, 2> Owed{}, OwedSmoke{}, OwedWind{}, Heat{}, WasFlap{}, NextBed{}; std::array<FVec, 2> WasMouth{};
+};
+}

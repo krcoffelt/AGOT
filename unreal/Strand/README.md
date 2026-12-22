@@ -16,6 +16,7 @@ An original battle: 21,000 soldiers simulated one by one, two armies, eight play
 - `Source/Strand/Core`: the battle, fighters and dragons in plain C++, with no engine types.
 - `Source/Strand/StrandBattle.*`: draws it all, reads the controls and moves the camera.
 - `Source/Strand/StrandCast.h`: the settings for outside characters. `StrandTroupe.*` hands them out near the camera, `StrandAnim.*` poses them and `StrandCrowdBake.cpp` makes the crowd version.
+- `Source/Strand/StrandEffects.*` and `Core/StrandFx.*`: dragonfire, sparks, blood, arrows, mud and dust. The textures are simulated by `tools/effects/make_sheets.py`, the materials written by `Content/Python/strand_effects.py`, and `tools/effects/preview.cpp` shows the result without Unreal.
 - `Source/Strand/StrandGameMode.*`: menu, battle display, pause and result.
 - `Art`: source models. After changing them, run `python3 tools/battle/bake_unreal.py` from the repository root (needs numpy).
 - `Tests/sim_test.cpp`: run the rules without Unreal; the command is at the top of the file.
@@ -41,5 +42,5 @@ Working in more than one thread? Read `TEAM.md` first.
 
 ## Known gaps
 
-No sound. Until outside characters are chosen, playable people use their army's soldier model and dragons have no riders. Fire and dust are simple cards.
+Sound has not been heard in Unreal yet; `python3 tools/sound/render_battle.py` plays back what it should be. Until outside characters are chosen, playable people use their army's soldier model and dragons have no riders.
 Fallen soldiers stay on the field.
