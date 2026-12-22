@@ -10,5 +10,7 @@ public class Strand : ModuleRules
 		PublicIncludePaths.Add(ModuleDirectory);
 		PublicIncludePaths.Add(Path.Combine(ModuleDirectory, "Core"));
 		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "DeveloperSettings", "InputCore", "MeshDescription", "StaticMeshDescription", "RHI", "RenderCore", "Slate", "SlateCore", "ImageCore" });
+		PrivateDependencyModuleNames.Add("ApplicationCore");
+		if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.AddRange(new[] { "hid.lib", "user32.lib" });      // the PlayStation controller
 	}
 }
