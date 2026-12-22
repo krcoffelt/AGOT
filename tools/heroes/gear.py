@@ -73,7 +73,7 @@ class Gear(Full):
     def gorget(s, top=1.535):
         """Articulated steel collar over a padded one."""
         s.neck_surface(); lie = s.shoulder_field(); axz = lambda y: np.interp(y, [1.40, 1.44, 1.52, 1.62], [-.034, -.030, -.016, -.004]); t = np.arange(180) / 180 * 2 * np.pi
-        def col(T, Y, off, spread=0.): neck = bil(s.hy, s.hR, np.maximum(Y, 1.50), T % (2 * np.pi)); r = neck + off + spread; return np.stack([np.sin(T) * r * 1.0, np.maximum(Y - .016 * np.cos(T), lie(np.sin(T) * r, np.cos(T) * r + axz(Y)) + .012 + .016 * sstep(.02, .06, off + spread)), np.cos(T) * r + axz(Y)], -1)
+        def col(T, Y, off, spread=0.): neck = bil(s.hy, s.hR, np.maximum(Y, 1.50), T % (2 * np.pi)); spread = spread * (1 - .30 * sstep(-.3, -1, np.cos(T))); r = neck + off + spread; return np.stack([np.sin(T) * r * 1.0, np.maximum(Y - .016 * np.cos(T), lie(np.sin(T) * r, np.cos(T) * r + axz(Y)) + .012 + .016 * sstep(.02, .06, off + spread)), np.cos(T) * r + axz(Y)], -1)
         T, F = np.meshgrid(t, np.linspace(0, 1, 40)); pad = M.cloth('collar', s.pal['pad'], 1100, dirty=.6); ph = np.abs(np.sin(T * 17)) ** .55; P = col(T, top + .014 - .05 * F, .0085 + .0035 * ph + .004 * np.sin(np.pi * np.minimum(F * 3, 1)) - .007 * (1 - F) ** 8); gridmesh('collar', P, pad, thick=.005, wrap=True, offset=-1, flip=True, even=False)
         out = lambda T, up: nrm(np.stack([np.sin(T), 0 * T + up, np.cos(T)], -1))
         for k, (a, b, o0, o1) in enumerate(((top, top - .036, .0165, .0205), (top - .028, top - .062, .0205, .036), (top - .054, top - .114, .034, .098))):
@@ -144,8 +144,8 @@ class Gear(Full):
 
     def clear_of_plate(s, P, off=.064):
         """Lift draped cloth off the collar, back plate, hoops and mail wherever it sank in, and carry the folds along."""
-        x, y, z = P[..., 0], P[..., 1], P[..., 2]; t = np.arctan2(x, z); r = np.hypot(x, z); body = bil(s.ys, s.R, np.clip(y, .93, 1.45), t % (2 * np.pi)) + off + .022 * sstep(1.12, 1.0, y) + np.maximum(.93 - y, 0) * .17; need = np.maximum(body * (y < 1.45), np.interp(y, [1.36, 1.41, 1.455, 1.50, 1.52], [0, .172, .160, .128, .110]))
-        push = np.where(z < 0, np.maximum(need - r, 0), 0) * sstep(.52, .72, y); push = np.maximum(push, gaussian_filter(push, (6, 5))); push[0] *= .5; return P + np.stack([np.sin(t), 0 * t, np.cos(t)], -1) * push[..., None]
+        x, y, z = P[..., 0], P[..., 1], P[..., 2]; t = np.arctan2(x, z); r = np.hypot(x, z); body = bil(s.ys, s.R, np.clip(y, .93, 1.45), t % (2 * np.pi)) + off + .022 * sstep(1.12, 1.0, y) + np.maximum(.93 - y, 0) * .17; need = np.maximum(body * (y < 1.45), np.interp(y, [1.36, 1.41, 1.455, 1.50, 1.52], [0, .196, .190, .152, .122])); need = np.maximum.accumulate(need * (z < 0), 0)      # it hangs from its widest point and never tucks in below
+        push = np.where(z < 0, np.maximum(need - r, 0), 0) * sstep(.52, .72, y); push = np.maximum(push, gaussian_filter(push, (6, 5))); push[0] *= .5; lane = np.arange(P.shape[1]) / P.shape[1]; fold = .5 + .5 * np.sin(lane * 62 + 2.2 * np.sin(lane * 17)); push = push + .020 * fold * sstep(1.42, 1.0, y) * sstep(0, .03, push); return P + np.stack([np.sin(t), 0 * t, np.cos(t)], -1) * push[..., None]
 
     def draped_cloak(s, mat, L=1.32, collar=None, top=None):
         """Heavy cloak hung behind the shoulder plates from two badges."""

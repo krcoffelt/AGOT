@@ -60,7 +60,7 @@ class Face:
         X, Y, Z = s.v.T; ax = np.abs(X); m, e, L = s.mouth, EYE, s.look; fr = sstep(.02, .06, Z); nz = s.nose; g = bell
         s.lip = g(Y - m, .0085) * sstep(.031, .022, ax) * sstep(s.lipz - .022, s.lipz - .010, Z); s.socket = g(ax - .031, .021) * g(Y - e + .003, .017)
         cheek = g(ax - .046, .017) * g(Y - (nz[1] + .008), .019); tip = g(X, .014) * g(Y - nz[1], .013) * sstep(nz[2] - .035, nz[2] - .010, Z); ear = sstep(.062, .072, ax) * sstep(.01, -.02, Z - .02) * g(Y - 1.645, .032)
-        red = np.clip(1.1 * tip + .8 * cheek + .8 * ear + .35 * g(X, .012) * g(Y - s.chin - .012, .012) + .3 * g(Y - 1.725, .02) * fr, 0, 1)
+        red = np.clip(1.1 * tip + .8 * cheek + .3 * ear + .35 * g(X, .012) * g(Y - s.chin - .012, .012) + .3 * g(Y - 1.725, .02) * fr, 0, 1)
         jaw = sstep(m + .030, m - .010, Y - sstep(.045, .066, ax) * .055) * sstep(.0, .02, Z + .035)
         a = dict(red=red, lip=s.lip, shade=np.clip(.5 * s.socket + s.beard_mask() * L.get('stubble', 0), 0, 1), crease=np.clip(-(s.crease + s.scar) * 650, 0, .8), pore=np.clip(1.3 * g(ax - .025, .026) * g(Y - nz[1] - .005, .03) + g(X, .02) * g(Y - nz[1] - .005, .03) + .35 * g(Y - 1.72, .03), 0, 1) * fr,
                  dirt=np.clip(L.get('dirt', .5) * (.30 + .9 * sstep(1.56, 1.50, Y) + .7 * g(ax - .052, .020) * g(Y - nz[1] + .005, .030) + .6 * sstep(1.70, 1.74, Y)), 0, 1),

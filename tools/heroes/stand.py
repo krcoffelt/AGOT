@@ -74,3 +74,16 @@ def apply(R, P):
     j = IX['pelvis']
     for o in bpy.context.scene.collection.objects:
         if o.name.startswith('lamp_light'): o.location = B(R[j] @ G(np.array(o.location)) + T[j])
+
+
+def hold(R, P, right=None, left=None):
+    """Put finished items from tools/armoury in the hands of a posed character."""
+    import sys, os; sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'armoury')); import arms, store
+    from forge import Forge
+    from mathutils import Matrix
+    from rig import AXR, hd_
+    C = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0.]]); y = AXR * [-1, 1, 1]; h = hd_ * [-1, 1, 1]; z = nrm(h - y * (h @ y)); sword = np.stack([np.cross(y, z), y, z], 1); n = nrm(A(.80, .02, .60)); u = nrm(A(0, 1, 0) - n * n[1]); shield = np.stack([np.cross(u, n), u, n], 1)
+    for item, bone, rest in ((right, 'weapon_r', sword), (left, 'shield_l', shield)):
+        if not item: continue
+        F = Forge(-1); arms.ITEMS[item][0](F, 0); j = IX[bone]; M = Matrix((C @ R[j] @ rest @ C.T).tolist()).to_4x4(); M.translation = B(P[j]).tolist()
+        for o in F.objects(store.surfaces(item, 0)): o.matrix_world = M
