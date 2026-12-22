@@ -79,6 +79,14 @@ def crease(p, pts, depth, width, ridge=.45, seed=0, taper=.6, wob=.25):
     w = width * (.75 + .5 * noise(p[ok] + seed, 1 / width / 8, 2)); x = d[ok] / w; o[ok] = depth * tp * (-np.exp(-x * x * 1.3) + ridge * np.exp(-(x - 1.9) ** 2 * 1.1)); return o
 
 
+def darts(p, rad, seed=0):
+    """Random points no closer together than rad, which may vary over the surface."""
+    t = cKDTree(p); alive = np.ones(len(p), bool); keep = []
+    for i in np.random.default_rng(seed).permutation(len(p)):
+        if alive[i]: keep.append(i); alive[t.query_ball_point(p[i], rad[i])] = False
+    return np.array(keep, int)
+
+
 def scales(p, n, size, flow, stretch=1.35, lift=.35, dome=.30, groove=.16, seed=0, irregular=.35, k=8):
     """Tile the surface with individual scales.
 
@@ -88,7 +96,7 @@ def scales(p, n, size, flow, stretch=1.35, lift=.35, dome=.30, groove=.16, seed=
     """
     rng = np.random.default_rng(seed); fl = nrm(flow - n * (flow * n).sum(1, keepdims=True)); sd = np.cross(n, fl)
     s2 = size * (1 + irregular * (noise(p + 5 + seed, 2.2, 2) - .5) * 2 + irregular * rng.normal(0, .18, len(p)))
-    ix = flake(p, s2 * .92, seed); sp, ss, sf, sb, sn = p[ix], s2[ix], fl[ix], sd[ix], n[ix]; st = stretch * np.exp(rng.normal(0, .12, len(ix)))
+    ix = darts(p, s2 * .74, seed); sp, ss, sf, sb, sn = p[ix], s2[ix], fl[ix], sd[ix], n[ix]; st = stretch * np.exp(rng.normal(0, .12, len(ix)))
     d, q = cKDTree(sp).query(p, k=k, workers=-1); D = np.empty_like(d)
     for j in range(k): r = p - sp[q[:, j]]; a, b, c = (r * sf[q[:, j]]).sum(1), (r * sb[q[:, j]]).sum(1), (r * sn[q[:, j]]).sum(1); D[:, j] = np.sqrt((a / st[q[:, j]]) ** 2 + (b * np.sqrt(st[q[:, j]])) ** 2 + (c * .7) ** 2) / ss[q[:, j]]
     o = np.argsort(D, 1)[:, :2]; i0 = np.arange(len(p)); d1, d2 = D[i0, o[:, 0]], D[i0, o[:, 1]]; own = q[i0, o[:, 0]]
