@@ -1,0 +1,372 @@
+{
+ "units": "metres",
+ "axes": "Y up, facing +Z, soldier left is +X",
+ "rest": "all bones world-aligned in the rest pose; arms lowered and slightly bent",
+ "bones": [
+  {
+   "name": "root",
+   "parent": null,
+   "head": [
+    0.0,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "name": "pelvis",
+   "parent": "root",
+   "head": [
+    0.0,
+    0.985,
+    -0.005
+   ]
+  },
+  {
+   "name": "spine_01",
+   "parent": "pelvis",
+   "head": [
+    0.0,
+    1.06,
+    -0.012
+   ]
+  },
+  {
+   "name": "spine_02",
+   "parent": "spine_01",
+   "head": [
+    0.0,
+    1.14,
+    -0.015
+   ]
+  },
+  {
+   "name": "spine_03",
+   "parent": "spine_02",
+   "head": [
+    0.0,
+    1.22,
+    -0.018
+   ]
+  },
+  {
+   "name": "spine_04",
+   "parent": "spine_03",
+   "head": [
+    0.0,
+    1.31,
+    -0.022
+   ]
+  },
+  {
+   "name": "spine_05",
+   "parent": "spine_04",
+   "head": [
+    0.0,
+    1.4,
+    -0.025
+   ]
+  },
+  {
+   "name": "neck_01",
+   "parent": "spine_05",
+   "head": [
+    0.0,
+    1.5,
+    -0.024
+   ]
+  },
+  {
+   "name": "neck_02",
+   "parent": "neck_01",
+   "head": [
+    0.0,
+    1.55,
+    -0.012
+   ]
+  },
+  {
+   "name": "head",
+   "parent": "neck_02",
+   "head": [
+    0.0,
+    1.6,
+    0.004
+   ]
+  },
+  {
+   "name": "clavicle_l",
+   "parent": "spine_05",
+   "head": [
+    0.03,
+    1.445,
+    -0.004
+   ]
+  },
+  {
+   "name": "upperarm_l",
+   "parent": "clavicle_l",
+   "head": [
+    0.195,
+    1.445,
+    -0.005
+   ]
+  },
+  {
+   "name": "lowerarm_l",
+   "parent": "upperarm_l",
+   "head": [
+    0.311,
+    1.1903,
+    -0.02
+   ]
+  },
+  {
+   "name": "hand_l",
+   "parent": "lowerarm_l",
+   "head": [
+    0.3991,
+    0.975,
+    0.1
+   ]
+  },
+  {
+   "name": "thigh_l",
+   "parent": "pelvis",
+   "head": [
+    0.1,
+    0.95,
+    0.0
+   ]
+  },
+  {
+   "name": "calf_l",
+   "parent": "thigh_l",
+   "head": [
+    0.115,
+    0.52,
+    0.015
+   ]
+  },
+  {
+   "name": "foot_l",
+   "parent": "calf_l",
+   "head": [
+    0.12,
+    0.095,
+    -0.02
+   ]
+  },
+  {
+   "name": "ball_l",
+   "parent": "foot_l",
+   "head": [
+    0.128,
+    0.02,
+    0.095
+   ]
+  },
+  {
+   "name": "clavicle_r",
+   "parent": "spine_05",
+   "head": [
+    -0.03,
+    1.445,
+    -0.004
+   ]
+  },
+  {
+   "name": "upperarm_r",
+   "parent": "clavicle_r",
+   "head": [
+    -0.195,
+    1.445,
+    -0.005
+   ]
+  },
+  {
+   "name": "lowerarm_r",
+   "parent": "upperarm_r",
+   "head": [
+    -0.311,
+    1.1903,
+    -0.02
+   ]
+  },
+  {
+   "name": "hand_r",
+   "parent": "lowerarm_r",
+   "head": [
+    -0.3991,
+    0.975,
+    0.1
+   ]
+  },
+  {
+   "name": "thigh_r",
+   "parent": "pelvis",
+   "head": [
+    -0.1,
+    0.95,
+    0.0
+   ]
+  },
+  {
+   "name": "calf_r",
+   "parent": "thigh_r",
+   "head": [
+    -0.115,
+    0.52,
+    0.015
+   ]
+  },
+  {
+   "name": "foot_r",
+   "parent": "calf_r",
+   "head": [
+    -0.12,
+    0.095,
+    -0.02
+   ]
+  },
+  {
+   "name": "ball_r",
+   "parent": "foot_r",
+   "head": [
+    -0.128,
+    0.02,
+    0.095
+   ]
+  },
+  {
+   "name": "weapon_r",
+   "parent": "hand_r",
+   "head": [
+    -0.4196,
+    0.9344,
+    0.133
+   ]
+  },
+  {
+   "name": "shield_l",
+   "parent": "hand_l",
+   "head": [
+    0.4196,
+    0.9344,
+    0.133
+   ]
+  },
+  {
+   "name": "cape_l_01",
+   "parent": "spine_05",
+   "head": [
+    0.15,
+    1.5,
+    -0.2
+   ]
+  },
+  {
+   "name": "cape_l_02",
+   "parent": "cape_l_01",
+   "head": [
+    0.168,
+    1.2,
+    -0.235
+   ]
+  },
+  {
+   "name": "cape_l_03",
+   "parent": "cape_l_02",
+   "head": [
+    0.186,
+    0.88,
+    -0.27
+   ]
+  },
+  {
+   "name": "cape_l_04",
+   "parent": "cape_l_03",
+   "head": [
+    0.204,
+    0.55,
+    -0.305
+   ]
+  },
+  {
+   "name": "cape_m_01",
+   "parent": "spine_05",
+   "head": [
+    0.0,
+    1.5,
+    -0.2
+   ]
+  },
+  {
+   "name": "cape_m_02",
+   "parent": "cape_m_01",
+   "head": [
+    0.0,
+    1.2,
+    -0.235
+   ]
+  },
+  {
+   "name": "cape_m_03",
+   "parent": "cape_m_02",
+   "head": [
+    0.0,
+    0.88,
+    -0.27
+   ]
+  },
+  {
+   "name": "cape_m_04",
+   "parent": "cape_m_03",
+   "head": [
+    0.0,
+    0.55,
+    -0.305
+   ]
+  },
+  {
+   "name": "cape_r_01",
+   "parent": "spine_05",
+   "head": [
+    -0.15,
+    1.5,
+    -0.2
+   ]
+  },
+  {
+   "name": "cape_r_02",
+   "parent": "cape_r_01",
+   "head": [
+    -0.168,
+    1.2,
+    -0.235
+   ]
+  },
+  {
+   "name": "cape_r_03",
+   "parent": "cape_r_02",
+   "head": [
+    -0.186,
+    0.88,
+    -0.27
+   ]
+  },
+  {
+   "name": "cape_r_04",
+   "parent": "cape_r_03",
+   "head": [
+    -0.204,
+    0.55,
+    -0.305
+   ]
+  }
+ ],
+ "sword_axis_right_hand": [
+  0.1447,
+  0.6159,
+  0.7744
+ ]
+}

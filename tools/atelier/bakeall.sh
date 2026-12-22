@@ -1,0 +1,1 @@
+cd /tmp/w/at; mkdir -p done; for g in eyes head coif helm mail coat arms legs cloth arm2; do [ -f done/$g ] && continue; echo "== $g"; s=; case $g in helm|coat|arm2) s=BC,R,M;; esac; SKIP=$s timeout 1800 /tmp/bl/bin/python -u game.py $g $1 2>&1 | grep --line-buffered -v "WARN\|Info\|Depre\|mats=\|Gimbal\|as_euler" && touch done/$g; done > bake.log 2>&1; echo ALLDONE >> bake.log
