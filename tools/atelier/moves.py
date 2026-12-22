@@ -27,6 +27,7 @@ def track(keys,loop=False):
         if loop: tt=[tt[-2]-1]+tt+[1+tt[1]]; v=[v[-2]]+v+[v[1]]
         out[n]=PchipInterpolator(tt,np.array(v),axis=0,extrapolate=True)
     return lambda n,t:out[n](np.clip(t,0,1) if not loop else t%1)
+NB_=nrm(A(.80,.02,.60)); BOW_HAND=False                                                              # True: the left fist closes round an upright bow instead of a shield bar
 LEAD=dict(pel=.045,hip=.045,sp=.022,look=.03)
 def solve(g):
     """g(name)->value : full set of global bone rotations and pelvis place"""
@@ -48,9 +49,11 @@ def solve(g):
         m=A(s,1,1); hb=hd_*m; ha=nrm(LOC[IX['hand_'+k]]); gv=(GRIP-sol.WR)*m; hint_w=ch@hint
         if k=='r': Dw=nrm(g('sd')); axb=AXR*m
         else: N=nrm(g('sn')); axb=None; hint_w=nrm(hint_w-N*(max(hint_w@N,0)+.55))   # the elbow stays on the inner side of the shield
+        bh=k=='l' and BOW_HAND
+        if bh: upv=nrm(A(0,1.,0)-N*N[1]); Dw=upv; axb=AXR*m; hint_w=ch@hint
         f=nrm(tg-P[IX['upperarm_r' if k=='r' else 'upperarm_l']]); 
         for it in range(6):
-            if k=='r':
+            if k=='r' or bh:
                 # the wrist gives up to ~40 degrees; past that the hilt turns in the hand
                 dot=f@Dw; a=math.asin(np.clip(dot,-1,1)); ah=np.clip(a,-.35,.75); pd=nrm(Dw-f*dot) if abs(dot)<.999 else nrm(np.cross(f,A(1,0,0))); wr=np.clip(ah*.62,-.4,.6); h=nrm(f*math.cos(wr)-pd*math.sin(wr)); Da=nrm(pd*math.cos(wr)+f*math.sin(wr)); Hr=fr(h,Da)@fr(hb,axb-hb*(axb@hb)).T
             else:
@@ -60,7 +63,7 @@ def solve(g):
         # let the forearm carry half of the hand's roll
         lo=IX['lowerarm_'+k]; rel=R[lo].T@Hr; from_=rel@ha; tw=rot_ab(from_,ha)@rel; R[lo]=R[lo]@slerpI(tw,.45)
         if k=='r': P[IX['weapon_r']]=t+Hr@gv; R[IX['weapon_r']]=rot_ab(Hr@axb,Dw)@Hr
-        else: P[IX['shield_l']]=t+Hr@gv; R[IX['shield_l']]=Hr if an<1.3 else Hr
+        else: P[IX['shield_l']]=t+Hr@gv; R[IX['shield_l']]=fr(N,upv)@fr(NB_,nrm(A(0,1.,0)-NB_*NB_[1])).T if bh else Hr
     for k,s,ft,yp in(('l',1,g('fl'),g('yl')),('r',-1,g('fr'),g('yr'))):
         place('thigh_'+k); Fy=Ry(yp[0]*D2); pt=yp[1]*D2; m=A(s,1,1); an=sol.AN*m; ba=A(.128,.02,.095)*m; ball=np.array(ft)+A(0,.02,0)+Fy@A(0,0,.115); Rf=Fy@Rx(pt)@Rz(yp[2]*D2); ank=ball-Rf@(ba-an); kn=nrm(Hp@A(s*.10,0,1)*.45+Fy@A(0,0,1)); tilt=(root-A(0,.9,0)-ank)*0; e,t=two('thigh_'+k,'calf_'+k,'foot_'+k,ank,kn+tilt); limb('thigh_'+k,'calf_'+k,'foot_'+k,e,t,nrm(np.cross(nrm(t-P[IX['thigh_'+k]]),kn)*-1)); R[IX['foot_'+k]]=Rf; R[IX['ball_'+k]]=Rf if abs(yp[2])>20 or pt>1.1 else Fy@Rx(max(0,pt)*.15+min(pt,0)); place('ball_'+k)
     for k in'lmr':

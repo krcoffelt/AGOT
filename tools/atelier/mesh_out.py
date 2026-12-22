@@ -23,7 +23,7 @@ def objs(sc,ao,src,tris,merge=None,drop=()):
         o.data.set_sharp_from_angle(angle=math.radians(180 if g in('head','eyes','coif') else 50)); O.append(o)
     return O
 def finish(sc,ao,O,name,path):
-    bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in O]; bpy.context.view_layer.objects.active=O[0]; bpy.ops.object.join(); o=O[0]; o.name=o.data.name=name
+    bpy.ops.object.select_all(action='DESELECT'); [o.select_set(True) for o in O]; bpy.context.view_layer.objects.active=O[0]; bpy.ops.object.join() if len(O)>1 else 0; o=O[0]; o.name=o.data.name=name
     bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.mesh.quads_convert_to_tris(); bpy.ops.object.mode_set(mode='OBJECT')
     bpy.ops.object.vertex_group_limit_total(group_select_mode='ALL',limit=4); bpy.ops.object.vertex_group_normalize_all(group_select_mode='ALL',lock_active=False)
     o.parent=ao; m=o.modifiers.new('Armature','ARMATURE'); m.object=ao; n=len(o.data.polygons); print(name,'tris',n,'verts',len(o.data.vertices),'mats',len(o.data.materials),flush=True); fbx(path,{'ARMATURE','MESH'},False); return n

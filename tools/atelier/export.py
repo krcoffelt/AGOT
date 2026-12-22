@@ -19,9 +19,14 @@ def key(ao,sc,Rs,Ps):
             if n in('root','pelvis') or f==0: b.location=lo; b.keyframe_insert('location',frame=f)
             elif np.linalg.norm(lo)>.05: raise SystemExit(f'{n} stretches {lo}')
 def fbx(path,types,anim): bpy.ops.export_scene.fbx(filepath=path,use_selection=False,object_types=types,global_scale=1.,apply_unit_scale=True,apply_scale_options='FBX_SCALE_NONE',axis_forward='-Z',axis_up='Y',add_leaf_bones=False,primary_bone_axis='Y',secondary_bone_axis='X',bake_anim=anim,bake_anim_use_all_actions=False,bake_anim_use_nla_strips=False,bake_anim_force_startend_keying=True,bake_anim_simplify_factor=0.,mesh_smooth_type='FACE',use_tspace=False,path_mode='STRIP')
-def clips(out):
+def clips(out,lib=None):
     os.makedirs(out,exist_ok=True); meta={}
+    lib=LIB if lib is None else lib
     for n in ORDER:
-        Rs,Ps=make(n); sc,ao=setup(); key(ao,sc,Rs,Ps); fbx(f'{out}/A_{n}.fbx',{'ARMATURE'},True); c=LIB[n]; meta[n]=dict(file=f'A_{n}.fbx',seconds=round((len(Rs)-1)/30,4),frames=len(Rs),loop=bool(c['loop']),contact_seconds=None if c.get('contact') is None else round(c['contact']*(len(Rs)-1)/30,4),metres_per_loop=METRES.get(n)); print(n,len(Rs),flush=True)
+        if n not in lib: continue
+        Rs,Ps=make2(lib,n); sc,ao=setup(); key(ao,sc,Rs,Ps); fbx(f'{out}/A_{n}.fbx',{'ARMATURE'},True); c=lib[n]; meta[n]=dict(file=f'A_{n}.fbx',seconds=round((len(Rs)-1)/30,4),frames=len(Rs),loop=bool(c['loop']),contact_seconds=None if c.get('contact') is None else round(c['contact']*(len(Rs)-1)/30,4),metres_per_loop=METRES.get(n)); print(n,len(Rs),flush=True)
     return meta
-if __name__=='__main__': json.dump(clips(sys.argv[1]+'/Clips'),open(sys.argv[1]+'/clips.json','w'),indent=1)
+if __name__=='__main__':
+    for k,d in(('sword',''),('spear','Spear'),('bow','Bow')):
+        if len(sys.argv)>2 and k not in sys.argv[2:]: continue
+        json.dump(clips(f'{sys.argv[1]}/Clips{d}',SETS[k]),open(f'{sys.argv[1]}/clips{d}.json','w'),indent=1)

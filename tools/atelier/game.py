@@ -6,11 +6,13 @@ G=dict(head=('',['head'],16000),helm=('coif,helm',['leaf','band','bead','brow','
  coif=('coif',['coif','cap','face_edge'],7000), eyes=('',['eye_in'],900), coat=('cuirass,belt,cowl',['coat','bind','hoop','side','should','belt','buckle','bar','prong','loop','rv_coat','rv_hp','rv_belt','stitch'],22000),
  arms=('spaulders,bracers,gloves',['cop','lame','lrim','spst','brac','bre','spl','brs','buckle','bar','prong','loop','glove','rv_','stitch'],26000), mail=('gambeson,hauberk',['hauberk','sleeve','gamb','cuff','stitch'],22000),
  legs=('legs,boots',['hose','greave','grim','gst','knee','krim','boot','sole','bst','buckle','bar','prong','loop','stitch'],16000), cloth=('cuirass,cowl,cloak',['cowl','cloak','badge','lan'],14000), arm2=('sword,shield',['blade','guard','grip','pommel','ferr','grbar','board','rim','boss','rv_boss','stitch'],9000))
+# the Harrow Levy: same names with an l_ in front
+G.update(l_eyes=('',['eye_in'],900),l_head=('',['head'],16000),l_hat=('hood,hat',['hat','rv_','chin'],6500),l_hood=('hood,mantle',['hood','mantle','stitch'],9000),l_coat=('coat',['coat','gamb_sl','cuff','stitch'],19000),l_tab=('tabard,girdle',['tab','furrow','belt','buckle','bar','prong','loop','purse','knife','stitch'],14000),l_limbs=('gloves,wraps,boots',['glove','hose','band','garter','boot','sole','bst','buckle','bar','prong','loop','stitch'],18000))
 def keep(lo,g,names,d):
     me=lo.data; pt=np.empty(len(me.vertices),np.int32); me.attributes['part'].data.foreach_get('value',pt)
     np.savez_compressed(f'/tmp/w/at/{d}/{g}.npz',v=np.array([v.co[:] for v in me.vertices]),f=np.array([l.vertex_index for l in me.loops]),n=np.array([p.loop_total for p in me.polygons]),uv=np.array([u.uv[:] for u in me.uv_layers[0].data]),part=pt,names=np.array(names))
 def baked(g,size):
-    parts,pre,tris=G[g]; sc=reset(); pose(); from head import FACE; k=Full(FACE); [getattr(k,p)() for p in parts.split(',') if p]; k.flush(); __import__('head').build(3 if g=='head' else 2,.02,collar=1.50) if g in('head','eyes') else 0; C=bpy.context; dg=C.evaluated_depsgraph_get(); hi=[o for o in list(sc.collection.objects) if o.type=='MESH' and any(o.name.startswith(p) for p in pre) and not o.hide_render and not o.name.startswith('collider')]; t=time.time()
+    parts,pre,tris=G[g]; sc=reset(); pose(); from head import FACE; LV=g.startswith('l_'); g0=g; k=Full(FACE) if not LV else __import__('levy').Levy(__import__('levy').FARMER); g=g[2:] if g in('l_eyes','l_head') else g; [getattr(k,p)() for p in parts.split(',') if p]; k.flush(); __import__('head').build(3 if g=='head' else 2,.02,recipe=k.b.recipe if 0 else (__import__('levy').FARMER if LV else FACE),collar=1.50) if g in('head','eyes') else 0; C=bpy.context; dg=C.evaluated_depsgraph_get(); hi=[o for o in list(sc.collection.objects) if o.type=='MESH' and any(o.name.startswith(p) for p in pre) and not o.hide_render and not o.name.startswith('collider')]; t=time.time()
     # realise the copies so the bake can see rings, rivets and stitches
     H=[]; low=[]
     for o in hi:
@@ -51,14 +53,17 @@ def baked(g,size):
     lo.data.set_sharp_from_angle(angle=math.radians(180 if g in('head','eyes','coif') else 50)); lo.visible_shadow=lo.visible_diffuse=lo.visible_glossy=lo.visible_transmission=False
     if g not in('head','eyes'): bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(60),island_margin=.002,area_weight=.6); bpy.ops.uv.pack_islands(margin=.0025); bpy.ops.object.mode_set(mode='OBJECT')
     print(g,'low tris',sum(len(p.vertices)-2 for p in lo.data.polygons),'prep',round(time.time()-t,1),flush=True)
-    if os.environ.get('LOWONLY'): keep(lo,g,names,'low'); return
+    if os.environ.get('LOWONLY'): keep(lo,g0,names,'low'); return
     mt=NT('bake'); im=mt.n('TexImage'); mt.put(mt.out.inputs[0],mt.n('BsdfPrincipled')); lo.data.materials.append(mt.m); mt.t.nodes.active=im; sc.cycles.use_denoising=False
     bpy.ops.object.select_all(action='DESELECT'); [h.select_set(True) for h in H]; lo.select_set(True); C.view_layer.objects.active=lo; ex=.006 if g in('mail','coif') else .004
     if g=='eyes': size=512
     mats=[m for m in bpy.data.materials if m.use_nodes and m.name!='bake']
+    for m in mats:                                                                           # four texture samples each already average these
+        for n in m.node_tree.nodes:
+            if n.type in('AMBIENT_OCCLUSION','BEVEL'): n.samples=4
     def pas(name,kind,sp,cs):
         if name in os.environ.get('SKIP','').split(','): return
-        sz=size if name in('N','BC') else size//2; i=bpy.data.images.new(name,sz,sz,alpha=False); i.colorspace_settings.name=cs; im.image=i; sc.cycles.samples=sp; bpy.ops.object.bake(type=kind,use_selected_to_active=True,cage_extrusion=ex,max_ray_distance=ex*3,margin=16); i.filepath_raw=f'/tmp/w/at/game/T_{g}_{name}.png'; i.file_format='PNG'; i.save(); print(name,round(time.time()-t,1),flush=True)
+        sz=size if name in('N','BC') else size//2; i=bpy.data.images.new(name,sz,sz,alpha=False); i.colorspace_settings.name=cs; im.image=i; sc.cycles.samples=sp; bpy.ops.object.bake(type=kind,use_selected_to_active=True,cage_extrusion=ex,max_ray_distance=ex*3,margin=16); i.filepath_raw=f'/tmp/w/at/game/T_{g0}_{name}.png'; i.file_format='PNG'; i.save(); print(name,round(time.time()-t,1),flush=True)
     os.makedirs('/tmp/w/at/game',exist_ok=True); pas('N','NORMAL',4,'Non-Color'); pas('AO','AO',14,'Non-Color')
     for inp,nm,cs in(('Base Color','BC','sRGB'),('Roughness','R','Non-Color'),('Metallic','M','Non-Color')):
         un=[]
@@ -71,5 +76,5 @@ def baked(g,size):
             nt.links.new(e.outputs[0],o[0].inputs[0]); un.append((nt,ps[0],o[0],e))
         pas(nm,'EMIT',4,cs)
         for nt,p,o,e in un: nt.links.new(p.outputs[0],o.inputs[0]); nt.nodes.remove(e)
-    keep(lo,g,names,'game')
+    keep(lo,g0,names,'game')
 if __name__=='__main__': baked(sys.argv[1],int(sys.argv[2]))

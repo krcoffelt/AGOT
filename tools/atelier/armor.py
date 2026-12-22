@@ -43,7 +43,7 @@ class Kit:
         for c in range(nch): i=c*14; s.stitch(P[4:-3,i],d[4:-3,i],s.thr,.006,.0042,.0005)
         sweep('gamb_hem',P[-1,::2],d[-1,::2],rrect(.016,.011,base=-.007),s.linen,closed=True)
         for S,l in s.arm.items():
-            nch2=15; nu=nch2*14; q=np.linspace(.16,l.len+.002,230); t=np.arange(nu)/nu*2*np.pi; T,Q=np.meshgrid(t,q); ph=T*nch2/(2*np.pi)%1; puff=np.abs(np.sin(np.pi*ph))**.55; el=np.exp(-((Q-.285)/.055)**2); inn=.5+.5*np.cos(T-(-np.pi/2 if S=='L' else np.pi/2))
+            nch2=15; nu=nch2*14; q=np.linspace(getattr(s,'sl0',.16),l.len+.002,230); t=np.arange(nu)/nu*2*np.pi; T,Q=np.meshgrid(t,q); ph=T*nch2/(2*np.pi)%1; puff=np.abs(np.sin(np.pi*ph))**.55; el=np.exp(-((Q-.285)/.055)**2); inn=.5+.5*np.cos(T-(-np.pi/2 if S=='L' else np.pi/2))
             wr=np.sin(Q*210+np.sin(T*2+Q*31)*1.6+noise(np.stack([np.cos(T),Q*9,np.sin(T)],-1).reshape(-1,3),1.6,2).reshape(T.shape)*2.5); n2=noise(np.stack([np.cos(T)*.06,Q,np.sin(T)*.06],-1).reshape(-1,3)+3,34,3).reshape(T.shape)
             off=.013+puff*.0055+wr*(.0014+.0028*el*inn+.0012*sstep(l.len-.10,l.len,Q))+n2*.0045-.006*sstep(l.len-.045,l.len,Q)
             P=l.pt(T,Q,off); d=l.dirs(T,Q)[0]; gridmesh('gamb_sl'+S,P,s.linen,thick=.004,wrap=True,offset=-1,flip=(S=='R')); [s.stitch(P[3:-3,c*14],d[3:-3,c*14],s.thr,.006,.0042,.0005) for c in range(nch2)]; sweep('cuff'+S,P[-1,::2],d[-1,::2],rrect(.014,.008,base=-.005),s.linen,closed=True)
