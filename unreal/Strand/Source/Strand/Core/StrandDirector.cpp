@@ -12,7 +12,7 @@ FVec OnGround(float X, float Z, float Up) { return {X, HeightAt(X, Z) + Up, Z}; 
 FView Aimed(const FVec& Eye, const FVec& At, float Fov) { return {Eye, (At - Eye).Unit(), Fov}; }
 FView Mix(const FView& A, const FView& B, float T) { return {Mix(A.Eye, B.Eye, T), Mix(A.Look, B.Look, T).Unit(), Mix(A.Fov, B.Fov, T)}; }
 // clear of the ground, the water and the bridge's piers
-void Settle(FView& V, float Tide) { PierPush(V.Eye.X, V.Eye.Z, 0.5f); V.Eye.Y = std::max({V.Eye.Y, HeightAt(V.Eye.X, V.Eye.Z) + 0.35f, Tide + 0.35f}); }
+void Settle(FView& V, float Tide) { if (V.Eye.Y < HeightAt(V.Eye.X, V.Eye.Z) + 10.f) PierPush(V.Eye.X, V.Eye.Z, 0.5f); V.Eye.Y = std::max({V.Eye.Y, HeightAt(V.Eye.X, V.Eye.Z) + 0.35f, Tide + 0.35f}); }
 // the view from over the river that opens the battle and closes it: the town on the left, the field on the right
 FView OverRiver(float T) { return Aimed(Mix(FVec{-58.f, 64.f, 436.f}, FVec{-100.f, 47.f, 372.f}, T), {-172.f, -6.f, 20.f}, Mix(76.f, 80.f, T)); }
 }
@@ -26,23 +26,23 @@ void FDirector::Skip()
 }
 bool FDirector::Fire(EMoment What, const FVec& At, int Side, ELine Words) { bMoment = true; Moment = What; MomentAt = At; MomentSide = Side; Done[size_t(What)] = true; Say(Words); return true; }
 
-void FDirector::Update(float Dt, const FBattle& B, const FDragon& Tessarion, const FPlayerView& Me)
+void FDirector::Update(float Dt, const FBattle& B, const FWing& Wing, const FPlayerView& Me)
 {
 	const bool bSkipped = bCut && Scene == EScene::None; bMoment = bCut = false; if (!bSkipped) bHorn = false; LineAge += Dt;
 	if (B.Winner >= 0 && Scene == EScene::None && !bOver) { Scene = B.Winner == Me.Side ? EScene::Won : EScene::Lost; Clock = !Me.bDown ? 0.f : 4.f;      // there is no one to look at if the player has just fallen
 		 Shot = -1; Stand = Me.Pos; StandYaw = Me.Yaw; Widen = Jolt = Hush = 0; }
-	if (Scene == EScene::None) { Slow = 1.f; Dark = 0.f; Bars = std::max(0.f, Bars - Dt * 1.4f); Watch(Dt, B, Tessarion, Me); return; }
+	if (Scene == EScene::None) { Slow = 1.f; Dark = 0.f; Bars = std::max(0.f, Bars - Dt * 1.4f); Watch(Dt, B, Wing, Me); return; }
 	const float Was = Clock; Clock += Dt;
 	if (Scene == EScene::Opening)
 	{
 		if (Was < HornAt && Clock >= HornAt) { bHorn = true; Say(ELine::Horn); }
 		if (Clock >= OpeningEnds) { Scene = EScene::None; Clock = 0; Shot = -1; View = Me.Play; return; }      // the last view is the player's own, so there is nothing to cut to
-		Opening(B, Me);
+		Opening(B, Wing, Me);
 	}
 	else Closing(B, Me);
 }
 
-void FDirector::Opening(const FBattle& B, const FPlayerView& Me)
+void FDirector::Opening(const FBattle& B, const FWing& Wing, const FPlayerView& Me)
 {
 	const int Was = Shot; Slow = 1.f; Bars = Ease((OpeningEnds - Clock) / 1.6f); Dark = std::max(0.f, 1.f - Clock / 1.8f);
 	if (Clock < 7.f) { Shot = 0; View = OverRiver(Ease(Clock / 7.f)); }
@@ -55,8 +55,8 @@ void FDirector::Opening(const FBattle& B, const FPlayerView& Me)
 		Shot = 2; const float T = (Clock - 12.f) / 5.f; View = Aimed(OnGround(Mix(-300.f, -305.f, T), GateZ - 3.f, 1.65f), OnGround(WallX + 6.f, GateZ + 1.5f, 3.4f), 58.f);
 	}
 	else if (Clock < HeroAt)
-	{      // Vermithor and Silverwing at rest under the wall
-		Shot = 3; const float T = Ease((Clock - 17.f) / 4.f); View = Aimed(OnGround(-236.f, -152.f, Mix(1.6f, 2.6f, T)), OnGround(WallX + 38.f, Mix(-182.f, -196.f, T), 8.5f), 62.f);
+	{      // from the foot of the wall, up at Vermithor and Silverwing as they circle the town
+		Shot = 3; const float T = Ease((Clock - 17.f) / 4.f); View = Aimed(OnGround(-236.f, -152.f, Mix(1.6f, 2.6f, T)), Mix(Wing[Vermithor].Pos, Wing[Silverwing].Pos, 0.25f + 0.3f * T), 62.f);
 	}
 	else
 	{      // the player, from the front, then round behind the shoulder and into their own view
@@ -85,24 +85,28 @@ void FDirector::Closing(const FBattle& B, const FPlayerView& Me)
 	Settle(View, B.Tide);
 }
 
-void FDirector::Watch(float Dt, const FBattle& B, const FDragon& Tessarion, const FPlayerView& Me)
+void FDirector::Watch(float Dt, const FBattle& B, const FWing& Wing, const FPlayerView& Me)
 {
 	SlowLeft = std::max(0.f, SlowLeft - Dt); BreakRest = std::max(0.f, BreakRest - Dt); Slow = SlowLeft > 0.f ? Mix(1.f, 0.45f, Ease(std::min(SlowLeft / 0.35f, (1.1f - SlowLeft) / 0.12f))) : 1.f;
 	Widen = std::max(0.f, Widen - Dt * 7.f); Jolt = std::max(0.f, Jolt - Dt * 0.35f); HushLeft = std::max(0.f, HushLeft - Dt); Hush = Ease(std::min(HushLeft / 0.5f, (2.2f - HushLeft) / 0.25f));
 	auto Far = [&](float X, float Z) { return std::hypot(X - Me.Pos.X, Z - Me.Pos.Z); };
 	auto Is = [&](EMoment M) { return Done[size_t(M)]; };
 	auto Drag = [&](float Open, float Shake) { if (!Me.bRider) { SlowLeft = 1.1f; Widen = Open; Jolt = Shake; } };
-	if (!Is(EMoment::Tessarion) && !(Me.bRider && Me.Side == 1))
-	{
-		const FDragon& Q = Tessarion; if (Q.Down <= 0.f && Q.Pos.Y - HeightAt(Q.Pos.X, Q.Pos.Z) < 70.f && Far(Q.Pos.X, Q.Pos.Z) < 170.f) Happen(EMoment::Tessarion, Q.Pos, 1);
+	for (const FBattleEvent& E : B.Events)
+	{      // what the rules report. It is told when there is room for it
+		auto Tell = [&](EMoment M) { if (!Is(M) && !Told[size_t(M)].bNew) Told[size_t(M)] = {{E.X, HeightAt(E.X, E.Z), E.Z}, E.Side, E.Index, true}; };
+		if (E.Type == EEvent::PosternOpens) Tell(EMoment::Postern); else if (E.Type == EEvent::CrossingFills) Tell(EMoment::Crossing);
+		else if (E.Type == EEvent::LeaderDown && E.Index == Ormund) Tell(EMoment::Ormund); else if (E.Type == EEvent::LeaderDown && E.Index == Dustin) Tell(EMoment::Dustin);
+		else if (E.Type == EEvent::DragonComes && E.Index == Tessarion && Me.Ridden != Tessarion) Tell(EMoment::Tessarion);
+		else if (E.Type == EEvent::Betrayal && E.Index != Me.Ridden) Tell(EMoment::Betrayal);
 	}
 	// one at a time, so that each is heard. The betrayal goes before anything else
-	constexpr EMoment Order[] = {EMoment::Betrayal, EMoment::Leader, EMoment::Gate, EMoment::Postern, EMoment::Tessarion, EMoment::Crossing}; constexpr ELine Words[] = {ELine::Betrayal, ELine::Leader, ELine::Gate, ELine::Postern, ELine::Tessarion, ELine::Crossing};
+	constexpr EMoment Order[] = {EMoment::Betrayal, EMoment::Ormund, EMoment::Dustin, EMoment::Postern, EMoment::Tessarion, EMoment::Crossing}; constexpr ELine Words[] = {ELine::Betrayal, ELine::Ormund, ELine::Dustin, ELine::Postern, ELine::Tessarion, ELine::Crossing};
 	Rest = std::max(0.f, Rest - Dt);
 	for (size_t I = 0; I < std::size(Order) && !bMoment; ++I)
 	{
-		FTold& T = Told[size_t(Order[I])]; if (!T.bNew || (Rest > 0.f && I > 0)) continue; T.bNew = false; Fire(Order[I], T.At, T.Side, Words[I]); Rest = 3.f;
-		if (I == 0) { Drag(9.f, 0.3f); HushLeft = 2.2f; } else if (Order[I] == EMoment::Leader && Far(T.At.X, T.At.Z) < 60.f) Drag(6.f, 0.12f); else if (Order[I] == EMoment::Tessarion) { Widen = 5.f; Jolt = 0.1f; }
+		FTold& T = Told[size_t(Order[I])]; if (!T.bNew || (Rest > 0.f && I > 0)) continue; T.bNew = false; Fire(Order[I], T.At, T.Side, Words[I]); MomentDragon = T.Dragon; Rest = 3.f;
+		if (I == 0) { Drag(9.f, 0.3f); HushLeft = 2.2f; } else if ((I == 1 || I == 2) && Far(T.At.X, T.At.Z) < 60.f) Drag(6.f, 0.12f); else if (Order[I] == EMoment::Tessarion) { Widen = 5.f; Jolt = 0.1f; }
 	}
 	if (bMoment) return;
 	for (const FBattleEvent& E : B.Events)

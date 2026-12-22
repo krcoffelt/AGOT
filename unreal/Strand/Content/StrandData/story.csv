@@ -1,7 +1,7 @@
-Place,Tumbleton\n130 AC. The last town between the greens and the capital.
+Place,Tumbleton, 130 AC\nThe last town between the greens and the capital.
 Host,Lord Ormund Hightower's host
 Town,The gates are still open to those who can reach them
-Dragons,Vermithor and Silverwing\nThey hold for the town
+Dragons,Vermithor and Silverwing\nThey fly for the town
 Hero,{name}\n{role}
 Horn,
 Won.0,The gate held. The town did not.
@@ -13,12 +13,12 @@ OursBreak,Our line is breaking. Hold them here.
 TheirsBreak,Their line is broken. Through the gap!
 Postern.0,The postern is open. The Winter Wolves are out!
 Postern.1,Northmen from the postern. Guard the standard!
-Leader.own,{leader} has fallen. Fight on!
-Leader.foe,{leader} is down!
+Ormund.own,Lord Ormund has fallen. Fight on!
+Ormund.foe,Lord Ormund is down!
+Dustin.own,Lord Dustin has fallen. Fight on!
+Dustin.foe,Lord Dustin is down!
 Tessarion.own,Tessarion is with us
-Tessarion.foe,Tessarion. Get your shields up!
-Betrayal.0,They have turned. The town is burning!
-Betrayal.1,The great dragons are ours. The town is burning!
-Gate.0,Someone has opened the gate
-Gate.1,The gate is open. Into the town!
-Crossing,The townspeople are at the ford. Leave them a way across.
+Tessarion.foe,Tessarion! Get your shields up!
+Betrayal.0,{dragon} has turned. The town is burning!
+Betrayal.1,{dragon} is ours. The town is burning!
+Crossing,Men are drowning at the ford. Keep out of the crush.

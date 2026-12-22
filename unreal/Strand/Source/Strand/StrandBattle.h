@@ -1,11 +1,12 @@
 // The one actor that runs the battle: steps the simulation, draws both armies, the dragons, the tide and the field, and moves the camera.
 #pragma once
 #include "CoreMinimal.h"
-#include "Core/StrandHeroes.h"
+#include "Core/StrandTale.h"
 #include "GameFramework/Actor.h"
 #include "StrandAssets.h"
 #include "StrandField.h"
 #include "StrandEffects.h"
+#include "StrandOptions.h"
 #include "StrandSound.h"
 #include "StrandStory.h"
 #include "StrandTroupe.h"
@@ -46,10 +47,16 @@ public:
 
 	EStrandPhase Phase = EStrandPhase::Menu;
 	int32 HeroIndex = 0, MarkKind = 0; float MarkLeft = 0, MessageLeft = 0; FString Message;
-	TUniquePtr<Strand::FBattle> Sim; TUniquePtr<Strand::FFighter> Fighter; TUniquePtr<Strand::FDragon> Dragons[2];
+	TUniquePtr<Strand::FBattle> Sim; TUniquePtr<Strand::FFighter> Fighter; Strand::FWing Dragons = Strand::Hatch();      // in the order of Strand::EDragon, whichever side they are on
+	Strand::EMode Mode = Strand::EMode::Yours; Strand::FTale Tale;      // Begin takes Mode from the options. Tale.Choice is Asking while Hugh has to choose; the screens answer through Ask
 	const Strand::FHero& Hero() const { return Strand::Heroes[HeroIndex]; }
+	bool IsRider() const { return Hero().Kind == Strand::EHeroKind::Rider; }
+	Strand::FDragon& Mount() { return Dragons[FMath::Max(0, Hero().Dragon)]; }      // only for a rider
+	int32 MySide() const { return IsRider() ? Dragons[Hero().Dragon].Side : Hero().Side; }      // Hugh can change sides, so ask here and not the hero
 	FStrandSound Sound;
 	FStrandStory Story;      // the opening, the big moments and the last scene
+	bool bMenuView = false; Strand::FView MenuView; void Cut() { bSnap = true; }      // the screens choose what the menu looks at
+	FStrandAsk Ask;          // the choice put to the player in the middle of the fight
 	bool IsDemo() const { return bDemo; }
 	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }
 
@@ -74,9 +81,9 @@ private:
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY() TArray<TObjectPtr<UObject>> Keep;      // everything built at start-up, held against garbage collection
 	TArray<FStrandCrowd> Crowds; TArray<int32> KindCrowds[6], KindLooks[6]; FStrandTroupe Troupe; TArray<FStrandNear> Near; TArray<uint8> CrowdOf; TArray<int8> LookOf;
-	FStrandRig DragonRigs[2]; FStrandPool DragonPools[2][2], FlagPool;
+	FStrandRig DragonRigs[3]; FStrandPool DragonPools[3][2], FlagPool;
 	FStrandEffects Effects;      // fire, sparks, blood, arrows, mud and dust
-	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[2] = {0, 0}, DragonBlend[2] = {0, 0}; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false;
+	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[3] = {}, DragonBlend[3] = {}, DragonSize[3] = {1, 1, 1}; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false;
 	FVector Eye = FVector::ZeroVector; Strand::FView PlayView;
 	void Demo(float Dt); bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames; double DemoCost[8] = {}; bool bDemoProfiled = false;      // unattended runs, see Demo()
 };

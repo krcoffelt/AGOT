@@ -16,12 +16,12 @@ public:
 	void Begin(int32 InHero, bool bDemo);                 // a battle starts
 	void Input(APlayerController* PC, bool bDemo);        // a key that leaves the scene
 	// after the battle is stepped and before its events are cleared. Real is unscaled time
-	void Frame(float Real, Strand::FBattle& Battle, const Strand::FDragon& Tessarion, const Strand::FPlayerView& Me);
+	void Frame(float Real, Strand::FBattle& Battle, const Strand::FWing& Wing, const Strand::FPlayerView& Me);
 	void Look(UCameraComponent* Camera, FVector& Eye) const;      // only while Director.HasCamera()
-	bool Draw(UCanvas* Canvas, bool bPaused) const;        // the bands and the words. True while the battle's own display should stay away
+	bool Draw(UCanvas* Canvas, bool bPaused, class FStrandPen* Pen = nullptr) const;        // the bands and the words. True while the battle's own display should stay away
 	FString Words(Strand::ELine Line, bool bOwn = true) const;
 	Strand::FDirector Director;
 
 private:
-	TMap<FString, FString> Lines; int32 Hero = 0, LastHero = -1; float Film = 0; bool bFilm = false, bDemoScene = false; float EndAt = -1.f; int32 EndFor = 0;
+	TMap<FString, FString> Lines; int32 Hero = 0, Side = 0, LastHero = -1; float Film = 0; bool bFilm = false, bDemoScene = false; float EndAt = -1.f; int32 EndFor = 0;
 };
