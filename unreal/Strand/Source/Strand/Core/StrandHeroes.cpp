@@ -13,16 +13,16 @@ const std::array<FHero, 8> Heroes{{
 	{"Lord Roderick Dustin", "Leader of the Winter Wolves", "Sword and shield. Old, scarred and hard to move. Leads six hundred northmen out of the postern.", 0, EHeroKind::Blade, 130, 0.95f, 5.6f, 2.7f, 1.05f, 0.5f, -1, EUnit::Wolves},
 	{"Ser Pate of Longleaf", "Knight of the riverlands", "Long spear. The longest reach on the field.", 0, EHeroKind::Spear, 105, 1.15f, 5.9f, 4.3f, 0.34f, 0.58f, -1, EUnit::Rivermen},
 	{"Red Robb Rivers", "The Bowman of Raventree", "Longbow. Kills from two hundred metres. Fragile up close.", 0, EHeroKind::Bow, 85, 1.2f, 6.1f, 2.2f, 0.8f, 0.6f, -1, EUnit::Bowmen},
-	{"Hugh Hammer", "Rider of Vermithor", "The largest dragon here. Slow to turn, hard to hurt, and burns the longest. His loyalty is his own.", 0, EHeroKind::Rider, 0, 0, 0, 0, 0, 0, Vermithor},
+	{"Hugh Hammer", "Rider of Vermithor", "The largest dragon here. Slow to turn and very hard to hurt. His loyalty is his own.", 0, EHeroKind::Rider, 0, 0, 0, 0, 0, 0, Vermithor},
 	{"Lord Ormund Hightower", "Commander of the host", "Vigilance, a Valyrian steel sword, and a shield. Clears a circle in the press.", 1, EHeroKind::Blade, 125, 1.1f, 5.4f, 2.8f, 1.35f, 0.6f, -1, EUnit::House},
 	{"Ser Bryndon Hightower", "Foremost knight of Oldtown", "Longaxe. Quick feet and heavy blows.", 1, EHeroKind::Spear, 110, 1.1f, 5.9f, 3.6f, 0.5f, 0.5f, -1, EUnit::Heavy},
 	{"Harlon Vyne", "Captain of archers", "Longbow. Draws faster than anyone here.", 1, EHeroKind::Bow, 85, 1.f, 6.2f, 2.2f, 0.8f, 0.45f, -1, EUnit::Archers},
 	{"Prince Daeron", "Rider of Tessarion", "The smallest dragon and the quickest. Turns inside anything in the sky.", 1, EHeroKind::Rider, 0, 0, 0, 0, 0, 0, Tessarion},
 }};
 const std::array<FBreed, DragonCount> Breeds{{
-	{"Tessarion", "Prince Daeron", 1, 13.f, 90.f, 1.18f, 1.3f, 1.f, 3.8f, 880.f, -60.f},
-	{"Vermithor", "Hugh Hammer", 0, 38.f, 210.f, 0.95f, 0.72f, 1.6f, 6.4f, -600.f, 60.f},
-	{"Silverwing", "Ulf White", 0, 34.f, 170.f, 1.02f, 0.85f, 1.35f, 5.8f, -640.f, -120.f},
+	{"Tessarion", "Prince Daeron", 1, 13.f, 90.f, 1.18f, 1.3f, 1.2f, 4.6f, 880.f, -60.f},
+	{"Vermithor", "Hugh Hammer", 0, 38.f, 210.f, 0.95f, 0.72f, 1.1f, 4.9f, -600.f, 60.f},
+	{"Silverwing", "Ulf White", 0, 34.f, 170.f, 1.02f, 0.85f, 1.05f, 4.7f, -640.f, -120.f},
 }};
 
 FVec Heading(float Yaw, float Pitch) { return {std::sin(Yaw) * std::cos(Pitch), std::sin(Pitch), std::cos(Yaw) * std::cos(Pitch)}; }
@@ -84,7 +84,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FWing& Wing, int Ridden)
 		if (Clock <= 0.f || Flat < 40.f)
 		{
 			std::vector<int> Marks; for (int I = 0; I < int(Battle.Companies.size()); ++I) { const FCompany& U = Battle.Companies[I]; if (U.Side != Side && U.State < EState::Rout && U.Alive > 50 && U.Counted) Marks.push_back(I); }
-			if (TownLeft > 0) { --TownLeft; Mode = EMode::Town; Clock = 20.f; const float A = Rand.Next(), B = Rand.Next(); Goal = {TownX - 50.f - 200.f * A, 0.f, WallEndZ + 40.f + 420.f * B}; Goal.Y = HeightAt(Goal.X, Goal.Z) + 14.f + Low; }
+			if (TownLeft > 0) { --TownLeft; Mode = EMode::Town; Clock = 20.f; const float A = Rand.Next(), B = Rand.Next(); Goal = {WallX - 50.f - 200.f * A, 0.f, WallZ0 + 40.f + 420.f * B}; Goal.Y = HeightAt(Goal.X, Goal.Z) + 14.f + Low; }
 			else if (Foe && Rand.Next() < (Foe->Id == Ridden ? 0.35f : 0.2f)) { Mode = EMode::Duel; Clock = 11.f; } else if (Marks.empty()) Clock = 5.f; else { Prey = Marks[size_t(Rand.Next() * Marks.size()) % Marks.size()]; Mode = EMode::Dive; Clock = 15.f; }
 		}
 	}
@@ -94,7 +94,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FWing& Wing, int Ridden)
 	else if (Foe) { Goal = Foe->Pos + Foe->Vel * 0.4f; bAway = Clock <= 0.f; } else bAway = true;
 	if (bAway)
 	{
-		const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -600.f, 600.f), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, -420.f, 420.f)}; if (TownLeft > 0) Goal = {TownX - 420.f + 200.f * Rand.Next(), 90.f, -200.f + 400.f * Rand.Next()}; Mode = EMode::Climb; Clock = 8.f;
+		const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -600.f, 600.f), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, -420.f, 420.f)}; if (TownLeft > 0) Goal = {WallX - 420.f + 200.f * Rand.Next(), 90.f, -200.f + 400.f * Rand.Next()}; Mode = EMode::Climb; Clock = 8.f;
 	}
 	const FVec To = Goal - Pos; const float D = std::max(0.01f, To.Length()), Ahead = Heading(Yaw, Pitch).Dot(To) / D; bool bFire = false; Aim = Heading(Yaw, Pitch);
 	if (Mode == EMode::Dive || Mode == EMode::Town) { bFire = D < 88.f && Ahead > 0.72f; Aim = (FVec{Goal.X, Goal.Y - Low + 2.f, Goal.Z} - Mouth()).Unit(); } else if (Mode == EMode::Duel && Foe) { bFire = D < 75.f && Ahead > 0.9f; Aim = (Foe->Pos - Mouth()).Unit(); }
@@ -110,7 +110,7 @@ void FFighter::Spawn()
 {
 	const float D = Hero.Side ? 1.f : -1.f; const FCompany* Best = nullptr; float Score = 1e9f;      // step out in front of his own people if any still stand, near the centre of the front line
 	for (const FCompany& U : Battle.Companies) if (U.Side == Hero.Side && U.State < EState::Rout && U.Alive > 40) { const float S = (U.Unit == Hero.Unit ? 0.f : 5000.f) + (U.Unit == EUnit::Heavy ? std::fabs(U.Z - StandardZ) : U.X * D * 3.f + std::fabs(U.Z)); if (S < Score) { Score = S; Best = &U; } }
-	Pos.X = Best ? (Best->Counted ? Best->X - D * 11.f : TownX + 12.f) : D * 200.f; Pos.Z = Best ? Best->Z : 0.f; Health = Hero.Health; Dead = Attack = Draw = Dodge = VX = VZ = 0; SinceHit = 9; Wait = 0; Sync();
+	Pos.X = Best ? (Best->Counted ? Best->X - D * 11.f : WallX + 12.f) : D * 200.f; Pos.Z = Best ? Best->Z : 0.f; Health = Hero.Health; Dead = Attack = Draw = Dodge = VX = VZ = 0; SinceHit = 9; Wait = 0; Sync();
 }
 void FFighter::Sync() { Pos.Y = HeightAt(Pos.X, Pos.Z); Battle.PlacePlayer(Pos.X, Pos.Z, Hero.Side); }
 EBlow FFighter::Struck(float Damage)

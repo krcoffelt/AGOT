@@ -10,6 +10,8 @@ constexpr float BridgeZ0 = -456.f, BridgeZ1 = 624.f, BridgeStep = 24.f, BridgeDe
 constexpr float TideLow = -1.5f, TideHigh = TideLow, TideStart = 60.f, TideFull = 400.f;
 constexpr float MoundX = -55.f, MoundZ = -230.f;      // the middle of Bell Mound, where the tower stands
 
+constexpr float WallX = -330.f, WallZ0 = -252.f, GateZ = 0.f, PosternZ = -192.f, CastleX = -520.f, CastleZ = -230.f, FordX = 30.f;
+
 float RawHeight(float X, float Z);       // slow: work it out from nothing
 float HeightAt(float X, float Z);        // fast: read from a 2 m grid. This is the ground that men stand on
 float DrawnHeight(float X, float Z);     // HeightAt with the clods, ripples and ruts that are only drawn, never more than 12 cm away from it

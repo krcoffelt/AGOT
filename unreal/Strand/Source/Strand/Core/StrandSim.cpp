@@ -13,7 +13,7 @@ float Wrap(float A) { return std::atan2(std::sin(A), std::cos(A)); }
 }
 
 const std::array<FArmy, 2> Armies{{
-	{"The Blacks", 9000, 1.f, 1.83f, {0.42f, 0.32f, 0.26f}},
+	{"The Blacks", 9000, 1.f, 1.76f, {0.42f, 0.32f, 0.26f}},
 	{"The Greens", 12000, -1.f, 1.f, {0.5f, 0.3f, 0.2f}},
 }};
 
@@ -54,7 +54,7 @@ void FBattle::Muster()
 			if (bKept)
 			{
 				const int N = K - Foot; U.Delay = Never;
-				if (S == 0) { U.Unit = EUnit::Wolves; U.GoalX = U.X = TownX + 20.f; U.GoalZ = U.Z = PosternZ + (N - (Kept - 1) * 0.5f) * 26.f; U.Within = 150; }
+				if (S == 0) { U.Unit = EUnit::Wolves; U.GoalX = U.X = WallX + 20.f; U.GoalZ = U.Z = PosternZ + (N - (Kept - 1) * 0.5f) * 26.f; U.Within = 150; }
 				else if (N == Kept - 1) { U.Unit = EUnit::House; U.GoalX = U.X = StandardX; U.GoalZ = U.Z = StandardZ; }
 				else { U.Unit = EUnit::Heavy; U.GoalX = U.X = StandardX - 28.f; U.GoalZ = U.Z = (N - (Kept - 2) * 0.5f) * 40.f - 15.f; }
 			}
@@ -62,7 +62,7 @@ void FBattle::Muster()
 			for (int M = 0; M < 150; ++M, ++I)
 			{
 				Side[I] = uint8_t(S); Arm[I] = U.Arm; Company[I] = Id; Slot[I] = M; Health[I] = 1.f; Seed[I] = Rand.Next(); Phase[I] = Rand.Next() * 6.28f; Cooldown[I] = Rand.Next() * 3.f; Yaw[I] = U.Yaw;
-				float PX, PZ; if (U.Within) { PX = TownX - 4.f; PZ = PosternZ; Out[I] = 1; } else SlotOf(U, M, PX, PZ); X[I] = PX + (Rand.Next() - 0.5f) * 0.4f; Z[I] = PZ + (Rand.Next() - 0.5f) * 0.4f; Y[I] = HeightAt(X[I], Z[I]);
+				float PX, PZ; if (U.Within) { PX = WallX - 4.f; PZ = PosternZ; Out[I] = 1; } else SlotOf(U, M, PX, PZ); X[I] = PX + (Rand.Next() - 0.5f) * 0.4f; Z[I] = PZ + (Rand.Next() - 0.5f) * 0.4f; Y[I] = HeightAt(X[I], Z[I]);
 			}
 		}
 	}
@@ -160,7 +160,7 @@ void FBattle::Census()
 	for (FCompany& U : Companies) { U.Counted = 0; U.X = U.Z = 0; }
 	for (int I = 0; I < Count; ++I) { if (Dead[I] > 0.f || Out[I]) continue; FCompany& U = Companies[Company[I]]; U.X += X[I]; U.Z += Z[I]; ++U.Counted; }
 	Fielded = {0, 0};
-	for (FCompany& U : Companies) { if (U.Counted) { U.X /= U.Counted; U.Z /= U.Counted; } else if (U.Within) { U.X = TownX; U.Z = PosternZ; } else U.State = EState::Gone; if (U.State < EState::Rout) Fielded[U.Side] += U.Counted + U.Within; }
+	for (FCompany& U : Companies) { if (U.Counted) { U.X /= U.Counted; U.Z /= U.Counted; } else if (U.Within) { U.X = WallX; U.Z = PosternZ; } else U.State = EState::Gone; if (U.State < EState::Rout) Fielded[U.Side] += U.Counted + U.Within; }
 }
 void FBattle::Command(int Id, float Dt)
 {
@@ -168,7 +168,7 @@ void FBattle::Command(int Id, float Dt)
 	auto LetGo = [&] { if (U.Foe >= 0) { --Companies[U.Foe].Claims; U.Foe = -1; } };
 	if (U.State == EState::Rout)
 	{
-		if (Winner < 0 && (U.Side ? U.X > 520.f : U.X < TownX + 70.f) && U.Alive > 60 && !U.bRallied) { U.bRallied = true; U.Morale = 0.4f; U.State = EState::Form; U.GoalX = U.X; U.GoalZ = U.Z; }
+		if (Winner < 0 && (U.Side ? U.X > 520.f : U.X < WallX + 70.f) && U.Alive > 60 && !U.bRallied) { U.bRallied = true; U.Morale = 0.4f; U.State = EState::Form; U.GoalX = U.X; U.GoalZ = U.Z; }
 		return;
 	}
 	if (Winner == 1 - U.Side && Time > WonAt + float(Id * 37 % 60) * 0.1f) U.Morale = 0;      // the beaten side breaks, a company at a time, over six seconds
@@ -213,14 +213,14 @@ void FBattle::RemovePlayer() { Out[Player] = 1; }
 // ---------------------------------------------------------------- what the day brings
 void FBattle::OpenPostern()
 {
-	if (bSallied) return; bSallied = true; SallyAt = Time; Emit(EEvent::PosternOpens, TownX, HeightAt(TownX, PosternZ), PosternZ);
+	if (bSallied) return; bSallied = true; SallyAt = Time; Emit(EEvent::PosternOpens, WallX, HeightAt(WallX, PosternZ), PosternZ);
 	for (FCompany& U : Companies) if (U.Unit == EUnit::Wolves) U.Delay = Time + float(U.First + 150 - FirstWolf) / PosternFlow + 1.f;
 }
 void FBattle::Emerge()
 {
 	for (const int Until = std::min(WolvesEnd, FirstWolf + int((Time - SallyAt) * PosternFlow)); NextOut < Until; ++NextOut)
 	{
-		const int I = NextOut; --Companies[Company[I]].Within; if (Dead[I] > 0.f) continue; Out[I] = 0; X[I] = TownX + 2.f; Z[I] = PosternZ + float(I % 4) * 0.9f - 1.35f; Y[I] = HeightAt(X[I], Z[I]); VX[I] = 4.f; VZ[I] = 0;
+		const int I = NextOut; --Companies[Company[I]].Within; if (Dead[I] > 0.f) continue; Out[I] = 0; X[I] = WallX + 2.f; Z[I] = PosternZ + float(I % 4) * 0.9f - 1.35f; Y[I] = HeightAt(X[I], Z[I]); VX[I] = 4.f; VZ[I] = 0;
 	}
 }
 void FBattle::Send(EUnit Unit, float Hearten) { for (FCompany& U : Companies) if (U.Unit == Unit && U.State < EState::Rout) { U.Delay = std::min(U.Delay, Time); U.Order = EOrder::Charge; U.OrderUntil = Time + 60.f; U.Morale = std::min(1.3f, U.Morale + Hearten); } }
@@ -276,9 +276,9 @@ void FBattle::Think(int I, float Dt)
 	if (U.State == EState::Rout)
 	{
 		Target[I] = -1; Ready[I] = 0; if (std::fabs(PX) > 860.f) { Out[I] = 1; return; }
-		if (S == 0 && PX > TownX)
+		if (S == 0 && PX > WallX)
 		{      // the blacks run for the main gate, or round the north end of the wall, whichever is nearer
-			const bool bRound = PZ < (WallEndZ + GateZ) * 0.5f; const float A = TownX - 2.f - PX, B = (bRound ? WallEndZ - 14.f - 20.f * Seed[I] : GateZ) - PZ, L = std::max(1.f, std::hypot(A, B)); if (!bRound && PX < TownX + 9.f && std::fabs(B) < 14.f) { Out[I] = 1; return; }
+			const bool bRound = PZ < (WallZ0 + GateZ) * 0.5f; const float A = WallX - 2.f - PX, B = (bRound ? WallZ0 - 14.f - 20.f * Seed[I] : GateZ) - PZ, L = std::max(1.f, std::hypot(A, B)); if (!bRound && PX < WallX + 9.f && std::fabs(B) < 14.f) { Out[I] = 1; return; }
 			DX = A / L * 4.1f; DZ = B / L * 4.1f + Seed[I] - 0.5f;
 		}
 		else { DX = -Armies[S].Dir * 4.1f; DZ = (PZ > 100.f ? -1.2f : 0.f) + Seed[I] - 0.5f; }

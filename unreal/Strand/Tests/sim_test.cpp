@@ -23,7 +23,7 @@ static bool Sound(const FBattle& B)
 }
 int main(int ArgC, char** ArgV)
 {
-	std::vector<uint32_t> Seeds; for (int I = 1; I < ArgC; ++I) Seeds.push_back(uint32_t(std::atoi(ArgV[I]))); if (Seeds.empty()) Seeds = {1};
+	std::setvbuf(stdout, nullptr, _IOLBF, 0); std::vector<uint32_t> Seeds; for (int I = 1; I < ArgC; ++I) Seeds.push_back(uint32_t(std::atoi(ArgV[I]))); if (Seeds.empty()) Seeds = {1};
 	{ float X = 0, Z = 0; CHECK(PierPush(X, Z, 0.35f)); CHECK(!PierPush(X, Z, 0.34f)); CHECK(TideAt(0) == TideLow && TideAt(9999) == TideLow); }
 	{
 		FBattle B(1, 0.1f); const int S = 0; int V = -1; for (int I = 0; I < B.Count; ++I) if (B.Side[I] == 1) { V = I; break; }
@@ -57,7 +57,7 @@ int main(int ArgC, char** ArgV)
 	{      // the day unfolds: every great moment comes once and in order, and Hugh can be true or false
 		if (bTurn && Hero != 3) continue; FBattle B(6, 0.25f, Hero); FWing D = Hatch(); FTale Q(Mode, Hero); Q.Begin(B, D); std::array<float, size_t(EEvent::Count)> When{}; int Fell = 0, Turned = 0; const float Dt = 1.f / 60;
 		while (B.Winner < 0 && B.Time < 900.f) { B.Step(Dt); for (FDragon& M : D) if (M.Id != (Hero < 0 ? -1 : Heroes[size_t(Hero)].Dragon)) M.Pilot(B, Dt, D); else M.Fly(B, Dt, M.Yaw + 0.3f, 0.f, 0.5f, false, true); if (Q.Choice == EChoice::Asking) Q.Choose(bTurn); Q.Update(Dt, B, D, 0); for (const FBattleEvent& E : B.Events) { if (When[size_t(E.Type)] == 0.f) When[size_t(E.Type)] = B.Time; Fell += E.Type == EEvent::LeaderDown; Turned += E.Type == EEvent::Betrayal; } B.Events.clear(); }
-		Q.Update(Dt, B, D, 0); const bool bGate = !B.Events.empty() && B.Events.back().Type == EEvent::GateOpens; auto At = [&](EEvent E) { return When[size_t(E)]; }; std::printf("%s, hero %d: %s win at %.0f s, %d leaders fell, dragon %.0f, betrayal %.0f\n", Mode == EMode::Written ? "written" : "yours", Hero, Armies[size_t(B.Winner)].Name, double(B.Time), Fell, double(At(EEvent::DragonComes)), double(At(EEvent::Betrayal)));
+		Q.Update(Dt, B, D, 0); for (const FBattleEvent& E : B.Events) When[size_t(E.Type)] = B.Time; auto At = [&](EEvent E) { return When[size_t(E)]; }; const bool bGate = At(EEvent::GateOpens) > 0.f; std::printf("%s, hero %d: %s win at %.0f s, %d leaders fell, dragon %.0f, betrayal %.0f\n", Mode == EMode::Written ? "written" : "yours", Hero, Armies[size_t(B.Winner)].Name, double(B.Time), Fell, double(At(EEvent::DragonComes)), double(At(EEvent::Betrayal)));
 		CHECK(Sound(B)); CHECK(At(EEvent::PosternOpens) > 0.f); CHECK(bGate == (B.Winner == 1)); if (At(EEvent::Betrayal) > 0.f) { CHECK(At(EEvent::DragonComes) > At(EEvent::PosternOpens) && At(EEvent::Betrayal) > At(EEvent::DragonComes)); CHECK(Turned == (Hero == 3 && Mode == EMode::Yours && !bTurn ? 1 : 2)); }
 		if (Mode == EMode::Written) { CHECK(B.Winner == 1 && Turned == 2); for (const ELeader L : {Dustin, Grey, Pate, Ormund, Bryndon}) CHECK(B.Leaders[L].bDown); CHECK(!B.Leaders[Rivers].bDown && !B.Leaders[Vyne].bDown); }
 	}

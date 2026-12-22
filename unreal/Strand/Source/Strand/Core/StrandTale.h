@@ -23,7 +23,7 @@ public:
 	EChoice Choice = EChoice::None; float ChoiceLeft = 0;      // seconds left to answer. No answer keeps faith with the blacks
 	float TownFire = 0;                                  // how much of the town is burning, 0 to 1
 
-	static constexpr float ChargeAt = 95.f, SallyAt = 80.f, DustinSallyAt = 25.f, OrmundBy = 225.f, TessarionBy = 240.f, BetrayalAfter = 45.f, GateAfter = 100.f, ChoiceTime = 15.f;
+	static constexpr float ChargeAt = 95.f, SallyAt = 80.f, DustinSallyAt = 25.f, OrmundBy = 225.f, TessarionBy = 240.f, HughTessarionBy = 140.f, BetrayalAfter = 45.f, GateAfter = 100.f, ChoiceTime = 15.f;
 private:
 	void Turn(FBattle& B, FDragon& D);
 	int Answer = -1; bool bCharged = false, bDaeron = false, bUlf = false, bGate = false; float Meet = 0, DaeronAt = 0, BetrayedAt = 0;

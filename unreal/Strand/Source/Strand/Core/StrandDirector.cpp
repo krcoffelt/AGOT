@@ -12,7 +12,7 @@ FVec OnGround(float X, float Z, float Up) { return {X, HeightAt(X, Z) + Up, Z}; 
 FView Aimed(const FVec& Eye, const FVec& At, float Fov) { return {Eye, (At - Eye).Unit(), Fov}; }
 FView Mix(const FView& A, const FView& B, float T) { return {Mix(A.Eye, B.Eye, T), Mix(A.Look, B.Look, T).Unit(), Mix(A.Fov, B.Fov, T)}; }
 // clear of the ground, the water and the bridge's piers
-void Settle(FView& V, float Tide) { PierPush(V.Eye.X, V.Eye.Z, 0.5f); V.Eye.Y = std::max({V.Eye.Y, HeightAt(V.Eye.X, V.Eye.Z) + 0.35f, Tide + 0.35f}); }
+void Settle(FView& V, float Tide) { if (V.Eye.Y < HeightAt(V.Eye.X, V.Eye.Z) + 10.f) PierPush(V.Eye.X, V.Eye.Z, 0.5f); V.Eye.Y = std::max({V.Eye.Y, HeightAt(V.Eye.X, V.Eye.Z) + 0.35f, Tide + 0.35f}); }
 // the view from the dunes that opens the battle and closes it
 FView Dunes(float D, float T) { return Aimed(Mix(OnGround(D * -78.f, -436.f, 36.f), OnGround(D * -70.f, -404.f, 29.f), T), {D * 8.f, 0.f, 60.f}, Mix(66.f, 62.f, T)); }
 }

@@ -18,8 +18,8 @@ void FTale::Update(float Dt, FBattle& B, FWing& Wing, int PlayerFalls)
 	const float T = B.Time; const bool bWritten = Mode == EMode::Written;
 	auto Down = [&](ELeader L) { return B.Leaders[L].bDown; };
 	for (FLeader& L : B.Leaders) if (L.bPlayed && !L.bDown && PlayerFalls > 0 && !bWritten) B.Fell(ELeader(&L - B.Leaders.data()));
-	for (const FDragon& D : Wing) if (D.bBreathing && D.Side == 1 && D.Hit.X < TownX && D.Hit.X > TownX - 320.f) TownFire = std::min(1.f, TownFire + Dt * 0.035f);
-	if (B.Winner >= 0) { if (B.Winner == 1 && !bGate) { bGate = true; B.Events.push_back({EEvent::GateOpens, TownX, HeightAt(TownX, GateZ), GateZ, 0, 0, 0, 1, false, 0}); } Choice = Choice == EChoice::Asking ? EChoice::Loyal : Choice; return; }
+	for (const FDragon& D : Wing) if (D.bBreathing && D.Side == 1 && D.Hit.X < WallX && D.Hit.X > WallX - 320.f) TownFire = std::min(1.f, TownFire + Dt * 0.035f);
+	if (B.Winner >= 0) { if (B.Winner == 1 && !bGate) { bGate = true; B.Events.push_back({EEvent::GateOpens, WallX, HeightAt(WallX, GateZ), GateZ, 0, 0, 0, 1, false, 0}); } Choice = Choice == EChoice::Asking ? EChoice::Loyal : Choice; return; }
 
 	if (!B.bSallied && T > (Hero == 0 ? DustinSallyAt : SallyAt)) B.OpenPostern();
 	if (!bCharged && T > ChargeAt) { bCharged = true; B.Send(EUnit::Heavy, 0.3f); B.Send(EUnit::House, 0.3f); }
@@ -35,7 +35,7 @@ void FTale::Update(float Dt, FBattle& B, FWing& Wing, int PlayerFalls)
 		if (Meet > 0.f) { if (T > Meet + 8.f) B.Fell(Bryndon); if (T > Meet + 18.f) B.Fell(Ormund); if (T > Meet + 28.f) B.Fell(Dustin); }
 		if (bDaeron && T > DaeronAt + 25.f) B.Fell(Pate); if (bDaeron && T > DaeronAt + 32.f) B.Fell(Grey);
 	}
-	if (!bDaeron && (T > TessarionBy || (T > 150.f && Down(Ormund)))) { bDaeron = true; DaeronAt = T; FDragon& D = Wing[Tessarion]; D.Join(); B.Events.push_back({EEvent::DragonComes, D.Pos.X, D.Pos.Y, D.Pos.Z, 0, 0, 0, D.Side, false, D.Id}); B.Cheer(1, 0.1f, 0.f, 0.f, 2000.f); }
+	if (!bDaeron && (T > (Hero == 3 ? HughTessarionBy : TessarionBy) || (T > 150.f && Down(Ormund)))) { bDaeron = true; DaeronAt = T; FDragon& D = Wing[Tessarion]; D.Join(); B.Events.push_back({EEvent::DragonComes, D.Pos.X, D.Pos.Y, D.Pos.Z, 0, 0, 0, D.Side, false, D.Id}); B.Cheer(1, 0.1f, 0.f, 0.f, 2000.f); }
 	if (bDaeron && !bUlf && T > DaeronAt + BetrayalAfter)
 	{
 		bUlf = true; Turn(B, Wing[Silverwing]);

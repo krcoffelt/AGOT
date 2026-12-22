@@ -37,7 +37,7 @@ enum class EMet : uint8_t { Air, Weapon, Shield, Armour, Flesh };
 enum class EAct : uint8_t { Ready, Swing, Loose, Parry, Dodge, Stagger, Down, Rise };
 
 constexpr float TimeLimit = 840.f, Gravity = 9.8f;
-constexpr float TownX = -330.f, GateZ = 0.f, PosternZ = -190.f, WallEndZ = -260.f, StandardX = 300.f, StandardZ = -90.f;      // the town wall and its two ways out, and Lord Ormund's standard
+constexpr float StandardX = 300.f, StandardZ = -90.f;      // Lord Ormund's standard
 
 class FRandom
 {
