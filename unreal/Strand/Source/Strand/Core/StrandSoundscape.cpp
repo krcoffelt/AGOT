@@ -6,7 +6,7 @@ namespace
 {
 constexpr float SoundSpeed = 343.f, Near = 45.f;      // beyond Near, single soldiers are part of the crowd's own sound
 constexpr float Pi = 3.1415927f, Level = 0.4f, OwnLevel = 0.42f;      // single sounds are recorded at full scale; this leaves room for dozens at once
-constexpr float WallX = -330.f, RiverZ = 330.f, FordX = 30.f;      // the town's wall, the middle of the Mander and its ford, as TEAM.md has them
+constexpr float RiverZ = 330.f;      // the town's wall, the middle of the Mander and its ford, as TEAM.md has them
 const FVec Belfry{-450.f, 24.f, -70.f}, GateAt{WallX, 3.f, 0.f};
 ESound Voice(ESound First, int Which) { return ESound(int(First) + Which); }
 float Dist(const FVec& A, const FVec& B) { return (A - B).Length(); }
