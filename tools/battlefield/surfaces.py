@@ -1,4 +1,4 @@
-"""Makes the strand's ground surfaces from nothing: rippled sand, trampled mud, shingle, salt turf and sea rock.
+"""Makes the strand's ground surfaces from nothing: rippled sand, trampled mud, shingle, salt turf, sea rock and timber, and the water.
 
   python surfaces.py <out dir> [name ...]          needs numpy, scipy and pillow; about 10 seconds each
 
@@ -98,6 +98,11 @@ def wood():
         x, y = t.r.random(2) * t.size; at, dx, dy = t.stamp(x, y, .06); d = np.hypot(dx * .6, dy) / t.r.uniform(.008, .017); k = np.exp(-d ** 2); C[at] = mix(C[at], A(.055, .036, .022), k * .9); H[at] += k * .0015 * np.sin(d * 9)
     return t, H, C, .84 - .06 * step(0, 1, a)
 
+def water(out):
+    """The sea's own surface: small wind waves as a normal map, and a sheet of torn foam."""
+    t = Tile(6.0, 70); wave = lambda k0, wide, turn: t.shape(lambda f: np.exp(-(np.log(f / k0) / wide) ** 2) * (.25 + np.maximum(0, np.cos(np.arctan2(t.fy, t.fx) - turn)) ** 3 + np.maximum(0, -np.cos(np.arctan2(t.fy, t.fx) - turn)) ** 3)); H = wave(1.1, .55, 1.4) * .022 + wave(3.2, .5, 1.1) * .0065 + wave(9, .5, 1.7) * .0018; H = H + np.maximum(0, H) ** 2 * 6; gx, gy = (np.roll(H, -1, 1) - np.roll(H, 1, 1)) / (2 * t.px), (np.roll(H, -1, 0) - np.roll(H, 1, 0)) / (2 * t.px); n = np.dstack([-gx, -gy, np.ones_like(H)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
+    cell = np.minimum(np.abs(t.noise(.6, 2.7)), np.abs(t.noise(.4, 2.6)) * 1.2); lace = np.exp(-(cell / .13) ** 1.2); foam = sat(lace * .9 + step(.9, 2, t.noise(.9, 2.4)) * .6 - .25 * step(.5, 1.5, t.noise(.03, 1))); put = lambda a, name: Image.fromarray((sat(a) * 255 + .5).astype(np.uint8)).save(os.path.join(out, name), quality=90, subsampling=0); put(n * .5 + .5, 'T_Field_Water_Normal.jpg'); put(np.dstack([foam, sat(H / .14 + .5), lace]), 'T_Field_Foam.jpg')
+
 def save(out, name, t, H, C, R):
     H = H.astype(np.float32); gx, gy = (np.roll(H, -1, 1) - np.roll(H, 1, 1)) / (2 * t.px), (np.roll(H, -1, 0) - np.roll(H, 1, 0)) / (2 * t.px); n = np.dstack([-gx, -gy, np.ones_like(H)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
     ao = np.ones_like(H)
@@ -109,4 +114,5 @@ def save(out, name, t, H, C, R):
 MAKE = dict(Sand=sand, Mud=mud, Shingle=shingle, Turf=turf, Rock=rock, Wood=wood)
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
-    for n in sys.argv[2:] or MAKE: save(out, n, *MAKE[n]())
+    if len(sys.argv) < 3 or 'Water' in sys.argv: water(out)
+    for n in [a for a in sys.argv[2:] if a != 'Water'] or ([] if 'Water' in sys.argv else MAKE): save(out, n, *MAKE[n]())
