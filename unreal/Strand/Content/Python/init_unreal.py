@@ -206,13 +206,8 @@ def build(force=False):
     unreal.log('Gullmarch Strand: ready. Press Play.')
 
 
-try:
-    if unreal.is_editor():      # the running game loads this file too, and has nothing to make
-        build()
-        import strand_effects; strand_effects.build()
-        import strand_sound; strand_sound.build()
-        import strand_field; strand_field.build()
-        import strand_people; strand_people.build()
-        import strand_story; strand_story.build()
-except Exception as problem:      # the editor must still open, so that the message can be read
-    unreal.log_error(f'Gullmarch Strand set-up failed: {problem}')
+if unreal.is_editor():      # the running game loads this file too, and has nothing to make
+    for part in ('init_unreal', 'strand_effects', 'strand_sound', 'strand_field', 'strand_people', 'strand_story'):
+        try: (build if part == 'init_unreal' else __import__(part).build)()
+        except Exception as problem:      # the editor must still open, so that the message can be read, and the other parts must still be made
+            unreal.log_error(f'Gullmarch Strand set-up failed in {part}: {problem}')
