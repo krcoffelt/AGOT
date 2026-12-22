@@ -83,7 +83,7 @@ private:
 	TArray<FStrandCrowd> Crowds; TArray<int32> KindCrowds[6], KindLooks[6]; FStrandTroupe Troupe; TArray<FStrandNear> Near; TArray<uint8> CrowdOf; TArray<int8> LookOf;
 	FStrandRig DragonRigs[3]; FStrandPool DragonPools[3][2], FlagPool;
 	FStrandEffects Effects;      // fire, sparks, blood, arrows, mud and dust
-	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[3] = {}, DragonBlend[3] = {}, DragonSize[3] = {1, 1, 1}; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false;
+	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[3] = {}, DragonBlend[3] = {}, DragonSize[3] = {1, 1, 1}; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false, bPadRun = false;
 	FVector Eye = FVector::ZeroVector; Strand::FView PlayView;
 	void Demo(float Dt); bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames; double DemoCost[8] = {}; bool bDemoProfiled = false;      // unattended runs, see Demo()
 };

@@ -146,14 +146,19 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 {
 	FHeroInput In; if (Story.Director.HasCamera()) { if (Hero().Kind == EHeroKind::Rider) In.LookYaw = Dt * UE_TWO_PI / FDirector::OpeningEnds; return In; }      // a dragon flies one wide ring while the scene plays
 	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0); if (!PC) return In; auto Down = [PC](const FKey& K) { return PC->IsInputKeyDown(K); }; float DX = 0, DY = 0; PC->GetInputMouseDelta(DX, DY);
-	const bool bAim = Hero().Kind == EHeroKind::Bow && Down(EKeys::RightMouseButton); const float Fine = (bAim ? 0.02f : 0.04f) * FStrandOptions::Get().Mouse, Tilt = FStrandOptions::Get().bInvert ? -1.f : 1.f;
-	In.LookYaw = -DX * Fine - PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX) * 0.04f; In.LookPitch = (DY * Fine + PC->GetInputAnalogKeyState(EKeys::Gamepad_RightY) * 0.03f) * Tilt;
-	auto Dead = [](float V) { return FMath::Abs(V) < 0.2f ? 0.f : V; };
-	In.Forward = float(Down(EKeys::W)) - float(Down(EKeys::S)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY)); In.Right = float(Down(EKeys::D)) - float(Down(EKeys::A)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX));
-	In.bAttack = Down(EKeys::LeftMouseButton) || Down(EKeys::Gamepad_RightTrigger); In.bGuard = Down(EKeys::RightMouseButton) || Down(EKeys::Gamepad_LeftTrigger); In.bRun = Down(EKeys::LeftShift) || Down(EKeys::Gamepad_LeftThumbstick); In.bDodge = PC->WasInputKeyJustPressed(EKeys::SpaceBar) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right); In.bSlow = Down(EKeys::S);
+	// Controller: left stick moves, right stick looks, right trigger strikes, left trigger blocks or aims, B dodges, a click of the left stick runs until
+	// he stops, the directional pad gives orders. On a dragon the left trigger or right bumper surges and the left stick changes speed and turns.
+	auto Stick = [PC](const FKey& K) { const float V = PC->GetInputAnalogKeyState(K), Size = FMath::Clamp((FMath::Abs(V) - 0.2f) / 0.75f, 0.f, 1.f); return FMath::Sign(V) * Size; }; auto Curve = [](float V) { return FMath::Sign(V) * FMath::Pow(FMath::Abs(V), 1.7f); };
+	const bool bRider = Hero().Kind == EHeroKind::Rider, bAim = Hero().Kind == EHeroKind::Bow && (Down(EKeys::RightMouseButton) || Down(EKeys::Gamepad_LeftTrigger)); const float Fine = (bAim ? 0.02f : 0.04f) * FStrandOptions::Get().Mouse, Tilt = FStrandOptions::Get().bInvert ? -1.f : 1.f, Turn = (bAim ? 1.1f : bRider ? 1.7f : 3.1f) * Dt, PadX = Stick(EKeys::Gamepad_LeftX), PadY = Stick(EKeys::Gamepad_LeftY);
+	In.LookYaw = -DX * Fine - Curve(Stick(EKeys::Gamepad_RightX)) * Turn; In.LookPitch = (DY * Fine + Curve(Stick(EKeys::Gamepad_RightY)) * Turn * 0.65f) * Tilt;
+	In.Forward = float(Down(EKeys::W)) - float(Down(EKeys::S)) + PadY; In.Right = float(Down(EKeys::D)) - float(Down(EKeys::A)) + PadX;
+	if (PadX == 0.f && PadY == 0.f) bPadRun = false; else if (PC->WasInputKeyJustPressed(EKeys::Gamepad_LeftThumbstick)) bPadRun = !bPadRun;
+	In.bAttack = Down(EKeys::LeftMouseButton) || Down(EKeys::Gamepad_RightTrigger); In.bGuard = Down(EKeys::RightMouseButton) || Down(EKeys::Gamepad_LeftTrigger); In.bRun = Down(EKeys::LeftShift) || (bRider ? Down(EKeys::Gamepad_LeftTrigger) || Down(EKeys::Gamepad_RightShoulder) : bPadRun);
+	In.bDodge = PC->WasInputKeyJustPressed(EKeys::SpaceBar) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right); In.bSlow = Down(EKeys::S) || PadY < -0.4f;
 	auto Order = [&](const FKey& Key, EOrder O, const TCHAR* Text) { if (Fighter && !Fighter->IsDown() && PC->WasInputKeyJustPressed(Key)) { const int32 N = Fighter->Command(O); Say(N ? FString::Printf(TEXT("%s: %d %s"), Text, N, N == 1 ? TEXT("company answers") : TEXT("companies answer")) : FString(TEXT("No company close enough to hear you"))); } };
 	if (bDemo) { DriveDemo(In, Dt); return In; }
-	Order(EKeys::Q, EOrder::Charge, TEXT("Charge")); Order(EKeys::F, EOrder::Follow, TEXT("Form on me")); Order(EKeys::E, EOrder::Hold, TEXT("Hold the line")); return In;
+	Order(EKeys::Q, EOrder::Charge, TEXT("Charge")); Order(EKeys::F, EOrder::Follow, TEXT("Form on me")); Order(EKeys::E, EOrder::Hold, TEXT("Hold the line"));
+	Order(EKeys::Gamepad_DPad_Up, EOrder::Charge, TEXT("Charge")); Order(EKeys::Gamepad_DPad_Right, EOrder::Follow, TEXT("Form on me")); Order(EKeys::Gamepad_DPad_Left, EOrder::Follow, TEXT("Form on me")); Order(EKeys::Gamepad_DPad_Down, EOrder::Hold, TEXT("Hold the line")); return In;
 }
 void AStrandBattle::PlayRider(float Dt, const FHeroInput& In)
 {
