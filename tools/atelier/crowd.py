@@ -2,8 +2,13 @@
 from mesh_out import *
 from scipy.spatial import cKDTree
 from PIL import Image
-WHO=dict(WardenSword=dict(pre='',cells=dict(coat=(0,0,2,2),mail=(2,0,2,1),head=(0,2,1,1),helm=(1,2,1,1),arms=(2,2,1,1),legs=(3,2,1,1),cloth=(0,3,1,1),arm2=(1,3,1,1),coif=(2,3,1,1)),flap=('cloth','cloak'),arms='arm2'),
- LevySword=dict(pre='l_',cells=dict(l_coat=(0,0,2,2),l_tab=(2,0,2,1),l_head=(0,2,1,1),l_hat=(1,2,1,1),l_limbs=(2,2,1,1),l_hood=(3,2,1,1),arm2=(1,3,1,1)),flap=None,arms='arm2'))
+def plan(who):
+    """big cloth gets big tiles; one 512 tile each for the rest"""
+    p=PEOPLE[who]; c={}; ones=[(i,2) for i in range(4)]+[(i,3) for i in range(4)]
+    for g in p.groups:
+        if g.endswith(('eyes','hair')): continue
+        c[g]=(0,0,2,2) if g.endswith('coat') else (2,0,2,1) if g in('mail','l_tab','w_tab') else (*ones.pop(0),1,1)
+    return dict(cells=c,flap=('cloth','cloak') if 'cloth' in c else None,arms=[g for g in c if g=='arm2' or g in ARMG],drop=p.drop)
 CELL={2000:(2,1,1,1),600:(3,1,.5,.5),150:(3.5,1,.5,.5)}; SZ=512; AT=2048
 def tile(uv,c): m=.004; return np.stack([(c[0]+m+uv[:,0]*(c[2]-2*m))/4,(c[1]+m+uv[:,1]*(c[3]-2*m))/4],1)
 def atlas(w):
@@ -21,7 +26,7 @@ def raw(w,keep=None,drop=(),only=None):
     V,F,U,W=[],[],[],[]; k=0
     for g in w['cells']:
         if only and g not in only: continue
-        d=dict(np.load(f'/tmp/w/at/low/{g}.npz')); v=G(d['v']); pt=d['names'][d['part']]; wt=weights(g,v,pt); st=np.r_[0,np.cumsum(d['n'])]; uv=tile(d['uv'],w['cells'][g])
+        d=dict(np.load(f'/tmp/w/at/low/{source(g)}.npz')); drop=tuple(drop)+w['drop']; v=G(d['v']); pt=d['names'][d['part']]; wt=weights(source(g),v,pt); st=np.r_[0,np.cumsum(d['n'])]; uv=tile(d['uv'],w['cells'][g])
         for i in range(len(d['n'])):
             f=d['f'][st[i]:st[i+1]]; nm=str(pt[f[0]])
             if drop and nm.startswith(drop) or keep and not nm.startswith(keep): continue
@@ -45,7 +50,7 @@ def dec(o,t):
         m=o.modifiers.new('d','DECIMATE'); m.ratio=t/n; m.use_collapse_triangulate=True; bpy.ops.object.modifier_apply(modifier='d')
 def bodyhull(w,tris,vox):
     """the whole figure melted into one skin, so no triangles are spent on hidden layers"""
-    fl=w['flap']; gs=[g for g in w['cells'] if g!=w['arms']]; V,F,U,W=raw(w,only=gs,drop=(fl[1],)+SMALL if fl else SMALL); o=mesh('hull',V*100,F); n=smooth_normals(V,np.array([[f[0],f[i],f[i+1]] for f in F for i in range(1,len(f)-1)])); m=o.modifiers.new('s','SOLIDIFY'); m.thickness=vox*130; m.offset=-1; m.use_even_offset=False
+    fl=w['flap']; gs=[g for g in w['cells'] if g not in w['arms']]; V,F,U,W=raw(w,only=gs,drop=(fl[1],)+SMALL if fl else SMALL); o=mesh('hull',V*100,F); n=smooth_normals(V,np.array([[f[0],f[i],f[i+1]] for f in F for i in range(1,len(f)-1)])); m=o.modifiers.new('s','SOLIDIFY'); m.thickness=vox*130; m.offset=-1; m.use_even_offset=False
     m=o.modifiers.new('r','REMESH'); m.mode='VOXEL'; m.voxel_size=vox*100; bpy.context.view_layer.objects.active=o; bpy.ops.object.modifier_apply(modifier='s'); bpy.ops.object.modifier_apply(modifier='r')
     import bmesh; bm=bmesh.new(); bm.from_mesh(o.data); seen=set(); isl=[]
     for v in bm.verts:                                                                       # drop sealed pockets
@@ -61,7 +66,7 @@ def bodyhull(w,tris,vox):
     p=np.array([v.co[:] for v in o.data.vertices])/100; f=[list(q.vertices) for q in o.data.polygons]; bpy.data.objects.remove(o); d,i=cKDTree(V).query(p,k=4); q=1/(d+.004); Wt=(W[i]*(q/q.sum(1)[:,None])[...,None]).sum(1); Wt=_c4(Wt); return p,f,Wt
 def _c4(W): W=W.copy(); W[W<.03]=0; o=np.argsort(-W,1)[:,4:]; np.put_along_axis(W,o,0,1); return W/W.sum(1)[:,None]
 def main(who,out):
-    w=WHO[who]; At=atlas(w); os.makedirs(out,exist_ok=True); res={}
+    w=plan(who); At=atlas(w); os.makedirs(out,exist_ok=True); res={}
     sc,ao=setup(); mt=bpy.data.materials.new('MI_Crowd_'+who); top=skinobj('c6000',*raw(w,drop=SMALL),mt,6000)
     # source for baking: the 20,000 triangle figure wearing the atlas
     src=skinobj('src',*raw(w),None,60000); k=NT('srcm'); im={}
@@ -69,9 +74,14 @@ def main(who,out):
     em=k.n('Emission'); k.put(k.out.inputs[0],em); src.data.materials.append(k.m)
     lows={}
     for t,vox in((2000,.018),(600,.026),(150,.026)):
-        fl=w['flap']; a=int(t*.11); c=int(t*.10) if fl else 0; p,f,W=bodyhull(w,t-a-c,vox); parts=[skinobj('b',p,f,None,W,mt)]
+        fl=w['flap']; a=int(t*.11) if w['arms'] else 0; c=int(t*.10) if fl else 0; p,f,W=bodyhull(w,t-a-c,vox); parts=[skinobj('b',p,f,None,W,mt)]
         if fl: V,F,U,Wc=raw(w,only=[fl[0]],keep=(fl[1],)); parts.append(skinobj('c',V,F,None,Wc,mt,c))
-        for kp,ta in ((('blade','guard','grip') if t>1000 else ('blade',),max(8,a//4)),(('board','boss') if t>1000 else ('board',),max(10,a-a//4))): V,F,U,Wa=raw(w,only=[w['arms']],keep=kp); parts.append(skinobj('a',V,F,None,Wa,mt,ta))
+        want=[]
+        for g in w['arms']:
+            if g!='arm2': want.append((g,None,max(12,a-a//4) if 'shield' in g else max(8,a//4))); continue
+            for kp,ta in ((('blade','guard','grip') if t>1000 else ('blade',),max(8,a//4)),(('board','boss') if t>1000 else ('board',),max(10,a-a//4))):
+                if not set(kp)<=set(w['drop']): want.append((g,kp,ta))
+        for g,kp,ta in want: V,F,U,Wa=raw(w,only=[g],keep=kp); parts.append(skinobj('a',V,F,None,Wa,mt,ta))
         for q in parts: [q.data.uv_layers.remove(u) for u in list(q.data.uv_layers)]
         bpy.ops.object.select_all(action='DESELECT'); [q.select_set(True) for q in parts]; bpy.context.view_layer.objects.active=parts[0]; bpy.ops.object.join(); o=parts[0]; o.name=f'c{t}'
         bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(66),island_margin=.01); bpy.ops.object.mode_set(mode='OBJECT'); lows[t]=o
