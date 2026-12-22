@@ -2,7 +2,7 @@
 
 An original battle: 21,000 soldiers simulated one by one, two armies, eight playable people, two dragons and a rising tide.
 
-**Early.** It builds and starts in Unreal 5.9. A battle has not yet been played there and the frame rate has not been measured.
+**Early.** It builds and starts in Unreal 5.9. On a Radeon RX 9070 XT it holds about 59 frames a second at 2560x1440 while the armies meet (measured before the combat rewrite).
 
 ## First run (Windows)
 
@@ -36,6 +36,8 @@ Before packaging the game, add each pack's folder to "Additional Asset Directori
 ## Unattended test
 
 `UnrealEditor.exe Strand.uproject -game -windowed -ResX=2560 -ResY=1440 -StrandDemo=0` plays the first person by itself, saves a picture every 20 seconds under `Saved/Screenshots` and logs frame times on lines that start with `StrandDemo:`. Use 0 to 7 for each person and -1 for the menu.
+
+Working in more than one thread? Read `TEAM.md` first.
 
 ## Known gaps
 

@@ -15,7 +15,18 @@ namespace Strand
 enum EArm : uint8_t { Blade = 0, Spear = 1, Bow = 2 };
 enum class EState : uint8_t { Form, Melee, Rout, Gone };
 enum class EOrder : uint8_t { None, Follow, Charge, Hold };
-enum class EEvent : uint8_t { Clash, ArrowStuck, PlayerArrow, Charge, Rout, PointTaken };
+// What the renderer, the effects and the sound can hook into. X, Y, Z is always the point of contact and VX, VY, VZ the way the force went.
+//   Blow        a weapon arrives. Met says at what, Side is the striker's, Index the man struck (Count is the player), bKilled whether it killed him
+//   Fall        a body lands. Index is the man, bKilled is false if he will get up again
+//   Loose       an archer shoots. Index is the archer
+//   ArrowHit    an arrow in a man. Index is the man, Side the archer's
+//   ArrowStuck  an arrow in the ground;   PlayerArrow: the player's own arrow hit someone
+//   Charge, Rout, PointTaken: a company runs in, a company breaks (Side), a hold point changes hands (Index, Side)
+// Blow, Fall, Loose and ArrowHit are only sent within EarR of EarX, EarZ, which the renderer keeps at the camera.
+enum class EEvent : uint8_t { Blow, Fall, Loose, ArrowHit, ArrowStuck, PlayerArrow, Charge, Rout, PointTaken };
+enum class EMet : uint8_t { Air, Weapon, Shield, Armour, Flesh };
+// what a man's body is busy with. Only Ready men choose; the rest are carried through by what was done to them.
+enum class EAct : uint8_t { Ready, Swing, Loose, Parry, Dodge, Stagger, Down, Rise };
 
 constexpr float Gravity = 9.8f;
 
@@ -38,7 +49,8 @@ struct FCompany
 	float GoalX = 0, GoalZ = 0, X = 0, Z = 0, Yaw = 0, Distance = 999, Morale = 1, Delay = 0, Speed = 0, OrderUntil = 0;
 };
 struct FHoldPoint { const char* Name; float X, Z, R; float Y = 0, Hold = 0; int Owner = -1; bool bFlooded = false; };
-struct FBattleEvent { EEvent Type; float X, Y, Z, VX, VY, VZ; int Side; bool bKilled; int Index; };
+struct FBattleEvent { EEvent Type; float X, Y, Z, VX, VY, VZ; int Side; bool bKilled; int Index; EMet Met = EMet::Air; float Strength = 0; };
+enum class EBlow : uint8_t { Landed, Blocked, Turned };      // Turned: parried at the last moment, which throws the attacker open
 struct FHits { int Struck = 0, Killed = 0; };
 
 class FBattle
@@ -61,16 +73,20 @@ public:
 
 	int Count = 0, Player = 0, Winner = -1, PlayerKills = 0;      // soldiers are 0..Count-1; Player is the extra body at Count
 	float Time = 0, Tide = TideLow;
-	std::vector<float> X, Y, Z, VX, VZ, WantX, WantZ, Yaw, Health, Cooldown, Attack, Dead, Phase, Amp, Ready, Seed;
-	std::vector<uint8_t> Side, Arm, Out;
+	std::vector<float> X, Y, Z, VX, VZ, WantX, WantZ, Yaw, Health, Cooldown, Dead, Phase, Amp, Ready, Seed;
+	std::vector<float> ActT, ActRate, Poise, Breath, Fall;      // ActT runs 0 to 1 through the current act; Poise is balance, Breath is wind; Fall is the way he was thrown, measured from his own heading
+	std::vector<EAct> Act;
+	std::vector<uint8_t> Side, Arm, Out, Move;                  // Move: which blow or parry, 0 to 3; 3 is the blow at a man on the ground
 	std::vector<int> Company, Slot, Target;
 	std::vector<FCompany> Companies;
 	std::array<FHoldPoint, 3> Points;
 	std::array<int, 2> Initial{}, Alive{}, Fielded{};
 	std::array<float, 2> Resolve{100.f, 100.f}, Drained{};
 	struct FArrows { std::array<float, MaxArrows> X{}, Y{}, Z{}, VX{}, VY{}, VZ{}, Damage{}; std::array<uint8_t, MaxArrows> On{}, Side{}, Mine{}; int Next = 0; } Arrows;
+	float EarX = 0, EarZ = 0, EarR = 90;
 	std::vector<FBattleEvent> Events;                     // the renderer reads these after each step, then clears them
-	std::function<void(float)> OnPlayerHit;
+	std::function<EBlow(float Damage, float DirX, float DirZ)> OnPlayerHit;      // what the player did about a blow, and the way it came
+	bool Busy(int I) const { return Act[I] != EAct::Ready; }
 
 private:
 	static constexpr float Cell = 2.5f;
@@ -84,13 +100,19 @@ private:
 	void Face(int I, float To, float K);
 	void Loose(int I, const FCompany& U);
 	void Strike(int I);
+	void Swing(int I, int Foe);
+	void Begin(int I, EAct What, float Seconds, int Which = 0);
+	void Throw(int I, float DirX, float DirZ, float Force, float Balance);      // knocks a man about: he staggers, or goes down when his balance is spent
+	int PickFoe(int I, float Radius) const;
 	bool Hurt(int I, float Damage, bool bByPlayer = false);
 	void MoveArrows(float Dt);
 	void ScorePoints(float Dt);
 	void Emit(EEvent Type, float AtX, float AtY, float AtZ, int BySide = 0, int Index = 0);
+	bool Heard(int I) const { const float A = X[I] - EarX, B = Z[I] - EarZ; return A * A + B * B < EarR * EarR; }
+	void Tell(EEvent Type, int Who, float High, float DirX, float DirZ, int BySide, EMet Met, float Strength, bool bKilled = false);      // an event on a man's body, if anyone is near enough to notice
 	int CellOf(float AtX, float AtZ) const;
 	std::vector<int> Head, NextIn;
-	std::vector<uint8_t> Struck;
+	std::vector<uint8_t> Struck, Pressed, Swinging;      // Pressed: how many have chosen this man; Swinging: how many blows are on their way to him
 	int Frame = 0;
 	mutable FRandom Rand;
 };

@@ -211,10 +211,10 @@ float WaterAt(float X, float Z, float Tide) { return std::max(Tide, WaterTable(X
 bool PierExists(int K) { const float Z = K * BridgeStep; return Z >= BridgeZ0 && Z <= BridgeZ1; }
 bool PierPush(float& X, float& Z, float Radius)
 {
-	if (X > 7.f || X < -7.f) return false;
-	const int K = int(std::lround(Z / BridgeStep)); if (!PierExists(K)) return false;
+	const bool bSolid = Clear(X, Z, Radius); if (X > 7.f || X < -7.f) return bSolid;
+	const int K = int(std::lround(Z / BridgeStep)); if (!PierExists(K)) return bSolid;
 	const float DZ = Z - K * BridgeStep, OX = 5.4f + Radius - std::fabs(X), OZ = 3.2f + Radius - std::fabs(DZ);
-	if (OX <= 0 || OZ <= 0) return false;
+	if (OX <= 0 || OZ <= 0) return bSolid;
 	if (OX < OZ) X += X < 0 ? -OX : OX; else Z += DZ < 0 ? -OZ : OZ;
 	return true;
 }
@@ -244,7 +244,7 @@ const std::vector<FSolid>& Solids()
 	}();
 	return All;
 }
-bool SolidPush(float& X, float& Z, float Radius)
+bool Clear(float& X, float& Z, float Radius)
 {
 	constexpr float Cell = 12.f; constexpr int NX = int(FieldW / Cell), NZ = int(FieldD / Cell);
 	static const std::vector<std::vector<int>> Cells = []

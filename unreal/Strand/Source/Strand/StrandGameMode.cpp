@@ -44,14 +44,14 @@ bool AStrandHUD::Button(const FString& S, float X, float Y, float W, float H, co
 void AStrandHUD::DrawHUD()
 {
 	Super::DrawHUD(); AStrandGameMode* Mode = GetWorld()->GetAuthGameMode<AStrandGameMode>(); APlayerController* PC = GetOwningPlayerController(); if (!Mode || !Mode->Battle || !Mode->Battle->Sim || !PC || !Canvas) return; AStrandBattle& B = *Mode->Battle; U = Canvas->ClipY / 1080.f;
-	if (PC->WasInputKeyJustPressed(EKeys::Escape) || PC->WasInputKeyJustPressed(EKeys::P)) B.SetPaused(B.Phase == EStrandPhase::Playing);
+	if (!B.IsDemo() && (PC->WasInputKeyJustPressed(EKeys::Escape) || PC->WasInputKeyJustPressed(EKeys::P))) B.SetPaused(B.Phase == EStrandPhase::Playing);
 	const bool bCursor = B.Phase != EStrandPhase::Playing; if (PC->bShowMouseCursor != bCursor) { PC->SetShowMouseCursor(bCursor); if (bCursor) PC->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false)); else PC->SetInputMode(FInputModeGameOnly()); }
-	float MX = -1, MY = -1; if (bCursor) PC->GetMousePosition(MX, MY); Mouse = FVector2D(MX, MY); bClicked = bCursor && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
+	float MX = -1, MY = -1; if (bCursor) PC->GetMousePosition(MX, MY); Mouse = FVector2D(MX, MY); bClicked = bCursor && !B.IsDemo() && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
 	if (B.Phase == EStrandPhase::Menu) Menu(B); else { Display(B); if (B.Phase != EStrandPhase::Playing) Dialog(B); }
 }
 void AStrandHUD::Menu(AStrandBattle& B)
 {
-	const float W = Canvas->ClipX, H = Canvas->ClipY, X = 90 * U, Col = FMath::Min(1500 * U, W - 2 * X), Gap = 18 * U; for (int32 I = 0; I < 24; ++I) DrawRect(Fade(Ink, 0.9f * I / 24.f), 0, H * (0.25f + 0.75f * I / 24.f), W, H * 0.75f / 24.f + 1.f);
+	const float W = Canvas->ClipX, H = Canvas->ClipY, X = 90 * U, Col = FMath::Min(1500 * U, W - 2 * X), Gap = 18 * U; for (int32 I = 0; I < 24; ++I) { const float Y0 = FMath::RoundToFloat(H * (0.25f + 0.75f * I / 24.f)), Y1 = FMath::RoundToFloat(H * (0.25f + 0.75f * (I + 1) / 24.f)); DrawRect(Fade(Ink, 0.9f * I / 24.f), 0, Y0, W, Y1 - Y0); }
 	Text(TEXT("The Battle of Gullmarch Strand"), X, H - 700 * U, Bone, 78); Wrapped(Stories[Side], X, H - 600 * U, 900 * U, Bone, 26);
 	for (int32 S = 0; S < 2; ++S)
 	{

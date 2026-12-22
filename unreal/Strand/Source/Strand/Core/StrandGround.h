@@ -25,11 +25,11 @@ struct FGroundMix { float Mud, Turf, Shingle, Rock, Churn; };      // what the g
 FGroundMix GroundMix(float X, float Z);
 
 bool PierExists(int K);
-bool PierPush(float& X, float& Z, float Radius);      // true when the point was inside a pier and has been moved out
+bool PierPush(float& X, float& Z, float Radius);      // true when the point was inside a pier or a solid thing and has been moved out
 
 // solid things on the field that men walk around, other than the bridge's piers. A box turned by Yaw; the drawn field puts a model on each
 enum class ESolid : unsigned char { Tower, Wall, WreckLong, WreckRibs, Rock, Engine, Wagon, Stakes };
 struct FSolid { ESolid Kind; float X, Z, HalfX, HalfZ, Yaw, Size; };
 const std::vector<FSolid>& Solids();
-bool SolidPush(float& X, float& Z, float Radius);
+bool Clear(float& X, float& Z, float Radius);
 }

@@ -45,6 +45,7 @@ public:
 	int32 HeroIndex = 0, MarkKind = 0; float MarkLeft = 0, MessageLeft = 0; FString Message;
 	TUniquePtr<Strand::FBattle> Sim; TUniquePtr<Strand::FFighter> Fighter; TUniquePtr<Strand::FDragon> Dragons[2];
 	const Strand::FHero& Hero() const { return Strand::Heroes[HeroIndex]; }
+	bool IsDemo() const { return bDemo; }
 	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }
 
 private:

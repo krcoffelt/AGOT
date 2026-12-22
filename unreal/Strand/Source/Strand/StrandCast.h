@@ -34,8 +34,19 @@ struct FStrandMoves
 	UPROPERTY(EditAnywhere, Category = Moves) FStrandMove Run;
 	/** For a bow: the whole draw and release, with Contact at the release. */
 	UPROPERTY(EditAnywhere, Category = Moves) TArray<FStrandMove> Attacks;
-	UPROPERTY(EditAnywhere, Category = Moves) TArray<FStrandMove> Deaths;
+	/** A blow at someone on the ground. */
+	UPROPERTY(EditAnywhere, Category = Moves) FStrandMove Finish;
+	/** Standing ready to fight: weight low, weapon up. */
+	UPROPERTY(EditAnywhere, Category = Moves) FStrandMove Ready;
+	UPROPERTY(EditAnywhere, Category = Moves) FStrandMove Back;
+	UPROPERTY(EditAnywhere, Category = Moves) FStrandMove StrafeL;
+	UPROPERTY(EditAnywhere, Category = Moves) FStrandMove StrafeR;
+	UPROPERTY(EditAnywhere, Category = Moves) TArray<FStrandMove> Parries;
+	/** The next lists go by the way the man is thrown: backward, forward, left, right. Shorter lists are fine. */
 	UPROPERTY(EditAnywhere, Category = Moves) TArray<FStrandMove> Hits;
+	UPROPERTY(EditAnywhere, Category = Moves) TArray<FStrandMove> Downs;
+	UPROPERTY(EditAnywhere, Category = Moves) TArray<FStrandMove> Rises;
+	UPROPERTY(EditAnywhere, Category = Moves) TArray<FStrandMove> Deaths;
 	UPROPERTY(EditAnywhere, Category = Moves) FStrandMove Block;
 	UPROPERTY(EditAnywhere, Category = Moves) FStrandMove Dodge;
 	/** Seated on a dragon. */
@@ -50,6 +61,9 @@ struct FStrandMoves
 	UPROPERTY(EditAnywhere, Category = Moves) float RunStride = 3.2f;
 	/** The lowest spine bone. Above it a blow plays while the legs keep walking. */
 	UPROPERTY(EditAnywhere, Category = Moves) FName Waist = TEXT("spine_01");
+	/** These bend with blows and turns, and watch the opponent. */
+	UPROPERTY(EditAnywhere, Category = Moves) FName Chest = TEXT("spine_03");
+	UPROPERTY(EditAnywhere, Category = Moves) FName Head = TEXT("head");
 };
 
 USTRUCT()
@@ -111,6 +125,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = Detail, meta = (ClampMin = 0, ClampMax = 200)) int32 CloseBodies = 60;
 	/** Metres from the camera within which soldiers become full characters. */
 	UPROPERTY(Config, EditAnywhere, Category = Detail, meta = (ClampMin = 5, ClampMax = 80)) float CloseRange = 25.f;
+	/** The most people falling as ragdolls at once. They need a physics asset and ground that collides. */
+	UPROPERTY(Config, EditAnywhere, Category = Detail, meta = (ClampMin = 0, ClampMax = 60)) int32 Ragdolls = 14;
 	UPROPERTY(Config, EditAnywhere, Category = Cast) TArray<FStrandMoves> Moves;
 	UPROPERTY(Config, EditAnywhere, Category = Cast) TArray<FStrandLook> Looks;
 };

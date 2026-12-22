@@ -48,7 +48,11 @@ bool BakeClips(USkeletalMesh& Mesh, const FStrandLook& Look, const FStrandMoves&
 	const FReferenceSkeleton& Ref = Mesh.GetRefSkeleton(); const int32 Joints = Ref.GetNum(); TArray<FTransform> Rest; Rest.SetNum(Joints); for (int32 I = 0; I < Joints; ++I) { const int32 Up = Ref.GetParentIndex(I); Rest[I] = Up < 0 ? Ref.GetRefBonePose()[I] : Ref.GetRefBonePose()[I] * Rest[Up]; }
 	TArray<FBoneIndexType> All; for (int32 I = 0; I < Joints; ++I) All.Add(FBoneIndexType(I)); FBoneContainer Bones; Bones.InitializeTo(All, UE::Anim::FCurveFilterSettings(), Mesh);
 	const FTransform Fit(FRotator(0.f, Look.Turn, 0.f), FVector::ZeroVector, FVector(Look.Size)); const FStrandMove None; const bool bTip = !M.Deaths.Num() || M.Deaths[0].Clip.IsNull(); TArray<uint8> Head, Rows; uint32 First = 0; int32 Clips = 0;
-	const TPair<const TCHAR*, const FStrandMove*> Wanted[] = {{TEXT("Idle"), &M.Idle}, {TEXT("Walk"), &M.Walk}, {TEXT("Run"), &M.Run}, {TEXT("Attack"), M.Attacks.Num() ? &M.Attacks[0] : &None}, {TEXT("Block"), &M.Block}, {TEXT("Death"), M.Deaths.Num() ? &M.Deaths[0] : &None}};
+	TArray<TPair<const TCHAR*, const FStrandMove*>> Wanted; auto Add = [&](const TCHAR* Name, const FStrandMove& Move, bool bNeeded = false) { if (bNeeded || !Move.Clip.IsNull()) Wanted.Emplace(Name, &Move); };
+	auto List = [&](std::initializer_list<const TCHAR*> Names, const TArray<FStrandMove>& From) { int32 N = 0; for (const TCHAR* Name : Names) { if (N < From.Num()) Add(Name, From[N]); ++N; } };
+	Add(TEXT("Idle"), M.Idle, true); Add(TEXT("Walk"), M.Walk, true); Add(TEXT("Run"), M.Run); Add(TEXT("Ready"), M.Ready); Add(TEXT("Back"), M.Back); Add(TEXT("StrafeL"), M.StrafeL); Add(TEXT("StrafeR"), M.StrafeR); Add(TEXT("Block"), M.Block); Add(TEXT("Dodge"), M.Dodge); Add(TEXT("Attack4"), M.Finish);
+	if (M.Attacks.Num()) List({TEXT("Attack1"), TEXT("Attack2"), TEXT("Attack3")}, M.Attacks); else Add(TEXT("Attack1"), None, true); List({TEXT("Parry1"), TEXT("Parry2")}, M.Parries); List({TEXT("StaggerB"), TEXT("StaggerF"), TEXT("StaggerL"), TEXT("StaggerR")}, M.Hits); List({TEXT("DownB"), TEXT("DownF")}, M.Downs); List({TEXT("RiseB"), TEXT("RiseF")}, M.Rises);
+	if (bTip) Add(TEXT("DeathB"), None, true); else List({TEXT("DeathB"), TEXT("DeathF"), TEXT("DeathL"), TEXT("DeathR")}, M.Deaths);
 	for (const TPair<const TCHAR*, const FStrandMove*>& W : Wanted)
 	{
 		const FStrandMove* Move = W.Value->Clip.IsNull() ? &M.Idle : W.Value; UAnimSequence* Clip = Move->Clip.LoadSynchronous(); if (!Clip) { UE_LOG(LogStrandBake, Error, TEXT("%s: %s did not load"), *Look.Name.ToString(), W.Key); return false; }
@@ -56,7 +60,7 @@ bool BakeClips(USkeletalMesh& Mesh, const FStrandLook& Look, const FStrandMoves&
 		for (int32 R = 0; R < Count; ++R)
 		{
 			// the crowd's blows land half way through its clip (archers loose at 0.6), so the part before contact is stretched to fit
-			float T = float(R) / (Count - 1); const FTransform Fall(FRotator(0.f, 0.f, bTip && FCString::Strcmp(W.Key, TEXT("Death")) == 0 ? 88.f * T * T : 0.f)); if (FCString::Strcmp(W.Key, TEXT("Attack")) == 0) { const float Mid = Look.Roles.ContainsByPredicate([](FName N) { return N.ToString().EndsWith(TEXT("_archer")); }) ? 0.6f : 0.5f; T = T < Mid ? FMath::Lerp(Move->From, Move->Contact, T / Mid) : FMath::Lerp(Move->Contact, Move->To, (T - Mid) / (1.f - Mid)); } else T = FMath::Lerp(Move->From, Move->To, T);
+			float T = float(R) / (Count - 1); const FTransform Fall(FRotator(0.f, 0.f, bTip && FCString::Strcmp(W.Key, TEXT("DeathB")) == 0 ? 88.f * T * T : 0.f)); if (FCString::Strncmp(W.Key, TEXT("Attack"), 6) == 0 || FCString::Strncmp(W.Key, TEXT("Parry"), 5) == 0) { const float Mid = Look.Roles.ContainsByPredicate([](FName N) { return N.ToString().EndsWith(TEXT("_archer")); }) ? 0.6f : 0.5f; T = T < Mid ? FMath::Lerp(Move->From, Move->Contact, T / Mid) : FMath::Lerp(Move->Contact, Move->To, (T - Mid) / (1.f - Mid)); } else T = FMath::Lerp(Move->From, Move->To, T);
 			FMemMark Mark(FMemStack::Get()); FCompactPose Pose; Pose.SetBoneContainer(&Bones); Pose.ResetToRefPose(); FBlendedCurve Curve; Curve.InitFrom(Bones); UE::Anim::FStackAttributeContainer Extra; FAnimationPoseData Data(Pose, Curve, Extra); Clip->GetAnimationPose(Data, FAnimExtractContext(double(T * Long)));
 			TArray<FTransform, TInlineAllocator<128>> World; World.SetNum(Joints);
 			for (int32 I = 0; I < Joints; ++I)

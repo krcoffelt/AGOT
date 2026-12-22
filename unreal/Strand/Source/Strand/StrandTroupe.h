@@ -13,18 +13,21 @@ struct FStrandMoment
 	FVector Spot = FVector::ZeroVector; float Heading = 0;                    // Unreal position and yaw in degrees
 	float Attack = 0, Dead = 0, Draw = 0, Guard = 0, Dodge = 0, Hurt = 0;     // fractions of each action; Dodge runs from 1 down to 0
 	float Health = 1, Seed = 0; int32 Swing = -1; bool bBow = false;          // Swing: which attack, or -1 for any
+	float Parry = 0, Stagger = 0, Down = 0, Rise = 0, Fall = 0, Look = 0, Ready = 0;      // Fall: the way he was thrown and Look: where his opponent is, in radians from his heading, left positive
+	bool bLow = false;                                                        // striking at someone on the ground
 };
 
 struct FStrandLoadedMove { UAnimSequence* Clip = nullptr; float From = 0, To = 1, Hit = 0.5f, Seconds = 1; float At(float Fraction) const { return FMath::Lerp(From, To, FMath::Clamp(Fraction, 0.f, 1.f)) * Seconds; } float Blow(float Fraction, float Split = 0.5f) const { return (Fraction < Split ? FMath::Lerp(From, Hit, Fraction / Split) : FMath::Lerp(Hit, To, (Fraction - Split) / (1.f - Split))) * Seconds; } };
 struct FStrandLoadedLook
 {
 	FStrandLook Def; UClass* Blueprint = nullptr; USkeletalMesh* Body = nullptr; TArray<USkeletalMesh*> Parts; TArray<TPair<UStaticMesh*, FStrandHeld>> Held;
-	FStrandLoadedMove Idle, Walk, Run, Block, Dodge, Ride, Fly, Glide, Dive, Breathe; TArray<FStrandLoadedMove> Attacks, Deaths, Hits; float WalkStride = 1.5f, RunStride = 3.2f; FName Waist;
+	FStrandLoadedMove Idle, Walk, Run, Block, Dodge, Ride, Fly, Glide, Dive, Breathe, Finish, Ready, Back, StrafeL, StrafeR; TArray<FStrandLoadedMove> Attacks, Deaths, Hits, Parries, Downs, Rises; float WalkStride = 1.5f, RunStride = 3.2f; FName Waist, Chest, Head;
 };
 struct FStrandBody
 {
 	AActor* Actor = nullptr; USkeletalMeshComponent* Mesh = nullptr; UStrandAnim* Anim = nullptr; int32 Look = -1, Who = INDEX_NONE;
-	FVector Last = FVector::ZeroVector; float Speed = 0, Cycle = 0, DeadFor = 0, Loose = 0, Flinch = 0, WasHealth = 1, WasAttack = 0, WasDraw = 0; int32 Swing = 0; bool bNew = true, bStill = false;
+	FVector Last = FVector::ZeroVector; float Speed = 0, Cycle = 0, DeadFor = 0, Loose = 0, Flinch = 0, WasHealth = 1, WasAttack = 0, WasDraw = 0; int32 Swing = 0; bool bNew = true, bStill = false, bLimp = false;
+	FVector Lean = FVector::ZeroVector, LeanSpeed = FVector::ZeroVector, Velocity = FVector::ZeroVector; FTransform MeshRest; float WasKnock = 0;
 };
 struct FStrandNear { int32 Who, Look; float Cost; };
 
@@ -53,6 +56,7 @@ public:
 
 private:
 	bool Make(int32 Look, FStrandBody& Out);
-	static void Show(FStrandBody& B, bool bShow);
-	AActor* Owner = nullptr; TArray<FStrandLoadedLook> Looks; TMap<FName, TArray<int32>> ByRole; TArray<FStrandBody> Bodies; TMap<int32, FStrandBody> Stars; int32 Limit = 0, NextWarm = 0;
+	void Show(FStrandBody& B, bool bShow);
+	AActor* Owner = nullptr; TArray<FStrandLoadedLook> Looks; TMap<FName, TArray<int32>> ByRole; TArray<FStrandBody> Bodies; TMap<int32, FStrandBody> Stars; int32 Limit = 0, NextWarm = 0, Limp = 0, LimpLimit = 0;
+	bool GoLimp(FStrandBody& B, const FVector& Push);
 };

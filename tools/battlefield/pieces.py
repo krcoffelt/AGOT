@@ -95,7 +95,7 @@ def leaf(s, a, b, y0, y1, thick, out, top=None, holes=(), rows=None, size=(.5, 1
         for i in range(n):
             g = np.pi * (i + .5) / n; yc = q + t - w + np.sin(g) * (w + .2); c = k - np.cos(g) * (w + .2)
             if top is not None and top(c, yc) < 0: continue
-            p = a + d * c; s.block((p[0] - out[0] * (thick / 2 - .03), yc, p[1] - out[1] * (thick / 2 - .03)), (np.pi * (w + .2) / n / 2 - .01, .22, thick / 2 + .02), R @ turn((0, 0, 1), (np.pi / 2 - g) * (1 if R[0, 0] * d[0] + R[2, 0] * d[1] > 0 else -1) * -1), .02, 5)
+            p = a + d * c; s.block((p[0] - out[0] * (thick / 2 - .03), yc, p[1] - out[1] * (thick / 2 - .03)), (np.pi * (w + .2) / n / 2 - .01, .22, thick / 2 + .02), R @ turn((0, 0, 1), (np.pi / 2 - g) * (1 if R[0, 0] * d[0] + R[2, 0] * d[1] > 0 else -1)), .02, 5)
 def spill(s, count, reach, small, big, squash=.55, slot=STONE, inner=0.):
     """Fallen stone, heaped towards the middle."""
     r = s.r
