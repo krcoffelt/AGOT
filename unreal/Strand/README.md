@@ -18,7 +18,7 @@ An original battle: 21,000 soldiers simulated one by one, two armies, eight play
 - `Source/Strand/StrandCast.h`: the settings for outside characters. `StrandTroupe.*` hands them out near the camera, `StrandAnim.*` poses them and `StrandCrowdBake.cpp` makes the crowd version.
 - `Source/Strand/StrandEffects.*` and `Core/StrandFx.*`: dragonfire, sparks, blood, arrows, mud and dust. The textures are simulated by `tools/effects/make_sheets.py`, the materials written by `Content/Python/strand_effects.py`, and `tools/effects/preview.cpp` shows the result without Unreal.
 - `Source/Strand/StrandStory.*` and `Core/StrandDirector.*`: the opening scene, the big moments and the endings. Their words are in `Content/StrandData/story.csv`; `Tests/director_test.cpp` checks them without Unreal.
-- `Source/Strand/StrandGameMode.*`: menu, battle display, pause and result.
+- `Source/Strand/StrandScreens.*`: menus, settings, battle display, orders, pause and result, drawn with `StrandPen.*`. Their words, both armies' colours and the lettering are in `Content/StrandData/screens`; the emblems and signs are drawn by `tools/screens/make_signs.py`. `StrandOptions.*` holds what the player chose in the settings.
 - `Art`: source models. After changing them, run `python3 tools/battle/bake_unreal.py` from the repository root (needs numpy).
 - `Tests/sim_test.cpp`: run the rules without Unreal; the command is at the top of the file.
 
@@ -40,6 +40,8 @@ Before packaging the game, add each pack's folder to "Additional Asset Directori
 `UnrealEditor.exe Strand.uproject -game -windowed -ResX=2560 -ResY=1440 -StrandDemo=0` plays the first person by itself, saves a picture every 20 seconds under `Saved/Screenshots` and logs frame times on lines that start with `StrandDemo:`. Use 0 to 7 for each person and -1 for the menu.
 
 The unattended test skips the opening. Add `-StrandStory` to play it and take a picture every 2 seconds of each scene, and `-StrandEnd=100 -StrandWinner=0` to end the battle after 100 seconds with a win for the Wardens (1: the Levy).
+
+Add `-StrandScreens` to photograph every screen: with `-StrandDemo=-1` the menus and settings in the first minute, with `0` to `7` the orders, fallen, question, pause and result screens after 45 seconds of battle.
 
 Working in more than one thread? Read `TEAM.md` first.
 

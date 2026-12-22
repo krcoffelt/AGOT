@@ -6,6 +6,7 @@
 #include "StrandAssets.h"
 #include "StrandField.h"
 #include "StrandEffects.h"
+#include "StrandOptions.h"
 #include "StrandSound.h"
 #include "StrandStory.h"
 #include "StrandTroupe.h"
@@ -50,6 +51,8 @@ public:
 	const Strand::FHero& Hero() const { return Strand::Heroes[HeroIndex]; }
 	FStrandSound Sound;
 	FStrandStory Story;      // the opening, the big moments and the last scene
+	bool bMenuView = false; Strand::FView MenuView; void Cut() { bSnap = true; }      // the screens choose what the menu looks at
+	FStrandAsk Ask;          // the choice put to the player in the middle of the fight
 	bool IsDemo() const { return bDemo; }
 	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }
 
