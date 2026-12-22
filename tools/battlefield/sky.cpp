@@ -1,4 +1,4 @@
-// Paints the storm over the strand: clouds marched through and lit by a low sun, with rain under them and a clear band over the sea.
+// Paints the storm going over at sunrise: clouds marched through and lit by a low sun, with rain under them and a clear band behind the town.
 //   c++ -std=c++17 -O3 -march=native -ffast-math -fopenmp sky.cpp -o sky && ./sky 8192 2048 out.ppm      then save as T_Field_Sky.jpg
 // Across: heading, from +x turning towards +z. Up: height above the horizon, (row from the bottom / rows)^1.6 * 90 degrees.
 // Stored as sqrt(light / 4), so that the sun's glow survives in 8 bits. The sun matches SunTurn in StrandField.cpp.
@@ -21,7 +21,7 @@ static void bake() { shape.d.resize(128 * 128 * 128); fine.d.resize(64 * 64 * 64
 	for (int k = 0; k < 128; k++) for (int j = 0; j < 128; j++) for (int i = 0; i < 128; i++) { float x = i / 128.f, y = j / 128.f, z = k / 128.f, p = 0, a = .5f, w = 0; for (int f = 4, o = 0; o < 4; o++, f *= 2, a *= .5f) p += a * value(x * f, y * f, z * f, f, 3 + o); p /= .9375f; w = cells(x * 4, y * 4, z * 4, 4, 20) * .6f + cells(x * 9, y * 9, z * 9, 9, 30) * .28f + cells(x * 18, y * 18, z * 18, 18, 40) * .12f; shape.d[(size_t(k) * 128 + j) * 128 + i] = p * .55f + w * .45f; }
 #pragma omp parallel for schedule(dynamic)
 	for (int k = 0; k < 64; k++) for (int j = 0; j < 64; j++) for (int i = 0; i < 64; i++) { float x = i / 64.f, y = j / 64.f, z = k / 64.f; fine.d[(size_t(k) * 64 + j) * 64 + i] = cells(x * 4, y * 4, z * 4, 4, 50) * .55f + cells(x * 8, y * 8, z * 8, 8, 60) * .3f + cells(x * 16, y * 16, z * 16, 16, 70) * .15f; } }
-static const float D2R = 3.14159265f / 180, SunEl = 9.5f * D2R, SunAz = 62.f * D2R; static const V Sun{std::cos(SunEl) * std::cos(SunAz), std::sin(SunEl), std::cos(SunEl) * std::sin(SunAz)};
+static const float D2R = 3.14159265f / 180, SunEl = 9.5f * D2R, SunAz = 285.f * D2R; static const V Sun{std::cos(SunEl) * std::cos(SunAz), std::sin(SunEl), std::cos(SunEl) * std::sin(SunAz)};
 static const float Base = 750, Top = 4200, Earth = 6371000;
 static float wide(float x, float z) { return shape.at(x / 52000 + .13f, .37f, z / 52000 + .71f) * .65f + shape.at(x / 17000 + .5f, .81f, z / 17000) * .35f; }      // where the storm is thick
 static float cover(float x, float z) { float toSun = (x * Sun.x + z * Sun.z) / std::cos(SunEl), side = x * Sun.z - z * Sun.x; float gap = step(9000, 26000, toSun + side * .12f + 9000 * (wide(x * .6f, z * .6f) - .5f)); float c = .60f + (wide(x, z) - .5f) * 2.6f; return sat(c * (1 - .62f * gap) + .14f * step(8000, -12000, toSun)); }

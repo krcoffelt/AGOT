@@ -7,7 +7,7 @@ Written like pieces.py, and from the same parts. Things that come by the hundred
 import os, sys
 import numpy as np
 from scipy.spatial import cKDTree
-from pieces import A, CLOTH, GRASS, IRON, STONE, TEAL, RUST, WOOD, Piece, barrel, cobble, fbm3, heading, noise3, normals, rock, sat, step, tuft, turn, unit, wheel
+from pieces import A, CLOTH, GRASS, IRON, STONE, RED, SMOKE, WOOD, Piece, barrel, cobble, fbm3, heading, noise3, normals, rock, sat, step, tuft, turn, unit, wheel
 
 PEBBLE = [A(.95, .93, .9), A(.7, .69, .7), A(1.1, .86, .7), A(1.05, .62, .48), A(.5, .52, .57), A(1.5, 1.45, 1.35), A(.85, .8, .6)]
 WEED = [A(.17, .13, .045), A(.24, .17, .05), A(.11, .1, .04), A(.2, .22, .06)]; KELP = [A(.26, .15, .045), A(.17, .1, .035), A(.34, .22, .07)]
@@ -150,7 +150,7 @@ def crate():
 
 MAKE = dict(reef_a=lambda: reef(101, 4.6, 3., 1.5), reef_b=lambda: reef(102, 3.6, 2.6, 1., .2), reef_c=lambda: reef(103, 6., 3.4, 2., .13), boulder_a=lambda: boulder(5, 1., .8), boulder_b=lambda: boulder(8, 1., 1.05), boulder_c=lambda: boulder(11, 1., .6), scree_a=lambda: scree(111), scree_b=lambda: scree(112),
     pebbles_a=lambda: pebble_bed(121, 330, .1), pebbles_b=lambda: pebble_bed(122, 420, .055), pebbles_c=lambda: pebble_bed(123, 210, .15), wrack_a=lambda: wrack(131), wrack_b=lambda: wrack(132, 1.1, .6, 260), kelp=lambda: kelp(133), seakale_a=lambda: seakale(141), seakale_b=lambda: seakale(142), samphire=lambda: samphire(143), docks=lambda: docks(144), drift_a=lambda: drift(145), drift_b=lambda: drift(146),
-    arrows_teal=lambda: arrows(151, 17, A(.5, .56, .55)), arrows_rust=lambda: arrows(152, 14, A(.62, .4, .28)), planks=lambda: planks(161), charred=lambda: planks(162, True), wheel_broken=wheel_broken, coil=coil, cloak_teal=lambda: cloak(173, TEAL), cloak_rust=lambda: cloak(174, RUST), cloak_dun=lambda: cloak(175, (.3, .24, .17)), clods_a=lambda: clods(176), clods_b=lambda: clods(177), shot=shot, crate=crate)
+    arrows_black=lambda: arrows(151, 17, A(.3, .1, .09)), arrows_green=lambda: arrows(152, 14, A(.55, .58, .52)), planks=lambda: planks(161), charred=lambda: planks(162, True), wheel_broken=wheel_broken, coil=coil, cloak_black=lambda: cloak(173, RED), cloak_green=lambda: cloak(174, SMOKE), cloak_dun=lambda: cloak(175, (.3, .24, .17)), clods_a=lambda: clods(176), clods_b=lambda: clods(177), shot=shot, crate=crate)
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     for n in sys.argv[2:] or MAKE: MAKE[n]().save(out, n)

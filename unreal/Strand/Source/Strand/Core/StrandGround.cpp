@@ -31,7 +31,6 @@ float Fbm(float X, float Z, int Octaves)
 	for (int K = 0; K < Octaves; ++K) { S += A * Noise(X, Z); Sum += A; const float T = X; X = X * 1.62f + Z * 1.18f + 17.1f; Z = Z * 1.62f - T * 1.18f + 9.7f; A *= 0.5f; }
 	return std::clamp(0.5f + (S / Sum - 0.5f) * 1.5f, 0.f, 1.f);
 }
-float Ridge(float X, float Z, int Octaves) { return 1.f - std::fabs(Fbm(X, Z, Octaves) * 2.f - 1.f); }
 
 // ---- the Mander: it comes out from under the town, and runs along the far side of the meadows
 float RiverMid(float X) { const float Calm = 1.f - Smooth(330.f, 620.f, std::fabs(X)) ; return 331.f + (1.f - 0.7f * Calm) * (std::sin(X * 0.0061f + 0.6f) * 26.f + std::sin(X * 0.0143f + 2.f) * 9.f); }
@@ -201,9 +200,9 @@ FGroundMix GroundMix(float X, float Z)
 	// two armies have crossed the middle of the field all morning
 	G.Churn = std::max({Smooth(300.f, 120.f, std::fabs(X)) * Smooth(-370.f, -270.f, Z) * Smooth(4.f, 26.f, River) * (Z < 331.f ? 1.f : 0.f) * Smooth(0.42f, 0.62f, N), G.Burnt, R * 0.8f, Smooth(-296.f, -326.f, X) * Smooth(46.f, 14.f, std::fabs(Z)) * (X > -345.f ? 1.f : 0.f)});
 	G.Shingle = std::max({Smooth(0.35f, -0.1f, H - RiverY) * Smooth(12.f, 4.f, River), R * Smooth(0.45f, 0.62f, F * 0.6f + N * 0.4f) * 0.75f, bTown ? 0.85f * (1.f - Smooth(1.5f, 4.f, Rise(X, Z, CastleX, CastleZ, 40.f, 96.f, 13.f))) : 0.f, Smooth(26.f, 14.f, std::fabs(X - FordX)) * Smooth(14.f, 5.f, River)});
-	G.Mud = std::max({G.Churn * Smooth(0.2f, 0.75f, G.Churn), R * 0.85f, Smooth(0.35f, 0.05f, Over) * 0.9f, Smooth(0.55f, 0.85f, Steep) * Smooth(-360.f, -330.f, Z), S.Which == 2 ? Farm : 0.f}) * (1.f - G.Shingle);
+	G.Mud = std::max({G.Churn * Smooth(0.2f, 0.75f, G.Churn), R * 0.85f, Smooth(0.35f, 0.05f, Over) * 0.9f, Smooth(0.55f, 0.85f, Steep) * Smooth(-360.f, -330.f, Z), S.Which == 2 ? Farm * 0.2f : 0.f}) * (1.f - G.Shingle);
 	G.Stubble = (S.Which == 1 ? Farm : 0.f) * (1.f - G.Mud) * (1.f - G.Shingle) * (1.f - 0.5f * G.Churn);
-	G.Turf = (1.f - G.Mud) * (1.f - G.Shingle) * (1.f - G.Stubble) * (1.f - 0.55f * G.Churn) * Smooth(0.18f, 0.32f, F * 0.5f + N * 0.5f + 0.12f * Smooth(-300.f, -420.f, Z)); return G;
+	G.Turf = (S.Which == 2 ? 1.f - Farm : 1.f) * (1.f - G.Mud) * (1.f - G.Shingle) * (1.f - G.Stubble) * (1.f - 0.55f * G.Churn) * Smooth(0.18f, 0.32f, F * 0.5f + N * 0.5f + 0.12f * Smooth(-300.f, -420.f, Z)); return G;
 }
 
 // ---------------------------------------------------------------- the water
