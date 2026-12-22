@@ -135,7 +135,7 @@ void FStrandField::Bridge()
 // ---------------------------------------------------------------- everything men walk around, and rock beyond the fight
 void FStrandField::Things()
 {
-	FRandomStream R(11); TArray<FTransform> Tower, Wall, WreckLong, WreckRibs, Rock[4], Cobble[3], Engine, Wagon, Stakes; int32 Carts = 0;
+	FRandomStream R(11); TArray<FTransform> Tower, Wall, WreckLong, WreckRibs, Rock[4], Cobble[6], Engine, Wagon, Stakes; int32 Carts = 0;
 	for (const FSolid& S : Solids())
 	{
 		const FTransform T = On(S.X, S.Z, S.Yaw);
@@ -157,10 +157,21 @@ void FStrandField::Things()
 	const float Stacks[9][4] = {{-640, 720, 30, 0}, {-760, 690, 20, 1}, {-560, 860, 15, 3}, {720, 700, 26, 1}, {830, 780, 38, 0}, {610, 900, 14, 3}, {-1050, 980, 46, 1}, {1180, 1150, 52, 3}, {-300, 1500, 24, 0}};
 	for (const auto& S : Stacks) Rock[int32(S[3])].Add(FTransform(FRotator(0.f, R.FRand() * 360.f, 0.f), ToUnreal(S[0], -8.f, S[1]), FVector(S[2], S[2], S[2] * 1.5f)));
 	// stones on the shingle and shed from the causeway
-	for (int32 I = 0; I < 16000; ++I) { const float X = R.FRandRange(-620.f, 620.f), Z = R.FRandRange(-60.f, 420.f); if (R.FRand() > GroundMix(X, Z).Shingle * 0.8f) continue; const float S = 0.07f + 0.36f * FMath::Pow(R.FRand(), 3.f); FTransform T = On(X, Z, 0.f, S, S * 0.1f); T.SetRotation(FQuat(R.GetUnitVector(), R.FRand() * UE_PI)); T.SetScale3D(FVector(S, S, S * R.FRandRange(0.55f, 1.f))); Cobble[R.RandHelper(3)].Add(T); }
+	// They lie in drifts, as the sea sorts them: one or two big ones, a skirt of smaller, and bare ground between. Most are half buried.
+	for (int32 D = 0; D < 44000; ++D)
+	{
+		const float CX = R.FRandRange(-620.f, 620.f), CZ = R.FRandRange(-60.f, 420.f); if (R.FRand() > GroundMix(CX, CZ).Shingle) continue;
+		const float Big = 0.13f + 0.42f * FMath::Pow(R.FRand(), 2.f), Long = R.FRandRange(1.f, 6.f), Turn = R.FRandRange(-0.5f, 0.5f); const int32 Count = 3 + int32(34.f * FMath::Square(R.FRand()));
+		for (int32 I = 0; I < Count; ++I)
+		{
+			const float A = R.FRand() * UE_TWO_PI, Out = I ? FMath::Sqrt(-FMath::Loge(1.f - 0.97f * R.FRand())) : 0.f, U = FMath::Cos(A) * Out * Long, V = FMath::Sin(A) * Out * (0.5f + Long * 0.25f), X = CX + U * FMath::Cos(Turn) - V * FMath::Sin(Turn), Z = CZ + U * FMath::Sin(Turn) + V * FMath::Cos(Turn);
+			if (GroundMix(X, Z).Shingle < 0.12f) continue; const float S = I ? FMath::Max(0.05f, Big * R.FRandRange(0.25f, 0.95f) / (1.f + Out * 0.35f)) : Big;
+			FTransform T = On(X, Z, R.FRand() * UE_TWO_PI, S, S * R.FRandRange(-0.1f, 0.34f), true); T.SetRotation(T.GetRotation() * FQuat(R.GetUnitVector(), R.FRandRange(0.f, 0.6f))); T.SetScale3D(FVector(S * R.FRandRange(0.7f, 1.3f), S * R.FRandRange(0.7f, 1.3f), S * R.FRandRange(0.6f, 1.2f))); Cobble[R.RandHelper(6)].Add(T);
+		}
+	}
 	Many(TEXT("tower"), Tower); Many(TEXT("wall"), Wall); Many(TEXT("wreck_long"), WreckLong); Many(TEXT("wreck_ribs"), WreckRibs); Many(TEXT("engine"), Engine); Many(TEXT("wagon"), Wagon); Many(TEXT("stakes"), Stakes);
 	const TCHAR* Rocks[4] = {TEXT("rock_a"), TEXT("rock_b"), TEXT("rock_c"), TEXT("rock_d")}; for (int32 I = 0; I < 4; ++I) Many(Rocks[I], Rock[I]);
-	const TCHAR* Cobbles[3] = {TEXT("cobble_a"), TEXT("cobble_b"), TEXT("cobble_c")}; for (int32 I = 0; I < 3; ++I) Many(Cobbles[I], Cobble[I], 200.f);
+	const TCHAR* Cobbles[6] = {TEXT("cobble_a"), TEXT("cobble_b"), TEXT("cobble_c"), TEXT("cobble_d"), TEXT("cobble_e"), TEXT("cobble_f")}; for (int32 I = 0; I < 6; ++I) Many(Cobbles[I], Cobble[I], 200.f);
 }
 
 // ---------------------------------------------------------------- what the morning's fighting has left lying about
