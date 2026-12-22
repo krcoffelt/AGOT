@@ -3,6 +3,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/PostProcessComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -10,6 +11,8 @@
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "StrandAssets.h"
 
 using namespace Strand;
@@ -50,13 +53,28 @@ void FStrandField::Many(const TCHAR* Name, const TArray<FTransform>& Where, floa
 void FStrandField::Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& InKeep)
 {
 	Owner = InOwner; Keep = &InKeep; const double Start = FPlatformTime::Seconds();
-	Light(); Ground(); Bridge(); Things(); Wreckage(); Growth(); Frame(TideLow);
+	Light(); Ground(); Bridge(); Things(); Wreckage(); Growth(); Burn(); Frame(TideLow, FVector::ZeroVector, 0.f);
 	UE_LOG(LogStrandField, Display, TEXT("The field took %.2f s to set out"), FPlatformTime::Seconds() - Start);
 }
-void FStrandField::Frame(float Tide)
+void FStrandField::Frame(float Tide, const FVector& Eye, float Now)
 {
-	if (FMath::Abs(Tide - LastTide) < 0.0005f) return; LastTide = Tide;
-	for (UMaterialInstanceDynamic* M : Tidal) M->SetScalarParameterValue(TEXT("Tide"), Tide);
+	if (FMath::Abs(Tide - LastTide) >= 0.0005f) { LastTide = Tide; for (UMaterialInstanceDynamic* M : Tidal) M->SetScalarParameterValue(TEXT("Tide"), Tide); }
+	for (FSheet& S : Sheets)
+	{
+		const FVector To = (Eye - S.Foot).GetSafeNormal2D(); if (To.IsNearlyZero()) continue;
+		const FVector Right(To.Y, -To.X, 0.f); if (S.bLeans && FMath::Abs(Right.X) > 0.2f) S.bMirror = Right.X < 0.f;      // the wind blows towards +x, whichever side it is seen from
+		const float Side = S.bMirror ? -1.f : 1.f, Off = (0.5f - S.FootAt) * S.Wide * Side; const FQuat Turn = FRotationMatrix::MakeFromXY(Right, FVector::DownVector).ToQuat();
+		S.Plane->SetWorldTransform(FTransform(Turn, S.Foot + Right * (Off * 100.f) + FVector(0, 0, S.Tall * 50.f), FVector(S.Wide * Side, S.Tall, 1.f)));
+	}
+	for (const FGlow& G : Glows) G.Lamp->SetIntensity(G.Strength * (0.8f + 0.2f * FMath::PerlinNoise1D(Now * 5.f + G.Seed)));
+}
+bool FStrandField::View(FVector& Eye, FVector& Look, float& Fov) const
+{
+	static const int32 Which = [] { int32 N = 0; FParse::Value(FCommandLine::Get(), TEXT("StrandView="), N); return N; }();
+	// where the camera stands, how far above the ground, and what it looks at: metres in battle axes
+	struct FSpot { float X, Z, Up, ToX, ToY, ToZ, Fov; }; static const FSpot Spots[5] = {{-74, -66, 1.9f, 6, 7, 78, 62}, {-60, -214, 3.f, 10, 4, 40, 58}, {58, 96, 1.7f, 0, 9, 30, 70}, {-190, 60, 24.f, 20, 2, 60, 62}, {-24, 150, 1.6f, 60, 5, 420, 66}};
+	if (Which < 1 || Which > 5) return false; const FSpot& S = Spots[Which - 1];
+	Eye = ToUnreal(S.X, HeightAt(S.X, S.Z) + S.Up, S.Z); Look = (ToUnreal(S.ToX, S.ToY, S.ToZ) - Eye).GetSafeNormal(); Fov = S.Fov; return true;
 }
 
 // ---------------------------------------------------------------- sky, light and air
@@ -117,7 +135,7 @@ void FStrandField::Bridge()
 // ---------------------------------------------------------------- everything men walk around, and rock beyond the fight
 void FStrandField::Things()
 {
-	FRandomStream R(11); TArray<FTransform> Tower, Wall, WreckLong, WreckRibs, Rock[4], Engine, Wagon, Stakes;
+	FRandomStream R(11); TArray<FTransform> Tower, Wall, WreckLong, WreckRibs, Rock[4], Engine, Wagon, Stakes; int32 Carts = 0;
 	for (const FSolid& S : Solids())
 	{
 		const FTransform T = On(S.X, S.Z, S.Yaw);
@@ -125,11 +143,11 @@ void FStrandField::Things()
 		{
 		case ESolid::Tower: Tower.Add(T); break;
 		case ESolid::Wall: Wall.Add(T); break;
-		case ESolid::WreckLong: WreckLong.Add(T); Fires.Add(FVector4(T.GetLocation() + FVector(0, 0, 120), 0)); break;
+		case ESolid::WreckLong: WreckLong.Add(T); Fires.Add({T.GetLocation() + FVector(0, 0, 20), 3.4f, 45.f, true}); break;
 		case ESolid::WreckRibs: WreckRibs.Add(T); break;
 		case ESolid::Rock: Rock[R.RandHelper(4)].Add(On(S.X, S.Z, S.Yaw, S.Size * 1.15f, S.Size * 0.12f)); break;
 		case ESolid::Engine: Engine.Add(T); break;
-		case ESolid::Wagon: Wagon.Add(On(S.X, S.Z, S.Yaw, 1.f, 0.05f, true)); if (Fires.Num() < 7) Fires.Add(FVector4(T.GetLocation() + FVector(0, 0, 90), 2.6f)); break;
+		case ESolid::Wagon: Wagon.Add(On(S.X, S.Z, S.Yaw, 1.f, 0.05f, true)); if (++Carts % 2) Fires.Add({T.GetLocation() + FVector(0, 0, 70), 2.4f, 18.f, false}); break;
 		case ESolid::Stakes: Stakes.Add(On(S.X, S.Z, S.X > 0 ? 0.f : UE_PI, 1.f, 0.1f)); break;
 		}
 		UBoxComponent* Box = Make<UBoxComponent>(); Box->SetBoxExtent(FVector(S.HalfX, S.HalfZ, S.Kind == ESolid::Tower ? 9.f : S.Kind == ESolid::Rock ? S.Size * 0.8f : 1.1f) * 100.f); Box->SetWorldTransform(T); Box->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); Box->SetCollisionObjectType(ECC_WorldStatic); Box->SetCollisionResponseToAllChannels(ECR_Block); Box->SetGenerateOverlapEvents(false); Box->RegisterComponent();
@@ -180,4 +198,24 @@ void FStrandField::Growth()
 	}
 	UE_LOG(LogStrandField, Display, TEXT("%d clumps of marram, %d of salt turf, %d of reeds"), Marram[0].Num() + Marram[1].Num(), Salt.Num(), Reeds.Num());
 	Many(TEXT("marram_a"), Marram[0], 210.f, true, 35.f); Many(TEXT("marram_b"), Marram[1], 210.f, true, 35.f); Many(TEXT("saltgrass"), Salt, 75.f, false, 20.f); Many(TEXT("reeds"), Reeds, 210.f, true, 35.f);
+}
+
+// ---------------------------------------------------------------- what is still burning
+void FStrandField::Burn()
+{
+	// and the camps far behind each army, which make the field feel larger than the fight
+	for (const FVector& P : {FVector(-520, 0, -250), FVector(-610, 0, 40), FVector(560, 0, -190), FVector(690, 0, -60), FVector(470, 0, -330)}) Fires.Add({ToUnreal(float(P.X), HeightAt(float(P.X), float(P.Z)), float(P.Z)), 0.f, 95.f, true});
+	UStaticMesh* Flat = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane")); if (!Flat) return; FRandomStream R(41);
+	auto Hang = [&](const TCHAR* Material, const FVector& Foot, float Wide, float Tall, float FootAt, bool bLeans, float Strength)
+	{
+		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(Material), Owner); Keep->Add(M); M->SetScalarParameterValue(TEXT("Offset"), R.FRand()); M->SetScalarParameterValue(TEXT("Strength"), Strength); if (Tall > 60.f) M->SetScalarParameterValue(TEXT("Speed"), 0.07f);
+		UStaticMeshComponent* C = Make<UStaticMeshComponent>(); C->SetStaticMesh(Flat); C->SetMaterial(0, M); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false); C->SetAffectDistanceFieldLighting(false); C->SetAffectDynamicIndirectLighting(false); C->SetTranslucentSortPriority(bLeans ? 0 : 1); C->RegisterComponent();
+		Sheets.Add({C, Foot, Wide, Tall, FootAt, bLeans, false});
+	};
+	for (const FFire& F : Fires)
+	{
+		Hang(F.bDark ? TEXT("M_FxSmokeColumn") : TEXT("M_FxSmokeWisp"), F.Foot, F.Smoke * 0.5f, F.Smoke, 0.23f, true, F.Smoke > 60.f ? 0.7f : 0.92f); if (F.Flame <= 0.f) continue;
+		for (int32 I = 0; I < 3; ++I) { const float H = F.Flame * R.FRandRange(0.6f, 1.1f); Hang(TEXT("M_FxStandingFire"), F.Foot + FVector(R.FRandRange(-1.f, 1.f), R.FRandRange(-1.f, 1.f), 0.f) * F.Flame * 45.f - FVector(0, 0, H * 5.f), H, H, 0.5f, false, 1.f); }
+		UPointLightComponent* L = Make<UPointLightComponent>(); L->SetWorldLocation(F.Foot + FVector(0, 0, F.Flame * 50.f)); L->SetIntensityUnits(ELightUnits::Candelas); L->SetLightColor(FLinearColor(1.f, 0.42f, 0.12f)); L->SetAttenuationRadius(F.Flame * 600.f); L->SetSourceRadius(F.Flame * 25.f); L->SetCastShadows(false); L->SetVolumetricScatteringIntensity(1.5f); L->MaxDrawDistance = 26000.f; L->MaxDistanceFadeRange = 5000.f; L->RegisterComponent(); Glows.Add({L, F.Flame * 16.f, R.FRand() * 90.f});
+	}
 }
