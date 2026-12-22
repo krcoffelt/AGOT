@@ -95,6 +95,7 @@ Two ways to play: **As it was written** keeps these events and their outcome. **
 | Opening, big moments, endings | new `Core/StrandDirector.*`, new `StrandStory.*`, `Content/Python/strand_story.py`, `Content/StrandData/story.csv` | `Story.Open`, `Story.Begin`, `TellStory`, `Story.Look`, `Story.Draw` |
 | People | `Art/People`, `tools/battlekit` | none |
 | Dragons | `Art/Dragons` | none |
+| Arms, shields, banners | `Art/Arms`, `Content/Python/strand_arms.py`, `tools/armoury` | none |
 
 In files you do not own, change only the lines that hook you in. Each Python file is called by one line at the end of `build()` in `init_unreal.py`. Never commit the editor's own changes to `DefaultEngine.ini` or `DefaultInput.ini`, and never commit bought or downloaded packs.
 

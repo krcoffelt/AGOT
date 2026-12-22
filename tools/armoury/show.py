@@ -21,10 +21,10 @@ def camera(at, to, lens, fstop=None):
     if fstop: d.dof.use_dof = True; d.dof.focus_distance = (Vector(to_blender(to)) - o.location).length; d.dof.aperture_fstop = fstop
 def shoot(path, w, h, samples):
     s = bpy.context.scene; s.render.resolution_x, s.render.resolution_y = w, h; s.cycles.samples = samples; s.render.image_settings.file_format = 'JPEG'; s.render.image_settings.quality = 93; s.render.filepath = path; bpy.ops.render.render(write_still=True)
-def put(item, v=0, at=(0, 0, 0), turn=(0, 0, 0), level=-1):
+def put(item, v=0, at=(0, 0, 0), turn=(0, 0, 0), level=-1, house=None):
     """stand an item in the scene; turn is degrees about x, y and z of item space, applied in that order"""
     F = Forge(level); arms.ITEMS[item][0](F, v); M = [Matrix.Rotation(math.radians(a), 3, Vector(to_blender(q))) for a, q in zip(turn, np.eye(3))]; R = (M[2] @ M[1] @ M[0]).to_4x4(); R.translation = Vector(to_blender(at))
-    for o in F.objects(store.surfaces(item, v)): o.matrix_world = R
+    for o in F.objects(store.surfaces(item, v, house=house)): o.matrix_world = R
     print(item, v, triangles(F.parts), flush=True)
 def wall(w=3.4, h=2.2, z=-.02, seed=4):
     """the weathered side of a store shed"""
@@ -41,24 +41,23 @@ def wall(w=3.4, h=2.2, z=-.02, seed=4):
 KEY = lambda: (light((-2.6, 2.7, 2.3), (0, .9, 0), .30, 230, (1, .82, .62)), light((2.4, 1.5, 2.6), (0, .9, 0), 1.4, 20, (.72, .84, 1)))
 def rack(n):
     scene(); wall(); KEY()
-    if n == 'levy':
-        put('levy_round', 0, (-.86, .98, .05)); put('levy_board', 0, (-.10, .97, .04)); put('levy_axe', 0, (.38, .82, .03), (0, -90, 0)); put('levy_axe', 1, (.68, .82, .03), (0, -90, 0)); put('levy_blade', 0, (.93, .72, .03), (0, -90, 0)); put('levy_blade', 2, (1.17, .72, .03), (0, -90, 0))
-        [put('levy_spear', q, (.85, 1.52 + .13 * q, .03), (0, 90, 90)) for q in range(3)]
-    if n == 'warden':
+    if n == 'blacks':
+        put('levy_round', 0, (-.86, .98, .05)); put('levy_board', 1, (-.10, .97, .04)); put('levy_axe', 0, (.38, .82, .03), (0, -90, 0)); put('levy_mace', 0, (.66, .82, .05), (0, -90, 0)); put('levy_blade', 0, (.93, .72, .03), (0, -90, 0)); put('levy_blade', 2, (1.17, .72, .03), (0, -90, 0)); [put('levy_spear', q, (.85, 1.52 + .13 * q, .03), (0, 90, 90)) for q in range(3)]
+    if n == 'greens':
         put('warden_kite', 0, (-.92, 1.06, .04)); put('warden_round', 1, (-.12, .98, .03)); [put('warden_sword', q, (.48 + .29 * q, .62, .03), (0, 90, 0)) for q in range(3)]; [put('warden_spear', q, (.98, 1.60 + .13 * q, .03), (0, 90, 90)) for q in range(2)]
     camera((.12, 1.22, 4.1), (.06, 1.16, 0), 52)
 def close(item, v, turn=(0, 0, 0), y=0., dist=1.6, lens=70): scene(); wall(z=-.25); KEY(); put(item, v, (0, 1 - y, 0), turn); camera((-.35 * dist, 1.12, dist), (0, 1, 0), lens)
 def field_of_banners(which):
     """both armies' colours against an evening sky"""
     scene(strength=.5); dusk(); light((-6, 5, 5), (0, 2, 0), .8, 1500, (1, .80, .58)); light((3, 3, -6), (0, 2, 0), 2., 500, (1, .72, .45)); F = Forge(); x = np.linspace(-14, 14, 90); X, Z = np.meshgrid(x, x); F.sheet('ground', np.stack([X, -1.0 + .05 * np.sin(X * 1.7) * np.sin(Z * 1.3), Z], -1), 'g', flip=True); F.objects(lambda _: finish.plain('g', (.075, .058, .042), .8, .5, 3.))
-    for n, v, x, z, t in dict(all=(('warden_banner', 0, -2.0, 0, 14), ('warden_banner', 1, -.75, -.7, -10), ('levy_banner', 1, .62, -.7, -14), ('levy_banner', 0, 2.15, 0, 10)))[which]: put(n, v, (x, 0, z), (0, t, 0))
-    camera((.45, .35, 7.9), (.45, 1.62, 0), 44)
+    for n, v, x, z, t, who in dict(blacks=(('levy_banner', 0, -3.4, -.4, 12, 'dustin'), ('levy_banner', 0, -1.75, .2, 4, 'blackwood'), ('levy_banner', 1, .1, -.8, -6, 'rhaenyra'), ('levy_banner', 0, 2.05, .1, 2, 'footly')), greens=(('warden_banner', 0, -2.2, .2, 14, 'roxton'), ('warden_banner', 1, -.75, -.7, -4, 'hightower'), ('warden_banner', 1, .95, -.7, 4, 'aegon'), ('warden_banner', 0, 2.35, .2, -10, 'peake')))[which]: put(n, v, (x, 0, z), (0, t, 0), house=who)
+    camera((-.35 if which == 'blacks' else .1, .35, 8.4), (-.35 if which == 'blacks' else .1, 1.62, 0), 42)
 def tools():
     scene(); wall(); KEY(); put('warden_bow', 0, (-1.05, 1.15, .05), (0, 90, 0)); put('levy_bow', 0, (-.70, 1.15, .05), (0, 90, 0)); put('warden_quiver', 0, (-.18, 1.35, .06), (0, 90, 0)); put('levy_quiver', 0, (.12, 1.35, .06), (0, 90, 0)); [put('arrow', q % 2, (.30 + .055 * q, .80, .03)) for q in range(4)]; put('warden_horn', 0, (.62, 1.35, .05), (0, 90, 0)); put('levy_horn', 0, (.72, .75, .05), (0, 90, 0)); put('levy_maul', 0, (1.22, .85, .06), (0, -90, 0)); camera((.12, 1.22, 3.9), (.08, 1.16, 0), 54)
 def heroes():
-    scene(); wall(4.4, 3.0); KEY(); put('marr_shield', 0, (-1.32, .92, .04)); put('marr_sword', 0, (-.72, .60, .03), (0, 90, 0)); put('sallow_goad', 0, (-.42, .82, .03), (0, 90, 0)); put('quill_bow', 0, (-.12, 1.10, .05), (0, 90, 0)); put('ames_bow', 0, (.22, 1.10, .05), (0, -90, 0)); put('oster_axe', 0, (.58, .72, .04), (0, 90, 0)); put('roe_sword', 0, (.98, .60, .03), (0, -90, 0)); put('roe_shield', 0, (1.52, .92, .04))
-    put('teck_harpoon', 0, (.15, 2.16, .03), (0, 90, 90)); put('thatch_spear', 0, (.15, 2.33, .03), (0, -90, -90)); camera((.1, 1.45, 5.0), (.1, 1.32, 0), 50)
-VIEWS = dict(heroes=heroes, banners=lambda: field_of_banners('all'), tools=tools, levy=lambda: rack('levy'), warden=lambda: rack('warden'))
+    scene(); wall(4.8, 3.2); KEY(); put('dustin_shield', 0, (-1.55, 1.05, .04)); put('dustin_sword', 0, (-.96, .68, .03), (0, 90, 0)); put('vigilance', 0, (-.70, .66, .03), (0, 90, 0)); put('orphan_maker', 0, (-.44, .66, .03), (0, 90, 0)); put('daeron_sword', 0, (-.18, .68, .03), (0, 90, 0)); put('hugh_hammer', 0, (.10, .86, .06), (0, 90, 0)); put('rivers_bow', 0, (.50, 1.15, .05), (0, 90, 0)); put('vyne_bow', 0, (.78, 1.15, .05), (0, 90, 0)); put('warden_kite', 0, (1.48, 1.12, .04))
+    put('bryndon_axe', 0, (-.55, 2.16, .06), (0, 68, 90)); put('pate_spear', 0, (.15, 2.42, .03), (0, 90, 90)); camera((-.05, 1.50, 5.9), (-.05, 1.42, 0), 50)
+VIEWS = dict(heroes=heroes, banners_blacks=lambda: field_of_banners('blacks'), banners_greens=lambda: field_of_banners('greens'), tools=tools, blacks=lambda: rack('blacks'), greens=lambda: rack('greens'))
 if __name__ == '__main__':
     a = sys.argv; W, H, S = (int(q) for q in a[3:6]) if len(a) > 5 else (1600, 1000, 40)
     VIEWS[a[1]]() if a[1] in VIEWS else close(a[1], int(a[6]) if len(a) > 6 else 0, eval(a[7]) if len(a) > 7 else (0, 0, 0), float(a[8]) if len(a) > 8 else 0., float(a[9]) if len(a) > 9 else 1.6)
