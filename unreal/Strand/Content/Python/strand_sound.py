@@ -6,7 +6,7 @@ import json, os
 import unreal
 
 ROOT = '/Game/Strand/Sound'
-LOOPS = ('wind', 'surf', 'lapping', 'crowd_far', 'fight_near_', 'march', 'breath_', 'burning', 'music_calm', 'music_battle', 'music_peak')
+LOOPS = ('wind', 'meadow', 'river', 'ford', 'wading', 'town_fire', 'bells', 'crowd_far', 'fight_near_', 'march', 'breath_', 'burning', 'music_calm', 'music_battle', 'music_peak')
 
 
 def build(force=False):

@@ -194,7 +194,7 @@ void AStrandBattle::Tick(float Dt)
 	}
 	for (int32 S = 0; S < 2; ++S) if (!(bRider && S == Hero().Side)) Dragons[S]->Pilot(*Sim, Dt, *Dragons[1 - S], bRider && S != Hero().Side); else if (!bPlaying) Dragons[S]->Fly(*Sim, Dt, Dragons[S]->Yaw, 0.1f, 0.5f, false, true);
 	const double S0 = FPlatformTime::Seconds(); if (bField) TellStory(Real);
-	{ FEars Ears; Ears.Pos = {float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}; Ears.bField = bField; Ears.Fighter = bField ? Fighter.Get() : nullptr; Ears.Riding = bRider ? Hero().Side : -1; Ears.Mine = Hero().Side; Sound.Tick(Dt, *Sim, *Dragons[0], *Dragons[1], Ears); }      // hears the events before they are cleared
+	{ FEars Ears; Ears.Pos = {float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}; Ears.bField = bField; Ears.Fighter = bField ? Fighter.Get() : nullptr; Ears.Riding = bRider ? Hero().Side : -1; Ears.Mine = Hero().Side; Sound.Tick(Dt, *Sim, {Dragons[0].Get(), Dragons[1].Get(), nullptr}, Ears); }      // hears the events before they are cleared
 	DemoCost[7] += (FPlatformTime::Seconds() - S0) * 1000.0; ReadEvents(); if (bField && Story.Director.bMoment) { const FString Words = Story.Words(Story.Director.Line, Story.Director.MomentSide == Hero().Side); if (!Words.IsEmpty()) Say(Words, 3.5f); } MoveCamera(Dt); const double T1 = FPlatformTime::Seconds(); DrawArmies(Dt); const double T2 = FPlatformTime::Seconds(); DrawDragons(Dt); Effects.Frame(*Sim, *Dragons[0], *Dragons[1], Eye, Camera->GetForwardVector(), Dt); DemoCost[5] += (T2 - T1) * 1000.0; DemoCost[6] += (FPlatformTime::Seconds() - T2) * 1000.0; Field.Frame(Sim->Tide, Eye, Clock);
 	if (bPlaying && Sim->Winner >= 0 && Story.Director.bOver) Phase = EStrandPhase::Over;
 }

@@ -51,9 +51,9 @@ void FStrandSound::Play(const FCue& Cue)
 	const float Far = FMath::Max(1.f, Cue.Delay * 343.f / FMath::Max(1.f, SoundInfo[S].Inner)), Worth = Cue.bMine ? 10.f : Loud / Far; FVoice* Best = nullptr; for (FVoice& V : Voices) { if (V.Until <= Clock) { Best = &V; break; } if (V.Loud < Worth && (!Best || V.Loud < Best->Loud)) Best = &V; } if (!Best || !Best->Out) return;
 	UAudioComponent* C = Best->Out; C->Stop(); C->SetSound(From[Pick]); C->AttenuationSettings = Cue.bMine ? nullptr : Shapes[S]; C->bAllowSpatialization = !Cue.bMine; C->SetWorldLocation(ToUnreal(Cue.At.X, Cue.At.Y, Cue.At.Z)); C->SetVolumeMultiplier(Loud); C->SetPitchMultiplier(SoundInfo[S].Bus == EBus::Music ? 1.f : Cue.Pitch); C->Play(); Best->Until = Clock + From[Pick]->Duration / Cue.Pitch; Best->Loud = Worth;
 }
-void FStrandSound::Tick(float Dt, const FBattle& Battle, const FDragon& Pale, const FDragon& Rust, const FEars& Ears)
+void FStrandSound::Tick(float Dt, const FBattle& Battle, const FDragons& Dragons, const FEars& Ears)
 {
-	if (!Owner) return; Clock += Dt; Scape.Update(Dt, Battle, Pale, Rust, Ears);
+	if (!Owner) return; Clock += Dt; Scape.Update(Dt, Battle, Dragons, Ears);
 	for (int32 I = Waiting.Num() - 1; I >= 0; --I) if ((Waiting[I].Left -= Dt) <= 0.f) { Play(Waiting[I].Cue); Waiting.RemoveAtSwap(I); }
 	for (const FCue& C : Scape.Cues) if (C.Delay <= Dt) Play(C); else Waiting.Add({C, C.Delay});      // sound takes a second to cross 343 metres
 	for (int32 B = 0; B < int32(EBed::Count); ++B) if (UAudioComponent* C = Beds[B]) { const FBedState& S = Scape.Beds[B]; if (BedInfo[B].bPlaced) C->SetWorldLocation(ToUnreal(S.At.X, S.At.Y, S.At.Z)); const float V = S.Loud * Gain(BedInfo[B].Bus); if (FMath::Abs(C->VolumeMultiplier - V) > 0.002f || (V == 0.f && C->VolumeMultiplier != 0.f)) C->SetVolumeMultiplier(V); }
