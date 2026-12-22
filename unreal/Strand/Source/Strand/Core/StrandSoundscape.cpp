@@ -6,8 +6,8 @@ namespace
 {
 constexpr float SoundSpeed = 343.f, Near = 45.f;      // beyond Near, single soldiers are part of the crowd's own sound
 constexpr float Pi = 3.1415927f, Level = 0.4f, OwnLevel = 0.42f;      // single sounds are recorded at full scale; this leaves room for dozens at once
-constexpr float WallX = -330.f, RiverZ = 330.f, FordX = 30.f;      // the town's wall, the middle of the Mander and its ford, as TEAM.md has them
-const FVec Belfry{-450.f, 24.f, -70.f}, GateAt{WallX, 3.f, 0.f};
+constexpr float RiverZ = 330.f;      // the middle of the Mander
+const FVec Belfry{-450.f, 24.f, -70.f};
 ESound Voice(ESound First, int Which) { return ESound(int(First) + Which); }
 float Dist(const FVec& A, const FVec& B) { return (A - B).Length(); }
 }
@@ -33,7 +33,7 @@ const std::array<FBedInfo, size_t(EBed::Count)> BedInfo{{
 
 void FSoundscape::Reset()
 {
-	Cues.clear(); Beds = {}; Heat = Clock = Duck = 0; LastCount = -1; Tokens.fill(0.f); Knot = {{-1, -1, -1}}; Marching = -1; HornRest = {{0, 0}}; RoarRest = {{8, 14, 21}}; WasFlap = {}; WasBreathing = WasDown = {}; Fires = {}; PlayerPhase = PlayerAttack = 0; bWasOver = false; Scenes.clear(); Alight = Toll = 0; bBetrayed = bOpened = false; Blaze = {WallX - 70.f, 6.f, 0.f};
+	Cues.clear(); Beds = {}; Heat = Clock = Duck = 0; LastCount = -1; Tokens.fill(0.f); Knot = {{-1, -1, -1}}; Marching = -1; HornRest = {{0, 0}}; RoarRest = {{8, 14, 21}}; WasFlap = {}; WasBreathing = WasDown = {}; Fires = {}; PlayerPhase = PlayerAttack = 0; bWasOver = false; Alight = Toll = 0; bBetrayed = bOpened = false; Blaze = {WallX - 70.f, 6.f, 0.f};
 }
 void FSoundscape::Add(ESound S, const FVec& At, float Loud, float Delay, bool bMine)
 {
@@ -54,7 +54,6 @@ void FSoundscape::Update(float Dt, const FBattle& B, const FDragons& Dragons, co
 		WasPhase = B.Phase; WasAct = B.ActT; Passed.assign(FBattle::MaxArrows, 1); NextArrow = B.Arrows.Next; LastCount = B.Count;
 	}
 	if (Ears.bField) { Soldiers(B); Arrows(B, Dt); Events(B); Player(B); }
-	for (const FHappening& H : Scenes) Scene(H.What, H.At); Scenes.clear();
 	Beasts(Dragons, Dt); Crowds(B, Dt); Land(B, Dragons, Dt); Town(B, Dt); Music(B, Dt);
 
 	// the closest first, then no more of any one kind than the ear could follow
@@ -112,10 +111,14 @@ void FSoundscape::Events(const FBattle& B)
 		case EEvent::ArrowStuck: Add(ESound::ArrowGround, At); break;
 		case EEvent::PlayerArrow: break;
 		case EEvent::Charge: if (HornRest[E.Side] <= Clock) { HornRest[E.Side] = Clock + 14.f + 8.f * Rand.Next(); Add(E.Side ? ESound::HornGreens : ESound::HornBlacks, Over); } for (int I = 0; I < 7; ++I) Add(ESound::Shout, Over + FVec{Rand.Next() * 24.f - 12.f, 0, Rand.Next() * 24.f - 12.f}, 0.8f, Rand.Next() * 1.8f); break;
-		case EEvent::PosternOpens: Scene(EHappening::PosternOpens, Over); break;
-		case EEvent::LeaderDown: Scene(EHappening::LeaderDown, Over); break;
-		case EEvent::Betrayal: Scene(EHappening::Betrayal, Over); break;
-		case EEvent::GateOpens: Scene(EHappening::GateOpens, Over); break;
+		case EEvent::PosternOpens:      // the sally: Lord Dustin's horn has the field to itself
+			Add(ESound::Postern, Over); Add(ESound::HornDustin, Over + FVec{8.f, 0, 0}, 1.f, 1.6f); Crowd(ESound::Shout, Over, 4, 24.f, 1.f, 4.f, 1.5f); HornRest[0] = Clock + 14.f; break;
+		case EEvent::LeaderDown: Crowd(ESound::Cry, At, 1, 4.f, 1.f, 0.2f, 0.2f); Crowd(ESound::Shout, At, 4, 30.f, 0.8f, 0.8f, 1.5f); break;
+		case EEvent::Betrayal: bBetrayed = true; RoarRest[E.Index] = Clock; break;
+		case EEvent::DragonComes: RoarRest[E.Index] = Clock; break;
+		case EEvent::GateOpens: bOpened = true; Add(ESound::Gate, Over); HornRest[1] = Clock + 14.f; Add(ESound::HornGreens, Over + FVec{60.f, 0, 0}, 1.f, 5.5f); Crowd(ESound::Shout, Over, 4, 40.f, 0.9f, 5.f, 2.f); break;
+		case EEvent::CrossingFills: Crowd(ESound::StepWater, At, 2, 16.f, 1.f, 0, 0.6f); Crowd(ESound::Cry, Over, 1, 20.f, 0.9f, 0.4f, 0.8f); Crowd(ESound::Shout, Over, 4, 30.f, 0.9f, 0.2f, 2.f); break;
+		case EEvent::Count: break;
 		case EEvent::PointTaken: Add(E.Side ? ESound::HornGreens : ESound::HornBlacks, Over); break;
 		case EEvent::Rout: for (int I = 0; I < 4; ++I) Add(ESound::Shout, Over + FVec{Rand.Next() * 20.f - 10.f, 0, Rand.Next() * 20.f - 10.f}, 0.7f, Rand.Next()); break;
 		}
@@ -129,16 +132,9 @@ void FSoundscape::Player(const FBattle& B)
 	if (F.bBlocked && F.SinceHit > 0.f) Add(ESound::ClashHeavy, At, 0.7f, 0, true);      // a guard raised at the last moment rings
 	if (F.bLoosed) Add(ESound::Bow, At, 1.6f, 0, true);
 }
-void FSoundscape::Scene(EHappening What, const FVec& At)
+void FSoundscape::Crowd(ESound Kind, const FVec& At, int Many, float Wide, float Loud, float From, float Over)
 {
-	auto Voices = [&](ESound Kind, int Many, float Wide, float Loud, float From, float Over) { for (int I = 0; I < Many; ++I) Add(Kind, At + FVec{(Rand.Next() - 0.5f) * Wide, 1.6f, (Rand.Next() - 0.5f) * Wide}, Loud, From + Rand.Next() * Over); };
-	switch (What)
-	{
-	case EHappening::PosternOpens: Add(ESound::Postern, At); Add(ESound::HornDustin, At + FVec{8.f, 2.f, 0}, 1.f, 1.6f); Voices(ESound::Shout, 4, 24.f, 1.f, 4.f, 1.5f); HornRest[0] = Clock + 14.f; break;      // the sally: Lord Dustin's horn has the field to itself
-	case EHappening::LeaderDown: Voices(ESound::Cry, 1, 4.f, 1.f, 0.2f, 0.2f); Voices(ESound::Shout, 4, 30.f, 0.8f, 0.8f, 1.5f); break;
-	case EHappening::Betrayal: bBetrayed = true; RoarRest[1] = Clock; RoarRest[2] = Clock + 2.5f; break;      // Vermithor roars and Silverwing answers
-	case EHappening::GateOpens: bOpened = true; Add(ESound::Gate, At); HornRest[1] = Clock + 14.f; Add(ESound::HornGreens, At + FVec{60.f, 2.f, 0}, 1.f, 5.5f); Voices(ESound::Shout, 4, 40.f, 0.9f, 5.f, 2.f); break;
-	}
+	for (int I = 0; I < Many; ++I) Add(Kind, At + FVec{(Rand.Next() - 0.5f) * Wide, 0, (Rand.Next() - 0.5f) * Wide}, Loud, From + Rand.Next() * Over);
 }
 void FSoundscape::Beasts(const FDragons& All, float Dt)
 {
@@ -150,10 +146,10 @@ void FSoundscape::Beasts(const FDragons& All, float Dt)
 		if (D.Flap < WasFlap[S] && D.FlapAmount > 0.4f) Add(Voice(ESound::FlapTessarion, S), D.Pos, std::min(1.f, D.FlapAmount + 0.2f) * (bRidden ? 0.6f : 1.f)); WasFlap[S] = D.Flap;
 		if (D.bBreathing && !WasBreathing[S]) { Add(Voice(ESound::FireStartTessarion, S), Head); if (RoarRest[S] <= Clock) { RoarRest[S] = Clock + 9.f + 9.f * Rand.Next(); Add(Roar, Head, 0.8f); } } WasBreathing[S] = D.bBreathing;
 		if (D.Down > 0.f && !WasDown[S]) { RoarRest[S] = Clock + 9.f; Add(Roar, Head, 1.f); } WasDown[S] = D.Down > 0.f;
-		if (Ears.bField && RoarRest[S] <= Clock) { RoarRest[S] = Clock + 28.f + 30.f * Rand.Next(); Add(Roar, Head, 0.9f); }
+		if (Ears.bField && RoarRest[S] <= Clock && (D.bJoined || S != Tessarion)) { RoarRest[S] = Clock + 28.f + 30.f * Rand.Next(); Add(Roar, Head, 0.9f); }
 		Bed(Breath).At = Head; Ease(Breath, D.bBreathing ? 0.95f : 0.f, D.bBreathing ? 9.f : 5.f, Dt); if (D.bBreathing) Loud = std::max(Loud, std::clamp(1.4f - Dist(D.Pos, Ears.Pos) / 160.f, 0.f, 1.f));
 		if (!D.bScorching) continue;
-		if (D.Hit.X < WallX + 5.f) { Alight = std::min(1.f, Alight + Dt / 12.f); Blaze = Blaze + (D.Hit - Blaze) * std::min(1.f, Dt * 0.5f); }      // the town has caught
+		if (D.Hit.X < WallX + 5.f) Blaze = Blaze + (D.Hit - Blaze) * std::min(1.f, Dt * 0.5f);
 		// keep the three newest patches alight, moving a patch along while the breath walks
 		FFire* Best = nullptr; for (FFire& F : Fires) if (F.Left > 0.f && Dist(F.At, D.Hit) < 16.f) Best = &F; if (!Best) { Best = &Fires[0]; for (FFire& F : Fires) if (F.Left < Best->Left) Best = &F; Best->At = D.Hit; } Best->Left = 14.f;
 	}
@@ -193,7 +189,7 @@ void FSoundscape::Town(const FBattle& B, float Dt)
 {
 	if (!Ears.bField) { Ease(EBed::TownFire, 0.f, 1.f, Dt); Ease(EBed::Bells, 0.f, 1.f, Dt); return; }
 	if (B.Time < 42.f && !bBetrayed && Clock >= Toll) { Toll = Clock + 3.4f; Add(ESound::Bell, Belfry); }
-	if (bBetrayed) Alight = std::min(1.f, Alight + Dt / 45.f);
+	Alight = Ears.TownFire;
 	const bool bAlarm = (bBetrayed || Alight > 0.05f) && !bOpened; Bed(EBed::Bells).At = Belfry; Ease(EBed::Bells, bAlarm ? 0.75f : 0.f, bAlarm ? 2.f : 0.7f, Dt);
 	Bed(EBed::TownFire).At = Blaze; Ease(EBed::TownFire, Alight > 0.f ? 0.15f + 0.8f * Alight : 0.f, 0.6f, Dt);
 	if (Alight > 0.3f && Rand.Next() < 0.11f * Alight * Dt) Add(ESound::Collapse, {WallX - 25.f - 180.f * Rand.Next(), 5.f, -240.f + 460.f * Rand.Next()});
