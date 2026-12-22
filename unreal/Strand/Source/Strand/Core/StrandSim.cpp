@@ -37,7 +37,7 @@ const std::vector<float>& HeightGrid()
 }
 
 const std::array<FArmy, 2> Armies{{
-	{"The Merrow Wardens", 9000, 1.f, 1.96f, {0.42f, 0.34f, 0.24f}},
+	{"The Merrow Wardens", 9000, 1.f, 1.72f, {0.42f, 0.34f, 0.24f}},
 	{"The Harrow Levy", 12000, -1.f, 1.f, {0.5f, 0.3f, 0.2f}},
 }};
 
