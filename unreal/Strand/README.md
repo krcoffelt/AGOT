@@ -42,5 +42,5 @@ Working in more than one thread? Read `TEAM.md` first.
 
 ## Known gaps
 
-No sound. Until outside characters are chosen, playable people use their army's soldier model and dragons have no riders. 
+Sound has not been heard in Unreal yet; `python3 tools/sound/render_battle.py` plays back what it should be. Until outside characters are chosen, playable people use their army's soldier model and dragons have no riders.
 Fallen soldiers stay on the field.

@@ -207,6 +207,9 @@ def build(force=False):
 
 
 try:
-    if unreal.is_editor(): build(); import strand_effects; strand_effects.build()      # the running game loads this file too, and has nothing to make
+    if unreal.is_editor():      # the running game loads this file too, and has nothing to make
+        build()
+        import strand_effects; strand_effects.build()
+        import strand_sound; strand_sound.build()
 except Exception as problem:      # the editor must still open, so that the message can be read
     unreal.log_error(f'Gullmarch Strand set-up failed: {problem}')
