@@ -8,7 +8,7 @@ namespace Strand
 {
 namespace
 {
-constexpr float Slope = 0.0075f, Mid = 2.2f, GridCell = 2.f, TableDrop = 0.95f;
+constexpr float GridCell = 2.f, TableDrop = 0.95f;
 constexpr int HX = int(FieldW / GridCell) + 1, HZ = int(FieldD / GridCell) + 1;
 
 float Smooth(float A, float B, float V) { const float T = std::clamp((V - A) / (B - A), 0.f, 1.f); return T * T * (3.f - 2.f * T); }
@@ -32,9 +32,16 @@ float Fbm(float X, float Z, int Octaves)
 	return std::clamp(0.5f + (S / Sum - 0.5f) * 1.5f, 0.f, 1.f);
 }
 float Ridge(float X, float Z, int Octaves) { return 1.f - std::fabs(Fbm(X, Z, Octaves) * 2.f - 1.f); }
-float Plain(float Z) { return Mid - Z * Slope; }
 
-// ---- creeks: two rivers of the flats with the streams that feed them, drawn as bends to pass through and worn into meanders
+// ---- the Mander: it comes out from under the town, and runs along the far side of the meadows
+float RiverMid(float X) { const float Calm = 1.f - Smooth(330.f, 620.f, std::fabs(X)) ; return 331.f + (1.f - 0.7f * Calm) * (std::sin(X * 0.0061f + 0.6f) * 26.f + std::sin(X * 0.0143f + 2.f) * 9.f); }
+float RiverHalf(float X) { return 30.f + 3.5f * std::sin(X * 0.019f + 1.f) - 3.f * (1.f - Smooth(10.f, 40.f, std::fabs(X - FordX))); }
+// how far out from the water's edge, in metres; below 0 in the river
+float FromRiver(float X, float Z) { return std::fabs(Z - RiverMid(X)) - RiverHalf(X) + (Noise(X * 0.09f, Z * 0.09f) - 0.5f) * 3.f; }
+// the meadows before the river has cut them: they fall gently to it from the downs, and rise again beyond
+float Plain(float Z) { return Z < 331.f ? 3.4f - Z * 0.0058f : 1.5f + (Z - 331.f) * 0.006f; }
+
+// ---- creeks: two becks that cross the meadows to the river, with the ditches that feed them, drawn as bends to pass through and worn into meanders
 struct FBend { float X, Z, Half, Depth; };      // Half: half the width of the bed
 using FCreek = std::vector<FBend>;
 struct FReach { FBend A, B; };
@@ -43,15 +50,12 @@ const std::vector<FReach>& Reaches()
 	static const std::vector<FReach> All = []
 	{
 		const FCreek Drawn[] = {
-			{{-560, -345, 2, .3f}, {-430, -262, 4, 1}, {-300, -232, 5, 1.2f}, {-196, -160, 6, 1.3f}, {-232, -58, 6.5f, 1.35f}, {-150, 20, 7, 1.4f}, {-92, 118, 8, 1.4f}, {-168, 214, 10, 1.6f}, {-120, 330, 15, 2}, {-180, 470, 24, 2.6f}, {-150, 640, 36, 3}},      // the Gull
-			{{-420, -70, 1.5f, .3f}, {-352, -20, 3, .9f}, {-262, -8, 3.5f, 1.1f}, {-205, -20, 4, 1.3f}},
-			{{-505, 60, 2, .3f}, {-400, 128, 4, 1.f}, {-318, 226, 5, 1.2f}, {-228, 262, 6, 1.5f}, {-150, 290, 7, 1.7f}},
-			{{-20, -128, 1.2f, .3f}, {-52, -62, 2.5f, .85f}, {-98, -28, 3, 1.1f}, {-140, 8, 3.5f, 1.3f}},
-			{{505, -330, 2, .3f}, {420, -236, 4, 1}, {286, -206, 5, 1.2f}, {214, -128, 5.5f, 1.3f}, {252, -30, 6, 1.3f}, {168, 58, 7, 1.4f}, {212, 164, 8, 1.4f}, {146, 262, 10, 1.7f}, {228, 372, 16, 2.1f}, {190, 500, 26, 2.7f}, {240, 640, 36, 3}},      // the Merrow
-			{{74, -196, 1.2f, .3f}, {128, -138, 2.5f, .85f}, {196, -112, 3.5f, 1.2f}},
-			{{470, 20, 1.5f, .3f}, {390, 82, 3.5f, 1}, {300, 108, 4, 1.2f}, {214, 148, 5, 1.4f}},
-			{{44, 60, 1.2f, .3f}, {66, 132, 2.5f, .8f}, {40, 180, 3, 1.f}, {92, 236, 4, 1.2f}, {150, 268, 5, 1.6f}},
-			{{-760, -300, 3, .4f}, {-690, -120, 6, 1.2f}, {-748, 60, 8, 1.4f}, {-640, 240, 12, 1.7f}, {-700, 460, 20, 2.4f}, {-660, 640, 30, 3}}, {{770, -310, 3, .4f}, {676, -150, 5, 1.2f}, {742, 20, 7, 1.4f}, {630, 190, 10, 1.7f}, {684, 420, 18, 2.3f}, {650, 640, 30, 3}}};
+			{{-318, -470, 1.2f, .3f}, {-262, -372, 2, .8f}, {-276, -262, 2.6f, 1.05f}, {-196, -160, 3, 1.15f}, {-232, -58, 3.2f, 1.2f}, {-150, 30, 3.4f, 1.25f}, {-92, 118, 3.6f, 1.25f}, {-150, 214, 4, 1.35f}, {-112, 318, 5, 1.8f}},      // Gull Beck
+			{{-20, -118, 1, .3f}, {-52, -62, 1.8f, .8f}, {-98, -28, 2.2f, 1.f}, {-150, 20, 2.6f, 1.15f}},
+			{{505, -400, 1.5f, .3f}, {420, -286, 2.4f, .9f}, {318, -236, 2.8f, 1.05f}, {214, -148, 3, 1.15f}, {252, -30, 3.2f, 1.15f}, {168, 58, 3.4f, 1.2f}, {212, 164, 3.8f, 1.25f}, {160, 318, 5, 1.8f}},      // Mill Beck
+			{{74, -196, 1, .3f}, {128, -138, 1.8f, .8f}, {206, -122, 2.4f, 1.05f}},
+			{{500, 90, 1.2f, .3f}, {390, 112, 2.2f, .9f}, {300, 118, 2.6f, 1.1f}, {208, 158, 3, 1.2f}},
+			{{760, -480, 2, .4f}, {676, -250, 3.5f, 1.2f}, {742, 20, 4.5f, 1.3f}, {690, 190, 5, 1.4f}, {720, 330, 7, 2.f}}};
 		std::vector<FReach> R;
 		for (const FCreek& C : Drawn)
 		{
@@ -70,28 +74,37 @@ const std::vector<FReach>& Reaches()
 float CreekCut(float X, float Z)
 {
 	// the bends are pushed about by noise, so that no two are alike and the banks slump
-	const float WX = X + (Fbm(X * 0.013f, Z * 0.013f + 50.f, 3) - 0.5f) * 44.f, WZ = Z + (Fbm(X * 0.013f + 90.f, Z * 0.013f, 3) - 0.5f) * 44.f, Rough = (Noise(X * 0.14f, Z * 0.14f) - 0.5f) * 3.4f; float Cut = 0;
+	const float WX = X + (Fbm(X * 0.013f, Z * 0.013f + 50.f, 3) - 0.5f) * 26.f, WZ = Z + (Fbm(X * 0.013f + 90.f, Z * 0.013f, 3) - 0.5f) * 26.f, Rough = (Noise(X * 0.14f, Z * 0.14f) - 0.5f) * 2.2f; float Cut = 0;
 	for (const FReach& R : Reaches())
 	{
 		const float Far = std::max(R.A.Half, R.B.Half) + 10.f; if (WX < std::min(R.A.X, R.B.X) - Far || WX > std::max(R.A.X, R.B.X) + Far || WZ < std::min(R.A.Z, R.B.Z) - Far || WZ > std::max(R.A.Z, R.B.Z) + Far) continue;
 		const float UX = R.B.X - R.A.X, UZ = R.B.Z - R.A.Z, T = std::clamp(((WX - R.A.X) * UX + (WZ - R.A.Z) * UZ) / std::max(0.01f, UX * UX + UZ * UZ), 0.f, 1.f);
 		const float D = std::hypot(WX - R.A.X - UX * T, WZ - R.A.Z - UZ * T) + Rough, Half = Mix(R.A.Half, R.B.Half, T);
-		Cut = std::max(Cut, (1.f - Smooth(Half - 1.f, Half + 5.f, D)) * Mix(R.A.Depth, R.B.Depth, T));      // a flat bed, a steep bank and a rounded lip
+		Cut = std::max(Cut, (1.f - Smooth(Half - 0.8f, Half + 3.2f, D)) * Mix(R.A.Depth, R.B.Depth, T));      // a flat bed, a steep bank and a rounded lip
 	}
 	return Cut;
 }
-// little runnels that drain the marsh and the flats into the creeks
-float Runnel(float X, float Z) { const float WX = X + (Fbm(X * 0.02f, Z * 0.02f, 2) - 0.5f) * 60.f, WZ = Z + (Fbm(X * 0.02f + 40.f, Z * 0.02f, 2) - 0.5f) * 60.f; return Smooth(0.9f, 0.985f, Ridge(WX * 0.011f + 5.f, WZ * 0.008f, 2)); }
 
-// ---- the causeway: an old raised road along the strand, broken where the sea has been through it
-float CausewayZ(float X) { return 96.f + std::sin(X * 0.006f + 0.7f) * 14.f; }
-float Causeway(float X, float Z)
+// ---- the cart road from the town's gate to the camp, with a branch to the broken bridge and one to the ford
+float RoadZ(float X) { return std::sin(X * 0.0075f) * 13.f + std::sin(X * 0.021f + 0.4f) * 3.f * Smooth(0.f, 60.f, std::fabs(X)); }
+float RoadAway(float X, float Z)
 {
-	const float D = std::fabs(Z - CausewayZ(X)); if (D > 14.f) return 0.f;
-	const float Whole = Smooth(0.36f, 0.5f, Noise(X * 0.021f + 3.f, 7.5f)) * Smooth(640.f, 520.f, std::fabs(X));
-	return (1.f - Smooth(3.2f, 9.5f, D + (Noise(X * 0.3f, Z * 0.3f) - 0.5f) * 2.f)) * Whole * (1.15f + 0.35f * Noise(X * 0.06f, 1.f));
+	float D = X > -345.f && X < 640.f ? std::fabs(Z - RoadZ(X)) : 1e3f;
+	if (Z > -5.f && Z < 300.f) D = std::min(D, std::fabs(X - (Z > 90.f ? 0.f : 14.f * (1.f - Z / 90.f)) - 3.f * std::sin(Z * 0.05f)));
+	if (Z > 130.f && Z < 420.f) D = std::min(D, std::fabs(X - FordX * Smooth(130.f, 235.f, Z)));
+	return D;
 }
+// 1 on the road's bed, 0 beside it
+float Road(float X, float Z) { return 1.f - Smooth(2.3f, 4.6f, RoadAway(X, Z) + (Noise(X * 0.25f, Z * 0.25f) - 0.5f) * 1.6f); }
 
+// ---- strips of old ploughland, whose ridges still show under the grass. Which: 0 pasture, 1 stubble with hay still lying, 2 bare plough
+struct FStrip { int Which; float Across, Edge; };
+FStrip StripAt(float X, float Z)
+{
+	const float WX = X + (Fbm(X * 0.006f, Z * 0.006f, 2) - 0.5f) * 40.f, WZ = Z + (Fbm(X * 0.006f + 30.f, Z * 0.006f, 2) - 0.5f) * 40.f; const float A = (WX + 1200.f) / 118.f, B = (WZ + 800.f) / 86.f; const int I = int(std::floor(A)), J = int(std::floor(B));
+	const float H = Hash(I, J + 90), U = A - I, V = B - J; const bool bLong = Hash(I, J + 190) < 0.5f;
+	return {H < 0.5f ? 0 : H < 0.86f ? 1 : 2, bLong ? WZ : WX, std::min(std::min(U, 1.f - U) * 118.f, std::min(V, 1.f - V) * 86.f)};
+}
 // ---- where stones from the engines and dragon fire have struck
 struct FCrater { float X, Z, R; };
 const std::vector<FCrater>& Craters()
@@ -99,10 +112,10 @@ const std::vector<FCrater>& Craters()
 	static const std::vector<FCrater> All = []
 	{
 		std::vector<FCrater> C;
-		for (int I = 0; I < 90 && C.size() < 58; ++I)
+		for (int I = 0; I < 90 && C.size() < 40; ++I)
 		{
 			const FCrater N{(Hash(I, 11) + Hash(I, 12) - 1.f) * 330.f, -330.f + 640.f * Hash(I, 13), 2.4f + 4.2f * Hash(I, 14) * Hash(I, 15)};
-			if (std::fabs(N.X) < 12.f || std::hypot(N.X - MoundX, N.Z - MoundZ) < 22.f || std::fabs(N.Z - CausewayZ(N.X)) < 9.f) continue;
+			if (std::fabs(N.X) < 12.f || std::hypot(N.X - MoundX, N.Z - MoundZ) < 22.f || std::fabs(N.Z - RoadZ(N.X)) < 7.f || N.Z > 270.f || N.X < -300.f || N.X * 0.9f < -260.f) continue;
 			bool bClear = true; for (const FCrater& O : C) bClear &= std::hypot(O.X - N.X, O.Z - N.Z) > (O.R + N.R) * 1.3f; if (bClear) C.push_back(N);
 		}
 		return C;
@@ -121,29 +134,26 @@ float CraterShape(float X, float Z, float& Burnt)
 	return H;
 }
 
-// ---- each army's ditch and bank, behind its first lines
+// ---- the ditch and bank before the greens' camp, open at the road
 float Works(float X, float Z)
 {
-	const float Side = std::fabs(X), Line = 356.f + std::sin(Z * 0.013f + (X > 0 ? 1.f : 4.f)) * 16.f, D = Side - Line; if (std::fabs(D) > 14.f || Z < -360.f || Z > 300.f) return 0.f;
-	const float Gap = std::fabs(std::fmod(Z + 1000.f, 74.f) - 37.f), Whole = Smooth(9.f, 14.f, Gap) * Smooth(-360.f, -335.f, Z) * Smooth(300.f, 275.f, Z);
+	if (X < 330.f || X > 390.f || Z < -330.f || Z > 262.f) return 0.f;
+	const float D = X - WorksX(Z); if (std::fabs(D) > 14.f) return 0.f;
+	const float Gap = std::fabs(std::fmod(Z + 1000.f, 74.f) - 37.f), Whole = Smooth(9.f, 14.f, Gap) * Smooth(9.f, 16.f, std::fabs(Z - RoadZ(X))) * Smooth(-330.f, -305.f, Z) * Smooth(262.f, 240.f, Z);
 	return Whole * (1.15f * (1.f - Smooth(1.f, 5.5f, std::fabs(D - 4.5f))) - 0.95f * (1.f - Smooth(1.2f, 5.f, std::fabs(D + 4.5f))));
 }
-
-// ---- Bell Mound: a flat top, a ring ditch cut by two ways up, and a side the sea has eaten
-float Mound(float X, float Z)
+// ---- Windmill Rise, the swell where Lord Ormund's standard stands, and the castle's hill inside the town
+float Rise(float X, float Z, float CX, float CZ, float Flat, float Foot, float High)
 {
-	const float DX = X - MoundX, DZ = Z - MoundZ, D0 = std::hypot(DX, DZ); if (D0 > 130.f) return 0.f;
-	const float A = std::atan2(DZ, DX), D = D0 * (0.93f + 0.2f * Fbm(DX * 0.022f + 5.f, DZ * 0.022f, 3)) * (1.f + 0.13f * std::max(0.f, std::sin(A)));
-	const float Way = Smooth(0.16f, 0.3f, std::fabs(std::sin(A + 0.12f)));      // level ground due east and due west
-	float H = 9.2f * (1.f - Smooth(13.f, 92.f, D)) + 0.9f * (1.f - Smooth(17.f, 30.f, D));
-	H += Way * (0.75f * (1.f - Smooth(1.f, 5.5f, std::fabs(D - 50.f))) - 1.05f * (1.f - Smooth(1.f, 5.5f, std::fabs(D - 59.f))));
-	return H;
+	const float DX = X - CX, DZ = Z - CZ, D0 = std::hypot(DX, DZ); if (D0 > Foot * 1.4f) return 0.f;
+	return High * (1.f - Smooth(Flat, Foot, D0 * (0.92f + 0.22f * Fbm(DX * 0.022f + 5.f, DZ * 0.022f, 3))));
 }
-float Marsh(float X, float Z)
+float Mound(float X, float Z) { return Rise(X, Z, MoundX, MoundZ, 12.f, 96.f, 9.2f); }
+}
+// where the camp's bank runs
+float WorksX(float Z) { return 356.f + std::sin(Z * 0.013f + 1.f) * 12.f; }
+namespace
 {
-	const float Away = Smooth(70.f, 125.f, std::hypot(X - MoundX, Z - MoundZ)), Belt = Smooth(-95.f, -215.f, Z + (Fbm(X * 0.008f, 2.f, 2) - 0.5f) * 130.f);
-	return Belt * Away * Smooth(14.f, 34.f, std::fabs(X)) * Smooth(-475.f, -405.f, Z);
-}
 const std::vector<float>& HeightGrid()
 {
 	static const std::vector<float> Grid = [] { std::vector<float> G(size_t(HX) * HZ); for (int J = 0; J < HZ; ++J) for (int I = 0; I < HX; ++I) G[size_t(J) * HX + I] = RawHeight(I * GridCell - HalfW, J * GridCell - HalfD); return G; }();
@@ -154,21 +164,23 @@ const std::vector<float>& HeightGrid()
 // ---------------------------------------------------------------- the ground
 float RawHeight(float X, float Z)
 {
-	const float Out = std::fabs(X); float Burnt = 0;
-	float H = Plain(Z) + (Fbm(X * 0.012f, Z * 0.012f, 4) - 0.5f) * 1.7f + (Fbm(X * 0.06f, Z * 0.06f, 3) - 0.5f) * 0.55f;
-	// sand bars lie along the shore, with rips between them
-	const float Bars = Smooth(20.f, 150.f, Z) * Smooth(560.f, 430.f, Z), Wave = std::sin(Z * 0.092f + (Fbm(X * 0.007f, Z * 0.004f, 2) - 0.5f) * 13.f); H += Bars * (Wave > 0 ? std::pow(Wave, 0.7f) : Wave * 0.75f) * 0.5f * Smooth(0.3f, 0.62f, Fbm(X * 0.011f + 9.f, Z * 0.02f, 2));
-	// marsh: flat-topped turf islands with small cliffs between them
-	const float M = Marsh(X, Z); if (M > 0.f) H += M * (0.95f * Smooth(0.44f, 0.56f, Fbm(X * 0.021f + 31.f, Z * 0.026f, 4)) - 0.25f);
-	H -= Runnel(X, Z) * 0.5f * Smooth(-420.f, -330.f, Z) * Smooth(420.f, 200.f, Z);
-	H += Causeway(X, Z); H -= CreekCut(X, Z) * (1.f - 0.4f * Smooth(0.4f, 1.f, Causeway(X, Z)));
-	H += Works(X, Z) + Mound(X, Z) + CraterShape(X, Z, Burnt);
-	// dunes: long backs with sharp crests, higher inland
-	const float Dune = Smooth(-375.f, -560.f, Z + (Noise(X * 0.01f, 4.f) - 0.5f) * 70.f); if (Dune > 0.f) H += Dune * (3.f + 15.f * std::pow(Ridge(X * 0.0085f + Z * 0.002f, Z * 0.0145f, 3), 2.f) + 17.f * Smooth(-520.f, -780.f, Z) * Fbm(X * 0.005f, Z * 0.006f + 4.f, 3));
-	// the headlands: rock that stands in broken steps above the strand
-	const float Land = Out + (Fbm(X * 0.0045f, Z * 0.0045f + 40.f, 4) - 0.5f) * 260.f + (Fbm(X * 0.03f, Z * 0.03f, 3) - 0.5f) * 46.f, Low = Smooth(560.f, 260.f, Z + (Noise(X * 0.01f, Z * 0.01f) - 0.5f) * 90.f);
-	if (Land > 880.f) { const float V = Fbm(X * 0.007f + 20.f, Z * 0.007f, 3); H += Low * (Smooth(900.f, 926.f + 40.f * V, Land) * Mix(9.f, 24.f, V) + Smooth(960.f + 60.f * V, 990.f + 60.f * V, Land) * Mix(20.f, 8.f, V) + Smooth(1040.f, 1160.f, Land) * 26.f * (0.5f + V) + (Fbm(X * 0.02f, Z * 0.02f, 4) - 0.5f) * 9.f * Smooth(890.f, 960.f, Land)); }
-	return H - Smooth(540.f, 780.f, Z) * 9.f;
+	float Burnt = 0; const float River = FromRiver(X, Z), InTown = Smooth(-326.f, -338.f, X) * Smooth(-650.f, -625.f, X) * Smooth(-278.f, -254.f, Z) * (Z < 331.f ? 1.f : 0.f);
+	float H = Plain(Z) + ((Fbm(X * 0.011f, Z * 0.011f, 4) - 0.5f) * 2.2f + (Fbm(X * 0.05f, Z * 0.05f, 3) - 0.5f) * 0.5f) * (1.f - 0.7f * InTown) * Smooth(-2.f, 30.f, River);
+	// ridge and furrow
+	const FStrip S = StripAt(X, Z); const float Flat = std::max({InTown, Road(X, Z), Smooth(30.f, 6.f, River)}); H += std::sin(S.Across * 0.86f) * (S.Which ? 0.15f : 0.1f) * Smooth(1.5f, 7.f, S.Edge) * (1.f - Flat) * Smooth(-460.f, -380.f, Z);
+	const float R = Road(X, Z), Beck = CreekCut(X, Z) * (1.f - InTown) * Smooth(0.f, 14.f, River); H -= Beck * (1.f - 0.62f * R);      // carts have worn each crossing down to a splash
+	H -= 0.16f * R * (1.f - InTown); H += Works(X, Z) + Mound(X, Z) + Rise(X, Z, 300.f, -90.f, 14.f, 62.f, 3.2f) + Rise(X, Z, CastleX, CastleZ, 40.f, 96.f, 13.f) + CraterShape(X, Z, Burnt);
+	// the downs: long, smooth backs behind the fight, and all round the edges of the field
+	const float Edge = std::max(Smooth(-350.f, -700.f, Z + (Noise(X * 0.006f, 4.f) - 0.5f) * 90.f), Smooth(660.f, 1150.f, std::fabs(X)) * 0.8f * Smooth(60.f, 190.f, River)); if (Edge > 0.f) H += Edge * (9.f + 34.f * Fbm(X * 0.0034f, Z * 0.0046f + 4.f, 3));
+	// the river: a shelving bed under steep, undercut banks, and one place where stones have made a ford
+	if (River < 16.f)
+	{
+		const float Ford = 1.f - Smooth(10.f, 19.f, std::fabs(X - FordX) + (Noise(X * 0.1f, Z * 0.1f) - 0.5f) * 5.f), Deep = Mix(0.55f + 2.5f * Smooth(0.f, 17.f, -River), 0.2f + 0.3f * Smooth(0.f, 10.f, -River), Ford), Bank = Mix(Smooth(-1.5f, 3.2f, River), Smooth(-3.f, 16.f, River), Ford);
+		H = Mix(RiverY - Deep + (Fbm(X * 0.08f, Z * 0.08f, 3) - 0.5f) * 0.35f * (1.f - 0.6f * Ford), H, Bank);
+	}
+	// the ramp that led up to the bridge, on both banks
+	for (const float End : {BridgeZ0, BridgeZ1}) { const float Out = End == BridgeZ0 ? BridgeZ0 - Z : Z - BridgeZ1; if (Out > -3.f && Out < 66.f && std::fabs(X) < 22.f) { const float Up = std::max(0.f, (BridgeDeck - 0.35f) - Plain(Z)) * (1.f - Smooth(3.f, 62.f, Out)) * Smooth(-3.f, 0.f, Out); H = std::max(H, Plain(Z) - 0.2f + Up * (1.f - Smooth(3.8f, 14.f, std::fabs(X) + (Noise(X * 0.2f, Z * 0.2f) - 0.5f) * 1.5f))); } }
+	return H;
 }
 float HeightAt(float X, float Z)
 {
@@ -184,28 +196,26 @@ float DrawnHeight(float X, float Z)
 }
 FGroundMix GroundMix(float X, float Z)
 {
-	const float H = HeightAt(X, Z), E = 2.f, GX = (HeightAt(X + E, Z) - HeightAt(X - E, Z)) / (2 * E), GZ = (HeightAt(X, Z + E) - HeightAt(X, Z - E)) / (2 * E), Steep = std::hypot(GX, GZ), Rise = H - Plain(Z), N = Fbm(X * 0.045f, Z * 0.045f, 3), F = Fbm(X * 0.3f, Z * 0.3f, 2);
-	FGroundMix G{}; float Burnt = 0; CraterShape(X, Z, Burnt);
-	G.Rock = Smooth(0.75f, 1.15f, Steep + (F - 0.5f) * 0.4f) * Smooth(780.f, 860.f, std::fabs(X));
-	const float High = std::max(Smooth(-430.f, -500.f, Z + (N - 0.5f) * 90.f), Smooth(900.f, 960.f, std::fabs(X)) * Smooth(420.f, 320.f, Z)), Top = std::max(Marsh(X, Z) * Smooth(0.1f, 0.45f, Rise + (F - 0.5f) * 0.4f), Smooth(3.f, 5.5f, Mound(X, Z) + (N - 0.5f) * 3.f));
-	G.Turf = std::max(High * Smooth(0.3f, 0.5f, N * 0.6f + F * 0.4f), Top) * (1.f - Smooth(0.5f, 0.85f, Steep)) * (1.f - Burnt);
+	const float H = HeightAt(X, Z), E = 2.f, GX = (HeightAt(X + E, Z) - HeightAt(X - E, Z)) / (2 * E), GZ = (HeightAt(X, Z + E) - HeightAt(X, Z - E)) / (2 * E), Steep = std::hypot(GX, GZ), N = Fbm(X * 0.045f, Z * 0.045f, 3), F = Fbm(X * 0.3f, Z * 0.3f, 2), River = FromRiver(X, Z), R = Road(X, Z), Over = H - WaterTable(X, Z);
+	FGroundMix G{}; CraterShape(X, Z, G.Burnt); const FStrip S = StripAt(X, Z); const bool bTown = X < -331.f && X > -640.f && Z > WallZ0 && Z < 320.f && River > 0.f; const float Farm = Smooth(2.f, 8.f, S.Edge) * Smooth(-430.f, -380.f, Z) * Smooth(18.f, 30.f, River) * (bTown ? 0.f : 1.f) * (1.f - Smooth(3.f, 6.f, Mound(X, Z)));
 	// two armies have crossed the middle of the field all morning
-	G.Churn = std::max(Smooth(340.f, 150.f, std::fabs(X)) * Smooth(-400.f, -300.f, Z) * Smooth(430.f, 330.f, Z) * Smooth(0.3f, 0.52f, N), Burnt); G.Burnt = Burnt; G.Turf *= 1.f - 0.65f * G.Churn;
-	G.Mud = std::max({G.Churn, Smooth(-0.15f, -0.7f, Rise) * Smooth(450.f, 250.f, Z), Smooth(0.25f, 0.45f, Steep) * Smooth(-420.f, -380.f, Z) * Smooth(300.f, 200.f, Z)}) * (1.f - G.Rock);
-	G.Shingle = std::max(Smooth(0.45f, 1.1f, Causeway(X, Z)), Smooth(0.56f, 0.68f, Fbm(X * 0.02f + 70.f, Z * 0.035f, 3)) * Smooth(60.f, 160.f, Z)) * (1.f - G.Turf) * (1.f - G.Rock) * (1.f - 0.6f * G.Churn);
-	return G;
+	G.Churn = std::max({Smooth(300.f, 120.f, std::fabs(X)) * Smooth(-370.f, -270.f, Z) * Smooth(4.f, 26.f, River) * (Z < 331.f ? 1.f : 0.f) * Smooth(0.42f, 0.62f, N), G.Burnt, R * 0.8f, Smooth(-296.f, -326.f, X) * Smooth(46.f, 14.f, std::fabs(Z)) * (X > -345.f ? 1.f : 0.f)});
+	G.Shingle = std::max({Smooth(0.35f, -0.1f, H - RiverY) * Smooth(12.f, 4.f, River), R * Smooth(0.45f, 0.62f, F * 0.6f + N * 0.4f) * 0.75f, bTown ? 0.85f * (1.f - Smooth(1.5f, 4.f, Rise(X, Z, CastleX, CastleZ, 40.f, 96.f, 13.f))) : 0.f, Smooth(26.f, 14.f, std::fabs(X - FordX)) * Smooth(14.f, 5.f, River)});
+	G.Mud = std::max({G.Churn * Smooth(0.2f, 0.75f, G.Churn), R * 0.85f, Smooth(0.35f, 0.05f, Over) * 0.9f, Smooth(0.55f, 0.85f, Steep) * Smooth(-360.f, -330.f, Z), S.Which == 2 ? Farm : 0.f}) * (1.f - G.Shingle);
+	G.Stubble = (S.Which == 1 ? Farm : 0.f) * (1.f - G.Mud) * (1.f - G.Shingle) * (1.f - 0.5f * G.Churn);
+	G.Turf = (1.f - G.Mud) * (1.f - G.Shingle) * (1.f - G.Stubble) * (1.f - 0.55f * G.Churn) * Smooth(0.18f, 0.32f, F * 0.5f + N * 0.5f + 0.12f * Smooth(-300.f, -420.f, Z)); return G;
 }
 
 // ---------------------------------------------------------------- the water
-float TideAt(float Time) { return TideLow + (TideHigh - TideLow) * Smooth(TideStart, TideFull, Time); }
-float ShoreZ(float Tide) { return (Mid - Tide + 0.45f) / Slope; }
+float TideAt(float) { return RiverY; }
+float ShoreZ(float) { return 294.f; }
 float GroundWet(float X, float Z, float Tide)
 {
 	const float Over = HeightAt(X, Z) - WaterAt(X, Z, Tide); if (Over <= 0.f) return 1.f;
-	return 1.f - Smooth(0.f, 1.5f, Over + (Fbm(X * 0.06f, Z * 0.06f, 2) - 0.5f) * 0.7f);
+	return std::max(1.f - Smooth(0.f, 1.3f, Over + (Fbm(X * 0.06f, Z * 0.06f, 2) - 0.5f) * 0.7f), 0.35f);      // it has rained all night
 }
-float WaterTable(float X, float Z) { return Plain(Z) - TableDrop + (Noise(X * 0.006f, Z * 0.006f) - 0.5f) * 0.25f - Smooth(500.f, 640.f, Z) * 3.f; }
-float WaterAt(float X, float Z, float Tide) { return std::max(Tide, WaterTable(X, Z)); }
+float WaterTable(float X, float Z) { const float Land = Plain(Z) - TableDrop + (Noise(X * 0.006f, Z * 0.006f) - 0.5f) * 0.25f; return RiverY + std::max(0.f, Land - RiverY) * Smooth(2.f, 60.f, FromRiver(X, Z)) - 40.f * Smooth(-400.f, -470.f, Z); }      // no springs up on the downs
+float WaterAt(float X, float Z, float Tide) { return FromRiver(X, Z) < 4.f ? Tide : WaterTable(X, Z); }
 
 // ---------------------------------------------------------------- what stands in the way
 bool PierExists(int K) { const float Z = K * BridgeStep; return Z >= BridgeZ0 && Z <= BridgeZ1; }
@@ -223,23 +233,29 @@ const std::vector<FSolid>& Solids()
 	static const std::vector<FSolid> All = []
 	{
 		std::vector<FSolid> S; using K = ESolid;
-		S.push_back({K::Tower, MoundX, MoundZ, 4.6f, 4.6f, 0.35f, 1.f});
-		S.push_back({K::Wall, MoundX - 15.f, MoundZ + 9.f, 5.5f, 0.8f, 1.1f, 1.f}); S.push_back({K::Wall, MoundX + 5.f, MoundZ - 17.f, 6.f, 0.8f, 0.2f, 1.f});
-		const float Wrecks[7][3] = {{52, 218, 0.5f}, {-48, 262, 2.2f}, {118, 300, 1.2f}, {-150, 330, 0.1f}, {330, 240, 2.6f}, {-420, 290, 1.f}, {560, 330, 0.7f}};
-		for (int I = 0; I < 7; ++I) S.push_back({I % 2 ? K::WreckRibs : K::WreckLong, Wrecks[I][0], Wrecks[I][1], 2.6f, I % 2 ? 5.f : 9.f, Wrecks[I][2], 1.f});
-		// rocks in knots along the lower strand, where the bars break round them
-		for (int I = 0; I < 9; ++I)
-		{
-			const float CX = (Hash(I, 21) - 0.5f) * 1100.f, CZ = 150.f + 330.f * Hash(I, 22); if (std::fabs(CX) < 22.f) continue;
-			for (int J = 0; J < 5; ++J) { const float A = Hash(I * 7 + J, 23) * 6.28f, D = J ? 4.f + 9.f * Hash(I * 7 + J, 24) : 0.f, R = J ? 0.8f + 1.4f * Hash(I * 7 + J, 25) : 2.4f + 1.6f * Hash(I, 26); S.push_back({K::Rock, CX + std::cos(A) * D, CZ + std::sin(A) * D * 0.7f, R, R * 0.8f, Hash(I * 7 + J, 27) * 6.28f, R}); }
-		}
-		for (int Side = -1; Side <= 1; Side += 2)
-		{
-			for (int I = 0; I < 4; ++I) S.push_back({K::Engine, Side * (392.f + 12.f * Hash(I, 31 + Side)), -255.f + I * 148.f, 2.2f, 3.6f, Side * -1.5708f + (Hash(I, 33 + Side) - 0.5f) * 0.3f, 1.f});
-			// stakes along the bank's crest, open wherever the bank is
-			for (int I = 0; I < 17; ++I) { const float Z = -340.f + I * 37.f, Gap = std::fabs(std::fmod(Z + 1000.f, 74.f) - 37.f), Line = 356.f + std::sin(Z * 0.013f + (Side > 0 ? 1.f : 4.f)) * 16.f; if (Gap > 16.f && Z < 280.f) S.push_back({K::Stakes, Side * (Line + 2.f), Z, 0.9f, 8.f, 0.f, 1.f}); }
-		}
-		for (int I = 0; I < 9; ++I) { const float X = (Hash(I, 41) - 0.5f) * 520.f, Z = -300.f + 560.f * Hash(I, 42); if (std::fabs(X) > 20.f && std::hypot(X - MoundX, Z - MoundZ) > 30.f) S.push_back({K::Wagon, X, Z, 1.1f, 2.1f, Hash(I, 43) * 6.28f, 1.f}); }
+		S.push_back({K::Windmill, MoundX, MoundZ, 3.6f, 3.6f, 0.5f, 1.f});
+		// the town wall, from its corner to the river: 24 m lengths between towers, the great gate and the postern
+		for (int I = 0; I < 23; ++I) { const float Z = WallZ0 + 12.f + I * 24.f; const bool bGate = std::fabs(Z - GateZ) < 12.f, bPostern = std::fabs(Z - PosternZ) < 12.f; S.push_back({bGate ? K::Gate : bPostern ? K::Postern : K::TownWall, WallX, Z, bGate ? 4.6f : 1.5f, 12.05f, 0.f, 1.f}); }
+		for (int I = 0; I <= 23; I += 1) { const float Z = WallZ0 + I * 24.f; if (I % 3 == 0 || I == 23) S.push_back({K::WallTower, WallX + 1.f, Z, 3.7f, 3.7f, 0.f, Hash(I, 61)}); }
+		for (int I = 0; I < 12; ++I) S.push_back({K::TownWall, WallX - 12.f - I * 24.f, WallZ0, 1.5f, 12.05f, 1.5708f, 1.f});
+		// farmsteads, burnt this morning
+		const float Farms[5][3] = {{112, -188, 0.3f}, {-142, 92, 1.9f}, {146, 196, 2.7f}, {-236, -118, 0.9f}, {262, 40, 1.2f}};
+		for (int I = 0; I < 5; ++I) { const float C = std::cos(Farms[I][2]), D = std::sin(Farms[I][2]); S.push_back({K::Farm, Farms[I][0], Farms[I][1], 3.3f, 5.7f, Farms[I][2], float(I)}); S.push_back({K::Barn, Farms[I][0] + C * 14.f + D * 3.f, Farms[I][1] - D * 14.f + C * 3.f, 3.3f, 6.6f, Farms[I][2] + 1.45f, float(I)}); }
+		// hedges between the strips. They run mostly the way the armies march, so that men pass along them
+		const float Hedges[14][3] = {{-96, -86, 1.62f}, {-52, -92, 1.5f}, {64, -96, 1.66f}, {108, -90, 1.5f}, {88, 52, 1.5f}, {132, 58, 1.68f}, {-88, 62, 1.62f}, {-190, 150, 1.5f}, {-60, 168, 1.6f}, {96, 142, 1.52f}, {-196, -262, 1.5f}, {186, -262, 1.62f}, {60, -318, 1.55f}, {-150, -330, 1.6f}};
+		for (const auto& H : Hedges) S.push_back({K::Hedge, H[0], H[1], 0.8f, 9.f, H[2], 1.f});
+		for (int I = 0; I < 14; ++I) { const float X = (Hash(I, 51) - 0.5f) * 560.f, Z = -320.f + 560.f * Hash(I, 52); if (std::fabs(X) < 26.f || std::fabs(Z - RoadZ(X)) < 9.f || std::hypot(X - MoundX, Z - MoundZ) < 20.f) continue; S.push_back({K::Rick, X, Z, 1.9f, 1.9f, Hash(I, 53) * 6.28f, 1.f}); }
+		// a few great trees left standing in the pasture
+		for (int I = 0; I < 16; ++I) { const float X = (Hash(I, 71) - 0.5f) * 600.f, Z = -335.f + 600.f * Hash(I, 72); if (std::fabs(X) < 34.f || std::fabs(Z - RoadZ(X)) < 8.f || std::hypot(X - MoundX, Z - MoundZ) < 34.f || X < -300.f) continue; S.push_back({K::Tree, X, Z, 0.75f, 0.75f, Hash(I, 73) * 6.28f, 0.85f + 0.35f * Hash(I, 74)}); }
+		for (int I = 0; I < 7; ++I) { const float CX = (Hash(I, 21) - 0.5f) * 520.f, CZ = -300.f + 540.f * Hash(I, 22), R = 0.8f + 0.9f * Hash(I, 26); if (std::fabs(CX) > 22.f && std::fabs(CZ - RoadZ(CX)) > 8.f) S.push_back({K::Rock, CX, CZ, R, R * 0.8f, Hash(I, 27) * 6.28f, R}); }
+		// the greens' camp: engines and stakes along the bank, wagons and tents behind it
+		for (int I = 0; I < 4; ++I) S.push_back({K::Engine, 382.f + 8.f * Hash(I, 32), -235.f + I * 138.f, 2.2f, 3.6f, -1.5708f + (Hash(I, 34) - 0.5f) * 0.3f, 1.f});
+		for (int I = 0; I < 17; ++I) { const float Z = -340.f + I * 37.f, Gap = std::fabs(std::fmod(Z + 1000.f, 74.f) - 37.f); if (Gap > 16.f && Z > -320.f && Z < 250.f && std::fabs(Z) > 14.f) S.push_back({K::Stakes, WorksX(Z) + 2.f, Z, 0.9f, 8.f, 0.f, 1.f}); }
+		for (int Row = 0; Row < 6; ++Row) for (int I = 0; I < 15; ++I) { const float X = 424.f + Row * 27.f + 7.f * Hash(I, 81 + Row), Z = -300.f + I * 38.f + 9.f * Hash(I, 91 + Row); if (std::fabs(Z - RoadZ(X)) < 13.f || Z > 262.f || CreekCut(X, Z) > 0.05f) continue; const bool bCart = Hash(I, 101 + Row) < 0.16f; S.push_back({bCart ? K::Wagon : K::Tent, X, Z, bCart ? 1.1f : 2.6f, bCart ? 2.1f : 2.6f, Hash(I, 111 + Row) * 6.28f, float(int(Hash(I, 121 + Row) * 3.f))}); }
+		S.push_back({K::Standard, 300.f, -90.f, 0.6f, 0.6f, -1.5708f, 1.f});
+		for (int I = 0; I < 10; ++I) { const float X = (Hash(I, 41) - 0.5f) * 460.f, Z = RoadZ(X) + (Hash(I, 42) < 0.5f ? -1.f : 1.f) * (5.f + 14.f * Hash(I, 44)); if (std::fabs(X) > 24.f) S.push_back({K::Wagon, X, Z, 1.1f, 2.1f, Hash(I, 43) * 6.28f, 1.f}); }
+		// nothing may stand in a beck
+		S.erase(std::remove_if(S.begin(), S.end(), [](const FSolid& O) { return (O.Kind == K::Rick || O.Kind == K::Tree || O.Kind == K::Hedge || O.Kind == K::Wagon) && CreekCut(O.X, O.Z) > 0.1f; }), S.end());
 		return S;
 	}();
 	return All;

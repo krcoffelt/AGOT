@@ -24,7 +24,7 @@ static bool Sound(const FBattle& B)
 int main(int ArgC, char** ArgV)
 {
 	std::vector<uint32_t> Seeds; for (int I = 1; I < ArgC; ++I) Seeds.push_back(uint32_t(std::atoi(ArgV[I]))); if (Seeds.empty()) Seeds = {1};
-	{ float X = 0, Z = 0; CHECK(PierPush(X, Z, 0.35f)); CHECK(!PierPush(X, Z, 0.34f)); CHECK(TideAt(0) == TideLow && std::fabs(TideAt(9999) - TideHigh) < 1e-4f); }
+	{ float X = 0, Z = 312; CHECK(PierPush(X, Z, 0.35f)); CHECK(!PierPush(X, Z, 0.34f)); CHECK(TideAt(0) == TideLow && std::fabs(TideAt(9999) - TideHigh) < 1e-4f); }
 	{
 		FBattle B(1, 0.1f); const int S = 0; int V = -1; for (int I = 0; I < B.Count; ++I) if (B.Side[I] == 1) { V = I; break; }
 		B.PlacePlayer(B.X[V] - 1.5f, B.Z[V], S); const FHits H = B.Arc(B.X[B.Player], B.Z[B.Player], 1.5708f, 2.8f, 1.f, 2.f, S, 2.f); CHECK(H.Struck > 0 && H.Killed == H.Struck && B.PlayerKills == H.Killed); CHECK(Sound(B));
