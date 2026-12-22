@@ -88,7 +88,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 // ---------------------------------------------------------------- on foot
 FFighter::FFighter(FBattle& InBattle, const FHero& InHero) : Hero(InHero), Battle(InBattle)
 {
-	LookYaw = Yaw = Hero.Side ? -HalfPi : HalfPi; Battle.PlayerKills = 0; Battle.OnPlayerHit = [this](float Damage) { Struck(Damage); }; Spawn();
+	LookYaw = Yaw = Hero.Side ? -HalfPi : HalfPi; Battle.PlayerKills = 0; Battle.OnPlayerHit = [this](float Damage, float DirX, float DirZ) { if (DirX != 0.f || DirZ != 0.f) HitFrom = std::atan2(-DirX, -DirZ); return Struck(Damage); }; Spawn();
 }
 void FFighter::Spawn()
 {
@@ -97,19 +97,22 @@ void FFighter::Spawn()
 	Pos.X = Best ? Best->X - D * 11.f : D * 200.f; Pos.Z = Best ? Best->Z : 0.f; Health = Hero.Health; Dead = Attack = Draw = Dodge = VX = VZ = 0; SinceHit = 9; Wait = 0; Sync();
 }
 void FFighter::Sync() { Pos.Y = HeightAt(Pos.X, Pos.Z); Battle.PlacePlayer(Pos.X, Pos.Z, Hero.Side); }
-void FFighter::Struck(float Damage)
+EBlow FFighter::Struck(float Damage)
 {
-	if (Dead > 0.f || Dodge > 0.25f) return;
-	if (Guard > 0.5f && Stamina > 0.05f && Hero.Kind != EHeroKind::Bow) { Stamina = std::max(0.f, Stamina - 0.075f); Damage *= Hero.Kind == EHeroKind::Blade ? 0.08f : 0.35f; bBlocked = true; Shake = std::max(Shake, 0.12f); }
+	if (Dead > 0.f || Dodge > 0.25f) return EBlow::Landed;
+	if (GuardFor > 0.f && GuardFor < 0.22f && Hero.Kind != EHeroKind::Bow) { bBlocked = true; Shake = std::max(Shake, 0.18f); Stamina = std::min(1.f, Stamina + 0.12f); Rest = 0.f; return EBlow::Turned; }      // guard raised at the last moment
+	EBlow Result = EBlow::Landed;
+	if (Guard > 0.5f && Stamina > 0.05f && Hero.Kind != EHeroKind::Bow) { Stamina = std::max(0.f, Stamina - 0.075f); Damage *= Hero.Kind == EHeroKind::Blade ? 0.08f : 0.35f; bBlocked = true; Result = EBlow::Blocked; Shake = std::max(Shake, 0.12f); }
 	Health -= Damage * 100.f; SinceHit = 0; Hurt = std::min(1.f, Hurt + Damage * 4.f); Shake = std::max(Shake, Damage * 2.f);
 	if (Health <= 0.f) { Health = 0; Dead = 0.001f; Wait = 5.f; ++Falls; Battle.RemovePlayer(); Battle.Drain(Hero.Side, 2.5f); }
+	return Result;
 }
 void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 {
 	bLanded = bBlocked = bLoosed = false; Shake = std::max(0.f, Shake - Dt * 1.6f); Hurt = std::max(0.f, Hurt - Dt * 1.3f); LookYaw = WrapAngle(LookYaw + In.LookYaw); LookPitch = std::clamp(LookPitch + In.LookPitch, -1.2f, 0.75f);
 	if (Dead > 0.f) { Dead = std::min(1.f, Dead + Dt * 1.5f); Wait -= Dt; if (Wait <= 0.f) Spawn(); return; }
 	const bool bBow = Hero.Kind == EHeroKind::Bow, bMoving = In.Forward != 0.f || In.Right != 0.f, bBlock = In.bGuard && !bBow && Attack == 0.f, bRun = In.bRun && bMoving && Stamina > 0.02f && !bBlock && Draw == 0.f;
-	SinceHit += Dt; if (SinceHit > 6.f) Health = std::min(Hero.Health, Health + Dt * 7.f); Guard = Toward(Guard, bBlock || (bBow && Draw > 0.f) ? 1.f : 0.f, 14.f, Dt); Stamina = std::clamp(Stamina + Dt * (bRun ? -0.13f : bBlock ? 0.05f : 0.24f), 0.f, 1.f);
+	GuardFor = bBlock ? GuardFor + Dt : 0.f; SinceHit += Dt; if (SinceHit > 6.f) Health = std::min(Hero.Health, Health + Dt * 7.f); Guard = Toward(Guard, bBlock || (bBow && Draw > 0.f) ? 1.f : 0.f, 14.f, Dt); Stamina = std::clamp(Stamina + Dt * (bRun ? -0.13f : bBlock ? 0.05f : 0.24f), 0.f, 1.f);
 	const float S = std::sin(LookYaw), C = std::cos(LookYaw); float WX = S * In.Forward - C * In.Right, WZ = C * In.Forward + S * In.Right; const float L = std::max(1e-3f, std::hypot(WX, WZ)); WX /= L; WZ /= L;
 	if (In.bDodge && Dodge <= 0.f && Stamina > 0.2f) { Dodge = 0.5f; Stamina -= 0.2f; DodgeX = bMoving ? WX : -S; DodgeZ = bMoving ? WZ : -C; }
 	float Speed = bMoving ? Hero.Speed * (bRun ? 1.45f : bBlock || Draw > 0.f ? 0.45f : Attack > 0.f ? 0.5f : 0.85f) : 0.f; const float Wade = Battle.Tide - Pos.Y; if (Wade > 0.3f) Speed *= std::max(0.35f, 1.f - (Wade - 0.3f) * 0.5f); if (Wade > 1.6f) Struck(Dt * 0.15f); if (Dead > 0.f) return;
