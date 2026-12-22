@@ -31,8 +31,11 @@ def wall(w=3.4, h=2.2, z=-.02, seed=4):
     F = Forge(); rng = np.random.default_rng(seed); y = -.05
     while y < h:
         d = rng.uniform(.17, .25); x = np.linspace(-w / 2, w / 2, 60); F.sweep(f'b{y}', np.c_[x, 0 * x + y + d / 2 + .004 * np.sin(x * 2 + y * 9), 0 * x + z - .018 + rng.normal(0, .005)], A(0, 0, 1), bar_section(d - .006, .036, 40), 'wall', plank=rng.random()); y += d
+    F.sheet('behind', np.array([[(-w, -1, z - .06), (w, -1, z - .06)], [(-w, h + 1, z - .06), (w, h + 1, z - .06)]], float), 'wall')
     m = finish.wood('wall', (.030, .023, .018), (.115, .092, .072), .8, .05, .9)
     for q in m.node_tree.nodes:                                         # lie the grain along the boards
+        if q.type in ('AMBIENT_OCCLUSION', 'BEVEL'):                     # a backdrop doesn't need the slow touches
+            for w in list(q.outputs[0].links) + list(q.outputs[-1].links): sink = w.to_socket; m.node_tree.links.remove(w); setattr(sink, 'default_value', 1. if sink.type == 'VALUE' else (0, 0, 0))
         if q.type == 'MAPPING': s = q.inputs['Scale'].default_value; q.inputs['Scale'].default_value = (s[2], s[1], s[0])
     F.objects(lambda _: m)
 KEY = lambda: (light((-2.6, 2.7, 2.3), (0, .9, 0), .30, 230, (1, .82, .62)), light((2.4, 1.5, 2.6), (0, .9, 0), 1.4, 20, (.72, .84, 1)))
@@ -43,7 +46,7 @@ def rack(n):
         [put('levy_spear', q, (.85, 1.52 + .13 * q, .03), (0, 90, 90)) for q in range(3)]
     if n == 'warden':
         put('warden_kite', 0, (-.92, 1.06, .04)); put('warden_round', 1, (-.12, .98, .03)); [put('warden_sword', q, (.48 + .29 * q, .62, .03), (0, 90, 0)) for q in range(3)]; [put('warden_spear', q, (.98, 1.60 + .13 * q, .03), (0, 90, 90)) for q in range(2)]
-    camera((.18, 1.22, 3.9), (.12, 1.16, 0), 52)
+    camera((.12, 1.22, 4.1), (.06, 1.16, 0), 52)
 def close(item, v, turn=(0, 0, 0), y=0., dist=1.6, lens=70): scene(); wall(z=-.25); KEY(); put(item, v, (0, 1 - y, 0), turn); camera((-.35 * dist, 1.12, dist), (0, 1, 0), lens)
 def field_of_banners(which):
     """both armies' colours against an evening sky"""
@@ -52,7 +55,10 @@ def field_of_banners(which):
     camera((.45, .35, 7.9), (.45, 1.62, 0), 44)
 def tools():
     scene(); wall(); KEY(); put('warden_bow', 0, (-1.05, 1.15, .05), (0, 90, 0)); put('levy_bow', 0, (-.70, 1.15, .05), (0, 90, 0)); put('warden_quiver', 0, (-.18, 1.35, .06), (0, 90, 0)); put('levy_quiver', 0, (.12, 1.35, .06), (0, 90, 0)); [put('arrow', q % 2, (.30 + .055 * q, .80, .03)) for q in range(4)]; put('warden_horn', 0, (.62, 1.35, .05), (0, 90, 0)); put('levy_horn', 0, (.72, .75, .05), (0, 90, 0)); put('levy_maul', 0, (1.22, .85, .06), (0, -90, 0)); camera((.12, 1.22, 3.9), (.08, 1.16, 0), 54)
-VIEWS = dict(banners=lambda: field_of_banners('all'), tools=tools, levy=lambda: rack('levy'), warden=lambda: rack('warden'))
+def heroes():
+    scene(); wall(4.4, 3.0); KEY(); put('marr_shield', 0, (-1.32, .92, .04)); put('marr_sword', 0, (-.72, .60, .03), (0, 90, 0)); put('sallow_goad', 0, (-.42, .82, .03), (0, 90, 0)); put('quill_bow', 0, (-.12, 1.10, .05), (0, 90, 0)); put('ames_bow', 0, (.22, 1.10, .05), (0, -90, 0)); put('oster_axe', 0, (.58, .72, .04), (0, 90, 0)); put('roe_sword', 0, (.98, .60, .03), (0, -90, 0)); put('roe_shield', 0, (1.52, .92, .04))
+    put('teck_harpoon', 0, (.15, 2.16, .03), (0, 90, 90)); put('thatch_spear', 0, (.15, 2.33, .03), (0, -90, -90)); camera((.1, 1.45, 5.0), (.1, 1.32, 0), 50)
+VIEWS = dict(heroes=heroes, banners=lambda: field_of_banners('all'), tools=tools, levy=lambda: rack('levy'), warden=lambda: rack('warden'))
 if __name__ == '__main__':
     a = sys.argv; W, H, S = (int(q) for q in a[3:6]) if len(a) > 5 else (1600, 1000, 40)
     VIEWS[a[1]]() if a[1] in VIEWS else close(a[1], int(a[6]) if len(a) > 6 else 0, eval(a[7]) if len(a) > 7 else (0, 0, 0), float(a[8]) if len(a) > 8 else 0., float(a[9]) if len(a) > 9 else 1.6)

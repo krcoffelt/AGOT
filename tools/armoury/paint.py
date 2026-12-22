@@ -95,7 +95,7 @@ def warden_round(v, ppm=2000):
     S = Sheet(.82, .82, ppm, TEAL)
     if v == 0: S.ring(0, 0, .335, .017, BONE); lantern(S, 0, .0, .275, BONE, TEAL, 14)
     elif v == 1:
-        S.poly([(-.5, .5), (.5, .5), (.5, 0), (-.5, 0)], BONE); lantern(S, 0, .02, .26, BRONZE, DEEP, 0); S.d.rectangle([0, S.im.height * .5, S.im.width, S.im.height], fill=TEAL)
+        S.poly([(-.5, .5), (.5, .5), (.5, 0), (-.5, 0)], BONE); S.d.rectangle([0, S.im.height * .5, S.im.width, S.im.height], fill=TEAL)
         lantern(S, 0, .215, .15, TEAL, BONE, 0); [wave(S, y, -.45, .45, .013, .115, .017, BONE, q * .5) for q, y in enumerate((-.13, -.20, -.27))]
     elif v == 2:
         for q in range(8): a = q * np.pi / 4; S.poly([(0, 0)] + [(np.sin(a + b) * .6, np.cos(a + b) * .6) for b in (0, .2, .4)], BONE)
@@ -126,6 +126,13 @@ def levy_board(v, ppm=1900):
     elif v == 2: S.im.paste(STRAW, [0, 0, *S.im.size]); [S.poly([(-.3, y), (0, y + .13), (.3, y), (.3, y + .08), (0, y + .21), (-.3, y + .08)], RUST) for y in (-.45, -.27, -.09, .09, .27)]
     else: S.im.paste(DARK, [0, 0, *S.im.size]); furrows(S, 0, 0, .30, OCHRE, 4, .12, .5)
     return S
+
+def marr_face(v=0, ppm=2000):
+    S = Sheet(.84, .84, ppm, DEEP); S.ring(0, 0, .368, .010, BRONZE); S.ring(0, 0, .302, .010, BRONZE)
+    for q in range(16): a = (q + .5) / 16 * 2 * np.pi; d = np.array([np.sin(a), np.cos(a)]); n = np.array([d[1], -d[0]]); S.poly([d * r + n * w for r, w in ((.125, -.006), (.285, -.020), (.285, .020), (.125, .006))], BONE if q % 2 else TEAL)
+    S.disc(0, 0, .150, DEEP); return S
+def roe_face(v=0, ppm=2000):
+    S = Sheet(.83, .83, ppm, DARK); [S.poly([(-.5, y - .10), (0, y + .02), (.5, y - .10), (.5, y - .03), (0, y + .09), (-.5, y - .03)], c) for y, c in ((.36, OCHRE), (.20, RUST), (.04, OCHRE), (-.12, RUST), (-.28, OCHRE))]; return S
 
 
 # ------------------------------------------------------------------ banners

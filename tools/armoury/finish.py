@@ -52,7 +52,7 @@ def steel(name, base=(.50, .50, .49), rough=.24, rust=.25, scale=0., grime=.6, h
     met = k.mul(met, k.inv(k.max(k.mul(ru, .92), k.mul(dirt, .55)))); ro = k.max(k.math('ADD', k.add(ro, k.mul(ru, .45)), k.mul(dirt, .30), True), .13)
     h = k.add(k.mul(big, .8), k.mul(mid, .06)); 
     if hammer: h = k.add(h, k.mul(k.n('TexVoronoi', i={'Vector': k.where(), 'Scale': 85., 'Smoothness': .7}, feature='SMOOTH_F1').outputs['Distance'], hammer))
-    h = k.mul(h, k.inv(k.mul(edge, .93))); b = k.bump(h, .0026 * dents, .7); b = k.bump(k.sub(k.mul(ru, fine, .6), k.add(k.mul(scr, .8), k.mul(grind, .06))), .00012, .8, b); return k.done(Base_Color=c, Metallic=met, Roughness=ro, Normal=b, Anisotropic=.25)
+    h = k.mul(h, k.inv(k.mul(edge, .93))); b = k.bump(h, .0026 * dents, .7); b = k.bump(k.sub(k.mul(ru, fine, .6), k.add(k.mul(scr, .35), k.mul(grind, .06))), .00012, .8, b); return k.done(Base_Color=c, Metallic=met, Roughness=ro, Normal=b, Anisotropic=.25)
 
 def wood(name, dark=(.10, .058, .030), light=(.30, .195, .11), grey=.35, stretch=.05, dirt=.5, polish=.25):
     """split timber with the grain along y; pale where new, grey where weathered, dark and smooth where held"""
