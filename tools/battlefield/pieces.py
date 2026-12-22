@@ -234,12 +234,12 @@ def rock(seed, size, tall, n=150):
     # split where the projection changes, so that no triangle smears the texture
     f = F[keep]; fa = a[f][:, 0]; key = f * 3 + fa[:, None]; uq, inv = np.unique(key, return_inverse=True); vi, va = uq // 3, uq % 3; p = P[vi]; UV = np.where((va == 0)[:, None], p[:, [2, 1]], np.where((va == 1)[:, None], p[:, [0, 2]], p[:, [0, 1]])); cav = sat(.5 + 6 * (ledge[vi])); return s.add(p, UV, inv.reshape(-1, 3), STONE, np.c_[cav, cav, cav] * .45 + .6, N=N[vi])
 
-def cobble(seed, n=15):
+def cobble(seed, shape=(.62, .36, .48), sharp=.8, n=15):
     """A sea-worn stone about a metre across, whole all round, so that it can lie any way up."""
     r = np.random.default_rng(seed); s = Piece(seed); t = np.tan(np.linspace(-1, 1, n) * np.pi / 4); g = np.stack(np.meshgrid(t, t, indexing='ij'), -1).reshape(-1, 2); i = (np.arange(n - 1)[:, None] * n + np.arange(n - 1)).ravel(); q = np.r_[np.c_[i, i + n, i + 1], np.c_[i + 1, i + n, i + n + 1]]; Ds, Us, Fs = [], [], []; o = 0
     for ax in range(3):
         for sg in (-1, 1): p = np.empty((n * n, 3)); p[:, ax] = sg; p[:, (ax + 1) % 3], p[:, (ax + 2) % 3] = g[:, 0], g[:, 1]; Ds.append(p); Us.append(g * .9 + r.random(2) * 9); Fs.append((q if sg > 0 else q[:, ::-1]) + o); o += n * n
-    D = unit(np.concatenate(Ds)); planes = unit(r.normal(size=(9, 3))); rad = np.minimum(np.min(np.where(D @ planes.T > .05, r.uniform(.72, 1., 9) / np.maximum(D @ planes.T, .05), 9), 1), 1.05); w = r.random(3) * 60; P = D * (.8 * rad + .2 + fbm3(D * 1.6 + w, 3) * .12)[:, None] * A(.62, .36, .48)
+    D = unit(np.concatenate(Ds)); planes = unit(r.normal(size=(9, 3))); rad = np.minimum(np.min(np.where(D @ planes.T > .05, r.uniform(.72, 1., 9) / np.maximum(D @ planes.T, .05), 9), 1), 1.05); w = r.random(3) * 60; P = D * (sharp * rad + 1 - sharp + fbm3(D * 1.6 + w, 3) * .14)[:, None] * A(*shape)
     return s.add(P, np.concatenate(Us), np.concatenate(Fs), STONE, A(1, .98, .94) * r.uniform(.8, 1.1))
 
 # ---------------------------------------------------------------- what the fight leaves, and what grows
@@ -249,7 +249,19 @@ def shield(paint, split=False):
         h = np.sqrt(max(.0, R * R - x * x)); lost = split and i in (4, 5); s.bar([(x, 0, -h), (x, 0, h * (-.1 if lost else 1))], 2 * R / 7 - .003, .016, jag=(0, .16 * lost), rough=.002, tone=A(*paint) * r.uniform(.75, 1.15), sides=8, seg=.08)
     a = np.linspace(0, 6.283 * (.8 if split else 1), 60); s.bar([(np.cos(q) * R, 0, np.sin(q) * R) for q in a], .03, .026, CLOTH, tone=A(.24, .15, .09), sides=8, seg=.04, rough=.002); s.lathe([(.115, .012), (.1, .018), (.088, .02), (.075, .055), (.045, .078), (.001, .085)], IRON, .8, 24, dent=.03); s.bar([(-.3, -.02, 0), (.3, -.02, 0)], .035, .02, sides=8); return s
 def spear(): s = Piece(66); s.bar([(0, .02, -1.05), (.01, .03, .55)], .034, .034, square=2, sides=10, jag=(.18, 0), rough=.002); s.bar([(.01, .03, .5), (.01, .03, .68)], .042, .042, IRON, square=2, sides=10, tone=.7, taper=(1, .5), rough=.001); s.bar([(.01, .03, .66), (.01, .03, .78), (.01, .03, 1.02)], .07, .012, IRON, square=1.6, sides=8, tone=.9, taper=(1, .04), rough=.001, seg=.05); return s
-def helmet(): s = Piece(67); s.lathe([(.118, -.02), (.122, 0), (.121, .05), (.112, .1), (.088, .145), (.05, .172), (.002, .182)], IRON, .75, 36, (0, .1, 0), turn((1, 0, .5), 1.35), .035); return s
+def helmet():
+    """An iron cap knocked off its owner: beaten in on one side, open underneath, with a browband, a nose guard and mud where it lies."""
+    s = Piece(67); n = 48; prof = np.array([(.118 * np.cos(q) ** .8, .185 * np.sin(q)) for q in np.linspace(0, np.pi / 2, 26)]); a = np.linspace(0, 2 * np.pi, n + 1); lie = turn((1, 0, .5), 1.25)
+    def shell(grow):
+        P = np.stack([prof[:, None, 0] * np.cos(a) * .94, np.broadcast_to(prof[:, None, 1], (len(prof), n + 1)), prof[:, None, 0] * np.sin(a) * 1.08], 2) * (1 + .03 * fbm3(np.stack([prof[:, None, 0] * np.cos(a), np.broadcast_to(prof[:, None, 1], (len(prof), n + 1)), prof[:, None, 0] * np.sin(a)], 2) * 9 + 7, 3)[..., None])
+        up = lie.T @ A(0, 1, 0); side = np.cross(up, A(0, 1, 0))
+        for c, wide, deep in ((up * .1 + A(0, .07, 0), .05, .036), (up * .06 + side * .07 + A(0, .11, 0), .032, .018), (up * .07 - side * .09 + A(0, .05, 0), .038, .02), (A(-.04, .16, .04), .03, .012)): P = P - unit(c) * (deep * np.exp(-(np.linalg.norm(P - c, axis=2) / wide) ** 2))[..., None]
+        return P * grow
+    def mud(P): Q = P @ lie.T; return step(-.1, .35, fbm3(Q * 13 + 3, 3) - Q[..., 1] * 5 + .1)
+    m = n + 1; i = (np.arange(len(prof) - 1)[:, None] * m + np.arange(n)).ravel(); F = np.r_[np.c_[i, i + m, i + 1], np.c_[i + 1, i + m, i + m + 1]]; at = A(0, .09, 0)
+    for grow, f, light in ((1., F, 1.), (.975, F[:, ::-1], .4)):
+        P = shell(grow).reshape(-1, 3); k = mud(P)[:, None]; s.add(P, P[:, [0, 1]] + P[:, [2, 2]], f, IRON, A(.44, .44, .44) * light * (1 - k) + A(.22, .16, .11) * k, R=lie, at=at)
+    rim = [(np.cos(q) * .109, .012, np.sin(q) * .125) for q in np.linspace(0, 2 * np.pi, 33)]; o = Piece(68); o.bar(rim, .008, .034, IRON, sides=8, seg=.03, rough=.002, tone=.4); o.bar([(0, .02, .132), (0, -.03, .142), (0, -.075, .14)], .026, .007, IRON, up=(0, 0, 1), sides=8, seg=.02, rough=.001, tone=.5); s.join(o, lie, at); return s
 def sword(): s = Piece(68); s.bar([(0, -.18, 0), (0, .62, 0)], .05, .009, IRON, up=(0, 0, 1), square=1.5, sides=8, tone=1.05, taper=(.8, 1), rough=.0008); s.bar([(-.1, .63, 0), (.1, .63, 0)], .022, .024, IRON, sides=8, rough=.001, tone=.6); s.bar([(0, .64, 0), (0, .75, 0)], .028, .024, CLOTH, up=(0, 0, 1), square=2, sides=10, rough=.002, tone=A(.18, .11, .07)); s.lathe([(.001, 0), (.022, .005), (.028, .02), (.02, .036), (.001, .042)], IRON, .6, 14, (0, .75, 0)); return s
 def standard(paint, seed):
     """A battle standard left leaning, its cloth torn."""
@@ -267,7 +279,7 @@ MARRAM = [A(.34, .36, .16), A(.45, .42, .2), A(.6, .5, .28), A(.27, .32, .13)]; 
 TEAL, RUST = (.10, .34, .36), (.62, .2, .08)
 MAKE = dict(tower=tower, wall=wall, pier=pier, pier_broken=lambda: pier(True), span=span, span_broken=lambda: span(True), rubble_a=lambda: rubble(17), rubble_b=lambda: rubble(18),
     wreck_long=lambda: wreck(21, 18, 5.0, 1.75, True), wreck_ribs=lambda: wreck(23, 10, 4.6, 1.5, False), stakes=stakes, wagon=wagon, engine=engine, barrel=lambda: (lambda s: (barrel(s, (0, .28, 0), turn((1, 0, .2), 1.57)), s)[1])(Piece(44)),
-    cobble_a=lambda: cobble(71), cobble_b=lambda: cobble(72), cobble_c=lambda: cobble(73), rock_a=lambda: rock(1, 1, .75), rock_b=lambda: rock(2, 1, 1.15), rock_c=lambda: rock(3, 1, .55), rock_d=lambda: rock(7, 1, .95), shield_teal=lambda: shield(TEAL), shield_rust=lambda: shield(RUST), shield_split=lambda: shield((.5, .42, .3), True), spear=spear, helmet=helmet, sword=sword,
+    cobble_a=lambda: cobble(71), cobble_b=lambda: cobble(72, (.5, .42, .46), .35), cobble_c=lambda: cobble(73, (.74, .2, .5), .9), cobble_d=lambda: cobble(74, (.42, .4, .6), 1.), cobble_e=lambda: cobble(75, (.7, .3, .36), .5), cobble_f=lambda: cobble(76, (.55, .5, .42), .95), rock_a=lambda: rock(1, 1, .75), rock_b=lambda: rock(2, 1, 1.15), rock_c=lambda: rock(3, 1, .55), rock_d=lambda: rock(7, 1, .95), shield_teal=lambda: shield(TEAL), shield_rust=lambda: shield(RUST), shield_split=lambda: shield((.5, .42, .3), True), spear=spear, helmet=helmet, sword=sword,
     standard_teal=lambda: standard(TEAL, 81), standard_rust=lambda: standard(RUST, 84), driftwood=driftwood, marram_a=lambda: tuft(91, 130, .95, .2, MARRAM, .0045, .8, 5), marram_b=lambda: tuft(92, 90, .7, .26, MARRAM, .0045, 1.05, 2), saltgrass=lambda: tuft(93, 150, .3, .24, SALT, .0035, .8), reeds=lambda: tuft(94, 70, 1.5, .3, [A(.42, .4, .2), A(.55, .46, .26), A(.33, .34, .15)], .009, .35, 16))
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
