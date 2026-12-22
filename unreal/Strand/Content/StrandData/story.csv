@@ -1,0 +1,13 @@
+Place,Gullmarch Strand. The sea will be back by evening.
+Hero,{name}\n{role}
+Horn,
+Won.0,The strand is held. Light the lamps.
+Won.1,The road is open. Bring the grain across.
+Lost.0,The lamps stay dark.
+Lost.1,The grain ships will not come.
+Dragons.own,{dragon} is with us
+Dragons.foe,{dragon} is over the field
+Contact,Hold together
+OursBreak,Our line is breaking. Hold them here.
+TheirsBreak,Their line is broken. Through the gap!
+Tide,The sea has taken the Wrecks. Keep to the high ground.

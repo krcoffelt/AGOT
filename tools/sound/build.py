@@ -1,14 +1,15 @@
 """Makes every sound and piece of music for the battle: python3 tools/sound/build.py (needs numpy, scipy, soundfile).
 
-The instruments and struck steel come from two CC0 libraries. Clone them into one folder and name it in STRAND_SAMPLES:
-    https://github.com/sgossner/VSCO-2-CE    https://github.com/sgossner/VCSL
-Short sounds are written as FLAC, long loops and music as Ogg Vorbis, to unreal/Strand/Art/Sound.
+It works from CC0 material that is not in this repository. Fetch it first:
+    python3 tools/sound/fetch.py <folder>, and name the folder in STRAND_RECORDINGS
+    clone https://github.com/sgossner/VSCO-2-CE as vsco-2-ce and https://github.com/sgossner/VCSL as vcsl into one folder, and name it in STRAND_SAMPLES
+Short sounds are written as FLAC, long loops and music as Ogg Vorbis, to unreal/Strand/Art/Sound, with SOURCES.md.
 """
-import os, sys, zlib
+import csv, os, sys, zlib
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, soundfile as sf
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import score, weapons, world
+import recorded, score, world
 from synth import SR, rng
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'unreal', 'Strand', 'Art', 'Sound')
@@ -26,35 +27,37 @@ def save(name, x, long=False):
     return name
 
 
-def shorts(name):
-    make, count = weapons.SOUNDS[name]; return [save(f'{name}_{i + 1}', make(seed(f'{name}{i}'))) for i in range(count)]
+def make(name):
+    """All the files of one sound, and the recordings that went into them."""
+    r = seed(name); recorded.USED.clear()
+    if name in recorded.SHORT: f, count = recorded.SHORT[name]; [save(f'{name}_{i + 1}', f(seed(f'{name}{i}'), i)) for i in range(count)]
+    elif name in recorded.ONE: save(name, recorded.ONE[name](r))
+    elif name in recorded.LONG: save(name, recorded.LONG[name](r), True)
+    elif name == 'arrow_sand': [save(f'{name}_{i + 1}', world.stick(seed(f'{name}{i}'))) for i in range(5)]
+    elif name.startswith('music_'): part = name[6:]; b = score.Band(); save(name, (b.ending(part == 'won') if part in ('won', 'lost') else getattr(b, part)()) * MUSIC, True)
+    elif name.startswith('horn_'): save(name, world.horn(r, name == 'horn_levy'))
+    else: save(name, getattr(world, name)(r), True)
+    return name, sorted(recorded.USED)
 
 
-def bank(): return [world.shout(seed(f'shout{i}')) for i in range(60)]
-
-
-def big(name):
-    r = seed(name)
-    if name == 'voices': b = bank(); return [save(f'shout_{i + 1}', b[i]) for i in range(16)]
-    if name == 'crowd_far': return save(name, world.crowd_far(r, bank()), True)
-    if name.startswith('fight_near'): return save(name, world.fight_near(r, bank(), [f(rng(900 + k)) for f in (weapons.clash, weapons.shield, weapons.armor) for k in range(8)]), True)
-    if name == 'march': return save(name, world.march(r, [weapons.step(rng(k), g) for k in range(8) for g in ('mud', 'sand')]), True)
-    if name.startswith('music_'):
-        part = name[6:]; b = score.Band(); x = b.ending(part == 'won') if part in ('won', 'lost') else getattr(b, part)(); return save(name, x * MUSIC, True)
-    kind, _, who = name.partition('_'); old = who.startswith('rust')
-    if kind in ('roar', 'flap', 'firestart'): return save(name, {'roar': world.roar, 'flap': world.flap, 'firestart': world.fire_start}[kind](r, old))
-    if kind == 'breath': return save(name, world.breath(r, old), True)
-    if kind == 'horn': return save(name, world.horn(r, who == 'levy'))
-    return save(name, getattr(world, name)(r), True)
+def sources(made):
+    """Writes down where every sound came from."""
+    here = os.path.dirname(os.path.abspath(__file__)); about = {q['id']: q for q in csv.DictReader(open(os.path.join(here, 'recordings.csv')))}; by = {}
+    for name, ids in made:
+        for i in ids: by.setdefault(i, []).append(name)
+    lines = ['# Where the sounds come from', '', 'Made by `tools/sound/build.py`, which also writes this file. Nothing was bought, and no sound or music comes from any film, series or game.', '',
+             '- **Music** (`music_*`): our own score, `tools/sound/score.py`, played on [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) (strings, harp, brass) and [VCSL](https://github.com/sgossner/VCSL) (drums, timpani, gong) by Versilian Studios. Both are CC0 1.0.',
+             '- **Horns, wind, lapping water, arrows in sand** (' + ', '.join(f'`{n}`' for n, ids in made if not ids and not n.startswith('music')) + '): synthesized by us.', '- **Everything else**: edited and layered by us from the recordings below, some with a synthesized layer. All are CC0 1.0 (public domain) on Freesound, by way of the FSD50K collection. CC0 asks for no credit; thank you all the same.', '', '| Recording | By | Used in |', '| --- | --- | --- |']
+    lines += [f"| [{about[i]['title'].replace('|', '/')}](https://freesound.org/s/{i}/) | {about[i]['by']} | {', '.join(sorted(n))} |" for i, n in sorted(by.items(), key=lambda q: int(q[0]))]
+    with open(os.path.join(OUT, 'SOURCES.md'), 'w') as f: f.write('\n'.join(lines) + '\n')
 
 
 MUSIC = 0.6      # one gain for every stem, so that their balance is the one in the score
-BIG = ['music_calm', 'music_battle', 'music_peak', 'music_won', 'music_lost', 'crowd_far', 'fight_near_1', 'fight_near_2', 'fight_near_3', 'march', 'voices', 'burning', 'wind', 'surf', 'lapping', 'horn_wardens', 'horn_levy', 'breath_pale', 'breath_rust', 'firestart_pale', 'firestart_rust'] \
-    + [f'{k}_{d}_{i}' for k, n in (('roar', 3), ('flap', 4)) for d in ('pale', 'rust') for i in range(1, n + 1)]
+NAMES = ['music_calm', 'music_battle', 'music_peak', 'music_won', 'music_lost', *recorded.LONG, *recorded.ONE, *recorded.SHORT, 'arrow_sand', 'wind', 'lapping', 'horn_wardens', 'horn_levy']
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
-    with ProcessPoolExecutor(4) as pool:
-        jobs = [pool.submit(big, n) for n in BIG] + [pool.submit(shorts, n) for n in weapons.SOUNDS]
-        for j in jobs: j.result()
-    files = os.listdir(OUT); print(len(files), 'files,', sum(os.path.getsize(os.path.join(OUT, f)) for f in files) // 1024, 'KB')
+    for f in os.listdir(OUT):
+        if f.endswith(('.flac', '.ogg')): os.remove(os.path.join(OUT, f))
+    with ProcessPoolExecutor(4) as pool: made = list(pool.map(make, NAMES))
+    sources(made); files = os.listdir(OUT); print(len(files), 'files,', sum(os.path.getsize(os.path.join(OUT, f)) for f in files) // 1024, 'KB')

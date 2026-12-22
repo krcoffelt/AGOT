@@ -4,8 +4,10 @@
 #include "Core/StrandHeroes.h"
 #include "GameFramework/Actor.h"
 #include "StrandAssets.h"
+#include "StrandField.h"
 #include "StrandEffects.h"
 #include "StrandSound.h"
+#include "StrandStory.h"
 #include "StrandTroupe.h"
 #include "StrandBattle.generated.h"
 
@@ -47,33 +49,34 @@ public:
 	TUniquePtr<Strand::FBattle> Sim; TUniquePtr<Strand::FFighter> Fighter; TUniquePtr<Strand::FDragon> Dragons[2];
 	const Strand::FHero& Hero() const { return Strand::Heroes[HeroIndex]; }
 	FStrandSound Sound;
+	FStrandStory Story;      // the opening, the big moments and the last scene
 	bool IsDemo() const { return bDemo; }
 	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }
 
 private:
 	void Muster();
-	void BuildField();
+	FStrandField Field;
 	void BuildArmies();
 	UInstancedStaticMeshComponent* MakePool(FStrandPool& Pool, UStaticMesh* Mesh, UMaterialInterface* Material, int32 Count, bool bShadow, int32 Floats = 6);
 	UStaticMeshComponent* Place(UStaticMesh* Mesh, const FTransform& At);
 	UMaterialInstanceDynamic* Skinned(const FString& Set, const FStrandRig& Rig, bool bTwoSided);
 	Strand::FHeroInput ReadInput(float Dt);
+	void DriveDemo(Strand::FHeroInput& In, float Dt);
 	void PlayRider(float Dt, const Strand::FHeroInput& In);
 	void ReadEvents();
 	void DrawArmies(float Dt);
 	void DrawDragons(float Dt);
 	void MoveCamera(float Dt);
+	void TellStory(float Real);
 	bool AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share);
 	void ShowSoldier(int32 Crowd, int32 Lod, const FVector& At, float Yaw, float RowA, float RowB, float Blend, float Seed, float Hurt);
 
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Water;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Sand;
 	UPROPERTY() TArray<TObjectPtr<UObject>> Keep;      // everything built at start-up, held against garbage collection
 	TArray<FStrandCrowd> Crowds; TArray<int32> KindCrowds[6], KindLooks[6]; FStrandTroupe Troupe; TArray<FStrandNear> Near; TArray<uint8> CrowdOf; TArray<int8> LookOf;
 	FStrandRig DragonRigs[2]; FStrandPool DragonPools[2][2], FlagPool;
 	FStrandEffects Effects;      // fire, sparks, blood, arrows, mud and dust
 	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[2] = {0, 0}, DragonBlend[2] = {0, 0}; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false;
-	FVector Eye = FVector::ZeroVector;
+	FVector Eye = FVector::ZeroVector; Strand::FView PlayView;
 	void Demo(float Dt); bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames; double DemoCost[8] = {}; bool bDemoProfiled = false;      // unattended runs, see Demo()
 };

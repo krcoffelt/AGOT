@@ -59,6 +59,9 @@ struct FStrandMoves
 	/** Metres covered by one loop of the walk and of the run, so that feet do not slide. */
 	UPROPERTY(EditAnywhere, Category = Moves) float WalkStride = 1.5f;
 	UPROPERTY(EditAnywhere, Category = Moves) float RunStride = 3.2f;
+	/** The same for backing away and for stepping sideways. 0 means the walk's. */
+	UPROPERTY(EditAnywhere, Category = Moves) float BackStride = 0.f;
+	UPROPERTY(EditAnywhere, Category = Moves) float SideStride = 0.f;
 	/** The lowest spine bone. Above it a blow plays while the legs keep walking. */
 	UPROPERTY(EditAnywhere, Category = Moves) FName Waist = TEXT("spine_01");
 	/** These bend with blows and turns, and watch the opponent. */

@@ -47,7 +47,7 @@ void AStrandHUD::DrawHUD()
 	if (!B.IsDemo() && (PC->WasInputKeyJustPressed(EKeys::Escape) || PC->WasInputKeyJustPressed(EKeys::P))) B.SetPaused(B.Phase == EStrandPhase::Playing);
 	const bool bCursor = B.Phase != EStrandPhase::Playing; if (PC->bShowMouseCursor != bCursor) { PC->SetShowMouseCursor(bCursor); if (bCursor) PC->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false)); else PC->SetInputMode(FInputModeGameOnly()); }
 	float MX = -1, MY = -1; if (bCursor) PC->GetMousePosition(MX, MY); Mouse = FVector2D(MX, MY); bClicked = bCursor && !B.IsDemo() && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
-	if (B.Phase == EStrandPhase::Menu) Menu(B); else { Display(B); if (B.Phase != EStrandPhase::Playing) Dialog(B); }
+	if (B.Phase == EStrandPhase::Menu) Menu(B); else if (B.Story.Draw(Canvas, B.Phase == EStrandPhase::Paused)) { if (B.Phase == EStrandPhase::Paused) Dialog(B); } else { Display(B); if (B.Phase != EStrandPhase::Playing) Dialog(B); }
 }
 void AStrandHUD::Menu(AStrandBattle& B)
 {
