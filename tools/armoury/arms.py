@@ -121,7 +121,7 @@ def boards(F, b, thick=.009, gap=.0011, seed=0, uneven=.0008):
             R = [np.c_[x, (y := np.where(a > 0, B_ + (T - B_) * (a + 1) / 2, B_ + (T - B_) * (a + 1) / 2)), b.dish(x, y) + thick * (e - 1) / 2 + up + cup * (2 * u - 1) ** 2 * 2 - .0012 * smooth(.985, 1, abs(a)) * np.sign(e)] for a in t]
             F.tube(f'plank{q}', R, 'face', plank=dz, face=np.repeat((e > 0).astype(float)[None], len(t), 0), edge=np.array([np.maximum(smooth(.80, 1, abs(a)), smooth(.80, 1, np.abs(x) / b.half)) for a in t]))
         return
-    n, k = F.n(0, 11, 7, 4, 3), F.n(0, 11, 7, 5, 3); x = b.half * np.sin(np.linspace(-np.pi / 2, np.pi / 2, k)) * .9995; t = np.sin(np.linspace(-np.pi / 2, np.pi / 2, n)); T, B_ = b.top(x), b.bottom(x); Y = B_ + (T - B_) * (t[:, None] + 1) / 2; X = np.repeat(x[None], n, 0); Z = b.dish(X, Y); hh = b.top(0 * x[:1])[0] - b.bottom(0 * x[:1])[0]
+    n, k = F.n(0, 11, 7, 4, 2), F.n(0, 13, 9, 5, 5); x = b.half * np.sin(np.linspace(-np.pi / 2, np.pi / 2, k)) * .9995; t = np.sin(np.linspace(-np.pi / 2, np.pi / 2, n)); T, B_ = b.top(x), b.bottom(x); Y = B_ + (T - B_) * (t[:, None] + 1) / 2; X = np.repeat(x[None], n, 0); Z = b.dish(X, Y); hh = b.top(0 * x[:1])[0] - b.bottom(0 * x[:1])[0]
     plan = np.stack([X / (2 * b.half) + .5, (Y - b.mid) / hh + .5], -1); F.sheet('front', np.stack([X, Y, Z], -1), 'face', (2 * b.half, hh), plan=plan); F.sheet('back', np.stack([X, Y, Z - thick], -1), 'face', (2 * b.half, hh), flip=True, plan=plan * [-1, 1] + [1, 0], fine=.62)
 def hide_rim(F, b, mat='leather', w=.030, thick=.017, seam='thread'):
     n = F.n(320, 36, 22, 12, 8); e = lift(b, b.loop(n), -.0045); F.sweep('rim', e, A(0, 0, 1), bar_section(w, thick, F.n(28, 6, 4, 3)) , mat, closed=True, fine=.8)
@@ -131,7 +131,7 @@ def iron_rim(F, b, pieces, seed=0, w=.024):
     """strips of iron nailed over the edge, some lost"""
     rng = np.random.default_rng(seed); loop = lift(b, b.loop(720), -.0045); n = len(loop)
     for q, (a0, a1) in enumerate(pieces):
-        i = np.linspace(a0, a1, F.n(90, 9, 5, 3)) * n; p = np.stack([np.interp(i % n, np.arange(n + 1), np.r_[loop[:, k], loop[:1, k]]) for k in range(3)], 1); F.sweep(f'strip{q}', p, A(0, 0, 1), bar_section(w, .0142, F.n(28, 6, 4)), 'iron', fine=.8, last=2)
+        i = np.linspace(a0, a1, F.n(90, 9, 5, 3)) * n; p = np.stack([np.interp(i % n, np.arange(n + 1), np.r_[loop[:, k], loop[:1, k]]) for k in range(3)], 1); F.sweep(f'strip{q}', p, A(0, 0, 1), bar_section(w, .0142, F.n(28, 6, 4)), 'iron', fine=.8, last=1)
         m = max(2, int((a1 - a0) * 17)); j = np.linspace(a0 + .012, a1 - .012, m) * n; g = lift(b, b.loop(720, .0085), .0024); F.domes(f'strip_nail{q}', np.stack([np.interp(j % n, np.arange(n), g[:, k]) for k in range(3)], 1), A(0, 0, 1), .0042, .0024, 'iron')
 def boss(F, b, r, h, mat, nail='brass', cone=0., nails=8):
     a = np.linspace(0, np.pi / 2, 14); bowl = [(.005 + h * (np.sin(q) if not cone else (1 - cone) * np.sin(q) + cone * (1 - np.cos(q))), r * .74 * (np.cos(q) if not cone else np.cos(q) ** (1 + cone))) for q in a[:-1]]; z = float(b.dish(np.zeros(1), np.zeros(1))[0])
@@ -191,7 +191,7 @@ def arrow(F, v=0, base=A(0, 0, 0), roll=0., only_tail=False, tag=''):
     n = F.n(26, 4, 3, 2); t = np.linspace(0, 1, n); m = F.n(8, 2); rng = np.random.default_rng(int(roll * 100) + 3)
     for q in range(3 if F.level < 2 else 2):                            # goose feather, a little ragged
         a = roll + q * TAU / (3 if F.level < 2 else 4); d = A(np.sin(a), 0, np.cos(a)); h = .0135 * smooth(0, .10, t) * (1 - .82 * t ** 1.8); h = h * (1 + (rng.normal(0, .07, n) if F.full else 0)); r = np.linspace(0, 1, m); s = np.cross(d, A(0, 1, 0)); P = base + A(0, .024, 0) + d * (.0036 + h[:, None] * r)[..., None] + A(0, 1, 0) * (t[:, None] * .125 - .014 * r)[..., None] + s * (.0016 * r ** 2 * np.sin(t[:, None] * 9 + q))[..., None]
-        F.sheet(f'{tag}vane{q}', P, 'feather', fine=1.4)
+        F.sheet(f'{tag}vane{q}', P, 'feather', fine=1.4, both=True)
     if only_tail: return
     if v == 0: lathe(F, 'point', base + A(0, .706, 0), (0, 1, 0), thin(F, [(0, .0052), (.018, .0046), (.024, .0056), (.056, .0006)], 3, 2), 'forged', (20, 4, 3))
     else: lathe(F, 'point', base + A(0, .706, 0), (0, 1, 0), thin(F, [(0, .0052), (.022, .0040)], 2), 'forged', (20, 4, 3)); F.blade('barb', .718, .045, lambda s: .0125 * (1 - s) ** .8 + .0002, lambda s: .0125 * (1 - s) ** .8 + .0002, lambda s: .0014 * (1 - .6 * s), 'forged', bevel=.3, steps=(60, 4, 3, 2))
@@ -217,7 +217,7 @@ def horn(F, v=0, levy=False):
     """a war horn, mouthpiece at the origin side, bell forward (+z) and up"""
     n = F.n(220, 14, 8, 5); t = np.linspace(0, 1, n); a = -.45 + t * (2.05 if not levy else 1.5); R = .235 if not levy else .19; line = np.c_[.035 * np.sin(t * 2.2) * (1 if levy else .3), R * (1 - np.cos(a)) , R * np.sin(a) + .10]; line -= line[0]; r = .0080 + (.043 if not levy else .040) * t ** 1.55; rng = np.random.default_rng(v); r = r * (1 + (np.interp(t, np.linspace(0, 1, 40), rng.normal(0, .012, 40)) if F.full else 0)); k = F.n(48, 10, 7, 5)
     F.sweep('horn', line, A(1, 0, 0), np.array([round_section(q, k, .93) for q in r]), 'horn', caps=False)
-    inner = line[::-1][: max(3, n // 3)]; F.sweep('bore', inner, A(1, 0, 0), np.array([round_section(q * .90, k, .93)[::-1] for q in r[::-1][: len(inner)]]), 'horn', last=1); F.sweep('lip', np.array([line[-1] - (line[-1] - line[-2]) * .4, line[-1] + unit(line[-1] - line[-2]) * .002]), A(1, 0, 0), round_section(r[-1] * .97, k, .93), 'horn', last=2)
+    inner = line[::-1][: max(3, n // 3)]; F.sweep('bore', inner, A(1, 0, 0), np.array([round_section(q * .90, k, .93)[::-1] for q in r[::-1][: len(inner)]]), 'horn', last=1, inside=True); F.sweep('lip', np.array([line[-1] - (line[-1] - line[-2]) * .4, line[-1] + unit(line[-1] - line[-2]) * .002]), A(1, 0, 0), round_section(r[-1] * .97, k, .93), 'horn', last=2)
     m = 'iron' if levy else 'brass'
     for i, (c, w) in enumerate(((.012, .012), (.42, .010), (.70, .008), (.965, .022)) if not levy else ((.02, .010), (.60, .007))):
         g = np.linspace(-1, 1, F.n(24, 3, 2)) * w + 0; L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(line, axis=0), axis=1))]; s = np.clip(c * L[-1] + g, 0, L[-1]); P = np.stack([np.interp(s, L, line[:, j]) for j in range(3)], 1); rr = np.interp(s, L, r); F.sweep(f'mount{i}', P, A(1, 0, 0), np.array([round_section(q * 1.03 + .0018 + (.0012 * np.cos(h / w * 9) if F.full else 0), k, .93) for q, h in zip(rr, g)]), m, last=2)
@@ -287,7 +287,7 @@ def ames_bow(F, v=0):
 def charm(F, at, count, size):
     n = len(F.parts)
     for i in range(count):
-        s = np.linspace(0, 1, F.n(40, 5, 3, 2)); u = np.linspace(-1, 1, F.n(13, 3, 2)); w = .013 * size * np.sin(np.pi * np.clip(s * .93 + .07, 0, 1)) ** .6; y = -.035 - (.10 + .015 * i) * size * s; F.sheet(f'plume{i}', np.stack([(.014 + .020 * s ** 2)[:, None] + .004 * u ** 2, np.repeat(y[:, None], len(u), 1) - .010 * np.abs(u), w[:, None] * u + ((i - (count - 1) / 2) * (.006 + .045 * s))[:, None]], -1), 'plume', fine=1.4, last=2); F.sweep(f'thong{i}', [(.012, .004, 0), (.016, -.02, (i - 1) * .004), (.0145, -.040, (i - (count - 1) / 2) * .007)], A(1, 0, 0), round_section(.0013, F.n(8, 3)), 'leather', last=0)
+        s = np.linspace(0, 1, F.n(40, 5, 3, 2)); u = np.linspace(-1, 1, F.n(13, 3, 2)); w = .013 * size * np.sin(np.pi * np.clip(s * .93 + .07, 0, 1)) ** .6; y = -.035 - (.10 + .015 * i) * size * s; F.sheet(f'plume{i}', np.stack([(.014 + .020 * s ** 2)[:, None] + .004 * u ** 2, np.repeat(y[:, None], len(u), 1) - .010 * np.abs(u), w[:, None] * u + ((i - (count - 1) / 2) * (.006 + .045 * s))[:, None]], -1), 'plume', fine=1.4, last=2, both=True); F.sweep(f'thong{i}', [(.012, .004, 0), (.016, -.02, (i - 1) * .004), (.0145, -.040, (i - (count - 1) / 2) * .007)], A(1, 0, 0), round_section(.0013, F.n(8, 3)), 'leather', last=0)
     moved(F, n, by=at)
 def sallow_goad(F, v=0):
     """Bram Sallow, rider of Kittiwake: a light hooked goad to steer a dragon and fight from its back"""

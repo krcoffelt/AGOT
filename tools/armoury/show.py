@@ -35,7 +35,7 @@ def wall(w=3.4, h=2.2, z=-.02, seed=4):
     m = finish.wood('wall', (.030, .023, .018), (.115, .092, .072), .8, .05, .9)
     for q in m.node_tree.nodes:                                         # lie the grain along the boards
         if q.type in ('AMBIENT_OCCLUSION', 'BEVEL'):                     # a backdrop doesn't need the slow touches
-            for w in list(q.outputs[0].links) + list(q.outputs[-1].links): sink = w.to_socket; m.node_tree.links.remove(w); setattr(sink, 'default_value', 1. if sink.type == 'VALUE' else (0, 0, 0))
+            for w in [w for g in q.outputs for w in g.links]: sink = w.to_socket; m.node_tree.links.remove(w); setattr(sink, 'default_value', 1. if sink.type == 'VALUE' else (0, 0, 0))
         if q.type == 'MAPPING': s = q.inputs['Scale'].default_value; q.inputs['Scale'].default_value = (s[2], s[1], s[0])
     F.objects(lambda _: m)
 KEY = lambda: (light((-2.6, 2.7, 2.3), (0, .9, 0), .30, 230, (1, .82, .62)), light((2.4, 1.5, 2.6), (0, .9, 0), 1.4, 20, (.72, .84, 1)))
