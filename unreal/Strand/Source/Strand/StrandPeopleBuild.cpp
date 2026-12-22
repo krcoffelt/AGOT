@@ -59,7 +59,7 @@ void BuildBody(const TArray<FString>& Args)
 
 	const float Screens[] = {1.f, 0.42f, 0.16f, 0.07f, 0.035f, 0.018f, 0.009f}; for (int32 I = 0; I < Mesh->GetLODNum() && I < int32(UE_ARRAY_COUNT(Screens)); ++I) { FSkeletalMeshLODInfo* Info = Mesh->GetLODInfo(I); Info->ScreenSize = FPerPlatformFloat(Screens[I]); Info->LODHysteresis = 0.015f; }
 	Mesh->SetPhysicsAsset(Body); const bool bSaved = Keep(Body) && Keep(Mesh); const FBox Box = Mesh->GetBounds().GetBox();
-	if (bSaved) UE_LOG(LogStrandPeople, Log, TEXT("%s: %d bodies, %d joints, %d detail levels, stands %.0f cm tall, from %.0f to %.0f along y"), *Mesh->GetName(), Body->SkeletalBodySetups.Num(), Body->ConstraintSetup.Num(), Mesh->GetLODNum(), Box.Max.Z, Box.Min.Y, Box.Max.Y); else UE_LOG(LogStrandPeople, Error, TEXT("%s could not be saved"), *Mesh->GetName());
+	if (bSaved) { UE_LOG(LogStrandPeople, Log, TEXT("%s: %d bodies, %d joints, %d detail levels, stands %.0f cm tall, from %.0f to %.0f along y"), *Mesh->GetName(), Body->SkeletalBodySetups.Num(), Body->ConstraintSetup.Num(), Mesh->GetLODNum(), Box.Max.Z, Box.Min.Y, Box.Max.Y); } else { UE_LOG(LogStrandPeople, Error, TEXT("%s could not be saved"), *Mesh->GetName()); }
 }
 FAutoConsoleCommand BuildBodyCommand(TEXT("Strand.BuildBody"), TEXT("Gives a soldier its ragdoll and its detail distances: Strand.BuildBody /Game/Strand/People/SK_Name.SK_Name"), FConsoleCommandWithArgsDelegate::CreateStatic(&BuildBody));
 }
