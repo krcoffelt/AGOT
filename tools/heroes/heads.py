@@ -25,6 +25,15 @@ def marr(level=3, hair=1., collar=1.40, chest=None, **k):
     L = np.linspace(0, 1, len(C)); core = NT('core'); core.put(core.out.inputs[0], core.n('BsdfPrincipled', i={'Base Color': (.10, .09, .08), 'Roughness': .7})); R = np.interp(L, [0, .08, .3, 1], [.0165, .0195, .0195, .0125]); c, T, N = braid(C, out, R, grey, core.m, rng, int(1700 * hair) + 100); tuft(c, T, N, .0095, .055, grey, rng, int(1500 * hair) + 100); tl, nl, _ = frame_along(C, out); lea = M.leather('cord', (.060, .030, .016), (.18, .10, .05), .6, .5); cord(C[7], tl[7], nl[7], .0185, lea, 6); cord(c - T * .004, T, N, .0118, lea, 5); return s
 
 
+
+def dustin(level=3, hair=1., collar=1.40, **k):
+    """Hoary and scarred: white hair to the shoulder, a beard down his chest, brows like thatch."""
+    s = base('dustin', level, hair, collar=collar, **{q: v for q, v in k.items() if q == 'gaze'}); white = material_mix('white', [(.40, (.46, .44, .40)), (.40, (.24, .22, .19)), (.20, (.075, .062, .05))]); s.mats = white
+    brows(s, material_mix('browh', [(.7, (.42, .40, .37)), (.3, (.10, .085, .07))])); lashes(s, hair_mat('lash', .6, .2), 100, .75); down(s, hair_mat('vellus', .10, .2)); s.sc = Scalp(s); long_hair(s, s.sc, white); long_beard(s, white);
+    h = s.hairline(); p, nn, _ = scatter(s.v, s.f, bell(h - .004, .012) * (s.v[:, 1] > 1.63), int(420 * hair), s.rng); far = s.rng.uniform(-1, 1, (len(p), 3))
+    strays(s, s.sc, p, s.rng.uniform(.05, .17, len(p)), np.c_[np.sign(p[:, 0]) * .55, -.35 + 0 * p[:, 0], .05 + 0 * p[:, 0]] + far * .35, white, clump=.55, wob=.9); return s
+
+
 VIEWS = dict(front=((.02, -.95, 1.66), (0, 0, 1.635), 85), three=((.52, -.72, 1.68), (0, -.02, 1.635), 85), left=((.95, -.05, 1.67), (0, 0, 1.64), 85), back=((-.45, .85, 1.70), (0, 0, 1.63), 80), right=((-.52, -.72, 1.68), (0, -.02, 1.635), 85), macro=((.22, -.46, 1.67), (.012, -.09, 1.645), 90))
 if __name__ == '__main__':
     out, who, views = sys.argv[1:4]; lv = int(sys.argv[4]) if len(sys.argv) > 4 else 2; hr = float(sys.argv[5]) if len(sys.argv) > 5 else .5
