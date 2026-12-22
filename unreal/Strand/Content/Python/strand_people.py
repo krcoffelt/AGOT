@@ -1,6 +1,6 @@
 """Imports the soldiers in Art/People into /Game/Strand/People, called by init_unreal.py when the editor opens the project.
 
-Each SK_<name>_LOD0.fbx becomes one mesh with its lighter levels. All share the first one's skeleton, and Clips/A_*.fbx play on it.
+Each SK_<name>_LOD0.fbx becomes one mesh with its lighter levels. All share the first one's skeleton, and the A_*.fbx in every Clips folder play on it.
 Who uses them is set in Config/DefaultStrand.ini. A file is imported again when it has changed since the last time.
 """
 import hashlib, json, os
@@ -23,8 +23,8 @@ def options(skeleton, clip):
     return o
 
 
-def bring(path, name, skeleton, clip):
-    t = unreal.AssetImportTask(); t.filename = path; t.destination_path = f'{ROOT}/Clips' if clip else ROOT; t.destination_name = name; t.automated = True; t.replace_existing = True; t.save = True; t.options = options(skeleton, clip)
+def bring(path, name, skeleton, clip=None):      # clip: the folder it belongs in
+    t = unreal.AssetImportTask(); t.filename = path; t.destination_path = f'{ROOT}/{clip}' if clip else ROOT; t.destination_name = name; t.automated = True; t.replace_existing = True; t.save = True; t.options = options(skeleton, bool(clip))
     unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([t]); return unreal.load_asset(f'{t.destination_path}/{name}')
 
 
@@ -37,7 +37,7 @@ def build(force=False):
         return h.hexdigest()
     try: done = {} if force else json.load(open(note))
     except (OSError, ValueError): done = {}
-    maker = os.path.join(project, 'Source', 'Strand', 'StrandPeopleBuild.cpp'); clips = os.path.join(folder, 'Clips'); skeleton, failed = None, []
+    maker = os.path.join(project, 'Source', 'Strand', 'StrandPeopleBuild.cpp'); skeleton, failed = None, []
     console('Interchange.FeatureFlags.Import.FBX 0')      # the options above belong to the older importer
     try:
         for f in sorted(os.listdir(folder)):
@@ -46,20 +46,20 @@ def build(force=False):
             while os.path.exists(p := os.path.join(folder, f'{name}_LOD{len(levels)}.fbx')): levels.append(p)
             now = mark(maker, *levels); mesh = unreal.load_asset(asset) if ASSETS.does_asset_exist(asset) else None
             if mesh is None or done.get(name) != now:
-                unreal.log(f'Gullmarch Strand: importing {name}.'); mesh = bring(levels[0], name, skeleton, False)
+                unreal.log(f'Gullmarch Strand: importing {name}.'); mesh = bring(levels[0], name, skeleton)
                 if mesh is None: failed.append(f); continue
                 tools = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)
                 for i, p in enumerate(levels[1:], 1):
                     if tools.import_lod(mesh, i, p) < 0: failed.append(os.path.basename(p))
                 ASSETS.save_loaded_asset(mesh); console(f'Strand.BuildBody {asset}.{name}'); done[name] = now
             skeleton = skeleton or mesh.skeleton
-        for f in sorted(os.listdir(clips)) if skeleton and os.path.isdir(clips) else []:
-            name, kind = os.path.splitext(f)
-            if kind != '.fbx': continue
-            now = mark(os.path.join(clips, f))
-            if done.get(name) == now and ASSETS.does_asset_exist(f'{ROOT}/Clips/{name}'): continue
-            if bring(os.path.join(clips, f), name, skeleton, True) is None: failed.append(f)
-            else: done[name] = now
+        for kind in sorted(d for d in os.listdir(folder) if d.startswith('Clips')) if skeleton else []:      # one folder for each weapon
+            for f in sorted(os.listdir(os.path.join(folder, kind))):
+                if not f.endswith('.fbx'): continue
+                path = os.path.join(folder, kind, f); name = f[:-4]; key = f'{kind}/{name}'; now = mark(path)
+                if done.get(key) == now and ASSETS.does_asset_exist(f'{ROOT}/{key}'): continue
+                if bring(path, name, skeleton, kind) is None: failed.append(f'{kind}/{f}')
+                else: done[key] = now
     finally: console('Interchange.FeatureFlags.Import.FBX 1')
     os.makedirs(os.path.dirname(note), exist_ok=True)
     with open(note, 'w') as out: json.dump(done, out)
