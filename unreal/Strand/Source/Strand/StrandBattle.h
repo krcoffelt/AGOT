@@ -74,4 +74,5 @@ private:
 	TArray<FStrandPuff> Puffs; TArray<FTransform> Stuck; int32 NextStuck = 0;
 	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[2] = {0, 0}, DragonBlend[2] = {0, 0}, SparePuff = 0; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false;
 	FVector Eye = FVector::ZeroVector;
+	void Demo(float Dt); bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames;      // unattended runs, see Demo()
 };

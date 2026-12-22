@@ -2,7 +2,7 @@
 
 An original battle: 21,000 soldiers simulated one by one, two armies, eight playable people, two dragons and a rising tide.
 
-**Not yet built or opened in Unreal.** Only the rules in `Source/Strand/Core` and the baked model data have been tested.
+**Early.** It builds and starts in Unreal 5.9. A battle has not yet been played there and the frame rate has not been measured.
 
 ## First run (Windows)
 
@@ -32,6 +32,10 @@ Characters, armour, weapons, dragons and animations from Fab, MetaHuman or elsew
 
 People within 25 m of the camera, 60 at most, are drawn in full. Everyone farther away is crowd, drawn from the baked files. Both limits are in Strand Cast; lower **Close Bodies** first if the frame rate falls.
 Before packaging the game, add each pack's folder to "Additional Asset Directories to Cook" in Project Settings. The baked `cast_*` files hold licensed shapes in our own format, so check each pack's license before sharing a build.
+
+## Unattended test
+
+`UnrealEditor.exe Strand.uproject -game -windowed -ResX=2560 -ResY=1440 -StrandDemo=0` plays the first person by itself, saves a picture every 20 seconds under `Saved/Screenshots` and logs frame times on lines that start with `StrandDemo:`. Use 0 to 7 for each person and -1 for the menu.
 
 ## Known gaps
 

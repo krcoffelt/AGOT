@@ -13,7 +13,10 @@
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "UnrealClient.h"
 
 using namespace Strand;
 
@@ -75,6 +78,7 @@ void AStrandBattle::BeginPlay()
 {
 	Super::BeginPlay(); BuildField(); BuildArmies(); Muster();
 	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0)) PC->SetViewTargetWithBlend(this);
+	bDemo = FParse::Value(FCommandLine::Get(), TEXT("StrandDemo="), DemoHero);
 }
 void AStrandBattle::EndPlay(const EEndPlayReason::Type Reason) { Fighter.Reset(); Super::EndPlay(Reason); }
 void AStrandBattle::Muster()
@@ -99,7 +103,8 @@ void AStrandBattle::BuildField()
 	USkyLightComponent* Sky = Add(NewObject<USkyLightComponent>(this)); Sky->SetMobility(EComponentMobility::Movable); Sky->bRealTimeCapture = true; Sky->RegisterComponent();
 	UExponentialHeightFogComponent* Fog = Add(NewObject<UExponentialHeightFogComponent>(this)); Fog->SetFogDensity(0.012f); Fog->SetFogHeightFalloff(0.08f); Fog->SetVolumetricFog(true); Fog->RegisterComponent();
 	UPostProcessComponent* Post = Add(NewObject<UPostProcessComponent>(this)); Post->bUnbound = true; FPostProcessSettings& P = Post->Settings;
-	P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.7f; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = 0.45f; P.bOverride_FilmGrainIntensity = true; P.FilmGrainIntensity = 0.12f; P.bOverride_MotionBlurAmount = true; P.MotionBlurAmount = 0.25f; P.bOverride_AutoExposureMinBrightness = true; P.AutoExposureMinBrightness = 8.f; P.bOverride_AutoExposureMaxBrightness = true; P.AutoExposureMaxBrightness = 13.f; Post->RegisterComponent();
+	P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.7f; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = 0.45f; P.bOverride_FilmGrainIntensity = true; P.FilmGrainIntensity = 0.12f; P.bOverride_MotionBlurAmount = true; P.MotionBlurAmount = 0.25f; P.bOverride_AutoExposureMinBrightness = true; P.AutoExposureMinBrightness = -2.f; P.bOverride_AutoExposureMaxBrightness = true; P.AutoExposureMaxBrightness = 4.f;      // in EV100, to suit a sun of 9 lux rather than a real one of 100,000
+	 Post->RegisterComponent();
 
 	// the strand, in tiles so that what is behind the camera is not drawn
 	UMaterialInterface* Ground = Sand = UMaterialInstanceDynamic::Create(StrandAssets::Material(TEXT("M_StrandGround")), this); constexpr int32 Tiles = 6, Quads = 100;
@@ -183,6 +188,7 @@ FHeroInput AStrandBattle::ReadInput(float)
 	In.Forward = float(Down(EKeys::W)) - float(Down(EKeys::S)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY)); In.Right = float(Down(EKeys::D)) - float(Down(EKeys::A)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX));
 	In.bAttack = Down(EKeys::LeftMouseButton) || Down(EKeys::Gamepad_RightTrigger); In.bGuard = Down(EKeys::RightMouseButton) || Down(EKeys::Gamepad_LeftTrigger); In.bRun = Down(EKeys::LeftShift) || Down(EKeys::Gamepad_LeftThumbstick); In.bDodge = PC->WasInputKeyJustPressed(EKeys::SpaceBar) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right); In.bSlow = Down(EKeys::S);
 	auto Order = [&](const FKey& Key, EOrder O, const TCHAR* Text) { if (Fighter && !Fighter->IsDown() && PC->WasInputKeyJustPressed(Key)) { const int32 N = Fighter->Command(O); Say(N ? FString::Printf(TEXT("%s: %d %s"), Text, N, N == 1 ? TEXT("company answers") : TEXT("companies answer")) : FString(TEXT("No company close enough to hear you"))); } };
+	if (bDemo) { In.LookYaw = In.LookPitch = 0; In.Forward = 1.f; In.bRun = FMath::Frac(Clock * 0.1f) < 0.5f; In.bAttack = FMath::Frac(Clock * 0.7f) < 0.75f; }
 	Order(EKeys::Q, EOrder::Charge, TEXT("Charge")); Order(EKeys::F, EOrder::Follow, TEXT("Form on me")); Order(EKeys::E, EOrder::Hold, TEXT("Hold the line")); return In;
 }
 void AStrandBattle::PlayRider(float Dt, const FHeroInput& In)
@@ -194,9 +200,22 @@ void AStrandBattle::PlayRider(float Dt, const FHeroInput& In)
 	if (D.Scald(*Dragons[1 - D.Side], Dt)) { MarkKind = 0; MarkLeft = 0.2f; } if (Sim->PlayerKills > Before) { MarkKind = 1; MarkLeft = 0.2f; } DragonHurt = FMath::Clamp(DragonHurt + (D.Health < Health ? 1.5f : -1.f) * Dt, 0.f, 0.6f);
 	if (D.Down > 0.f && !bWasDown) { ++DragonFalls; Sim->Drain(D.Side, 3.f); Say(FString::Printf(TEXT("%s is hurt and pulls out of the fight. Hold on."), ANSI_TO_TCHAR(DragonNames[D.Side])), 4.f); } bWasDown = D.Down > 0.f;
 }
+// "-StrandDemo=0" to "=7" on the command line plays that person without anyone at the keys, takes a picture every 20 seconds
+// and logs how long frames took. "-StrandDemo=-1" does the same at the menu.
+void AStrandBattle::Demo(float Dt)
+{
+	if (Phase == EStrandPhase::Menu && DemoHero >= 0 && DemoClock > 8.f) Begin(DemoHero);
+	DemoClock += Dt; DemoShot += Dt; if (DemoClock > 8.f) DemoFrames.Add(Dt * 1000.f); if (DemoShot < 20.f) return; DemoShot = 0;
+	if (DemoFrames.Num() > 20)
+	{
+		DemoFrames.Sort(); double Sum = 0; int32 Late = 0; for (const float F : DemoFrames) { Sum += F; Late += F > 17.2f; } const int32 N = DemoFrames.Num();
+		UE_LOG(LogTemp, Display, TEXT("StrandDemo: hero %d, %.0f s in, %.1f frames a second, average %.2f ms, 99th percentile %.2f ms, worst %.2f ms, %.1f%% of frames late for 60"), DemoHero, DemoClock, N / Sum * 1000.0, Sum / N, DemoFrames[N * 99 / 100], DemoFrames.Last(), 100.f * Late / N);
+	}
+	DemoFrames.Reset(); FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("StrandDemo_%d_%03d.png"), DemoHero, FMath::RoundToInt(DemoClock)), true, false);
+}
 void AStrandBattle::Tick(float Dt)
 {
-	Super::Tick(Dt); Dt = FMath::Min(Dt, 0.05f); MessageLeft -= Dt; MarkLeft -= Dt; if (!Sim || !Dragons[0] || !Dragons[1]) return; if (Phase == EStrandPhase::Paused) return;
+	Super::Tick(Dt); if (bDemo) Demo(Dt); Dt = FMath::Min(Dt, 0.05f); MessageLeft -= Dt; MarkLeft -= Dt; if (!Sim || !Dragons[0] || !Dragons[1]) return; if (Phase == EStrandPhase::Paused) return;
 	Clock += Dt; Shake = FMath::Max(0.f, Shake - Dt * 1.6f); const bool bField = Phase != EStrandPhase::Menu, bPlaying = Phase == EStrandPhase::Playing, bRider = bField && Hero().Kind == EHeroKind::Rider;
 	if (bField) Sim->Step(Dt); else Troupe.Warm();
 	if (bPlaying)

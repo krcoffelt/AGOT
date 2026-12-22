@@ -69,7 +69,7 @@ UStaticMesh* StrandAssets::LoadMesh(UObject* Outer, const TArray<FString>& LodFi
 		TArray<uint8> Raw; if (!ReadFile(File, "SMSH", Raw)) continue;
 		const uint8* At = Raw.GetData() + 4; const uint32 NumV = Take<uint32>(At), NumI = Take<uint32>(At); if (int64(Raw.Num()) < 12 + int64(NumV) * 68 + int64(NumI) * 4) continue;
 		TArray<FStrandVertex>& V = Verts.AddDefaulted_GetRef(); V.SetNum(NumV); static_assert(sizeof(float) == 4);
-		for (FStrandVertex& X : V) { float F[17]; FMemory::Memcpy(F, At, sizeof(F)); At += sizeof(F); X.P = {F[0], F[1], F[2]}; X.N = {F[3], F[4], F[5]}; X.UV = {F[6], F[7]}; X.Joint = {F[8], F[9], F[10], F[11]}; X.Weight = {F[12], F[13], F[14], F[15]}; X.Shade = F[16]; }
+		for (FStrandVertex& X : V) { float F[17]; FMemory::Memcpy(F, At, sizeof(F)); At += sizeof(F); X.P = {F[0], F[1], F[2]}; X.N = {F[3], F[4], F[5]}; X.UV = {F[6], F[7]}; X.Joint = FVector4f(F[8], F[9], F[10], F[11]); X.Weight = FVector4f(F[12], F[13], F[14], F[15]); X.Shade = F[16]; }
 		TArray<uint32>& I = Indices.AddDefaulted_GetRef(); I.SetNumUninitialized(NumI); FMemory::Memcpy(I.GetData(), At, SIZE_T(NumI) * 4);
 	}
 	return Verts.Num() ? BuildMesh(Outer, Verts, Indices, Material) : nullptr;

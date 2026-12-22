@@ -15,7 +15,7 @@ struct FStrandRig
 	TArray<FStrandClip> Clips; UTexture2D* Bones = nullptr; int32 Rows = 0, Joints = 0;
 	const FStrandClip& Clip(const TCHAR* Name) const;
 };
-struct FStrandVertex { FVector3f P, N; FVector2f UV; FVector4f Joint, Weight; float Shade; };
+struct FStrandVertex { FVector3f P, N; FVector2f UV; FVector4f Joint = FVector4f(0.f, 0.f, 0.f, 0.f), Weight = FVector4f(0.f, 0.f, 0.f, 0.f); float Shade; };
 
 namespace StrandAssets
 {
