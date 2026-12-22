@@ -24,9 +24,11 @@ struct FFireColour { FVec Low, Mid, High, Light; };      // cool edge, body, hot
 constexpr FFireColour FireColours[size_t(EFire::Count)] = {
 	{{0.02f, 0.11f, 1.f}, {0.08f, 0.36f, 1.f}, {0.42f, 0.70f, 1.f}, {0.14f, 0.38f, 1.f}},        // Tessarion
 	{{1.f, 0.20f, 0.025f}, {1.f, 0.50f, 0.08f}, {1.f, 0.72f, 0.28f}, {1.f, 0.42f, 0.12f}},       // burning wood, straw, cloth and grass
-	{{0.17f, 0.34f, 0.72f}, {0.52f, 0.74f, 1.f}, {0.88f, 0.95f, 1.f}, {0.62f, 0.80f, 1.f}},      // Silverwing
+	{{0.10f, 0.29f, 0.86f}, {0.36f, 0.64f, 1.f}, {0.85f, 0.94f, 1.f}, {0.50f, 0.72f, 1.f}},      // Silverwing
 	{{1.f, 0.09f, 0.012f}, {1.f, 0.40f, 0.04f}, {1.f, 0.80f, 0.24f}, {1.f, 0.34f, 0.07f}}};      // Vermithor
 struct FBreather { const FDragon* Dragon = nullptr; EFire Fire = EFire::Wood; float Girth = 1; };      // Girth: how wide its fire opens, 1 for a dragon of middling size
+// the three at Tumbleton, by dragon id: Tessarion, Vermithor, Silverwing. The first is a third of the others' size.
+constexpr struct { EFire Fire; float Girth; } DragonFires[3] = {{EFire::Cobalt, 0.75f}, {EFire::RedGold, 1.6f}, {EFire::Silver, 1.45f}};
 struct FCard
 {
 	FVec At, Vel;                               // metres, metres a second
@@ -42,7 +44,7 @@ struct FGlow { FVec At; float Reach = 0, Power = 0, Tint = 0; };      // a light
 class FFx
 {
 public:
-	static constexpr std::array<int, size_t(ESheet::Count)> Room{1700, 1500, 1400, 900};      // the most cards alive on each sheet
+	static constexpr std::array<int, size_t(ESheet::Count)> Room{2000, 1900, 1400, 1200};      // the most cards alive on each sheet
 	static constexpr int MaxGlows = 10, MaxDragons = 3;
 	void Reset();
 	void Event(const FBattle& B, const FBattleEvent& E, const FVec& Eye);
@@ -60,7 +62,7 @@ private:
 	struct FBed { FVec At; float Size, Birth, Life, Tint, NextFlame, NextSmoke; };
 	void Breath(const FBattle& B, const FBreather& Who, int S, float Dt);
 	void TownFires(const FVec& Eye, float Dt);
-	void Wind(const FBattle& B, const FDragon& D, int S, float Dt);
+	void Wind(const FBattle& B, const FBreather& Who, int S, float Dt);
 	void Feet(const FBattle& B, const FVec& Eye, const FVec& Look);
 	void Haze(const FBattle& B, const FVec& Eye, float Dt);
 	void Beds(const FBattle& B, const FVec& Eye);

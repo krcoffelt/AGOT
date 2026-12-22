@@ -39,7 +39,7 @@ public:
 
 	FVec Wind{1.2f, 0, 0.1f};                                 // metres a second
 	std::vector<FHouse> Houses; std::vector<FHouseFire> State;      // one for each house, in the same order
-	std::vector<FTownEvent> Events;                           // whoever reads them clears them
+	std::vector<FTownEvent> Events;                           // what happened in the last FFx::Step, which clears them when it begins
 	int Alight = 0;
 private:
 	struct FNear { int To; float Gap; FVec Way; };

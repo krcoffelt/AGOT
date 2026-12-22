@@ -20,7 +20,7 @@ public:
 	void Frame(const Strand::FBattle& Battle, TConstArrayView<Strand::FBreather> Dragons, const FVector& InEye, const FVector& Look, float Dt);      // up to three dragons, always in the same order
 	void Frame(const Strand::FBattle& Battle, const Strand::FDragon& Pale, const Strand::FDragon& Rust, const FVector& InEye, const FVector& Look, float Dt);
 	void SetTown(std::vector<Strand::FHouse> Houses) { Fx.Town.Build(MoveTemp(Houses)); }      // call after Open, and again only if the town itself changes
-	Strand::FTownFire& Town() { return Fx.Town; }      // State says how black and how burnt each house is; Events says what caught or fell. Clear Events after reading.
+	Strand::FTownFire& Town() { return Fx.Town; }      // State says how black and how burnt each house is; Events says what caught or fell in the last Frame.
 
 private:
 	static constexpr int32 Sheets = int32(Strand::ESheet::Count), Floats = 18, MaxStuck = 1800, MaxMarks = 72, MaxBlood = 48;

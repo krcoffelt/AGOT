@@ -90,7 +90,7 @@ void FStrandEffects::Arrows(const FBattle& Battle, const FVector& Look)
 }
 void FStrandEffects::Frame(const FBattle& Battle, const FDragon& Pale, const FDragon& Rust, const FVector& InEye, const FVector& Look, float Dt)
 {
-	const FBreather Both[2] = {{&Pale, EFire::Cobalt, 1.f}, {&Rust, EFire::RedGold, 1.2f}}; Frame(Battle, MakeArrayView(Both), InEye, Look, Dt);
+	const FBreather Both[2] = {{&Pale, DragonFires[0].Fire, 1.f}, {&Rust, DragonFires[1].Fire, 1.2f}}; Frame(Battle, MakeArrayView(Both), InEye, Look, Dt);
 }
 void FStrandEffects::Frame(const FBattle& Battle, TConstArrayView<FBreather> Dragons, const FVector& InEye, const FVector& Look, float Dt)
 {

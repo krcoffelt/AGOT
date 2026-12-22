@@ -9,7 +9,7 @@ namespace
 // Real houses burn for an hour. A battle lasts minutes, so these are about twenty times faster, and keep the order right: thatch goes up at once, stone holds out.
 struct FKind { float Catch, Grow, Last; };      // seconds of dragonfire until it catches, seconds until it is all alight, seconds until it is burnt out
 constexpr FKind Kinds[] = {{0.25f, 7.f, 80.f}, {0.7f, 14.f, 130.f}, {1.3f, 20.f, 150.f}, {0.f, 1.f, 1.f}};
-constexpr float SpreadGap = 16.f, EmberGap = 45.f, FallsAt = 0.5f;
+constexpr float SpreadGap = 24.f, EmberGap = 45.f, FallsAt = 0.5f;
 const FKind& KindOf(const FHouse& H) { return Kinds[size_t(H.Built)]; }
 }
 FVec FHouse::Out(float Along, float Up, float Across) const { const float S = std::sin(Yaw), C = std::cos(Yaw); return At + FVec{Along * C + Across * S, Up, Across * C - Along * S}; }
