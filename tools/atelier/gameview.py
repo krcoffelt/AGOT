@@ -2,8 +2,10 @@
 from armor2 import *
 import glob
 a=sys.argv[1:]; s=reset(); pose(); tot=0
-for f in sorted(f for f in glob.glob('/tmp/w/at/game/*.npz') if os.path.basename(f)[:-4] in os.environ.get('G','hair,eyes,head,coif,helm,mail,coat,arms,legs,cloth,arm2').split(',')):
-    g=os.path.basename(f)[:-4]; d=dict(np.load(f)); st=np.r_[0,np.cumsum(d['n'])]; F=[d['f'][st[i]:st[i+1]].tolist() for i in range(len(d['n']))]; k=NT('g_'+g)
+from who import source,PEOPLE
+want=os.environ.get('G','RiverSword'); want,DROP=(PEOPLE[want].groups,PEOPLE[want].drop) if want in PEOPLE else (want.split(','),())
+for g in [g for g in want if os.path.exists(f'/tmp/w/at/game/{source(g)}.npz')]:
+    d=dict(np.load(f'/tmp/w/at/game/{source(g)}.npz')); st=np.r_[0,np.cumsum(d['n'])]; ok=[not (DROP and str(d['names'][d['part'][d['f'][a]]]).startswith(DROP)) for a in st[:-1]]; F=[d['f'][st[i]:st[i+1]].tolist() for i in range(len(d['n'])) if ok[i]]; d['uv']=d['uv'][np.repeat(ok,d['n'])]; k=NT('g_'+g)
     if g.endswith('hair'):
         im=k.n('TexImage',image=bpy.data.images.load(f'/tmp/w/at/game/T_{g}_BCA.png')); b=k.n('BsdfPrincipled',i={'Base Color':im.outputs[0],'Roughness':.62,'Alpha':im.outputs[1],'Specular IOR Level':.12}); k.put(k.out.inputs[0],b); mesh('SK_'+g,d['v'],F,d['uv'],k.m).data.normals_split_custom_set_from_vertices(d['hn'].tolist()); continue
     t=lambda n,cs:(lambda x:(setattr(x.image.colorspace_settings,'name',cs),x)[1])(k.n('TexImage',image=bpy.data.images.load(f'/tmp/w/at/game/T_{g}_{n}.png')))

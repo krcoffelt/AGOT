@@ -19,6 +19,10 @@ def group(g,items,S=2048):
     for i,(nm,fbx,tex,hand) in enumerate(items):
         v,f,n,uv,ims=piece(fbx,tex,hand,S); x0,w=(0,1.) if m==1 else ((.25,.75) if hand=='L' else (0,.25)); V.append(v); F.append(f+k); N.append(n); U.append(np.stack([x0+uv[:,0]*w,uv[:,1]],1)); PT+=[i]*len(v); k+=len(v)
         for q in ims: sheet[q].paste(ims[q].resize((int(S*w),S),Image.LANCZOS),(int(x0*S),0))
+    for L in(2,3):                                                                           # the weapons' own far levels, for the crowd
+        o_=[]; reset()
+        for i,(nm,fbx,tex,hand) in enumerate(items): v,f,n,_,_=piece(fbx.replace('_lod0',f'_lod{L}'),tex,hand,8); o_.append((v,f,n))
+        assert len(o_)==1; v,f,n=o_[0]; np.savez_compressed(f'/tmp/w/at/low/{g}_L{L}.npz',v=B(v),f=f,n=n)
     for d in('low','game'): np.savez_compressed(f'/tmp/w/at/{d}/{g}.npz',v=B(np.concatenate(V)),f=np.concatenate(F),n=np.concatenate(N),uv=np.concatenate(U),part=np.array(PT),names=np.array([i[0] for i in items]))
     p=f'/tmp/w/at/game/T_{g}_'; sheet['BaseColor'].save(p+'BC.png'); nn=np.array(sheet['Normal']); nn[...,1]=255-nn[...,1]; Image.fromarray(nn).save(p+'N.png'); a,r,mm=sheet['ORM'].split(); a.save(p+'AO.png'); r.save(p+'R.png'); mm.save(p+'M.png'); print(g,'tris',int((np.concatenate(N)-2).sum()))
 if __name__=='__main__': 
