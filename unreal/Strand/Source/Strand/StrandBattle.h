@@ -4,6 +4,7 @@
 #include "Core/StrandHeroes.h"
 #include "GameFramework/Actor.h"
 #include "StrandAssets.h"
+#include "StrandField.h"
 #include "StrandEffects.h"
 #include "StrandSound.h"
 #include "StrandTroupe.h"
@@ -52,7 +53,7 @@ public:
 
 private:
 	void Muster();
-	void BuildField();
+	FStrandField Field;
 	void BuildArmies();
 	UInstancedStaticMeshComponent* MakePool(FStrandPool& Pool, UStaticMesh* Mesh, UMaterialInterface* Material, int32 Count, bool bShadow, int32 Floats = 6);
 	UStaticMeshComponent* Place(UStaticMesh* Mesh, const FTransform& At);
@@ -67,8 +68,6 @@ private:
 	void ShowSoldier(int32 Crowd, int32 Lod, const FVector& At, float Yaw, float RowA, float RowB, float Blend, float Seed, float Hurt);
 
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Water;
-	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Sand;
 	UPROPERTY() TArray<TObjectPtr<UObject>> Keep;      // everything built at start-up, held against garbage collection
 	TArray<FStrandCrowd> Crowds; TArray<int32> KindCrowds[6], KindLooks[6]; FStrandTroupe Troupe; TArray<FStrandNear> Near; TArray<uint8> CrowdOf; TArray<int8> LookOf;
 	FStrandRig DragonRigs[2]; FStrandPool DragonPools[2][2], FlagPool;

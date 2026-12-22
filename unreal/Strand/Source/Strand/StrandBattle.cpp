@@ -1,13 +1,7 @@
 #include "StrandBattle.h"
 #include "Camera/CameraComponent.h"
-#include "Components/DirectionalLightComponent.h"
-#include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
-#include "Components/PostProcessComponent.h"
-#include "Components/SkyAtmosphereComponent.h"
-#include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Components/VolumetricCloudComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
@@ -78,7 +72,7 @@ UMaterialInstanceDynamic* AStrandBattle::Skinned(const FString& Set, const FStra
 }
 void AStrandBattle::BeginPlay()
 {
-	Super::BeginPlay(); BuildField(); BuildArmies(); Sound.Open(this, Keep); Muster();
+	Super::BeginPlay(); Field.Open(this, Keep); BuildArmies(); Sound.Open(this, Keep); Muster();
 	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0)) PC->SetViewTargetWithBlend(this);
 	bDemo = FParse::Value(FCommandLine::Get(), TEXT("StrandDemo="), DemoHero);
 }
@@ -97,56 +91,6 @@ void AStrandBattle::Begin(int32 InHero)
 void AStrandBattle::ToMenu() { Phase = EStrandPhase::Menu; Muster(); }
 void AStrandBattle::SetPaused(bool bPause) { if (Phase == EStrandPhase::Playing && bPause) Phase = EStrandPhase::Paused; else if (Phase == EStrandPhase::Paused && !bPause) Phase = EStrandPhase::Playing; }
 
-void AStrandBattle::BuildField()
-{
-	auto Add = [this]<typename T>(T* C) { C->SetupAttachment(RootComponent); return C; };
-	UDirectionalLightComponent* Sun = Add(NewObject<UDirectionalLightComponent>(this)); Sun->SetMobility(EComponentMobility::Movable); Sun->SetWorldRotation(FRotator(-12.5f, -49.6f, 0.f)); Sun->SetIntensity(9.f); Sun->bUseTemperature = true; Sun->SetTemperature(4300.f); Sun->SetAtmosphereSunLight(true); Sun->SetEnableLightShaftBloom(true); Sun->RegisterComponent();
-	Add(NewObject<USkyAtmosphereComponent>(this))->RegisterComponent(); UVolumetricCloudComponent* Clouds = Add(NewObject<UVolumetricCloudComponent>(this)); if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/EngineSky/VolumetricClouds/m_SimpleVolumetricCloud_Inst.m_SimpleVolumetricCloud_Inst"))) Clouds->SetMaterial(M); Clouds->RegisterComponent();
-	USkyLightComponent* Sky = Add(NewObject<USkyLightComponent>(this)); Sky->SetMobility(EComponentMobility::Movable); Sky->bRealTimeCapture = true; Sky->RegisterComponent();
-	UExponentialHeightFogComponent* Fog = Add(NewObject<UExponentialHeightFogComponent>(this)); Fog->SetFogDensity(0.012f); Fog->SetFogHeightFalloff(0.08f); Fog->SetVolumetricFog(true); Fog->RegisterComponent();
-	UPostProcessComponent* Post = Add(NewObject<UPostProcessComponent>(this)); Post->bUnbound = true; FPostProcessSettings& P = Post->Settings;
-	P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.7f; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = 0.45f; P.bOverride_FilmGrainIntensity = true; P.FilmGrainIntensity = 0.12f; P.bOverride_MotionBlurAmount = true; P.MotionBlurAmount = 0.25f; P.bOverride_AutoExposureMinBrightness = true; P.AutoExposureMinBrightness = -2.f; P.bOverride_AutoExposureMaxBrightness = true; P.AutoExposureMaxBrightness = 4.f;      // in EV100, to suit a sun of 9 lux rather than a real one of 100,000
-	 Post->RegisterComponent();
-
-	// the strand, in tiles so that what is behind the camera is not drawn
-	UMaterialInterface* Ground = Sand = UMaterialInstanceDynamic::Create(StrandAssets::Material(TEXT("M_StrandGround")), this); constexpr int32 Tiles = 6, Quads = 100;
-	for (int32 TZ = 0; TZ < Tiles; ++TZ) for (int32 TX = 0; TX < Tiles; ++TX)
-	{
-		TArray<TArray<FStrandVertex>> V; TArray<TArray<uint32>> I;
-		for (int32 L = 0; L < 3; ++L)
-		{
-			const int32 N = Quads >> (L * 2), Row = N + 1; TArray<FStrandVertex>& Out = V.AddDefaulted_GetRef(); TArray<uint32>& Idx = I.AddDefaulted_GetRef();
-			for (int32 J = 0; J <= N; ++J) for (int32 K = 0; K <= N; ++K)
-			{
-				const float X = -HalfW + (TX + float(K) / N) * FieldW / Tiles, Z = -HalfD + (TZ + float(J) / N) * FieldD / Tiles, E = 1.5f; FStrandVertex Q{}; Q.P = FVector3f(X, HeightAt(X, Z), Z); Q.N = FVector3f(HeightAt(X - E, Z) - HeightAt(X + E, Z), 2.f * E, HeightAt(X, Z - E) - HeightAt(X, Z + E)); Q.N.Normalize(); Q.UV = FVector2f(X, Z) * 0.1f; Q.Shade = 1.f; Out.Add(Q);
-			}
-			for (int32 J = 0; J < N; ++J) for (int32 K = 0; K < N; ++K) { const uint32 A = J * Row + K, B = A + 1, C = A + Row, D = C + 1; Idx.Append({A, C, B, B, C, D}); }
-		}
-		UStaticMesh* M = StrandAssets::BuildMesh(this, V, I, Ground); Keep.Add(M); Place(M, FTransform::Identity)->bUseAsOccluder = false;
-	}
-	if (UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"))) { Water = Place(Plane, FTransform(FQuat::Identity, ToUnreal(0, TideLow, 0), FVector(9000.f, 9000.f, 1.f))); Water->SetMaterial(0, StrandAssets::Material(TEXT("M_StrandWater"))); Water->SetCastShadow(false); }
-
-	// the sea-bridge: a pier every 24 m, with a span between two whole piers unless it has fallen
-	auto Prop = [this](const TCHAR* Name, const TCHAR* Set, int32 Lods)
-	{
-		TArray<FString> Files; for (int32 L = 0; L < Lods; ++L) Files.Add(FString::Printf(TEXT("%s_lod%d.smesh"), Name, L)); UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(TEXT("M_StrandProp")), this); Keep.Add(M);
-		for (const TCHAR* Kind : {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}) if (UTexture2D* T = StrandAssets::Texture(FString::Printf(TEXT("T_%s_%s"), Set, Kind))) M->SetTextureParameterValue(Kind, T);
-		UStaticMesh* Mesh = StrandAssets::LoadMesh(this, Files, M); Keep.Add(Mesh); return Mesh;
-	};
-	UStaticMesh* Pier = Prop(TEXT("bridge_pier"), TEXT("Masonry"), 3); UStaticMesh* PierBroken = Prop(TEXT("bridge_pier_broken"), TEXT("Masonry"), 3); UStaticMesh* Span = Prop(TEXT("bridge_span"), TEXT("Masonry"), 3); UStaticMesh* SpanBroken = Prop(TEXT("bridge_span_broken"), TEXT("Masonry"), 3);
-	UStaticMesh* Rubble[2] = {Prop(TEXT("rubble_a"), TEXT("Masonry"), 3), Prop(TEXT("rubble_b"), TEXT("Masonry"), 3)}; UStaticMesh* Wreck[2] = {Prop(TEXT("wreck_long"), TEXT("Timber"), 1), Prop(TEXT("wreck_ribs"), TEXT("Timber"), 1)};
-	const TSet<int32> Fallen = {-8, -7, -1, 0, 8, 9, 10, 15, 19, 20, 22}; FRandomStream R(5); const int32 K0 = FMath::CeilToInt(BridgeZ0 / BridgeStep), K1 = FMath::FloorToInt(BridgeZ1 / BridgeStep);
-	auto Turned = [](float X, float Y, float Z, float Heading) { return FTransform(FRotator(0.f, Turns(Heading), 0.f), ToUnreal(X, Y, Z)); };
-	for (int32 K = K0; K <= K1; ++K)
-	{
-		const float Z = K * BridgeStep; const bool bNext = K < K1 && !Fallen.Contains(K), bLast = K > K0 && !Fallen.Contains(K - 1);
-		if (UStaticMesh* M = bNext || bLast ? Pier : PierBroken) Place(M, Turned(0, 0, Z, 0)); if (K == K1) continue;
-		if (bNext) { if (Span) Place(Span, Turned(0, 0, Z + 12.f, 0)); }
-		else { if (SpanBroken && R.FRand() < 0.4f) Place(SpanBroken, Turned(0, 0, Z + 12.f, 0)); for (int32 Q = 0; Q < 2; ++Q) if (Rubble[Q]) { const float X = R.FRandRange(-5.f, 5.f), RZ = Z + 8.f + Q * 8.f; Place(Rubble[Q], Turned(X, HeightAt(X, RZ), RZ, R.FRand() * 6.28f)); } }
-	}
-	const float Wrecks[7][3] = {{52, 218, 0.5f}, {-48, 262, 2.2f}, {118, 300, 1.2f}, {-150, 330, 0.1f}, {330, 240, 2.6f}, {-420, 290, 1.f}, {560, 330, 0.7f}};
-	for (int32 I = 0; I < 7; ++I) if (UStaticMesh* M = Wreck[I % 2]) Place(M, Turned(Wrecks[I][0], HeightAt(Wrecks[I][0], Wrecks[I][1]), Wrecks[I][1], Wrecks[I][2]));
-}
 bool AStrandBattle::AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share)
 {
 	FStrandCrowd C; C.Rig = Rig; Keep.Add(Rig.Bones);
@@ -239,7 +183,7 @@ void AStrandBattle::Tick(float Dt)
 	for (int32 S = 0; S < 2; ++S) if (!(bRider && S == Hero().Side)) Dragons[S]->Pilot(*Sim, Dt, *Dragons[1 - S], bRider && S != Hero().Side); else if (!bPlaying) Dragons[S]->Fly(*Sim, Dt, Dragons[S]->Yaw, 0.1f, 0.5f, false, true);
 	const double S0 = FPlatformTime::Seconds();
 	{ FEars Ears; Ears.Pos = {float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}; Ears.bField = bField; Ears.Fighter = bField ? Fighter.Get() : nullptr; Ears.Riding = bRider ? Hero().Side : -1; Ears.Mine = Hero().Side; Sound.Tick(Dt, *Sim, *Dragons[0], *Dragons[1], Ears); }      // hears the events before they are cleared
-	DemoCost[7] += (FPlatformTime::Seconds() - S0) * 1000.0; ReadEvents(); MoveCamera(Dt); const double T1 = FPlatformTime::Seconds(); DrawArmies(Dt); const double T2 = FPlatformTime::Seconds(); DrawDragons(Dt); Effects.Frame(*Sim, *Dragons[0], *Dragons[1], Eye, Camera->GetForwardVector(), Dt); DemoCost[5] += (T2 - T1) * 1000.0; DemoCost[6] += (FPlatformTime::Seconds() - T2) * 1000.0; if (Water) Water->SetWorldLocation(ToUnreal(0, Sim->Tide, 0)); if (Sand) Sand->SetScalarParameterValue(TEXT("Tide"), Sim->Tide);
+	DemoCost[7] += (FPlatformTime::Seconds() - S0) * 1000.0; ReadEvents(); MoveCamera(Dt); const double T1 = FPlatformTime::Seconds(); DrawArmies(Dt); const double T2 = FPlatformTime::Seconds(); DrawDragons(Dt); Effects.Frame(*Sim, *Dragons[0], *Dragons[1], Eye, Camera->GetForwardVector(), Dt); DemoCost[5] += (T2 - T1) * 1000.0; DemoCost[6] += (FPlatformTime::Seconds() - T2) * 1000.0; Field.Frame(Sim->Tide);
 	if (bPlaying && Sim->Winner >= 0) Phase = EStrandPhase::Over;
 }
 void AStrandBattle::ReadEvents()

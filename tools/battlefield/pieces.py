@@ -167,7 +167,7 @@ def rubble(seed): s = Piece(seed); spill(s, 230, 4.4, .12, .95); r = s.r; [s.blo
 
 # ---------------------------------------------------------------- timber
 def wreck(seed, L, B, H, planked):
-    """A clinker hull settled into the sand and leaning, its near side open."""
+    """A clinker hull settled into the sand and leaning, its low side open."""
     s = Piece(seed); r = s.r; half = lambda t: B / 2 * np.maximum(0, 1 - np.abs(t) ** 2.6) ** .75; sheer = lambda t: H * (1 + .75 * np.abs(t) ** 3); o = Piece(seed + 1); pt = lambda t, k, sg: (sg * half(t) * np.sin(k * 1.5) ** .75, sheer(t) * (1 - np.cos(k * 1.42)) / .85 + .55 * abs(t) ** 6 * H, t * L / 2)
     o.bar([(0, -.05 + H * 1.0 * abs(t) ** 7, t * L / 2) for t in np.linspace(-1, 1, 21)], .3, .42, tone=.6); [o.bar([(0, H * .5, sg * L * .485), (0, H * 1.3, sg * L * .515), (0, H * 2.25, sg * L * .55)], .26, .36, jag=(0, .4), tone=.7) for sg in (-1, 1)]
     for i, t in enumerate(np.linspace(-.9, .9, int(L / .62))):
@@ -183,7 +183,7 @@ def wreck(seed, L, B, H, planked):
                     t = t2 + .003
         for t in (-.45, .05, .4): w = half(t); o.bar([(-w * .9, H * .82, t * L / 2), (w * .9, H * .82, t * L / 2)], .2, .22, jag=(.3, 0), tone=.7)
         o.bar([(0, .1, .8), (.35, 2.6, 1.0), (.9, 5.8, 1.4)], .4, .4, square=2, sides=14, jag=(0, .8), taper=(1, .8), tone=.75); o.bar([(3.4, .1, -3.), (4.2, .25, 1.4), (4.7, .1, 4.6)], .27, .27, square=2, sides=12, jag=(.7, .3), tone=.8)
-    s.join(o, turn((0, 0, 1), -.27) @ turn((1, 0, 0), .045), (0, -.42, 0)); [s.bar([(r.uniform(-B, B), .03, z), (r.uniform(-B, B), .06, z + r.uniform(-1.6, 1.6))], .05, .22, up=(1, .2, 0), jag=(.3, .3), rough=.008) for z in r.uniform(-L * .5, L * .5, 14)]; return s
+    s.join(o, turn((0, 0, 1), .24) @ turn((1, 0, 0), .045), (0, -.42, 0)); [s.bar([(r.uniform(-B, B), .03, z), (r.uniform(-B, B), .06, z + r.uniform(-1.6, 1.6))], .05, .22, up=(1, .2, 0), jag=(.3, .3), rough=.008) for z in r.uniform(-L * .5, L * .5, 14)]; return s
 def stakes():
     s = Piece(31); r = s.r; z = -7.8
     while z < 7.8: a = r.normal(.0, .16); l = r.uniform(2.3, 3.1); g = .86 + r.normal(0, .1); b = A(0, -.4, z); e = b + l * A(-np.cos(g), np.sin(g), np.sin(a) * .5); d = r.uniform(.13, .19); s.bar([b, b + (e - b) * .87], d, d, square=2, sides=12, tone=r.uniform(.7, 1.15), rough=.014); s.bar([b + (e - b) * .865, e], d, d, square=2, sides=12, taper=(1, .06), tone=r.uniform(1.5, 1.9), rough=.006); z += r.uniform(.42, .72)
