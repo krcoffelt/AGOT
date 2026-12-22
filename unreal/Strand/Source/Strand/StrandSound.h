@@ -13,7 +13,8 @@ public:
 	void Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& Keep);      // Keep holds what is made here against garbage collection
 	void Reset() { Scape.Reset(); Waiting.Reset(); }                     // a new battle
 	void Hold(bool bHeld);                                               // stops the battle's sound while paused, and lets the music go on
-	void Tick(float Dt, const Strand::FBattle& Battle, const Strand::FDragon& Pale, const Strand::FDragon& Rust, const Strand::FEars& Ears);
+	void Tick(float Dt, const Strand::FBattle& Battle, const Strand::FDragons& Dragons, const Strand::FEars& Ears);
+	void Happens(Strand::EScene Scene, const Strand::FVec& At) { Scape.Happens(Scene, At); }
 	void SetVolume(Strand::EBus Bus, float Volume) { Volumes[int32(Bus)] = FMath::Clamp(Volume, 0.f, 1.f); }      // for a settings screen: 0 to 1
 	float GetVolume(Strand::EBus Bus) const { return Volumes[int32(Bus)]; }
 	float Master = 1.f;
