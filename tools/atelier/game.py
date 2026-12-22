@@ -8,6 +8,14 @@ G=dict(head=('',['head'],16000),helm=('coif,helm',['leaf','band','bead','brow','
  legs=('legs,boots',['hose','greave','grim','gst','knee','krim','boot','sole','bst','buckle','bar','prong','loop','stitch'],16000), cloth=('cuirass,cowl,cloak',['cowl','cloak','badge','lan'],14000), arm2=('sword,shield',['blade','guard','grip','pommel','ferr','grbar','board','rim','boss','rv_boss','stitch'],9000))
 # the Harrow Levy: same names with an l_ in front
 G.update(l_eyes=('',['eye_in'],900),l_head=('',['head'],16000),l_hat=('hood,hat',['hat','rv_','chin'],6500),l_hood=('hood,mantle',['hood','mantle','stitch'],9000),l_coat=('coat',['coat','gamb_sl','cuff','stitch'],19000),l_tab=('tabard,girdle',['tab','furrow','belt','buckle','bar','prong','loop','purse','knife','stitch'],14000),l_limbs=('gloves,wraps,boots',['glove','hose','band','garter','boot','sole','bst','buckle','bar','prong','loop','stitch'],18000))
+G.update(l_cap=('cap',['lcap','stitch'],2600),t_helm=('coif,tallhelm',['tallhelm','hrim','hband','hflame','rv_'],8000),t_coat=('surcoat,sbelt',['surcoat','sbind','belt','buckle','bar','prong','loop','rv_belt','stitch'],15000),t_arms=G['arms'],t_legs=G['legs'],
+ r_helm=(G['helm'][0],G['helm'][1]+['patch'],9500),r_arms=G['arms'],r_legs=G['legs'])
+def kit(g):
+    from head import FACE
+    if g.startswith('l_'): import levy; return levy.Levy(levy.FARMER)
+    if g.startswith('t_'): from hightower import Tower; return Tower(FACE)
+    if g.startswith('r_'): from riverman import River; return River(FACE)
+    return Full(FACE)
 def keep(lo,g,names,d):
     me=lo.data; pt=np.empty(len(me.vertices),np.int32); me.attributes['part'].data.foreach_get('value',pt)
     np.savez_compressed(f'/tmp/w/at/{d}/{g}.npz',v=np.array([v.co[:] for v in me.vertices]),f=np.array([l.vertex_index for l in me.loops]),n=np.array([p.loop_total for p in me.polygons]),uv=np.array([u.uv[:] for u in me.uv_layers[0].data]),part=pt,names=np.array(names))
@@ -17,7 +25,7 @@ def turn(me,go=True):
     n=len(me.polygons); c=np.empty(n*3,np.float32); me.polygons.foreach_get('center',c); c=c.reshape(-1,3); m=np.empty(n*3,np.float32); me.polygons.foreach_get('normal',m); a=np.empty(n,np.float32); me.polygons.foreach_get('area',a)
     if (a*((c-c.mean(0))*m.reshape(-1,3)).sum(1)).sum()<0: me.flip_normals()
 def baked(g,size):
-    parts,pre,tris=G[g]; sc=reset(); pose(); from head import FACE; LV=g.startswith('l_'); g0=g; k=Full(FACE) if not LV else __import__('levy').Levy(__import__('levy').FARMER); g=g[2:] if g in('l_eyes','l_head') else g; [getattr(k,p)() for p in parts.split(',') if p]; k.flush(); __import__('head').build(3 if g=='head' else 2,.02,recipe=k.b.recipe if 0 else (__import__('levy').FARMER if LV else FACE),collar=1.50) if g in('head','eyes') else 0; C=bpy.context; dg=C.evaluated_depsgraph_get(); hi=[o for o in list(sc.collection.objects) if o.type=='MESH' and any(o.name.startswith(p) for p in pre) and not o.hide_render and not o.name.startswith('collider')]; t=time.time()
+    parts,pre,tris=G[g]; sc=reset(); pose(); from head import FACE; LV=g.startswith('l_'); g0=g; k=kit(g); g=g[2:] if g in('l_eyes','l_head') else g; [getattr(k,p)() for p in parts.split(',') if p]; k.flush(); __import__('head').build(3 if g=='head' else 2,.02,recipe=k.b.recipe if 0 else (__import__('levy').FARMER if LV else FACE),collar=1.50) if g in('head','eyes') else 0; C=bpy.context; dg=C.evaluated_depsgraph_get(); hi=[o for o in list(sc.collection.objects) if o.type=='MESH' and any(o.name.startswith(p) for p in pre) and not o.hide_render and not o.name.startswith('collider')]; t=time.time()
     # realise the copies so the bake can see rings, rivets and stitches
     H=[]; low=[]
     for o in hi:
@@ -29,6 +37,7 @@ def baked(g,size):
         me=bpy.data.meshes.new_from_object(o.evaluated_get(dg)); h=bpy.data.objects.new('H_'+o.name,me); sc.collection.objects.link(h); H.append(h); inst=any(m.type=='NODES' for m in o.modifiers); turn(me,not inst)
         if not inst and not o.name.startswith(('stitch','bead','loop','bar','prong')): low.append((o,h,len(me.polygons)))
         o.hide_render=True
+    if hasattr(k,'dent'): k.dent(g[2:],H)
     sheets=[]
     if g in('mail','coif'):
         U,V=np.meshgrid(np.linspace(0,1,120 if g=='coif' else 72,endpoint=False),np.linspace(0,1,50 if g=='coif' else 36)); 

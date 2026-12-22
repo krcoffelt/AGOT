@@ -3,7 +3,7 @@ from pv import *
 import json
 def setup():
     reset(); sc=bpy.context.scene; sc.unit_settings.system='METRIC'; sc.unit_settings.scale_length=.01; sc.render.fps=30
-    ad=bpy.data.armatures.new('Person'); ao=bpy.data.objects.new('Person',ad); sc.collection.objects.link(ao); bpy.context.view_layer.objects.active=ao; ao.select_set(True); bpy.ops.object.mode_set(mode='EDIT'); H=B(POS)*100
+    ad=bpy.data.armatures.new('Armature'); ao=bpy.data.objects.new('Armature',ad); sc.collection.objects.link(ao); bpy.context.view_layer.objects.active=ao; ao.select_set(True); bpy.ops.object.mode_set(mode='EDIT'); H=B(POS)*100
     for i,n in enumerate(NAME): e=ad.edit_bones.new(n); e.head=H[i]; e.tail=H[i]+np.array([0,5.,0]); e.roll=0; e.use_deform=True; e.parent=ad.edit_bones[PAR[i]] if PAR[i]>=0 else None
     bpy.ops.object.mode_set(mode='OBJECT'); return sc,ao
 M3=np.array([B(A(1.,0,0)),B(A(0,1.,0)),B(A(0,0,1.))]).T                    # game -> blender axes
