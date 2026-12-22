@@ -50,7 +50,7 @@ SOFT = 'float Soft = saturate((Behind - Depth) / max(15, Show.z * 22) + Bias) * 
 # heat to light. The tints are EFire in Core/StrandFx.h, with the same colours: change both together. 0 cobalt (Tessarion), 1 burning wood, 2 silver-blue (Silverwing), 3 red and gold (Vermithor)
 FLAME = '''
 struct FFlame { float3 Of(float E, float Tint) { float A = max(0, E - 0.25), B = max(0, E - 0.7); float3 L = float3(0.02, 0.11, 1), M = float3(0.08, 0.36, 1), H = float3(0.42, 0.70, 1);
-if (Tint > 2.5) { L = float3(1, 0.09, 0.012); M = float3(1, 0.40, 0.04); H = float3(1, 0.80, 0.24); } else if (Tint > 1.5) { L = float3(0.17, 0.34, 0.72); M = float3(0.52, 0.74, 1); H = float3(0.88, 0.95, 1); } else if (Tint > 0.5) { L = float3(1, 0.20, 0.025); M = float3(1, 0.50, 0.08); H = float3(1, 0.72, 0.28); }
+if (Tint > 2.5) { L = float3(1, 0.09, 0.012); M = float3(1, 0.40, 0.04); H = float3(1, 0.80, 0.24); } else if (Tint > 1.5) { L = float3(0.10, 0.29, 0.86); M = float3(0.36, 0.64, 1); H = float3(0.85, 0.94, 1); } else if (Tint > 0.5) { L = float3(1, 0.20, 0.025); M = float3(1, 0.50, 0.08); H = float3(1, 0.72, 0.28); }
 return L * E * 1.9 + M * A * 2.4 + H * B * 1.8; } }; FFlame Flame;
 '''
 FIRE = SHEET + FLAME + SOFT.replace('Bias', '(Look > 3.5 ? 0.6 : 0.15)').join(['float Look = round(fmod(Kind.z + 0.25, 100) - 0.25);', '''
