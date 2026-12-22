@@ -2,7 +2,7 @@
 
   python bake.py <group> <size> <out folder> [only the layout: --layout]
 
-Writes T_<group>_BaseColor / _Normal (DirectX) / _ORM, and <item>_<version>_lod<0-3>.fbx plus a .json describing them.
+Writes T_<group>_BaseColor / _Normal (DirectX) / _ORM, for shields _Paint (where a house's arms show), and <item>_<version>_lod<0-3>.fbx plus a .json describing them.
 """
 import json, os, re, sys, time
 import bpy
@@ -18,6 +18,7 @@ GROUPS = dict(
     WardenShields=[('warden_round', q) for q in range(4)] + [('warden_kite', q) for q in range(4)],
     LevyShields=[('levy_round', q) for q in range(4)] + [('levy_board', q) for q in range(4)])
 
+TALL = ('warden_kite', 'levy_board')
 
 def tile(name): return re.sub(r'^a\d+_', 'a_', re.sub(r'_under$|(?<=boss_nail)\d+|(?<=straw)\d+(?=$|_)|(?<=loop)\d+|(?<=tie)\d+|(?<=vane)\d+', '', name))     # small repeated parts share one place in the texture
 def built(item, v, level): F = Forge(level); arms.ITEMS[item][0](F, v); return [p for p in F.parts if p['name'] != 'cloth']
@@ -40,7 +41,7 @@ def placed(parts, item, v, place):
     for p in parts:
         key = (item, v, tile(p['name']))
         if key not in place: raise SystemExit(f'{key} exists only at a lighter level')
-        x, y, w, h, up = place[key]; u = p['uv']; u = np.c_[u[:, 1], 1 - u[:, 0]] if up else u; out.append(dict(p, uv=u * [w, h] + [x, y]))
+        x, y, w, h, up = place[key]; u = p['uv']; u = np.c_[u[:, 1], 1 - u[:, 0]] if up else u; more = dict(uv2=p['uv'] * .996 + .002 + [item in TALL, 0]) if p['name'] == 'front' else {}; out.append(dict(p, uv=u * [w, h] + [x, y], **more))      # a shield's face also carries where the arms go: 0..1 across, and 1..2 on the tall shapes
     return out
 def game_mesh(parts, name):
     """joined and cut into triangles, so that baking and Unreal agree on every normal"""
@@ -60,7 +61,7 @@ def bake(group, size, out):
     target = bpy.data.materials.new('bake'); target.use_nodes = True; node = target.node_tree.nodes.new('ShaderNodeTexImage'); target.node_tree.nodes.active = node
     clay = bpy.data.materials.new('clay'); clay.use_nodes = True; hi, once = [], []
     for spot, q in enumerate(todo):                                     # every item stands in its own place, so that one pass can cover the whole group
-        F = Forge(-1); arms.ITEMS[q[0]][0](F, q[1]); F.parts = [p for p in F.parts if p['name'] != 'cloth']; objects = F.objects(store.surfaces(*q)); by = A(spot * 4., 0, 0); seen = set()
+        F = Forge(-1); arms.ITEMS[q[0]][0](F, q[1]); F.parts = [p for p in F.parts if p['name'] != 'cloth']; objects = F.objects(store.surfaces(*q, blank=True)); by = A(spot * 4., 0, 0); seen = set()
         for h in objects: h.location = to_blender(by); hi.append(h)
         for p in placed(low[q], *q, place):
             if tile(p['name']) not in seen: seen.add(tile(p['name'])); once.append(dict(p, v=p['v'] + by))
@@ -69,7 +70,7 @@ def bake(group, size, out):
     def run(n, kind, spp): node.image = images[n]; s.cycles.samples = spp; t1 = time.time(); bpy.ops.object.bake(type=kind, use_selected_to_active=True, cage_extrusion=.006, max_ray_distance=.014, margin=4 if wide[n] == size else 2, use_clear=False); print('baked', n, round(time.time() - t1), 'seconds', flush=True)
     own = [h.data.materials[0] for h in hi]; mats = set(own); wear = lambda n: [setattr(x, 'samples', n) for m in mats for x in m.node_tree.nodes if x.type in ('BEVEL', 'AMBIENT_OCCLUSION')]
     cut = without_wear(mats); run('N', 'NORMAL', 2); [k.links.new(x, y) for k, x, y in cut]; [h.data.materials.__setitem__(0, clay) for h in hi]; run('AO', 'AO', 20); [h.data.materials.__setitem__(0, m) for h, m in zip(hi, own)]; wear(3)      # shade needs only the shapes, so plain clay saves most of the time
-    for n in ('C', 'RM'):                                               # roughness and metal share one pass, as red and green
+    for n in ('C', 'RM'):                                               # roughness, metal and where the paint survives share one pass, as red, green and blue
         undo = []
         for m in mats:
             k = m.node_tree; b = next((x for x in k.nodes if x.type == 'BSDF_PRINCIPLED'), None); o = next(x for x in k.nodes if x.type == 'OUTPUT_MATERIAL')
@@ -79,7 +80,7 @@ def bake(group, size, out):
                 if i.is_linked: k.links.new(i.links[0].from_socket, to)
                 else: to.default_value = tuple(i.default_value) if to.type == 'RGBA' else i.default_value
             if n == 'C': feed(b.inputs['Base Color'], e.inputs[0])
-            else: c = k.nodes.new('ShaderNodeCombineColor'); new.append(c); feed(b.inputs['Roughness'], c.inputs[0]); feed(b.inputs['Metallic'], c.inputs[1]); k.links.new(c.outputs[0], e.inputs[0])
+            else: c = k.nodes.new('ShaderNodeCombineColor'); new.append(c); feed(b.inputs['Roughness'], c.inputs[0]); feed(b.inputs['Metallic'], c.inputs[1]); [k.links.new(x.outputs[0], c.inputs[2]) for x in k.nodes if x.label == 'paint']; k.links.new(c.outputs[0], e.inputs[0])
             k.links.new(e.outputs[0], o.inputs[0]); undo.append((k, was, o, new))
         run(n, 'EMIT', 2 if n == 'C' else 3)
         for k, was, o, new in undo: k.links.new(was, o.inputs[0]); [k.nodes.remove(e) for e in new]
@@ -87,6 +88,7 @@ def bake(group, size, out):
     for n, im in images.items(): q = wide[n]; a = np.empty(q * q * 4, np.float32); im.pixels.foreach_get(a); px[n] = a.reshape(q, q, 4)[::-1, :, :3]
     save = lambda a, n: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{out}/Textures/T_{group}_{n}.png')
     save(px['C'], 'BaseColor'); save(np.stack([px['N'][..., 0], 1 - px['N'][..., 1], px['N'][..., 2]], -1), 'Normal'); save(np.stack([gaussian_filter(px['AO'][..., 0], .7), px['RM'][..., 0], px['RM'][..., 1]], -1), 'ORM')
+    if group.endswith('Shields') or group == 'HeroArms': save(px['RM'][..., [2, 2, 2]], 'Paint')
 def without_wear(mats):
     """unplug the slow edge and crevice finders while the bumps are baked: they hardly touch them. Returns what to plug back"""
     cut = []
