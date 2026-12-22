@@ -21,14 +21,14 @@ float WaterAt(float X, float Z, float Tide);      // the water's surface: the ti
 
 float GroundWet(float X, float Z, float Tide);      // 0 dry to 1 standing water
 
-struct FGroundMix { float Mud, Turf, Shingle, Rock, Churn; };      // what the ground is made of, each 0 to 1. The rest is sand. Churn: how trampled it is
+struct FGroundMix { float Mud, Turf, Shingle, Rock, Churn, Burnt; };      // what the ground is made of, each 0 to 1. The rest is sand. Churn: how trampled it is. Burnt: how scorched
 FGroundMix GroundMix(float X, float Z);
 
 bool PierExists(int K);
 bool PierPush(float& X, float& Z, float Radius);      // true when the point was inside a pier or a solid thing and has been moved out
 
 // solid things on the field that men walk around, other than the bridge's piers. A box turned by Yaw; the drawn field puts a model on each
-enum class ESolid : unsigned char { Tower, Wall, WreckLong, WreckRibs, Rock, Engine, Wagon, Stakes };
+enum class ESolid : unsigned char { Tower, Wall, WreckLong, WreckRibs, Rock, Engine, Wagon, Stakes, Reef };
 struct FSolid { ESolid Kind; float X, Z, HalfX, HalfZ, Yaw, Size; };
 const std::vector<FSolid>& Solids();
 bool Clear(float& X, float& Z, float Radius);

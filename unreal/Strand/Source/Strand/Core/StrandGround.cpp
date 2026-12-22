@@ -190,7 +190,7 @@ FGroundMix GroundMix(float X, float Z)
 	const float High = std::max(Smooth(-430.f, -500.f, Z + (N - 0.5f) * 90.f), Smooth(900.f, 960.f, std::fabs(X)) * Smooth(420.f, 320.f, Z)), Top = std::max(Marsh(X, Z) * Smooth(0.1f, 0.45f, Rise + (F - 0.5f) * 0.4f), Smooth(3.f, 5.5f, Mound(X, Z) + (N - 0.5f) * 3.f));
 	G.Turf = std::max(High * Smooth(0.3f, 0.5f, N * 0.6f + F * 0.4f), Top) * (1.f - Smooth(0.5f, 0.85f, Steep)) * (1.f - Burnt);
 	// two armies have crossed the middle of the field all morning
-	G.Churn = std::max(Smooth(340.f, 150.f, std::fabs(X)) * Smooth(-400.f, -300.f, Z) * Smooth(430.f, 330.f, Z) * Smooth(0.3f, 0.52f, N), Burnt); G.Turf *= 1.f - 0.65f * G.Churn;
+	G.Churn = std::max(Smooth(340.f, 150.f, std::fabs(X)) * Smooth(-400.f, -300.f, Z) * Smooth(430.f, 330.f, Z) * Smooth(0.3f, 0.52f, N), Burnt); G.Burnt = Burnt; G.Turf *= 1.f - 0.65f * G.Churn;
 	G.Mud = std::max({G.Churn, Smooth(-0.15f, -0.7f, Rise) * Smooth(450.f, 250.f, Z), Smooth(0.25f, 0.45f, Steep) * Smooth(-420.f, -380.f, Z) * Smooth(300.f, 200.f, Z)}) * (1.f - G.Rock);
 	G.Shingle = std::max(Smooth(0.45f, 1.1f, Causeway(X, Z)), Smooth(0.56f, 0.68f, Fbm(X * 0.02f + 70.f, Z * 0.035f, 3)) * Smooth(60.f, 160.f, Z)) * (1.f - G.Turf) * (1.f - G.Rock) * (1.f - 0.6f * G.Churn);
 	return G;
