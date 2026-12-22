@@ -81,6 +81,8 @@ class Scalp:
         w = rng.normal(0, 1, (n, 3)); ph = rng.uniform(0, 6.28, (n, 1)); q += (w[:, None] * np.sin(ph + t[..., 0] * 7)[..., None]) * .0011 * rise[..., None] * tight
         # neighbours cling into locks
         c = rng.choice(n, max(1, n // 45), False); own = c[cKDTree(p[c]).query(p)[1]]; cl = (t ** .8) * rng.uniform(.25, .80, (n, 1, 1)) * (1 - tail[..., None]); q = q * (1 - cl) + (q[own] + (rng.normal(0, .0011, (n, 3)))[:, None]) * cl
+        # and locks part from each other: each sits a little higher, lower or to one side of the next
+        g2 = rng.choice(n, max(1, n // 260), False); lock = cKDTree(p[g2]).query(p)[1]; high, slip = rng.normal(0, 1, len(g2))[lock][:, None], rng.normal(0, 1, len(g2))[lock][:, None]; swell = (np.sin(np.pi * np.clip(t[..., 0] * 1.15, 0, 1)) * tight ** .5); q = q + d * (swell * high * body * .16)[..., None] + side[:, None] * (swell * slip * .0032)[..., None]; q += (q[g2[lock]] - q) * (.38 * swell)[..., None]
         q[:, 0] = p - d0 * .0008; return q
 
 

@@ -153,7 +153,9 @@ class Gear(Full):
     def clear_of_plate(s, P, off=.064):
         """Lift draped cloth off the collar, back plate, hoops and mail wherever it sank in, and carry the folds along."""
         x, y, z = P[..., 0], P[..., 1], P[..., 2]; t = np.arctan2(x, z); r = np.hypot(x, z); body = bil(s.ys, s.R, np.clip(y, .93, 1.45), t % (2 * np.pi)) + off + .022 * sstep(1.12, 1.0, y) + np.maximum(.93 - y, 0) * .17; need = np.maximum(body * (y < 1.45), np.interp(y, [1.36, 1.41, 1.455, 1.50, 1.52], [0, .196, .190, .152, .122])); need = np.maximum.accumulate(need * (z < 0), 0)      # it hangs from its widest point and never tucks in below
-        push = np.where(z < 0, np.maximum(need - r, 0), 0) * sstep(.52, .72, y); push = np.maximum(push, gaussian_filter(push, (6, 5))); push[0] *= .5; lane = np.arange(P.shape[1]) / P.shape[1]; fold = .5 + .5 * np.sin(lane * 62 + 2.2 * np.sin(lane * 17)); push = push + .020 * fold * sstep(1.42, 1.0, y) * sstep(0, .03, push); return P + np.stack([np.sin(t), 0 * t, np.cos(t)], -1) * push[..., None]
+        push = np.where(z < 0, np.maximum(need - r, 0), 0) * sstep(.52, .72, y); push = np.maximum(push, gaussian_filter(push, (6, 5))); push[0] *= .5; lane = np.arange(P.shape[1]) / P.shape[1]; fold = .5 + .5 * np.sin(lane * 62 + 2.2 * np.sin(lane * 17)); P = P + np.stack([np.sin(t), 0 * t, np.cos(t)], -1) * push[..., None]
+        # from the shoulder blades down it is a curtain, folded, not a second skin
+        deep = np.interp(y, [.25, .60, .95, 1.25, 1.38, 1.45], [.345, .320, .290, .245, .200, .10]) + (.034 * fold ** 1.3 - .010) * sstep(1.42, .95, y); k = .02; P[..., 2] = -k * np.log(np.exp(-P[..., 2] / k) + np.exp(deep / k)); return P
 
     def draped_cloak(s, mat, L=1.32, collar=None, top=None):
         """Heavy cloak hung behind the shoulder plates from two badges."""
