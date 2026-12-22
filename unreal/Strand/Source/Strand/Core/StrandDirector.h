@@ -15,13 +15,13 @@ enum class ELine : uint8_t { None, Place, Hero, Horn, Won, Lost, Dragons, Contac
 struct FView { FVec Eye, Look{0, 0, 1}; float Fov = 62.f; };      // Look is a direction, Fov is in degrees across
 
 // what the director needs to know about the player
-struct FPlayerView { FVec Pos; float Yaw = 0; int Side = 0; bool bRider = false; FView Play; };      // Play: where the camera would be if there were no scene
+struct FPlayerView { FVec Pos; float Yaw = 0; int Side = 0; bool bRider = false, bDown = false; FView Play; };      // Play: where the camera would be if there were no scene
 
 class FDirector
 {
 public:
 	void Reset();
-	void Open();                         // the scene before the horn
+	void Open(bool bShort = false);      // the scene before the horn. Short: only the player and the horn, for another try
 	void Skip();                         // leaves the opening at once, or ends the last scene
 	void Update(float Dt, const FBattle& B, const FDragon& Pale, const FDragon& Rust, const FPlayerView& Me);      // Dt in real seconds. Call it after the battle is stepped and before its events are cleared; Holding and Slow then apply to the next frame
 
@@ -36,6 +36,7 @@ public:
 	float Dark = 0.f;                    // 1 is a black screen
 	float Widen = 0.f, Jolt = 0.f;       // during a moment: degrees to add to the player's view, and shake
 	float Lights = 0.f;                  // the lamps or torches of the last view, 0 to 1 along their row
+	float Dusk = 0.f;                    // evening for the last view
 	int LightsOf = -1;                   // whose: 0 lamps along the bridge, 1 torches on the old causeway
 	FView View;
 	ELine Line = ELine::None; float LineAge = 0;

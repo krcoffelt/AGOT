@@ -7,6 +7,7 @@
 #include "StrandField.h"
 #include "StrandEffects.h"
 #include "StrandSound.h"
+#include "StrandStory.h"
 #include "StrandTroupe.h"
 #include "StrandBattle.generated.h"
 
@@ -48,6 +49,7 @@ public:
 	TUniquePtr<Strand::FBattle> Sim; TUniquePtr<Strand::FFighter> Fighter; TUniquePtr<Strand::FDragon> Dragons[2];
 	const Strand::FHero& Hero() const { return Strand::Heroes[HeroIndex]; }
 	FStrandSound Sound;
+	FStrandStory Story;      // the opening, the big moments and the last scene
 	bool IsDemo() const { return bDemo; }
 	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }
 
@@ -65,6 +67,7 @@ private:
 	void DrawArmies(float Dt);
 	void DrawDragons(float Dt);
 	void MoveCamera(float Dt);
+	void TellStory(float Real);
 	bool AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share);
 	void ShowSoldier(int32 Crowd, int32 Lod, const FVector& At, float Yaw, float RowA, float RowB, float Blend, float Seed, float Hurt);
 
@@ -74,6 +77,6 @@ private:
 	FStrandRig DragonRigs[2]; FStrandPool DragonPools[2][2], FlagPool;
 	FStrandEffects Effects;      // fire, sparks, blood, arrows, mud and dust
 	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[2] = {0, 0}, DragonBlend[2] = {0, 0}; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false;
-	FVector Eye = FVector::ZeroVector;
+	FVector Eye = FVector::ZeroVector; Strand::FView PlayView;
 	void Demo(float Dt); bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames; double DemoCost[8] = {}; bool bDemoProfiled = false;      // unattended runs, see Demo()
 };

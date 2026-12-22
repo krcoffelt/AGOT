@@ -18,7 +18,7 @@ FView Dunes(float D, float T) { return Aimed(Mix(OnGround(D * -78.f, -436.f, 36.
 }
 
 void FDirector::Reset() { *this = FDirector(); }
-void FDirector::Open() { Reset(); Scene = EScene::Opening; Bars = 1.f; Dark = 1.f; }
+void FDirector::Open(bool bShort) { Reset(); Scene = EScene::Opening; Clock = bShort ? 20.f : 0.f; Bars = 1.f; Dark = bShort ? 0.f : 1.f; }
 void FDirector::Skip()
 {
 	if (Scene == EScene::Opening) { bHorn = Clock < HornAt; Scene = EScene::None; Clock = 0; Shot = -1; bCut = true; Line = ELine::None; }
@@ -35,7 +35,8 @@ FVec FDirector::Light(int Of, int I)
 void FDirector::Update(float Dt, const FBattle& B, const FDragon& Pale, const FDragon& Rust, const FPlayerView& Me)
 {
 	const FDragon* const D[2] = {&Pale, &Rust}; const bool bSkipped = bCut && Scene == EScene::None; bMoment = bCut = false; if (!bSkipped) bHorn = false; LineAge += Dt;
-	if (B.Winner >= 0 && Scene == EScene::None && !bOver) { Scene = B.Winner == Me.Side ? EScene::Won : EScene::Lost; Clock = 0; Shot = -1; Stand = Me.Pos; StandYaw = Me.Yaw; Widen = Jolt = 0; }
+	if (B.Winner >= 0 && Scene == EScene::None && !bOver) { Scene = B.Winner == Me.Side ? EScene::Won : EScene::Lost; Clock = !Me.bDown ? 0.f : Scene == EScene::Won ? 4.f : 5.f;      // there is no one to look at if the player has just fallen
+		 Shot = -1; Stand = Me.Pos; StandYaw = Me.Yaw; Widen = Jolt = 0; }
 	if (Scene == EScene::None) { Slow = 1.f; Dark = 0.f; Bars = std::max(0.f, Bars - Dt * 1.4f); Watch(Dt, B, D, Me); return; }
 	const float Was = Clock; Clock += Dt;
 	if (Scene == EScene::Opening)
@@ -88,7 +89,7 @@ void FDirector::Closing(const FBattle& B, const FPlayerView& Me)
 			float Z = 120.f; while (Z < 540.f && HeightAt(D * 24.f, Z) > B.Tide - 0.5f) Z += 4.f; const float T = (Clock - 5.f) / 5.f; View = Aimed({D * 24.f, B.Tide + 0.55f, Z + T * 3.f}, {D * 52.f, B.Tide + 1.4f, Z + 104.f}, 50.f);
 		}
 	}
-	else { Shot = 2; Slow = 1.f; const float T = (Clock - 10.f) / 6.f; View = Dunes(D, 1.f - 0.6f * Ease(T)); Lights = std::clamp(T * 1.25f, 0.f, 1.f); }
+	else { Shot = 2; Slow = 1.f; const float T = (Clock - 10.f) / 6.f; View = Dunes(D, 1.f - 0.6f * Ease(T)); Lights = std::clamp(T * 1.25f, 0.f, 1.f); Dusk = 1.f; }
 	Dark = std::max(0.f, 1.f - std::fabs(Clock - 10.f) / 0.45f); if (Clock >= ClosingEnds) bOver = true;
 	bCut = Shot != Was; if (bCut && Shot != 1) Say(Shot == 2 ? (bWon ? ELine::Won : ELine::Lost) : ELine::None);
 	Settle(View, B.Tide);

@@ -30,6 +30,12 @@ int main()
 		CHECK(Q.Scene == EScene::None && Cuts == 4 && Horns == 1 && std::fabs(Held - FDirector::HornAt) < 0.1f && B.Time > 3.f);
 	}
 	{ FDirector Q; Q.Open(); FBattle B(1, 0.1f); FDragon D[2] = {FDragon(0), FDragon(1)}; for (int I = 0; I < 90; ++I) Q.Update(Dt, B, D[0], D[1], Seen(nullptr, D, 0)); Q.Skip(); CHECK(Q.bHorn && !Q.Holding() && !Q.HasCamera()); Q.Update(Dt, B, D[0], D[1], Seen(nullptr, D, 0)); CHECK(Q.bHorn); Q.Update(Dt, B, D[0], D[1], Seen(nullptr, D, 0)); CHECK(!Q.bHorn); }
+	for (int Case = 0; Case < 8; ++Case)
+	{      // each ending, for either side, on foot, in the air and with the player down
+		const int Side = Case & 1; const bool bWon = Case & 2, bDown = Case >= 4; FBattle B(2, 0.15f); FDragon D[2] = {FDragon(0), FDragon(1)}; FFighter F(B, Heroes[size_t(Side) * 4]); FDirector Q; for (int I = 0; I < 60 * 60; ++I) { B.Step(Dt); B.Events.clear(); }
+		B.Winner = bWon ? Side : 1 - Side; B.WonAt = B.Time; FView Last; bool bHad = false; float For = 0; while (!Q.bOver && For < 40.f) { B.Step(Dt * Q.Slow); FPlayerView Me = Seen(bDown || (Case & 3) != 3 ? &F : nullptr, D, Side); Me.bDown = bDown; Q.Update(Dt, B, D[0], D[1], Me); B.Events.clear(); Sane(Q, B, Last, bHad, Dt); For += Dt; }
+		CHECK(Q.bOver && Q.Scene == (bWon ? EScene::Won : EScene::Lost) && Q.Lights == 1.f && Q.LightsOf == B.Winner && For > (bDown ? 10.f : 15.9f) && For < 16.2f);
+	}
 	for (int Side = 0; Side < 2; ++Side)
 	{
 		FBattle B(5, 0.3f); FDragon D[2] = {FDragon(0), FDragon(1)}; FFighter F(B, Heroes[size_t(Side) * 4]); FDirector Q; int Count[4] = {}; FView Last; bool bHad = false; float Longest = 0, SlowFor = 0;
