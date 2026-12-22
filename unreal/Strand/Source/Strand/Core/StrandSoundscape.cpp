@@ -6,27 +6,34 @@ namespace
 {
 constexpr float SoundSpeed = 343.f, Near = 45.f;      // beyond Near, single soldiers are part of the crowd's own sound
 constexpr float Pi = 3.1415927f, Level = 0.4f, OwnLevel = 0.42f;      // single sounds are recorded at full scale; this leaves room for dozens at once
+constexpr float WallX = -330.f, RiverZ = 330.f, FordX = 30.f;      // the town's wall, the middle of the Mander and its ford, as TEAM.md has them
+const FVec Belfry{-450.f, 24.f, -70.f}, GateAt{WallX, 3.f, 0.f};
+ESound Voice(ESound First, int Which) { return ESound(int(First) + Which); }
 float Dist(const FVec& A, const FVec& B) { return (A - B).Length(); }
 }
 
 const std::array<FSoundInfo, size_t(ESound::Count)> SoundInfo{{
 	{"clash", 8, 0.75f, 3, 90, EBus::Effects, 2, 4}, {"clash_heavy", 6, 0.85f, 4, 120, EBus::Effects, 1, 1.5f}, {"shield", 8, 0.8f, 3, 80, EBus::Effects, 2, 3.5f}, {"armor", 8, 0.7f, 3, 70, EBus::Effects, 2, 3}, {"flesh", 6, 0.7f, 2, 35, EBus::Effects, 2, 1.5f},
 	{"swing", 6, 0.35f, 2, 25, EBus::Effects, 1, 1.5f}, {"swing_heavy", 4, 0.45f, 2, 30, EBus::Effects, 1, 1}, {"fall", 6, 0.6f, 3, 50, EBus::Effects, 2, 1.5f}, {"mail", 8, 0.22f, 2, 18, EBus::Effects, 1, 2},
-	{"bow", 6, 0.45f, 5, 85, EBus::Effects, 4, 6}, {"arrow_by", 6, 0.6f, 2, 20, EBus::Effects, 2, 2}, {"arrow_sand", 5, 0.5f, 2, 40, EBus::Effects, 3, 3}, {"arrow_wood", 6, 0.6f, 2, 50, EBus::Effects, 3, 2.5f},
-	{"step_sand", 8, 0.3f, 2, 28, EBus::Effects, 2, 5}, {"step_mud", 8, 0.32f, 2, 28, EBus::Effects, 2, 5}, {"step_water", 8, 0.35f, 2, 35, EBus::Effects, 2, 5}, {"shout", 16, 0.5f, 4, 110, EBus::Voices, 4, 1.8f}, {"cry", 8, 0.5f, 4, 90, EBus::Voices, 1, 0.7f}, {"grunt", 14, 0.4f, 3, 45, EBus::Voices, 2, 1.8f},
-	{"horn_wardens", 0, 0.8f, 25, 900, EBus::Voices, 1, 0.5f}, {"horn_levy", 0, 0.9f, 25, 900, EBus::Voices, 1, 0.5f}, {"roar_pale", 3, 1.f, 30, 1100, EBus::Effects, 1, 0.5f}, {"roar_rust", 3, 1.f, 35, 1300, EBus::Effects, 1, 0.5f},
-	{"flap_pale", 4, 0.8f, 12, 220, EBus::Effects, 1, 3}, {"flap_rust", 4, 0.95f, 15, 300, EBus::Effects, 1, 3}, {"firestart_pale", 0, 0.9f, 20, 450, EBus::Effects, 1, 1}, {"firestart_rust", 0, 1.f, 25, 550, EBus::Effects, 1, 1},
+	{"bow", 6, 0.45f, 5, 85, EBus::Effects, 4, 6}, {"arrow_by", 6, 0.6f, 2, 20, EBus::Effects, 2, 2}, {"arrow_ground", 5, 0.5f, 2, 40, EBus::Effects, 3, 3}, {"arrow_wood", 6, 0.6f, 2, 50, EBus::Effects, 3, 2.5f},
+	{"step_grass", 10, 0.3f, 2, 28, EBus::Effects, 2, 5}, {"step_mud", 8, 0.32f, 2, 28, EBus::Effects, 2, 5}, {"step_water", 8, 0.35f, 2, 35, EBus::Effects, 2, 5}, {"shout", 16, 0.5f, 4, 110, EBus::Voices, 4, 1.8f}, {"cry", 8, 0.5f, 4, 90, EBus::Voices, 1, 0.7f}, {"grunt", 14, 0.4f, 3, 45, EBus::Voices, 2, 1.8f},
+	{"horn_blacks", 0, 0.8f, 25, 900, EBus::Voices, 1, 0.5f}, {"horn_greens", 0, 0.9f, 25, 900, EBus::Voices, 1, 0.5f}, {"horn_dustin", 0, 1.f, 35, 1100, EBus::Voices, 1, 0.5f},
+	{"bell", 3, 0.9f, 60, 1300, EBus::Effects, 1, 1}, {"postern", 0, 0.9f, 12, 260, EBus::Effects, 1, 1}, {"gate", 0, 1.f, 30, 600, EBus::Effects, 1, 1}, {"collapse", 5, 1.f, 40, 800, EBus::Effects, 1, 0.5f},
+	{"roar_tessarion", 3, 0.85f, 25, 900, EBus::Effects, 1, 0.5f}, {"roar_vermithor", 3, 1.f, 45, 1500, EBus::Effects, 1, 0.5f}, {"roar_silverwing", 3, 1.f, 38, 1300, EBus::Effects, 1, 0.5f},
+	{"flap_tessarion", 4, 0.65f, 8, 160, EBus::Effects, 1, 4}, {"flap_vermithor", 4, 1.f, 18, 360, EBus::Effects, 1, 3}, {"flap_silverwing", 4, 0.9f, 15, 300, EBus::Effects, 1, 3},
+	{"firestart_tessarion", 0, 0.8f, 18, 400, EBus::Effects, 1, 1}, {"firestart_vermithor", 0, 1.f, 30, 600, EBus::Effects, 1, 1}, {"firestart_silverwing", 0, 0.95f, 25, 550, EBus::Effects, 1, 1},
 	{"music_won", 0, 0.9f, 1, 1, EBus::Music, 1, 1}, {"music_lost", 0, 0.9f, 1, 1, EBus::Music, 1, 1},
 }};
 const std::array<FBedInfo, size_t(EBed::Count)> BedInfo{{
-	{"wind", 0, 0, EBus::Effects, false}, {"surf", 60, 1100, EBus::Effects, true}, {"lapping", 0, 0, EBus::Effects, false}, {"crowd_far", 120, 1500, EBus::Voices, true}, {"fight_near_1", 20, 200, EBus::Voices, true}, {"fight_near_2", 20, 200, EBus::Voices, true}, {"fight_near_3", 20, 200, EBus::Voices, true},
-	{"march", 12, 120, EBus::Effects, true}, {"breath_pale", 20, 420, EBus::Effects, true}, {"breath_rust", 25, 500, EBus::Effects, true}, {"burning", 6, 90, EBus::Effects, true}, {"burning", 6, 90, EBus::Effects, true}, {"burning", 6, 90, EBus::Effects, true},
+	{"wind", 0, 0, EBus::Effects, false}, {"meadow", 0, 0, EBus::Effects, false}, {"river", 40, 520, EBus::Effects, true}, {"ford", 22, 280, EBus::Effects, true}, {"wading", 0, 0, EBus::Effects, false}, {"town_fire", 90, 1100, EBus::Effects, true}, {"bells", 60, 1300, EBus::Effects, true},
+	{"crowd_far", 120, 1500, EBus::Voices, true}, {"fight_near_1", 20, 200, EBus::Voices, true}, {"fight_near_2", 20, 200, EBus::Voices, true}, {"fight_near_3", 20, 200, EBus::Voices, true},
+	{"march", 12, 120, EBus::Effects, true}, {"breath_tessarion", 16, 360, EBus::Effects, true}, {"breath_vermithor", 30, 580, EBus::Effects, true}, {"breath_silverwing", 25, 500, EBus::Effects, true}, {"burning", 6, 90, EBus::Effects, true}, {"burning", 6, 90, EBus::Effects, true}, {"burning", 6, 90, EBus::Effects, true},
 	{"music_calm", 0, 0, EBus::Music, false}, {"music_battle", 0, 0, EBus::Music, false}, {"music_peak", 0, 0, EBus::Music, false},
 }};
 
 void FSoundscape::Reset()
 {
-	Cues.clear(); Beds = {}; Heat = Clock = Duck = 0; LastCount = -1; Tokens.fill(0.f); Knot = {{-1, -1, -1}}; Marching = -1; HornRest = {{0, 0}}; RoarRest = {{6, 11}}; WasFlap = {}; WasBreathing = WasDown = {}; Fires = {}; PlayerPhase = PlayerAttack = 0; bWasOver = false;
+	Cues.clear(); Beds = {}; Heat = Clock = Duck = 0; LastCount = -1; Tokens.fill(0.f); Knot = {{-1, -1, -1}}; Marching = -1; HornRest = {{0, 0}}; RoarRest = {{8, 14, 21}}; WasFlap = {}; WasBreathing = WasDown = {}; Fires = {}; PlayerPhase = PlayerAttack = 0; bWasOver = false; Scenes.clear(); Alight = Toll = 0; bBetrayed = bOpened = false; Blaze = {WallX - 70.f, 6.f, 0.f};
 }
 void FSoundscape::Add(ESound S, const FVec& At, float Loud, float Delay, bool bMine)
 {
@@ -36,19 +43,19 @@ void FSoundscape::Add(ESound S, const FVec& At, float Loud, float Delay, bool bM
 void FSoundscape::Ease(EBed B, float To, float Rate, float Dt) { float& L = Bed(B).Loud; L += (To - L) * (1.f - std::exp(-Rate * Dt)); if (L < 0.0005f && To <= 0.f) L = 0; }
 ESound FSoundscape::StepOn(const FBattle& B, float X, float Y, float Z) const
 {
-	const float Over = Y - B.Tide; return Over < -0.03f ? ESound::StepWater : Over < 1.6f + std::sin(X * 0.11f + Z * 0.07f) * 0.6f ? ESound::StepMud : ESound::StepSand;
+	if (Y < WaterAt(X, Z, B.Tide) - 0.03f) return ESound::StepWater; const FGroundMix On = GroundMix(X, Z); return On.Mud + 0.7f * On.Churn > 0.5f ? ESound::StepMud : ESound::StepGrass;
 }
 
-void FSoundscape::Update(float Dt, const FBattle& B, const FDragon& Pale, const FDragon& Rust, const FEars& InEars)
+void FSoundscape::Update(float Dt, const FBattle& B, const FDragons& Dragons, const FEars& InEars)
 {
 	Ears = InEars; Clock += Dt; Cues.clear();
 	if (LastCount != B.Count)
 	{
 		WasPhase = B.Phase; WasAct = B.ActT; Passed.assign(FBattle::MaxArrows, 1); NextArrow = B.Arrows.Next; LastCount = B.Count;
 	}
-	const FDragon* const D[2] = {&Pale, &Rust};
 	if (Ears.bField) { Soldiers(B); Arrows(B, Dt); Events(B); Player(B); }
-	Dragons(D, Dt); Crowds(B, Dt); Shore(B, D, Dt); Music(B, Dt);
+	for (const FHappening& H : Scenes) Scene(H.What, H.At); Scenes.clear();
+	Beasts(Dragons, Dt); Crowds(B, Dt); Land(B, Dragons, Dt); Town(B, Dt); Music(B, Dt);
 
 	// the closest first, then no more of any one kind than the ear could follow
 	std::stable_sort(Cues.begin(), Cues.end(), [&](const FCue& P, const FCue& Q) { return P.bMine != Q.bMine ? P.bMine : P.Delay < Q.Delay; });
@@ -102,10 +109,10 @@ void FSoundscape::Events(const FBattle& B)
 		case EEvent::Fall: Add(ESound::Fall, At, 0.5f + 0.5f * E.Strength); break;
 		case EEvent::Loose: Add(ESound::Bow, At); break;
 		case EEvent::ArrowHit: Add(E.Met == EMet::Flesh ? ESound::Flesh : ESound::ArrowWood, At, 0.8f); if (E.bKilled && Rand.Next() < 0.6f) Add(ESound::Cry, At, 0.8f); break;
-		case EEvent::ArrowStuck: Add(ESound::ArrowSand, At); break;
+		case EEvent::ArrowStuck: Add(ESound::ArrowGround, At); break;
 		case EEvent::PlayerArrow: break;
-		case EEvent::Charge: if (HornRest[E.Side] <= Clock) { HornRest[E.Side] = Clock + 14.f + 8.f * Rand.Next(); Add(E.Side ? ESound::HornLevy : ESound::HornWardens, Over); } for (int I = 0; I < 7; ++I) Add(ESound::Shout, Over + FVec{Rand.Next() * 24.f - 12.f, 0, Rand.Next() * 24.f - 12.f}, 0.8f, Rand.Next() * 1.8f); break;
-		case EEvent::PointTaken: Add(E.Side ? ESound::HornLevy : ESound::HornWardens, Over); break;
+		case EEvent::Charge: if (HornRest[E.Side] <= Clock) { HornRest[E.Side] = Clock + 14.f + 8.f * Rand.Next(); Add(E.Side ? ESound::HornGreens : ESound::HornBlacks, Over); } for (int I = 0; I < 7; ++I) Add(ESound::Shout, Over + FVec{Rand.Next() * 24.f - 12.f, 0, Rand.Next() * 24.f - 12.f}, 0.8f, Rand.Next() * 1.8f); break;
+		case EEvent::PointTaken: Add(E.Side ? ESound::HornGreens : ESound::HornBlacks, Over); break;
 		case EEvent::Rout: for (int I = 0; I < 4; ++I) Add(ESound::Shout, Over + FVec{Rand.Next() * 20.f - 10.f, 0, Rand.Next() * 20.f - 10.f}, 0.7f, Rand.Next()); break;
 		}
 	}
@@ -118,24 +125,36 @@ void FSoundscape::Player(const FBattle& B)
 	if (F.bBlocked && F.SinceHit > 0.f) Add(ESound::ClashHeavy, At, 0.7f, 0, true);      // a guard raised at the last moment rings
 	if (F.bLoosed) Add(ESound::Bow, At, 1.6f, 0, true);
 }
-void FSoundscape::Dragons(const FDragon* const Both[2], float Dt)
+void FSoundscape::Scene(EScene What, const FVec& At)
 {
-	for (FFire& F : Fires) F.Left -= Dt;
-	for (int S = 0; S < 2; ++S)
+	auto Voices = [&](ESound Kind, int Many, float Wide, float Loud, float From, float Over) { for (int I = 0; I < Many; ++I) Add(Kind, At + FVec{(Rand.Next() - 0.5f) * Wide, 1.6f, (Rand.Next() - 0.5f) * Wide}, Loud, From + Rand.Next() * Over); };
+	switch (What)
 	{
-		const FDragon& D = *Both[S]; const EBed Breath = S ? EBed::BreathRust : EBed::BreathPale; const bool bRidden = Ears.Riding == S; const FVec Head = D.Mouth();
-		if (D.Flap < WasFlap[S] && D.FlapAmount > 0.4f) Add(S ? ESound::FlapRust : ESound::FlapPale, D.Pos, std::min(1.f, D.FlapAmount + 0.2f) * (bRidden ? 0.6f : 1.f)); WasFlap[S] = D.Flap;
-		if (D.bBreathing && !WasBreathing[S]) { Add(S ? ESound::FireStartRust : ESound::FireStartPale, Head); if (RoarRest[S] <= Clock) { RoarRest[S] = Clock + 9.f + 9.f * Rand.Next(); Add(S ? ESound::RoarRust : ESound::RoarPale, Head, 0.8f); } } WasBreathing[S] = D.bBreathing;
-		if (D.Down > 0.f && !WasDown[S]) { RoarRest[S] = Clock + 9.f; Add(S ? ESound::RoarRust : ESound::RoarPale, Head, 1.f); } WasDown[S] = D.Down > 0.f;
-		if (Ears.bField && RoarRest[S] <= Clock) { RoarRest[S] = Clock + 24.f + 26.f * Rand.Next(); Add(S ? ESound::RoarRust : ESound::RoarPale, Head, 0.9f); }
-		Bed(Breath).At = Head; Ease(Breath, D.bBreathing ? 0.95f : 0.f, D.bBreathing ? 9.f : 5.f, Dt);
-		if (D.bScorching)      // keep the three newest patches alight, moving a patch along while the breath walks
-		{
-			FFire* Best = nullptr; for (FFire& F : Fires) if (F.Left > 0.f && Dist(F.At, D.Hit) < 16.f) Best = &F; if (!Best) { Best = &Fires[0]; for (FFire& F : Fires) if (F.Left < Best->Left) Best = &F; Best->At = D.Hit; } Best->Left = 14.f;
-		}
+	case EScene::PosternOpens: Add(ESound::Postern, At); Add(ESound::HornDustin, At + FVec{8.f, 2.f, 0}, 1.f, 1.6f); Voices(ESound::Shout, 4, 24.f, 1.f, 4.f, 1.5f); HornRest[0] = Clock + 14.f; break;      // the sally: Lord Dustin's horn has the field to itself
+	case EScene::LeaderDown: Voices(ESound::Cry, 1, 4.f, 1.f, 0.2f, 0.2f); Voices(ESound::Shout, 4, 30.f, 0.8f, 0.8f, 1.5f); break;
+	case EScene::Betrayal: bBetrayed = true; RoarRest[1] = Clock; RoarRest[2] = Clock + 2.5f; break;      // Vermithor roars and Silverwing answers
+	case EScene::GateOpens: bOpened = true; Add(ESound::Gate, At); HornRest[1] = Clock + 14.f; Add(ESound::HornGreens, At + FVec{60.f, 2.f, 0}, 1.f, 5.5f); Voices(ESound::Shout, 4, 40.f, 0.9f, 5.f, 2.f); break;
+	}
+}
+void FSoundscape::Beasts(const FDragons& All, float Dt)
+{
+	for (FFire& F : Fires) F.Left -= Dt; float Loud = 0;
+	for (int S = 0; S < 3; ++S)
+	{
+		const EBed Breath = EBed(int(EBed::BreathTessarion) + S); if (!All[S]) { Ease(Breath, 0.f, 5.f, Dt); continue; }
+		const FDragon& D = *All[S]; const bool bRidden = Ears.Riding == S; const FVec Head = D.Mouth(); const ESound Roar = Voice(ESound::RoarTessarion, S);
+		if (D.Flap < WasFlap[S] && D.FlapAmount > 0.4f) Add(Voice(ESound::FlapTessarion, S), D.Pos, std::min(1.f, D.FlapAmount + 0.2f) * (bRidden ? 0.6f : 1.f)); WasFlap[S] = D.Flap;
+		if (D.bBreathing && !WasBreathing[S]) { Add(Voice(ESound::FireStartTessarion, S), Head); if (RoarRest[S] <= Clock) { RoarRest[S] = Clock + 9.f + 9.f * Rand.Next(); Add(Roar, Head, 0.8f); } } WasBreathing[S] = D.bBreathing;
+		if (D.Down > 0.f && !WasDown[S]) { RoarRest[S] = Clock + 9.f; Add(Roar, Head, 1.f); } WasDown[S] = D.Down > 0.f;
+		if (Ears.bField && RoarRest[S] <= Clock) { RoarRest[S] = Clock + 28.f + 30.f * Rand.Next(); Add(Roar, Head, 0.9f); }
+		Bed(Breath).At = Head; Ease(Breath, D.bBreathing ? 0.95f : 0.f, D.bBreathing ? 9.f : 5.f, Dt); if (D.bBreathing) Loud = std::max(Loud, std::clamp(1.4f - Dist(D.Pos, Ears.Pos) / 160.f, 0.f, 1.f));
+		if (!D.bScorching) continue;
+		if (D.Hit.X < WallX + 5.f) { Alight = std::min(1.f, Alight + Dt / 12.f); Blaze = Blaze + (D.Hit - Blaze) * std::min(1.f, Dt * 0.5f); }      // the town has caught
+		// keep the three newest patches alight, moving a patch along while the breath walks
+		FFire* Best = nullptr; for (FFire& F : Fires) if (F.Left > 0.f && Dist(F.At, D.Hit) < 16.f) Best = &F; if (!Best) { Best = &Fires[0]; for (FFire& F : Fires) if (F.Left < Best->Left) Best = &F; Best->At = D.Hit; } Best->Left = 14.f;
 	}
 	for (int I = 0; I < 3; ++I) { const EBed Which = EBed(int(EBed::Burn1) + I); if (Fires[I].Left > 0.f) Bed(Which).At = Fires[I].At; Ease(Which, Fires[I].Left > 0.f ? 0.7f * std::min(1.f, Fires[I].Left / 7.f) : 0.f, 2.f, Dt); }
-	float Loud = 0; for (int S = 0; S < 2; ++S) if (Both[S]->bBreathing) Loud = std::max(Loud, std::clamp(1.4f - Dist(Both[S]->Pos, Ears.Pos) / 160.f, 0.f, 1.f)); Duck += (Loud - Duck) * std::min(1.f, Dt * 5.f);      // everything else gives way to dragonfire
+	Duck += (Loud - Duck) * std::min(1.f, Dt * 5.f);      // everything else gives way to dragonfire
 }
 void FSoundscape::Crowds(const FBattle& B, float Dt)
 {
@@ -156,11 +175,24 @@ void FSoundscape::Crowds(const FBattle& B, float Dt)
 	if (Best != Marching && Bed(EBed::March).Loud < 0.03f) { Marching = Best; if (Best >= 0) Bed(EBed::March).At = {B.Companies[Best].X, HeightAt(B.Companies[Best].X, B.Companies[Best].Z), B.Companies[Best].Z}; }
 	if (Marching >= 0) { const FCompany& U = B.Companies[Marching]; Bed(EBed::March).At = {U.X, HeightAt(U.X, U.Z), U.Z}; } Ease(EBed::March, Best >= 0 && Best == Marching ? 0.6f * Give : 0.f, 2.f, Dt);
 }
-void FSoundscape::Shore(const FBattle& B, const FDragon* const Both[2], float Dt)
+// wind, the morning, the river and its ford
+void FSoundscape::Land(const FBattle& B, const FDragons& All, float Dt)
 {
-	const float Up = std::max(0.f, Ears.Pos.Y - std::max(B.Tide, HeightAt(Ears.Pos.X, Ears.Pos.Z))); float Rush = 0; if (Ears.Riding >= 0) Rush = std::clamp((Both[Ears.Riding]->Speed - 15.f) / 40.f, 0.f, 1.f);
-	Ease(EBed::Wind, std::min(1.f, 0.16f + Up / 260.f + 0.6f * Rush) * (1.f - 0.3f * Heat), 1.5f, Dt); const float Line = std::max(Ears.Pos.Z, ShoreZ(B.Tide)); Bed(EBed::Surf).At = {Ears.Pos.X, B.Tide, Line + 15.f}; Ease(EBed::Surf, 0.6f * (1.f - 0.5f * Heat), 1.f, Dt);
-	const float Deep = B.Tide - HeightAt(Ears.Pos.X, Ears.Pos.Z); Ease(EBed::Lapping, Up < 6.f && Deep > 0.02f ? std::min(0.6f, 0.25f + Deep * 0.4f) : 0.f, 2.f, Dt);
+	const float EX = Ears.Pos.X, EZ = Ears.Pos.Z, Ground = HeightAt(EX, EZ), Water = WaterAt(EX, EZ, B.Tide), Up = std::max(0.f, Ears.Pos.Y - std::max(Water, Ground)); float Rush = 0; if (Ears.Riding >= 0 && All[Ears.Riding]) Rush = std::clamp((All[Ears.Riding]->Speed - 15.f) / 40.f, 0.f, 1.f);
+	Ease(EBed::Wind, std::min(1.f, 0.14f + Up / 260.f + 0.6f * Rush) * (1.f - 0.3f * Heat), 1.5f, Dt);
+	const float Quiet = Ears.bField ? std::clamp(1.f - 1.6f * Heat - 2.f * Bed(EBed::CrowdFar).Loud - 2.f * Alight, 0.f, 1.f) : 1.f; Ease(EBed::Meadow, 0.45f * Quiet * std::clamp(1.f - Up / 60.f, 0.f, 1.f), 0.5f, Dt);      // the birds stop when the armies meet
+	Bed(EBed::River).At = {EX, WaterAt(EX, RiverZ, B.Tide), RiverZ}; Ease(EBed::River, 0.6f * (1.f - 0.4f * Heat), 1.f, Dt); Bed(EBed::Ford).At = {FordX, WaterAt(FordX, RiverZ, B.Tide), RiverZ}; Ease(EBed::Ford, 0.65f * (1.f - 0.3f * Heat), 1.f, Dt);
+	const float Deep = Water - Ground; Ease(EBed::Wading, Up < 6.f && Deep > 0.02f ? std::min(0.6f, 0.25f + Deep * 0.4f) : 0.f, 2.f, Dt);
+}
+// behind the wall: the bell that calls the garrison out, the alarm once the dragons turn, and the fire
+void FSoundscape::Town(const FBattle& B, float Dt)
+{
+	if (!Ears.bField) { Ease(EBed::TownFire, 0.f, 1.f, Dt); Ease(EBed::Bells, 0.f, 1.f, Dt); return; }
+	if (B.Time < 42.f && !bBetrayed && Clock >= Toll) { Toll = Clock + 3.4f; Add(ESound::Bell, Belfry); }
+	if (bBetrayed) Alight = std::min(1.f, Alight + Dt / 45.f);
+	const bool bAlarm = (bBetrayed || Alight > 0.05f) && !bOpened; Bed(EBed::Bells).At = Belfry; Ease(EBed::Bells, bAlarm ? 0.75f : 0.f, bAlarm ? 2.f : 0.7f, Dt);
+	Bed(EBed::TownFire).At = Blaze; Ease(EBed::TownFire, Alight > 0.f ? 0.15f + 0.8f * Alight : 0.f, 0.6f, Dt);
+	if (Alight > 0.3f && Rand.Next() < 0.11f * Alight * Dt) Add(ESound::Collapse, {WallX - 25.f - 180.f * Rand.Next(), 5.f, -240.f + 460.f * Rand.Next()});
 }
 void FSoundscape::Music(const FBattle& B, float Dt)
 {

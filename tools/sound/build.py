@@ -33,9 +33,9 @@ def make(name):
     if name in recorded.SHORT: f, count = recorded.SHORT[name]; [save(f'{name}_{i + 1}', f(seed(f'{name}{i}'), i)) for i in range(count)]
     elif name in recorded.ONE: save(name, recorded.ONE[name](r))
     elif name in recorded.LONG: save(name, recorded.LONG[name](r), True)
-    elif name == 'arrow_sand': [save(f'{name}_{i + 1}', world.stick(seed(f'{name}{i}'))) for i in range(5)]
+    elif name == 'arrow_ground': [save(f'{name}_{i + 1}', world.stick(seed(f'{name}{i}'))) for i in range(5)]
     elif name.startswith('music_'): part = name[6:]; b = score.Band(); save(name, (b.ending(part == 'won') if part in ('won', 'lost') else getattr(b, part)()) * MUSIC, True)
-    elif name.startswith('horn_'): save(name, world.horn(r, name == 'horn_levy'))
+    elif name.startswith('horn_'): save(name, world.horn(r, name[5:]))
     else: save(name, getattr(world, name)(r), True)
     return name, sorted(recorded.USED)
 
@@ -47,13 +47,13 @@ def sources(made):
         for i in ids: by.setdefault(i, []).append(name)
     lines = ['# Where the sounds come from', '', 'Made by `tools/sound/build.py`, which also writes this file. Nothing was bought, and no sound or music comes from any film, series or game.', '',
              '- **Music** (`music_*`): our own score, `tools/sound/score.py`, played on [VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE) (strings, harp, brass) and [VCSL](https://github.com/sgossner/VCSL) (drums, timpani, gong) by Versilian Studios. Both are CC0 1.0.',
-             '- **Horns, wind, lapping water, arrows in sand** (' + ', '.join(f'`{n}`' for n, ids in made if not ids and not n.startswith('music')) + '): synthesized by us.', '- **Everything else**: edited and layered by us from the recordings below, some with a synthesized layer. All are CC0 1.0 (public domain) on Freesound, by way of the FSD50K collection. CC0 asks for no credit; thank you all the same.', '', '| Recording | By | Used in |', '| --- | --- | --- |']
+             '- **Horns, wind, shallow water, arrows in the ground** (' + ', '.join(f'`{n}`' for n, ids in made if not ids and not n.startswith('music')) + '): synthesized by us.', '- **Everything else**: edited and layered by us from the recordings below, some with a synthesized layer. All are CC0 1.0 (public domain) on Freesound, by way of the FSD50K collection. CC0 asks for no credit; thank you all the same.', '', '| Recording | By | Used in |', '| --- | --- | --- |']
     lines += [f"| [{about[i]['title'].replace('|', '/')}](https://freesound.org/s/{i}/) | {about[i]['by']} | {', '.join(sorted(n))} |" for i, n in sorted(by.items(), key=lambda q: int(q[0]))]
     with open(os.path.join(OUT, 'SOURCES.md'), 'w') as f: f.write('\n'.join(lines) + '\n')
 
 
 MUSIC = 0.6      # one gain for every stem, so that their balance is the one in the score
-NAMES = ['music_calm', 'music_battle', 'music_peak', 'music_won', 'music_lost', *recorded.LONG, *recorded.ONE, *recorded.SHORT, 'arrow_sand', 'wind', 'lapping', 'horn_wardens', 'horn_levy']
+NAMES = ['music_calm', 'music_battle', 'music_peak', 'music_won', 'music_lost', *recorded.LONG, *recorded.ONE, *recorded.SHORT, 'arrow_ground', 'wind', 'wading', 'horn_blacks', 'horn_greens', 'horn_dustin']
 
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
