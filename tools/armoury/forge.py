@@ -47,9 +47,10 @@ class Forge:
         if self.level > last: return
         self.parts.append(dict(name=name, v=np.asarray(v, float), faces=faces, uv=np.asarray(uv, float).reshape(-1, 2), size=size, mat=mat, fine=fine, attrs=attrs))
 
-    def tube(self, name, rings, mat, around=None, closed=False, caps=True, fine=1., last=3, **attrs):
-        """a skin over rings (n, k, 3). around: 0..1 position of each ring point in the texture"""
+    def tube(self, name, rings, mat, around=None, closed=False, caps=True, fine=1., last=3, inside=False, **attrs):
+        """a skin over rings (n, k, 3). around: 0..1 position of each ring point in the texture. inside: seen from within, like the bore of a horn"""
         P = np.asarray(rings, float); n, k = P.shape[:2]; around = np.arange(k) / k if around is None else np.asarray(around)
+        Q = np.r_[P, P[:1]] if closed else P; out = Q - Q.mean(1, keepdims=True); turn = np.cross(np.roll(Q, -1, 1)[:-1] - Q[:-1], Q[1:] - Q[:-1]); face = (out + np.roll(out, -1, 1))[:-1] + (out + np.roll(out, -1, 1))[1:]; wrong = ((turn * face).sum() < 0) != inside      # faces must look outward whichever way the ring runs
         around = np.r_[around, 1.]; mid = P.mean(1); m = n if closed else n - 1
         L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(np.r_[mid, mid[:1]] if closed else mid, axis=0), axis=1))]; along = L / max(L[-1], 1e-9)
         i = np.arange(m)[:, None]; j = np.arange(k); i2 = (i + 1) % n; j2 = (j + 1) % k
@@ -57,12 +58,13 @@ class Forge:
         J, I = np.broadcast_to(j, (m, k)), np.broadcast_to(i, (m, k))
         uv = np.stack([np.stack([around[J], along[I]], -1), np.stack([around[J + 1], along[I]], -1), np.stack([around[J + 1], along[I + 1]], -1), np.stack([around[J], along[I + 1]], -1)], -2)
         girth = np.linalg.norm(np.roll(P, -1, 1) - P, axis=2).sum(1).max(); at = {q: np.broadcast_to(np.asarray(a, float), (n, k)).ravel() if np.ndim(a) != 1 else np.repeat(a, k) for q, a in attrs.items()}
+        if wrong: f, uv = f[:, ::-1], uv.reshape(-1, 4, 2)[:, ::-1]
         self.add(name, P.reshape(-1, 3), f.tolist(), uv, (girth, L[-1]), mat, fine, last, **at)
         if caps and not closed:
             for tag, r, back in (('_foot', 0, True), ('_head', n - 1, False)):
                 ring = P[r]; w = np.linalg.norm(ring - ring.mean(0), axis=1).max() * 2
                 if w < .0015: continue
-                normal = unit(np.cross(ring[k // 3] - ring[0], ring[2 * k // 3] - ring[0])); s = unit(ring[0] - ring.mean(0)); t = np.cross(normal, s); q = ring - ring.mean(0); order = np.arange(k)[::-1] if back else np.arange(k)
+                normal = unit(np.cross(ring[k // 3] - ring[0], ring[2 * k // 3] - ring[0])); s = unit(ring[0] - ring.mean(0)); t = np.cross(normal, s); q = ring - ring.mean(0); away = ring.mean(0) - mid[1 if back else n - 2]; faces = np.cross(ring, np.roll(ring, -1, 0)).sum(0) - 0; order = np.arange(k)[::-1] if faces @ away < 0 else np.arange(k)
                 self.add(name + tag, ring[order], [list(range(k))], (np.c_[q @ s, q @ t] / w + .5)[order], (w, w), mat, fine, last, **{q_: a.reshape(n, k)[r][order] for q_, a in at.items()})
 
     def sweep(self, name, line, out, section, mat, **kw):
@@ -72,11 +74,12 @@ class Forge:
         section = np.asarray(section, float); section = section if section.ndim == 3 else np.repeat(section[None], n, 0)
         self.tube(name, line[:, None] + s[:, None] * section[..., :1] + o[:, None] * section[..., 1:], mat, **kw)
 
-    def sheet(self, name, P, mat, size=None, flip=False, plan=None, fine=1., last=3, **attrs):
+    def sheet(self, name, P, mat, size=None, flip=False, plan=None, fine=1., last=3, both=False, **attrs):
         """an open grid (n, k, 3). plan (n, k, 2) sets its texture place in 0..1"""
         P = np.asarray(P, float); n, k = P.shape[:2]; i, j = np.meshgrid(np.arange(n - 1), np.arange(k - 1), indexing='ij'); c = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)]; c = c[::-1] if flip else c
         if plan is None:
             U = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P[n // 2], axis=0), axis=1))]; V = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P[:, k // 2], axis=0), axis=1))]; size = size or (U[-1], V[-1]); plan = np.stack(np.meshgrid(U / U[-1], V / V[-1]), -1)
+        if both and not self.full: self.sheet(name + '_under', P, mat, size, not flip, plan, fine, last, **attrs)      # the game draws one side only
         self.add(name, P.reshape(-1, 3), np.stack([a * k + b for a, b in c], -1).reshape(-1, 4).tolist(), np.stack([plan[a, b] for a, b in c], -2), size, mat, fine, last, **{q: np.broadcast_to(a, (n, k)).ravel() for q, a in attrs.items()})
 
     def domes(self, name, at, out, r, h, mat, big=False, square=False):
@@ -136,9 +139,9 @@ class Forge:
         H = np.maximum(h, .02)[None] * T[:, None]
         if fuller: at, width, depth, end = fuller; H = H - depth * np.exp(-((u - at) / width) ** 4)[None] * smooth(end, end - .10, s)[:, None] * smooth(-.01, .03, s)[:, None] * (T / T[0])[:, None]
         z = -K[:, None] + (F + K)[:, None] * (u + 1) / 2 + (curve(s) if curve else 0 * s)[:, None]; y = np.repeat((y0 + s * length)[:, None], len(u), 1); ends = slice(None) if single else slice(1, None)
-        top = np.stack([H, y, z], -1); under = np.stack([-H, y, z], -1)[:, ::-1][:, (0 if single else 1):-1]
-        rings = np.concatenate([top, under], 1); d = (u + 1) / 4; around = np.r_[d, (1 - d)[::-1][(0 if single else 1):-1]]
-        e = smooth(1 - b * 1.5, 1 - b * .5, u if single else np.abs(u)); edge = np.r_[e, e[::-1][(0 if single else 1):-1]]
+        top = np.stack([H, y, z], -1); under = np.stack([-H, y, z], -1)[:, ::-1][:, 1:(None if single else -1)]
+        rings = np.concatenate([top, under], 1); d = (u + 1) / 4; around = np.r_[d, (1 - d)[::-1][1:(None if single else -1)]]
+        e = smooth(1 - b * 1.5, 1 - b * .5, u if single else np.abs(u)); edge = np.r_[e, e[::-1][1:(None if single else -1)]]
         self.tube(name, rings, mat, around=around, fine=fine, last=last, edge=np.repeat(edge[None], len(s), 0))
         return s
 

@@ -12,7 +12,7 @@ def look(folder, group):
     else: t.links.new(c.outputs[1], b.inputs['Alpha'])
     return m
 if __name__ == '__main__':
-    folder, path, group, *items = sys.argv[1:]; scene(); KEY(); wall(6, 4, z=-.3); m = look(folder, group); x = -.45 * 4 * len(items) / 2 + .2; step = .45 if 'round' not in items[0] else .9; x = -(len(items) * 4 - 1) * step / 2
+    folder, path, group, *items = sys.argv[1:]; scene(); KEY(); wall(10, 4, z=-.3); m = look(folder, group); x = -.45 * 4 * len(items) / 2 + .2; step = .45 if 'round' not in items[0] else .9; x = -(len(items) * 4 - 1) * step / 2
     for name in items:
         for level in range(4):
             bpy.ops.import_scene.fbx(filepath=f'{folder}/{name}_lod{level}.fbx'); o = bpy.context.selected_objects[0]; o.data.materials.clear(); o.data.materials.append(m); print(name, level, [round(q, 3) for q in o.dimensions], flush=True); shield = any(q in name for q in ('round', 'board', 'kite', 'shield', 'banner')); o.matrix_world = Matrix.Translation(to_blender((x, 1., 0))) @ Matrix.Rotation(math.radians(0 if shield else -80), 4, 'Z') @ o.matrix_world; x += step

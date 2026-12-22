@@ -19,7 +19,7 @@ GROUPS = dict(
     LevyShields=[('levy_round', q) for q in range(4)] + [('levy_board', q) for q in range(4)])
 
 
-def tile(name): return re.sub(r'^a\d+_', 'a_', re.sub(r'(?<=boss_nail)\d+|(?<=straw)\d+(?=$|_)|(?<=loop)\d+|(?<=tie)\d+|(?<=vane)\d+', '', name))     # small repeated parts share one place in the texture
+def tile(name): return re.sub(r'^a\d+_', 'a_', re.sub(r'_under$|(?<=boss_nail)\d+|(?<=straw)\d+(?=$|_)|(?<=loop)\d+|(?<=tie)\d+|(?<=vane)\d+', '', name))     # small repeated parts share one place in the texture
 def built(item, v, level): F = Forge(level); arms.ITEMS[item][0](F, v); return [p for p in F.parts if p['name'] != 'cloth']
 def pack(rects, size, gap=5):
     """largest common density at which every rectangle fits, on shelves, long sides lying down"""
@@ -53,7 +53,7 @@ def bake(group, size, out):
     for q, parts in low.items():
         for p in parts: key = (*q, tile(p['name'])); w, h = p['size']; old = rects.get(key, (0, 0, 0)); rects[key] = (max(w, old[0]), max(h, old[1]), max(p['fine'], old[2]))
     place, density = pack(rects, size); print(group, len(rects), 'islands,', round(density), 'pixels a metre', flush=True); info = dict(group=group, density=round(density), items={})
-    images = {n: bpy.data.images.new(n, size, size, float_buffer=False) for n in ('N', 'AO', 'C', 'RM')}
+    wide = dict(N=size, C=size, AO=size // 2, RM=size // 2); images = {n: bpy.data.images.new(n, q, q, float_buffer=False) for n, q in wide.items()}      # shade, roughness and metal are soft enough for half size
     for n in images: images[n].colorspace_settings.name = 'sRGB' if n == 'C' else 'Non-Color'; images[n].generated_color = (.5, .5, 1, 1) if n == 'N' else (1, 1, 1, 1) if n == 'AO' else (.05, .04, .03, 1) if n == 'C' else (.7, 0, 0, 1)
     export(group, todo, place, out, info)
     if '--layout' in sys.argv: return
@@ -66,9 +66,9 @@ def bake(group, size, out):
             if tile(p['name']) not in seen: seen.add(tile(p['name'])); once.append(dict(p, v=p['v'] + by))
     lo = game_mesh(once, 'low'); lo.data.materials.append(target); lo.visible_shadow = lo.visible_diffuse = lo.visible_glossy = lo.visible_transmission = False
     bpy.ops.object.select_all(action='DESELECT'); [h.select_set(True) for h in hi]; lo.select_set(True); bpy.context.view_layer.objects.active = lo
-    def run(n, kind, spp): node.image = images[n]; s.cycles.samples = spp; t1 = time.time(); bpy.ops.object.bake(type=kind, use_selected_to_active=True, cage_extrusion=.006, max_ray_distance=.014, margin=4, use_clear=False); print('baked', n, round(time.time() - t1), 'seconds', flush=True)
+    def run(n, kind, spp): node.image = images[n]; s.cycles.samples = spp; t1 = time.time(); bpy.ops.object.bake(type=kind, use_selected_to_active=True, cage_extrusion=.006, max_ray_distance=.014, margin=4 if wide[n] == size else 2, use_clear=False); print('baked', n, round(time.time() - t1), 'seconds', flush=True)
     own = [h.data.materials[0] for h in hi]; mats = set(own); wear = lambda n: [setattr(x, 'samples', n) for m in mats for x in m.node_tree.nodes if x.type in ('BEVEL', 'AMBIENT_OCCLUSION')]
-    cut = without_wear(mats); run('N', 'NORMAL', 3); [k.links.new(x, y) for k, x, y in cut]; [h.data.materials.__setitem__(0, clay) for h in hi]; run('AO', 'AO', 24); [h.data.materials.__setitem__(0, m) for h, m in zip(hi, own)]; wear(3)      # shade needs only the shapes, so plain clay saves most of the time
+    cut = without_wear(mats); run('N', 'NORMAL', 2); [k.links.new(x, y) for k, x, y in cut]; [h.data.materials.__setitem__(0, clay) for h in hi]; run('AO', 'AO', 20); [h.data.materials.__setitem__(0, m) for h, m in zip(hi, own)]; wear(3)      # shade needs only the shapes, so plain clay saves most of the time
     for n in ('C', 'RM'):                                               # roughness and metal share one pass, as red and green
         undo = []
         for m in mats:
@@ -81,10 +81,10 @@ def bake(group, size, out):
             if n == 'C': feed(b.inputs['Base Color'], e.inputs[0])
             else: c = k.nodes.new('ShaderNodeCombineColor'); new.append(c); feed(b.inputs['Roughness'], c.inputs[0]); feed(b.inputs['Metallic'], c.inputs[1]); k.links.new(c.outputs[0], e.inputs[0])
             k.links.new(e.outputs[0], o.inputs[0]); undo.append((k, was, o, new))
-        run(n, 'EMIT', 4)
+        run(n, 'EMIT', 2 if n == 'C' else 3)
         for k, was, o, new in undo: k.links.new(was, o.inputs[0]); [k.nodes.remove(e) for e in new]
     px = {}
-    for n, im in images.items(): a = np.empty(size * size * 4, np.float32); im.pixels.foreach_get(a); px[n] = a.reshape(size, size, 4)[::-1, :, :3]
+    for n, im in images.items(): q = wide[n]; a = np.empty(q * q * 4, np.float32); im.pixels.foreach_get(a); px[n] = a.reshape(q, q, 4)[::-1, :, :3]
     save = lambda a, n: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{out}/Textures/T_{group}_{n}.png')
     save(px['C'], 'BaseColor'); save(np.stack([px['N'][..., 0], 1 - px['N'][..., 1], px['N'][..., 2]], -1), 'Normal'); save(np.stack([gaussian_filter(px['AO'][..., 0], .7), px['RM'][..., 0], px['RM'][..., 1]], -1), 'ORM')
 def without_wear(mats):
