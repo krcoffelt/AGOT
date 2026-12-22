@@ -15,7 +15,8 @@ def flag(item, v):
     os.makedirs(OUT + '/paint', exist_ok=True); p = [f'{OUT}/paint/{item}{v}_{k}.png' for k in ('face', 'sewn', 'torn')]; levy = item[:4] in LEVY; S = (paint.levy_cloth if levy else paint.warden_cloth)(v)
     if not os.path.exists(p[2]): paint.save(paint.hand_painted(S, 700 + v, .0012, .05), p[0]); paint.save(paint.sewn(S, v), p[1]); paint.save(paint.tatters(S.w, S.h, 900, 720 + v + 9 * levy, .10 if levy else .035, not levy, levy), p[2])
     return *p, S.w, S.h
-def surfaces(item, v):
+def surfaces(item, v, blank=False):
+    """blank leaves the arms off shields"""
     levy = item[:4] in LEVY; made = {}
     make = dict(
         steel=lambda: f.steel('steel', rough=.25 + .03 * v, rust=.07 + .06 * v, grime=.22 + .08 * v, dents=.16), iron=lambda: f.steel('iron', (.30, .295, .285), .38, .55 if levy else .35, .5, 1.0, .5, .7), brass=lambda: f.steel('brass', (.42, .26, .10), .33, .06, 0., 1.2),
@@ -25,5 +26,5 @@ def surfaces(item, v):
         yew=lambda: f.wood('yew', (.115, .050, .020), (.38, .225, .11), 0., .03, .25), hill_ash=lambda: f.wood('hill_ash', (.055, .034, .020), (.20, .135, .080), .4, .04, .6), arrow_wood=lambda: f.wood('arrow_wood', (.13, .085, .048), (.36, .26, .165), .1, .03, .2), horn=lambda: f.horn('horn', *(((.024, .017, .012), (.27, .19, .11)) if levy else ((.045, .034, .024), (.44, .35, .235)))), string=lambda: f.cord('string', (.34, .29, .20), 3000), feather=lambda: f.feather('feather', (.13, .10, .078) if levy else (.50, .48, .44)),
         teal_cord=lambda: f.cord('teal_cord', (.050, .155, .165), 1200, .5), rust_cord=lambda: f.cord('rust_cord', (.26, .060, .028), 1200, .5), blackthorn=lambda: f.wood('blackthorn', (.020, .012, .009), (.095, .052, .034), .15, .05, .4, .35), plume=lambda: f.feather('plume', (.030, .030, .036) if levy else (.40, .43, .45)),
         canvas=lambda: f.cord('canvas', (.23, .165, .095), 1500, 1.), straw=lambda: f.plain('straw', (.38, .265, .105)), glow=lambda: f.glow('glow'), cloth=lambda: f.banner('cloth', *flag(item, v), dirty=.75 if levy else .5), cloth_plain=lambda: f.plain('cloth_plain', (.018, .062, .068), .9, .3, 200, .2),
-        face=lambda: (lambda a, b, w, h, m: f.painted('face', a, b, w, h, (.62, .50, .72, .56)[v] if levy else (.42, .30, .52, .38)[v], mud=.75 if levy else .55, mid_y=m))(*face(item, v)))
+        face=lambda: (lambda a, b, w, h, m: f.painted('face', None if blank else a, b, w, h, (.62, .50, .72, .56)[v] if levy else (.42, .30, .52, .38)[v], mud=.75 if levy else .55, mid_y=m))(*face(item, v)))
     return lambda name: made.setdefault(name, None) or made.__setitem__(name, make[name]()) or made[name]

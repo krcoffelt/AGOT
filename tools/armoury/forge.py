@@ -79,7 +79,7 @@ class Forge:
         P = np.asarray(P, float); n, k = P.shape[:2]; i, j = np.meshgrid(np.arange(n - 1), np.arange(k - 1), indexing='ij'); c = [(i, j), (i, j + 1), (i + 1, j + 1), (i + 1, j)]; c = c[::-1] if flip else c
         if plan is None:
             U = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P[n // 2], axis=0), axis=1))]; V = np.r_[0, np.cumsum(np.linalg.norm(np.diff(P[:, k // 2], axis=0), axis=1))]; size = size or (U[-1], V[-1]); plan = np.stack(np.meshgrid(U / U[-1], V / V[-1]), -1)
-        if both and not self.full: self.sheet(name + '_under', P, mat, size, not flip, plan, fine, last, **attrs)      # the game draws one side only
+        if both and not self.full: n_ = unit(np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))); self.sheet(name + '_under', P + n_ * (.0004 if flip else -.0004), mat, size, not flip, plan, fine, last, **attrs)      # the game draws one side only
         self.add(name, P.reshape(-1, 3), np.stack([a * k + b for a, b in c], -1).reshape(-1, 4).tolist(), np.stack([plan[a, b] for a, b in c], -2), size, mat, fine, last, **{q: np.broadcast_to(a, (n, k)).ravel() for q, a in attrs.items()})
 
     def domes(self, name, at, out, r, h, mat, big=False, square=False):
@@ -164,6 +164,7 @@ def join(parts, name, place=None):
         UV.append(uv)
         for q in ('edge', 'hand', 'plank', 'face'): attrs.setdefault(q, []).append(np.asarray(p['attrs'].get(q, np.zeros(len(p['v']))), float))
     me = bpy.data.meshes.new(name); me.from_pydata(to_blender(np.concatenate(V)).tolist(), [], faces); me.uv_layers.new(name='UVMap').data.foreach_set('uv', np.concatenate(UV).astype(np.float32).ravel())
+    if any('uv2' in p for p in parts): me.uv_layers.new(name='Arms').data.foreach_set('uv', np.concatenate([p.get('uv2', 0 * p['uv']) for p in parts]).astype(np.float32).ravel()); me.uv_layers.active_index = 0
     for q, a in attrs.items(): me.attributes.new(q, 'FLOAT', 'POINT').data.foreach_set('value', np.concatenate(a).astype(np.float32))
     me.polygons.foreach_set('use_smooth', np.ones(len(me.polygons), bool)); me.set_sharp_from_angle(angle=math.radians(38))
     o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o); return o
