@@ -89,6 +89,15 @@ def rock():
     crack = lambda n, w: np.exp(-(np.abs(n) / w) ** 1.2); cr = crack(t.noise(.9, 2.2), .02) + .7 * crack(t.noise(.5, 2.1), .025) * step(0, .8, t.noise(1, 2)); H -= sat(cr) * .022; H += t.noise(.12, 1.6) * .003 + np.abs(t.noise(.03, 1.2)) * -.0011; pits = t.noise(.03, 1.0); H -= np.maximum(0, pits - 1.3) * .0035
     cav = sat((blur(H, 9) - H) / .008); C = mix(np.broadcast_to(A(.17, .158, .142), (N, N, 3)), A(.085, .08, .076), step(-.8, 1.1, t.noise(.9, 1.7) + tilt * .4)); C = mix(C, A(.2, .15, .095), step(.7, 1.7, t.noise(.5, 1.7)) * .6) * (1 + .12 * t.noise(.04, .9))[..., None]; C = mix(C, C * .45, cav); lich = step(1.2, 1.45, t.noise(.16, 1.3)) * (1 - cav); C = mix(C, A(.33, .33, .27), lich * .6); C = mix(C, A(.36, .24, .06), step(1.9, 2.1, t.noise(.1, 1.2)) * .7); R = .82 - .12 * cav + .04 * t.noise(.05, 1); return t, H, C, R
 
+def stone():
+    """Dressed stone that has stood in the weather: no bedding lines, so that it suits a cut block or a cobble whichever way it lies."""
+    t = Tile(2.0, 61); slow, mid, fine = t.noise(.45, 1.9), t.noise(.12, 1.5), t.noise(.022, 1.0); peck = t.noise(.05, .9); H = slow * .003 + mid * .0016 + fine * .0005; scar = step(.9, 1.5, t.noise(.22, 1.6)); H -= scar * .0045
+    pits = step(1.25, 1.9, peck); H -= pits * .0032; crack = np.exp(-(np.abs(t.noise(.6, 2.2)) / .006) ** 1.2) * step(.6, 1.4, t.noise(.7, 2)); H -= crack * .006; cav = sat((blur(H, 7) - H) / .0035)
+    C = mix(np.broadcast_to(A(.235, .225, .208), (N, N, 3)), A(.135, .133, .13), step(-1., 1.2, slow * .7 + mid * .5)); C = mix(C, A(.29, .272, .24), scar * .55); C = mix(C, A(.215, .165, .105), step(.9, 1.9, t.noise(.3, 1.7)) * .5) * (1 + .13 * fine)[..., None]
+    grain = t.noise(.006, .3); C = mix(C, A(.06, .06, .062), step(1.5, 2.2, grain) * .6); C = mix(C, A(.42, .41, .38), step(1.6, 2.3, -grain) * .45); C = mix(C, C * .42, sat(cav + crack))
+    lich = step(1.15, 1.4, t.noise(.11, 1.3) + .15 * fine) * (1 - cav); C = mix(C, A(.36, .37, .32), lich * .55); C = mix(C, A(.34, .21, .045), step(2.0, 2.2, t.noise(.07, 1.2) + .1 * fine) * .7)
+    return t, H, C, .84 - .1 * cav + .04 * fine
+
 def wood():
     """Grey sea-worn timber, the grain running along x: ridged where the soft wood has gone, split along the grain."""
     t = Tile(2.0, 44); a = t.shape(lambda f: np.exp(-((np.abs(t.fy) - 70) / 60) ** 2) * np.exp(-(t.fx / 1.6) ** 2)); b = t.shape(lambda f: np.exp(-((np.abs(t.fy) - 260) / 160) ** 2) * np.exp(-(t.fx / 6) ** 2)); slow = t.noise(.5, 2); H = np.tanh(a * .9) * .0012 + b * .00035 + slow * .001
@@ -111,7 +120,7 @@ def save(out, name, t, H, C, R):
     put = lambda a, kind, q: Image.fromarray((sat(a) * 255 + .5).astype(np.uint8)).save(os.path.join(out, f'T_Ground_{name}_{kind}.jpg'), quality=q, subsampling=0)
     put(srgb(sat(C) * (.45 + .55 * sat(ao))[..., None]), 'BaseColor', 90); put(n * .5 + .5, 'Normal', 91); put(np.dstack([sat(ao), sat(R), height]), 'ORH', 88); print(f'{name}: {t.size} m a tile, {(hi - lo) * 100:.1f} cm deep')
 
-MAKE = dict(Sand=sand, Mud=mud, Shingle=shingle, Turf=turf, Rock=rock, Wood=wood)
+MAKE = dict(Sand=sand, Mud=mud, Shingle=shingle, Turf=turf, Rock=rock, Stone=stone, Wood=wood)
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     if len(sys.argv) < 3 or 'Water' in sys.argv: water(out)

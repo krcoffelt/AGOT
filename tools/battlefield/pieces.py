@@ -234,6 +234,14 @@ def rock(seed, size, tall, n=150):
     # split where the projection changes, so that no triangle smears the texture
     f = F[keep]; fa = a[f][:, 0]; key = f * 3 + fa[:, None]; uq, inv = np.unique(key, return_inverse=True); vi, va = uq // 3, uq % 3; p = P[vi]; UV = np.where((va == 0)[:, None], p[:, [2, 1]], np.where((va == 1)[:, None], p[:, [0, 2]], p[:, [0, 1]])); cav = sat(.5 + 6 * (ledge[vi])); return s.add(p, UV, inv.reshape(-1, 3), STONE, np.c_[cav, cav, cav] * .45 + .6, N=N[vi])
 
+def cobble(seed, n=15):
+    """A sea-worn stone about a metre across, whole all round, so that it can lie any way up."""
+    r = np.random.default_rng(seed); s = Piece(seed); t = np.tan(np.linspace(-1, 1, n) * np.pi / 4); g = np.stack(np.meshgrid(t, t, indexing='ij'), -1).reshape(-1, 2); i = (np.arange(n - 1)[:, None] * n + np.arange(n - 1)).ravel(); q = np.r_[np.c_[i, i + n, i + 1], np.c_[i + 1, i + n, i + n + 1]]; Ds, Us, Fs = [], [], []; o = 0
+    for ax in range(3):
+        for sg in (-1, 1): p = np.empty((n * n, 3)); p[:, ax] = sg; p[:, (ax + 1) % 3], p[:, (ax + 2) % 3] = g[:, 0], g[:, 1]; Ds.append(p); Us.append(g * .9 + r.random(2) * 9); Fs.append((q if sg > 0 else q[:, ::-1]) + o); o += n * n
+    D = unit(np.concatenate(Ds)); planes = unit(r.normal(size=(9, 3))); rad = np.minimum(np.min(np.where(D @ planes.T > .05, r.uniform(.72, 1., 9) / np.maximum(D @ planes.T, .05), 9), 1), 1.05); w = r.random(3) * 60; P = D * (.8 * rad + .2 + fbm3(D * 1.6 + w, 3) * .12)[:, None] * A(.62, .36, .48)
+    return s.add(P, np.concatenate(Us), np.concatenate(Fs), STONE, A(1, .98, .94) * r.uniform(.8, 1.1))
+
 # ---------------------------------------------------------------- what the fight leaves, and what grows
 def shield(paint, split=False):
     s = Piece(61 + split); r = s.r; R = .44
@@ -259,7 +267,7 @@ MARRAM = [A(.34, .36, .16), A(.45, .42, .2), A(.6, .5, .28), A(.27, .32, .13)]; 
 TEAL, RUST = (.10, .34, .36), (.62, .2, .08)
 MAKE = dict(tower=tower, wall=wall, pier=pier, pier_broken=lambda: pier(True), span=span, span_broken=lambda: span(True), rubble_a=lambda: rubble(17), rubble_b=lambda: rubble(18),
     wreck_long=lambda: wreck(21, 18, 5.0, 1.75, True), wreck_ribs=lambda: wreck(23, 10, 4.6, 1.5, False), stakes=stakes, wagon=wagon, engine=engine, barrel=lambda: (lambda s: (barrel(s, (0, .28, 0), turn((1, 0, .2), 1.57)), s)[1])(Piece(44)),
-    rock_a=lambda: rock(1, 1, .75), rock_b=lambda: rock(2, 1, 1.15), rock_c=lambda: rock(3, 1, .55), rock_d=lambda: rock(7, 1, .95), shield_teal=lambda: shield(TEAL), shield_rust=lambda: shield(RUST), shield_split=lambda: shield((.5, .42, .3), True), spear=spear, helmet=helmet, sword=sword,
+    cobble_a=lambda: cobble(71), cobble_b=lambda: cobble(72), cobble_c=lambda: cobble(73), rock_a=lambda: rock(1, 1, .75), rock_b=lambda: rock(2, 1, 1.15), rock_c=lambda: rock(3, 1, .55), rock_d=lambda: rock(7, 1, .95), shield_teal=lambda: shield(TEAL), shield_rust=lambda: shield(RUST), shield_split=lambda: shield((.5, .42, .3), True), spear=spear, helmet=helmet, sword=sword,
     standard_teal=lambda: standard(TEAL, 81), standard_rust=lambda: standard(RUST, 84), driftwood=driftwood, marram_a=lambda: tuft(91, 130, .95, .2, MARRAM, .0045, .8, 5), marram_b=lambda: tuft(92, 90, .7, .26, MARRAM, .0045, 1.05, 2), saltgrass=lambda: tuft(93, 150, .3, .24, SALT, .0035, .8), reeds=lambda: tuft(94, 70, 1.5, .3, [A(.42, .4, .2), A(.55, .46, .26), A(.33, .34, .15)], .009, .35, 16))
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)

@@ -181,8 +181,8 @@ def make_materials(tex):
 
     m = material('M_FieldSky', shading_model=E.MaterialShadingModel.MSM_UNLIT, two_sided=True, is_sky=True); out(custom(m, SKY, {'WorldPos': position(m), 'Eye': node(m, E.MaterialExpressionCameraPositionWS, -1300, 100), 'Painted': held(m, tex, 'T_Field_Sky', 200), 'Gain': scalar(m, 'Gain', 1.2, 300)}), P.MP_EMISSIVE_COLOR); finish(m)
 
-    for name, layer, weedy, lift in (('M_FieldStone', 'Rock', 1.0, 1.25), ('M_FieldWood', 'Wood', 0.35, 1.0)):
-        m = material(name); t = uv(m, 0, 0); c, n, o = (sample(m, tex, f'T_Ground_{layer}_{s}', t, y) for s, y in (('BaseColor', 0), ('Normal', 250), ('ORH', 500)))
+    for name, layer, weedy, lift, tiles in (('M_FieldStone', 'Stone', 1.0, 1.0, 2.0), ('M_FieldWood', 'Wood', 0.35, 1.0, 1.0)):
+        m = material(name); t = uv(m, 0, 0); t.set_editor_property('u_tiling', tiles); t.set_editor_property('v_tiling', tiles); c, n, o = (sample(m, tex, f'T_Ground_{layer}_{s}', t, y) for s, y in (('BaseColor', 0), ('Normal', 250), ('ORH', 500)))
         e = custom(m, AGED, {'Base': (c, 'RGB'), 'Tone': node(m, E.MaterialExpressionVertexColor, -1300, 200), 'WorldPos': position(m, 300), 'Up': node(m, E.MaterialExpressionVertexNormalWS, -1300, 400), 'RoughIn': (o, 'G'), 'Weedy': number(m, weedy, 750), 'Lift': number(m, lift, 800)}, more={'RoughOut': 1})
         out(e, P.MP_BASE_COLOR, 'return'); out(e, P.MP_ROUGHNESS, 'RoughOut'); out(n, P.MP_NORMAL, 'RGB'); out(o, P.MP_AMBIENT_OCCLUSION, 'R'); finish(m, *solid)
 
