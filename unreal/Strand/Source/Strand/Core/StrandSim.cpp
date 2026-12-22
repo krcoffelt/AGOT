@@ -50,7 +50,7 @@ void FBattle::Muster()
 		{
 			const bool bBows = K >= Foot + Kept, bKept = K >= Foot && !bBows; const int Line = bBows || bKept ? 0 : K / Per, Row = bBows ? 1 : Line * 2, InRow = bBows ? K - Foot - Kept : K % Per, Of = bBows ? Bows : std::min(Per, Foot - Line * Per);
 			FCompany U; U.Side = S; U.Arm = bBows ? Bow : !bKept && K % 5 < SpearsInFive ? Spear : Blade; U.Yaw = A.Dir * Pi / 2; U.Unit = S ? (bBows ? EUnit::Archers : EUnit::Foot) : (bBows ? EUnit::Bowmen : EUnit::Rivermen); U.First = I;
-			U.GoalZ = U.Z = ((InRow + 0.5f) / Of - 0.5f) * std::min(680.f, Of * 29.f) - 15.f; U.GoalX = U.X = -A.Dir * (StartX + Row * 24.f + Rand.Next() * 4.f); U.Delay = Row * 9.f + Rand.Next() * 4.f;
+			U.GoalZ = U.Z = ((InRow + 0.5f) / Of - 0.5f) * std::min(560.f, Of * 29.f) - 20.f; U.GoalX = U.X = -A.Dir * (StartX + Row * 24.f + Rand.Next() * 4.f); U.Delay = Row * 9.f + Rand.Next() * 4.f;
 			if (bKept)
 			{
 				const int N = K - Foot; U.Delay = Never;

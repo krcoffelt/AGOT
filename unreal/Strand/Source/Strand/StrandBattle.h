@@ -6,6 +6,7 @@
 #include "StrandAssets.h"
 #include "StrandField.h"
 #include "StrandEffects.h"
+#include "StrandOptions.h"
 #include "StrandSound.h"
 #include "StrandStory.h"
 #include "StrandTroupe.h"
@@ -47,13 +48,15 @@ public:
 	EStrandPhase Phase = EStrandPhase::Menu;
 	int32 HeroIndex = 0, MarkKind = 0; float MarkLeft = 0, MessageLeft = 0; FString Message;
 	TUniquePtr<Strand::FBattle> Sim; TUniquePtr<Strand::FFighter> Fighter; Strand::FWing Dragons = Strand::Hatch();      // in the order of Strand::EDragon, whichever side they are on
-	Strand::EMode Mode = Strand::EMode::Yours; Strand::FTale Tale;      // set Mode before Begin. Tale.Choice is Asking while Hugh has to choose; answer with Tale.Choose
+	Strand::EMode Mode = Strand::EMode::Yours; Strand::FTale Tale;      // Begin takes Mode from the options. Tale.Choice is Asking while Hugh has to choose; the screens answer through Ask
 	const Strand::FHero& Hero() const { return Strand::Heroes[HeroIndex]; }
 	bool IsRider() const { return Hero().Kind == Strand::EHeroKind::Rider; }
 	Strand::FDragon& Mount() { return Dragons[FMath::Max(0, Hero().Dragon)]; }      // only for a rider
 	int32 MySide() const { return IsRider() ? Dragons[Hero().Dragon].Side : Hero().Side; }      // Hugh can change sides, so ask here and not the hero
 	FStrandSound Sound;
 	FStrandStory Story;      // the opening, the big moments and the last scene
+	bool bMenuView = false; Strand::FView MenuView; void Cut() { bSnap = true; }      // the screens choose what the menu looks at
+	FStrandAsk Ask;          // the choice put to the player in the middle of the fight
 	bool IsDemo() const { return bDemo; }
 	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }
 

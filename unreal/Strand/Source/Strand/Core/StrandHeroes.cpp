@@ -116,9 +116,9 @@ void FFighter::Sync() { Pos.Y = HeightAt(Pos.X, Pos.Z); Battle.PlacePlayer(Pos.X
 EBlow FFighter::Struck(float Damage)
 {
 	if (Dead > 0.f || Dodge > 0.25f) return EBlow::Landed;
-	if (GuardFor > 0.f && GuardFor < 0.22f && Hero.Kind != EHeroKind::Bow) { bRang = true; Shake = std::max(Shake, 0.18f); Stamina = std::min(1.f, Stamina + 0.12f); Rest = 0.f; return EBlow::Turned; }      // guard raised at the last moment
+	if (GuardFor > 0.f && GuardFor < 0.22f && Hero.Kind != EHeroKind::Bow) { bRang = true; ++Turned; Shake = std::max(Shake, 0.18f); Stamina = std::min(1.f, Stamina + 0.12f); Rest = 0.f; return EBlow::Turned; }      // guard raised at the last moment
 	EBlow Result = EBlow::Landed;
-	if (Guard > 0.5f && Stamina > 0.05f && Hero.Kind != EHeroKind::Bow) { Stamina = std::max(0.f, Stamina - 0.075f); Damage *= Hero.Kind == EHeroKind::Blade ? 0.08f : 0.35f; bRang = true; Result = EBlow::Blocked; Shake = std::max(Shake, 0.12f); }
+	if (Guard > 0.5f && Stamina > 0.05f && Hero.Kind != EHeroKind::Bow) { Stamina = std::max(0.f, Stamina - 0.075f); Damage *= Hero.Kind == EHeroKind::Blade ? 0.08f : 0.35f; bRang = true; ++Blocks; Result = EBlow::Blocked; Shake = std::max(Shake, 0.12f); }
 	Health -= Damage * 100.f; SinceHit = 0; Hurt = std::min(1.f, Hurt + Damage * 4.f); Shake = std::max(Shake, Damage * 2.f);
 	if (Health <= 0.f) { Health = 0; Dead = 0.001f; Wait = 5.f; ++Falls; Battle.RemovePlayer(); Battle.Drain(Hero.Side, 2.5f); }
 	return Result;

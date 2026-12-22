@@ -71,7 +71,7 @@ public:
 	int Command(EOrder Order) { return Battle.GiveOrder(Order, Hero.Side, Pos.X, Pos.Z); }
 	bool IsDown() const { return Dead > 0.f; }
 	float Dodging() const { return Dodge > 0.f ? Dodge * 2.f : 0.f; }      // 1 at the start of a dodge, 0 at its end
-	const FHero& Hero; FVec Pos; float Yaw = 0, LookYaw = 0, LookPitch = -0.2f, Health = 100, Stamina = 1, Attack = 0, Draw = 0, Guard = 0, Dead = 0, Phase = 0, Amp = 0, Hurt = 0, Shake = 0, SinceHit = 9, Wait = 0, HitFrom = 0; int Falls = 0, Combo = 0;
+	const FHero& Hero; FVec Pos; float Yaw = 0, LookYaw = 0, LookPitch = -0.2f, Health = 100, Stamina = 1, Attack = 0, Draw = 0, Guard = 0, Dead = 0, Phase = 0, Amp = 0, Hurt = 0, Shake = 0, SinceHit = 9, Wait = 0, HitFrom = 0; int Falls = 0, Combo = 0, Blocks = 0, Turned = 0;      // Blocks and Turned count the blows that were stopped and those thrown back
 	bool bLanded = false, bBlocked = false, bLoosed = false;      // things that happened this update, for sound and effects
 	FHits LastHits;
 private:

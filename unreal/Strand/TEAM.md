@@ -78,7 +78,7 @@ The times are constants in `Core/StrandTale.h`. If Dustin is the player the Wolv
 
 Two ways to play: **As it was written** keeps these events and their outcome. **Your battle** (the default) lets the fight decide who lives and who wins: Dustin or Ormund may survive, and the betrayal still comes unless the player is Hugh, who is asked to choose. The battle thread builds both.
 
-In code: `AStrandBattle::Mode` is `EMode::Yours` or `EMode::Written`, set before `Begin` (`-StrandWritten` on the command line). `Tale.Choice` is `Asking` for 15 seconds while Hugh has to choose, `Tale.ChoiceLeft` counts down, and `Tale.Choose(bTurn)` answers; keys 1 and 2 do it now. No answer keeps faith. Use `MySide()` and not `Hero().Side`, because Hugh can change sides. `Dragons` is a list of three in the order Tessarion, Vermithor, Silverwing (`EDragon`), and `Breeds` has their names, riders, lengths and strength.
+In code: `AStrandBattle::Mode` is `EMode::Yours` or `EMode::Written`, set before `Begin` (`-StrandWritten` on the command line). `Tale.Choice` is `Asking` for 15 seconds while Hugh has to choose, `Tale.ChoiceLeft` counts down, and `Tale.Choose(bTurn)` answers; the screens do that through `Ask`. No answer keeps faith. Use `MySide()` and not `Hero().Side`, because Hugh can change sides. `Dragons` is a list of three in the order Tessarion, Vermithor, Silverwing (`EDragon`), and `Breeds` has their names, riders, lengths and strength.
 
 ### Who changes what
 

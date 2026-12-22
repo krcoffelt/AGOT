@@ -84,11 +84,11 @@ void AStrandBattle::Muster()
 {
 	Fighter.Reset(); Troupe.Release();      // the fighter holds a reference to the old battle, so it goes first
 	const int32 Played = Phase == EStrandPhase::Menu ? -1 : HeroIndex; Sim = MakeUnique<FBattle>(uint32(FMath::Rand()) + 1u, 1.f, Played); Dragons = Hatch(); Tale = FTale(Mode, Played); Tale.Begin(*Sim, Dragons);
-	CrowdOf.Reset(); Effects.Reset(); bSnap = true; DragonFalls = 0; bWasDown = false; Shake = DragonHurt = 0; Sound.Reset(); Story.Reset();
+	Ask = FStrandAsk(); CrowdOf.Reset(); Effects.Reset(); bSnap = true; DragonFalls = 0; bWasDown = false; Shake = DragonHurt = 0; Sound.Reset(); Story.Reset();
 }
 void AStrandBattle::Begin(int32 InHero)
 {
-	HeroIndex = FMath::Clamp(InHero, 0, int32(Heroes.size()) - 1); Phase = EStrandPhase::Playing; Muster(); Yaw = Hero().Side ? -UE_HALF_PI : UE_HALF_PI; Pitch = -0.1f; if (Hero().Kind != EHeroKind::Rider) Fighter = MakeUnique<FFighter>(*Sim, Hero()); else Sim->PlayerKills = 0;
+	HeroIndex = FMath::Clamp(InHero, 0, int32(Heroes.size()) - 1); Phase = EStrandPhase::Playing; if (!bDemo) Mode = FStrandOptions::Get().bWritten ? EMode::Written : EMode::Yours; Muster(); Yaw = Hero().Side ? -UE_HALF_PI : UE_HALF_PI; Pitch = -0.1f; if (Hero().Kind != EHeroKind::Rider) Fighter = MakeUnique<FFighter>(*Sim, Hero()); else Sim->PlayerKills = 0;
 	Story.Begin(HeroIndex, bDemo); Say(Hero().Kind == EHeroKind::Rider ? TEXT("Ride with the first charge") : TEXT("Advance with your line"), 4.f);
 }
 void AStrandBattle::ToMenu() { Phase = EStrandPhase::Menu; Muster(); }
@@ -145,14 +145,13 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 {
 	FHeroInput In; if (Story.Director.HasCamera()) { if (Hero().Kind == EHeroKind::Rider) In.LookYaw = Dt * UE_TWO_PI / FDirector::OpeningEnds; return In; }      // a dragon flies one wide ring while the scene plays
 	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0); if (!PC) return In; auto Down = [PC](const FKey& K) { return PC->IsInputKeyDown(K); }; float DX = 0, DY = 0; PC->GetInputMouseDelta(DX, DY);
-	const bool bAim = Hero().Kind == EHeroKind::Bow && Down(EKeys::RightMouseButton); const float Fine = bAim ? 0.02f : 0.04f;
-	In.LookYaw = -DX * Fine - PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX) * 0.04f; In.LookPitch = DY * Fine + PC->GetInputAnalogKeyState(EKeys::Gamepad_RightY) * 0.03f;
+	const bool bAim = Hero().Kind == EHeroKind::Bow && Down(EKeys::RightMouseButton); const float Fine = (bAim ? 0.02f : 0.04f) * FStrandOptions::Get().Mouse, Tilt = FStrandOptions::Get().bInvert ? -1.f : 1.f;
+	In.LookYaw = -DX * Fine - PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX) * 0.04f; In.LookPitch = (DY * Fine + PC->GetInputAnalogKeyState(EKeys::Gamepad_RightY) * 0.03f) * Tilt;
 	auto Dead = [](float V) { return FMath::Abs(V) < 0.2f ? 0.f : V; };
 	In.Forward = float(Down(EKeys::W)) - float(Down(EKeys::S)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY)); In.Right = float(Down(EKeys::D)) - float(Down(EKeys::A)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX));
 	In.bAttack = Down(EKeys::LeftMouseButton) || Down(EKeys::Gamepad_RightTrigger); In.bGuard = Down(EKeys::RightMouseButton) || Down(EKeys::Gamepad_LeftTrigger); In.bRun = Down(EKeys::LeftShift) || Down(EKeys::Gamepad_LeftThumbstick); In.bDodge = PC->WasInputKeyJustPressed(EKeys::SpaceBar) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right); In.bSlow = Down(EKeys::S);
 	auto Order = [&](const FKey& Key, EOrder O, const TCHAR* Text) { if (Fighter && !Fighter->IsDown() && PC->WasInputKeyJustPressed(Key)) { const int32 N = Fighter->Command(O); Say(N ? FString::Printf(TEXT("%s: %d %s"), Text, N, N == 1 ? TEXT("company answers") : TEXT("companies answer")) : FString(TEXT("No company close enough to hear you"))); } };
 	if (bDemo) { DriveDemo(In, Dt); return In; }
-	if (Tale.Choice == EChoice::Asking) for (const bool bTurn : {false, true}) if (PC->WasInputKeyJustPressed(bTurn ? EKeys::Two : EKeys::One) || PC->WasInputKeyJustPressed(bTurn ? EKeys::Gamepad_DPad_Right : EKeys::Gamepad_DPad_Left)) Tale.Choose(bTurn);
 	Order(EKeys::Q, EOrder::Charge, TEXT("Charge")); Order(EKeys::F, EOrder::Follow, TEXT("Form on me")); Order(EKeys::E, EOrder::Hold, TEXT("Hold the line")); return In;
 }
 void AStrandBattle::PlayRider(float Dt, const FHeroInput& In)
@@ -199,6 +198,7 @@ void AStrandBattle::Tick(float Dt)
 	const int32 Ridden = bRider ? Hero().Dragon : -1;
 	for (FDragon& D : Dragons) if (D.Id != Ridden) D.Pilot(*Sim, Dt, Dragons, Ridden); else if (!bPlaying) D.Fly(*Sim, Dt, D.Yaw, 0.1f, 0.5f, false, true);
 	if (bField && !Story.Director.Holding()) Tale.Update(Dt, *Sim, Dragons, Fighter ? Fighter->Falls : 0);
+	if (bField && !Story.Director.Holding()) { if (Ask.bOpen && Ask.Answer >= 0) Tale.Choose(Ask.Answer == 0); if (!Ask.bOpen) Ask.Answer = -1; Ask.bOpen = Tale.Choice == EChoice::Asking; Ask.Left = Tale.ChoiceLeft; }
 	const double S0 = FPlatformTime::Seconds(); if (bField) TellStory(Real);
 	{ FEars Ears; Ears.Pos = {float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}; Ears.bField = bField; Ears.Fighter = bField ? Fighter.Get() : nullptr; Ears.Riding = Ridden; Ears.Mine = MySide(); Sound.Tick(Dt, *Sim, {&Dragons[0], &Dragons[1], &Dragons[2]}, Ears); }      // hears the events before they are cleared
 	DemoCost[7] += (FPlatformTime::Seconds() - S0) * 1000.0; ReadEvents(); if (bField && Story.Director.bMoment) { const FString Words = Story.Words(Story.Director.Line, Story.Director.MomentSide == MySide()); if (!Words.IsEmpty()) Say(Words, 3.5f); } MoveCamera(Dt); const double T1 = FPlatformTime::Seconds(); DrawArmies(Dt); const double T2 = FPlatformTime::Seconds(); DrawDragons(Dt); { FBreather Fires[3]; for (int32 S = 0; S < 3; ++S) Fires[S] = {&Dragons[S], DragonFires[S].Fire, DragonFires[S].Girth}; Effects.Frame(*Sim, MakeArrayView(Fires), Eye, Camera->GetForwardVector(), Dt); } DemoCost[5] += (T2 - T1) * 1000.0; DemoCost[6] += (FPlatformTime::Seconds() - T2) * 1000.0; Field.Frame(Sim->Tide, Eye, Clock);
@@ -235,7 +235,6 @@ void AStrandBattle::ReadEvents()
 		}
 	}
 	Sim->Events.clear();
-	if (Tale.Choice == EChoice::Asking) Say(FString::Printf(TEXT("Ulf White has gone over to the greens. 1: keep faith with the queen    2: turn with him    %d"), FMath::CeilToInt(Tale.ChoiceLeft)), 0.5f);
 }
 
 // ---------------------------------------------------------------- drawing
@@ -339,13 +338,14 @@ void AStrandBattle::DrawDragons(float Dt)
 void AStrandBattle::MoveCamera(float Dt)
 {
 	FVector Facing; float Held; if (Field.View(Eye, Facing, Held)) { Camera->SetWorldLocationAndRotation(Eye, Facing.Rotation()); Camera->SetFieldOfView(Held); return; }
-	FVec Want, Look; float Fov = 62.f, Follow = 22.f; const float Jolt = (Fighter ? FMath::Max(Fighter->Shake, Story.Director.Jolt) * 0.32f : Shake * 1.4f);
-	if (Phase == EStrandPhase::Menu) { const float A = Clock * 0.035f; Want = {-262.f + FMath::Sin(A) * 26.f, HeightAt(-262.f, 30.f) + 6.2f, -78.f + FMath::Cos(A) * 20.f}; Look = (FVec{-120.f, 13.f, 62.f} - Want).Unit(); Fov = 46.f; Follow = 60.f; }
+	FVec Want, Look; float Fov = 62.f, Follow = 22.f; const float Jolt = (Fighter ? FMath::Max(Fighter->Shake, Story.Director.Jolt) * 0.32f : Shake * 1.4f) * FStrandOptions::Get().Shake; const bool bJump = bSnap;
+	if (Phase == EStrandPhase::Menu && bMenuView) { Want = MenuView.Eye; Look = MenuView.Look; Fov = MenuView.Fov - 10.f; Follow = 60.f; }
+	else if (Phase == EStrandPhase::Menu) { const float A = Clock * 0.035f; Want = {-262.f + FMath::Sin(A) * 26.f, HeightAt(-262.f, 30.f) + 6.2f, -78.f + FMath::Cos(A) * 20.f}; Look = (FVec{-120.f, 13.f, 62.f} - Want).Unit(); Fov = 46.f; Follow = 60.f; }
 	else if (Fighter)
 	{
-		const bool bAim = Hero().Kind == EHeroKind::Bow && Fighter->Draw > 0.f; const float Back = bAim ? 2.2f : 4.7f, Beside = bAim ? 0.74f : 0.62f, H = bAim ? 1.85f : 2.15f; Look = Heading(Yaw, Pitch); Want = Fighter->Pos + Look * -Back + FVec{-FMath::Cos(Yaw) * Beside, H, FMath::Sin(Yaw) * Beside}; float X = Want.X, Z = Want.Z; if (PierPush(X, Z, 0.3f)) { Want.X = X; Want.Z = Z; } Fov = bAim ? 42.f : 66.f;
+		const bool bAim = Hero().Kind == EHeroKind::Bow && Fighter->Draw > 0.f; const float Back = bAim ? 2.2f : 4.7f, Beside = bAim ? 0.74f : 0.62f, H = bAim ? 1.85f : 2.15f; Look = Heading(Yaw, Pitch); Want = Fighter->Pos + Look * -Back + FVec{-FMath::Cos(Yaw) * Beside, H, FMath::Sin(Yaw) * Beside}; float X = Want.X, Z = Want.Z; if (PierPush(X, Z, 0.3f)) { Want.X = X; Want.Z = Z; } Fov = bAim ? 42.f : FStrandOptions::Get().View - 10.f;
 	}
 	else { const FDragon& D = Mount(); const float Long = D.Breed().Length; Look = Heading(Yaw, Pitch); Want = D.Pos + Look * -(12.f + Long * 0.95f + D.Speed * 0.13f) + FVec{0, 3.f + Long * 0.26f, 0}; Fov = 62.f + D.Speed * 0.22f; Follow = 9.f; }
 	Want.Y = FMath::Max3(Want.Y, HeightAt(Want.X, Want.Z) + 0.35f, Sim->Tide + 0.35f); PlayView = {Want, Look, Fov + 10.f}; if (Phase != EStrandPhase::Menu && Story.Director.HasCamera()) { Story.Look(Camera, Eye); bSnap = false; return; } Fov += Story.Director.Widen; const FVector Goal = At(Want); Eye = bSnap ? Goal : FMath::Lerp(Eye, Goal, 1.f - FMath::Exp(-Follow * Dt)); bSnap = false; const FVector Dir(Look.X, Look.Z, Look.Y);
-	Camera->SetWorldLocationAndRotation(Eye + FMath::VRand() * Jolt * 50.f, Dir.Rotation()); Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, Fov + 10.f, Dt, 6.f)); const float Red = Fighter ? FMath::Max(Fighter->Hurt, 0.35f - Fighter->Health / Hero().Health) : DragonHurt; Camera->PostProcessSettings.bOverride_SceneColorTint = true; Camera->PostProcessSettings.SceneColorTint = FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.45f, 0.4f), Phase == EStrandPhase::Menu ? 0.f : FMath::Clamp(Red, 0.f, 0.8f));
+	Camera->SetWorldLocationAndRotation(Eye + FMath::VRand() * Jolt * 50.f, Dir.Rotation()); Camera->SetFieldOfView(bJump ? Fov + 10.f : FMath::FInterpTo(Camera->FieldOfView, Fov + 10.f, Dt, 6.f)); const float Red = Fighter ? FMath::Max(Fighter->Hurt, 0.35f - Fighter->Health / Hero().Health) : DragonHurt; Camera->PostProcessSettings.bOverride_SceneColorTint = true; Camera->PostProcessSettings.SceneColorTint = FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.45f, 0.4f), Phase == EStrandPhase::Menu ? 0.f : FMath::Clamp(Red, 0.f, 0.8f));
 }
