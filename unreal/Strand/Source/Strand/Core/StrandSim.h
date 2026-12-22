@@ -2,6 +2,7 @@
 // Units are metres and seconds; x runs between the armies, z runs from the dunes (-) to the sea (+), y is up.
 // Unreal draws it (see StrandBattle.cpp) and Tests/sim_test.cpp runs it on its own.
 #pragma once
+#include "StrandGround.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -16,9 +17,7 @@ enum class EState : uint8_t { Form, Melee, Rout, Gone };
 enum class EOrder : uint8_t { None, Follow, Charge, Hold };
 enum class EEvent : uint8_t { Clash, ArrowStuck, PlayerArrow, Charge, Rout, PointTaken };
 
-constexpr float FieldW = 2400.f, FieldD = 1600.f, HalfW = 1200.f, HalfD = 800.f;
-constexpr float BridgeZ0 = -456.f, BridgeZ1 = 624.f, BridgeStep = 24.f, BridgeDeck = 11.f;
-constexpr float TideLow = -1.5f, TideHigh = 1.35f, TideStart = 60.f, TideFull = 780.f, Gravity = 9.8f;
+constexpr float Gravity = 9.8f;
 
 class FRandom
 {
@@ -28,13 +27,6 @@ public:
 private:
 	uint32_t A;
 };
-
-float RawHeight(float X, float Z);
-float HeightAt(float X, float Z);      // sampled from a 4 m grid
-float TideAt(float Time);
-float ShoreZ(float Tide);              // the furthest seaward line on which men can stand and fight
-bool PierExists(int K);
-bool PierPush(float& X, float& Z, float Radius);      // true when the point was inside a pier and has been moved out
 
 struct FArmy { const char* Name; int Men; float Dir; float Grit; std::array<float, 3> Mix; };
 extern const std::array<FArmy, 2> Armies;      // 0: the Merrow Wardens, 1: the Harrow Levy

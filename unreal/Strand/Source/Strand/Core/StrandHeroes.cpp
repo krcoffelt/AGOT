@@ -117,7 +117,7 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 	VX = Toward(VX, TX, 11.f, Dt); VZ = Toward(VZ, TZ, 11.f, Dt); Pos.X += VX * Dt; Pos.Z += VZ * Dt; const float AtX = Pos.X, AtZ = Pos.Z; float OutX = 0, OutZ = 0;
 	Battle.Near(AtX, AtZ, 0.75f, [&](int K, float D) { if (K == Battle.Player || D < 1e-5f) return; const float Q = std::sqrt(D), P = (0.75f - Q) / Q, A = (AtX - Battle.X[K]) * P, B = (AtZ - Battle.Z[K]) * P; OutX += A * 0.35f; OutZ += B * 0.35f; Battle.VX[K] -= A * 2.f; Battle.VZ[K] -= B * 2.f; });
 	const float Out = std::hypot(OutX, OutZ), Most = 6.f * Dt; if (Out > Most) { OutX *= Most / Out; OutZ *= Most / Out; } Pos.X += OutX; Pos.Z += OutZ;
-	PierPush(Pos.X, Pos.Z, 0.4f); Pos.X = std::clamp(Pos.X, -HalfW + 90.f, HalfW - 90.f); Pos.Z = std::clamp(Pos.Z, -HalfD + 150.f, 560.f); Sync();
+	PierPush(Pos.X, Pos.Z, 0.4f); SolidPush(Pos.X, Pos.Z, 0.4f); Pos.X = std::clamp(Pos.X, -HalfW + 90.f, HalfW - 90.f); Pos.Z = std::clamp(Pos.Z, -HalfD + 150.f, 560.f); Sync();
 	const float V = std::hypot(VX, VZ); Phase = std::fmod(Phase + V * Dt * 2.15f, 6.2831853f); Amp = Toward(Amp, std::min(1.f, V / 5.f), 10.f, Dt); const float Face = Attack > 0.f || bBlock || Draw > 0.f || (bBow && In.bGuard) ? LookYaw : V > 0.5f ? std::atan2(VX, VZ) : Yaw; Yaw += WrapAngle(Face - Yaw) * (1.f - std::exp(-13.f * Dt));
 	const FVec ToDragon = EnemyDragon.Pos - Pos;
 	if (bBow)
