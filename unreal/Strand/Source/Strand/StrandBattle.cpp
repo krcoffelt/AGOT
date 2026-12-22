@@ -16,6 +16,9 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "DynamicRHI.h"
+#include "Engine/Engine.h"
+#include "RenderTimer.h"
 #include "UnrealClient.h"
 
 using namespace Strand;
@@ -208,19 +211,23 @@ void AStrandBattle::PlayRider(float Dt, const FHeroInput& In)
 void AStrandBattle::Demo(float Dt)
 {
 	if (Phase == EStrandPhase::Menu && DemoHero >= 0 && DemoClock > 8.f) Begin(DemoHero);
-	DemoClock += Dt; DemoShot += Dt; if (DemoClock > 8.f) DemoFrames.Add(Dt * 1000.f); if (DemoShot < 20.f) return; DemoShot = 0;
+	DemoClock += Dt; DemoShot += Dt; if (DemoClock > 8.f) { DemoFrames.Add(Dt * 1000.f); const double Now[4] = {FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(GRHIThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles())}; for (int32 I = 0; I < 4; ++I) DemoCost[I] += Now[I]; }
+	if (!bDemoProfiled && DemoClock > 95.f && GEngine) { bDemoProfiled = true; GEngine->Exec(GetWorld(), TEXT("ProfileGPU")); }      // once, when the lines have met
+	if (DemoShot < 20.f) return; DemoShot = 0;
 	if (DemoFrames.Num() > 20)
 	{
 		DemoFrames.Sort(); double Sum = 0; int32 Late = 0; for (const float F : DemoFrames) { Sum += F; Late += F > 17.2f; } const int32 N = DemoFrames.Num();
 		UE_LOG(LogTemp, Display, TEXT("StrandDemo: hero %d, %.0f s in, %.1f frames a second, average %.2f ms, 99th percentile %.2f ms, worst %.2f ms, %.1f%% of frames late for 60"), DemoHero, DemoClock, N / Sum * 1000.0, Sum / N, DemoFrames[N * 99 / 100], DemoFrames.Last(), 100.f * Late / N);
 	}
+	if (const int32 N = DemoFrames.Num()) UE_LOG(LogTemp, Display, TEXT("StrandDemo: average ms: game %.2f, draw %.2f, RHI %.2f, GPU %.2f; of game: battle rules %.2f, armies %.2f, effects %.2f"), DemoCost[0] / N, DemoCost[1] / N, DemoCost[2] / N, DemoCost[3] / N, DemoCost[4] / N, DemoCost[5] / N, DemoCost[6] / N);
+	for (double& C : DemoCost) C = 0;
 	DemoFrames.Reset(); FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("StrandDemo_%d_%03d.png"), DemoHero, FMath::RoundToInt(DemoClock)), true, false);
 }
 void AStrandBattle::Tick(float Dt)
 {
 	Super::Tick(Dt); if (bDemo) Demo(Dt); Dt = FMath::Min(Dt, 0.05f); MessageLeft -= Dt; MarkLeft -= Dt; if (!Sim || !Dragons[0] || !Dragons[1]) return; if (Phase == EStrandPhase::Paused) return;
 	Clock += Dt; Shake = FMath::Max(0.f, Shake - Dt * 1.6f); const bool bField = Phase != EStrandPhase::Menu, bPlaying = Phase == EStrandPhase::Playing, bRider = bField && Hero().Kind == EHeroKind::Rider;
-	Sim->EarX = float(Eye.X) / 100.f; Sim->EarZ = float(Eye.Y) / 100.f; if (bField) Sim->Step(Dt); else Troupe.Warm();
+	Sim->EarX = float(Eye.X) / 100.f; Sim->EarZ = float(Eye.Y) / 100.f; const double T0 = FPlatformTime::Seconds(); if (bField) Sim->Step(Dt); else Troupe.Warm(); DemoCost[4] += (FPlatformTime::Seconds() - T0) * 1000.0;
 	if (bPlaying)
 	{
 		const FHeroInput In = ReadInput(Dt);
@@ -232,7 +239,7 @@ void AStrandBattle::Tick(float Dt)
 		else PlayRider(Dt, In);
 	}
 	for (int32 S = 0; S < 2; ++S) if (!(bRider && S == Hero().Side)) Dragons[S]->Pilot(*Sim, Dt, *Dragons[1 - S], bRider && S != Hero().Side); else if (!bPlaying) Dragons[S]->Fly(*Sim, Dt, Dragons[S]->Yaw, 0.1f, 0.5f, false, true);
-	ReadEvents(); MoveCamera(Dt); DrawArmies(Dt); DrawDragons(Dt); DrawEffects(Dt); if (Water) Water->SetWorldLocation(ToUnreal(0, Sim->Tide, 0)); if (Sand) Sand->SetScalarParameterValue(TEXT("Tide"), Sim->Tide);
+	ReadEvents(); MoveCamera(Dt); const double T1 = FPlatformTime::Seconds(); DrawArmies(Dt); const double T2 = FPlatformTime::Seconds(); DrawDragons(Dt); DrawEffects(Dt); DemoCost[5] += (T2 - T1) * 1000.0; DemoCost[6] += (FPlatformTime::Seconds() - T2) * 1000.0; if (Water) Water->SetWorldLocation(ToUnreal(0, Sim->Tide, 0)); if (Sand) Sand->SetScalarParameterValue(TEXT("Tide"), Sim->Tide);
 	if (bPlaying && Sim->Winner >= 0) Phase = EStrandPhase::Over;
 }
 void AStrandBattle::ReadEvents()
