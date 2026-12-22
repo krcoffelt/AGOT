@@ -11,6 +11,7 @@ The battle thread owns this project, merges everyone's branches and runs all tes
 | Effects | new `StrandEffects.*`, `Content/Python/strand_effects.py` | `Effects.Open`, `Effects.Event`, `Effects.Frame` |
 | Sound | new `StrandSound.*`, `Content/Python/strand_sound.py`, `Art/Sound` | `Sound.Open`, `Sound.Tick` before `ReadEvents` |
 | Screens | new `StrandScreens.*` (take `AStrandHUD` out of `StrandGameMode.*`) | the additions listed below |
+| Opening, big moments, endings | new `Core/StrandDirector.*`, new `StrandStory.*`, `Content/Python/strand_story.py`, `Content/StrandData/story.csv` | `Story.Open`, `Story.Begin`, `TellStory`, `Story.Look`, `Story.Draw` |
 | People | `Art/People`, `tools/battlekit` | none |
 | Dragons | `Art/Dragons` | none |
 

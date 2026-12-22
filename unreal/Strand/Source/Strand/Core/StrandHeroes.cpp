@@ -68,7 +68,7 @@ bool FDragon::Scald(FDragon& Foe, float Dt) const
 void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 {
 	Clock -= Dt; const float Flat = std::hypot(Goal.X - Pos.X, Goal.Z - Pos.Z); bool bAway = false;
-	if (Mode == EMode::Wait) { Goal = {(Side ? 330.f : -330.f) + std::sin(Battle.Time * 0.18f) * 150.f, 105.f, std::cos(Battle.Time * 0.18f) * 190.f - 40.f}; if (Battle.Time > 48.f + Side * 9.f) Mode = EMode::Climb; }
+	if (Mode == EMode::Wait) { Goal = {(Side ? 330.f : -330.f) + std::sin(Battle.Time * 0.18f) * 150.f, 105.f, std::cos(Battle.Time * 0.18f) * 190.f - 40.f}; if (Battle.Time > 48.f + Side * 9.f) { Mode = bSalute ? EMode::Pass : EMode::Climb; if (bSalute) Clock = 20.f; } }
 	else if (Mode == EMode::Climb)
 	{
 		if (Clock <= 0.f || Flat < 40.f)
@@ -78,6 +78,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 		}
 	}
 	else if (Mode == EMode::Dive) { const FCompany& U = Battle.Companies[Prey]; Goal = {U.X, HeightAt(U.X, U.Z) + 17.f, U.Z}; bAway = std::hypot(Goal.X - Pos.X, Goal.Z - Pos.Z) < 24.f || Clock <= 0.f; }
+	else if (Mode == EMode::Pass) { Goal = {Friend.X, HeightAt(Friend.X, Friend.Z) + 17.f, Friend.Z}; if (std::hypot(Goal.X - Pos.X, Goal.Z - Pos.Z) < 14.f || Clock <= 0.f) { Mode = EMode::Climb; Clock = 5.f; Goal = Pos + Heading(Yaw, 0.f) * 220.f + FVec{0, 70.f, 0}; } }
 	else { Goal = Foe.Pos + Foe.Vel * 0.4f; bAway = Clock <= 0.f || Foe.Down > 0.f; }
 	if (bAway) { const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -600.f, 600.f), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, -420.f, 420.f)}; Mode = EMode::Climb; Clock = 8.f; }
 	const FVec To = Goal - Pos; const float D = std::max(0.01f, To.Length()), Ahead = Heading(Yaw, Pitch).Dot(To) / D; bool bFire = false; Aim = Heading(Yaw, Pitch);
