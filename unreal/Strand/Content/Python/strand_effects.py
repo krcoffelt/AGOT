@@ -171,7 +171,7 @@ def build(force=False):
     glowing = dict(blend_mode=E.BlendMode.BLEND_ALPHA_COMPOSITE, shading_model=E.MaterialShadingModel.MSM_UNLIT, two_sided=True)
     lit = dict(blend_mode=E.BlendMode.BLEND_ALPHA_COMPOSITE, shading_model=E.MaterialShadingModel.MSM_DEFAULT_LIT, two_sided=True, translucency_lighting_mode=E.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)
     sun = lambda m: node(m, E.MaterialExpressionVectorParameter, -1300, 700, parameter_name='Sun', default_value=E.LinearColor(0.463, 0.871, 0.165, 0))
-    fires = lambda m: {'Roll': sheet(m, 'Roll', tex['T_Fx_Burst'], 100), 'Stand': sheet(m, 'Stand', tex['T_Fx_Flame'], 250), 'Glow': scalar(m, 'Glow', 5.0, 400)}
+    fires = lambda m: {'Roll': sheet(m, 'Roll', tex['T_Fx_Burst'], 100), 'Stand': sheet(m, 'Stand', tex['T_Fx_Flame'], 250), 'Glow': scalar(m, 'Glow', 2.5, 400)}
     smokes = lambda m: {'Sheet': sheet(m, 'Sheet', tex['T_Fx_Smoke'], 100), 'Sun': sun(m)}
 
     def split(m, c, to): out(part(m, c, True, 0), to); out(part(m, c, False, 200), P.MP_OPACITY)
