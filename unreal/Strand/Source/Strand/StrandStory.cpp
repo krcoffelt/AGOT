@@ -25,7 +25,7 @@ const TCHAR* LineNames[int32(ELine::Count)] = {TEXT(""), TEXT("Place"), TEXT("He
 
 void FStrandStory::Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& Keep)
 {
-	TArray<FString> Rows; const FString File = FPaths::ProjectContentDir() / TEXT("StrandData/story.csv"); if (!FFileHelper::LoadFileToStringArray(Rows, *File)) UE_LOG(LogTemp, Warning, TEXT("Gullmarch Strand: no words for the story in %s"), *File);
+	TArray<FString> Rows; const FString File = FPaths::ProjectContentDir() / TEXT("StrandData/story.csv"); if (!FFileHelper::LoadFileToStringArray(Rows, *File)) UE_LOG(LogTemp, Warning, TEXT("Tumbleton: no words for the story in %s"), *File);
 	for (const FString& Row : Rows) { FString Name, Text; if (Row.Split(TEXT(","), &Name, &Text)) Lines.Add(Name.TrimStartAndEnd(), Text.TrimStartAndEnd().TrimQuotes().Replace(TEXT("\\n"), TEXT("\n"))); }
 	bDemoScene = FParse::Param(FCommandLine::Get(), TEXT("StrandStory")); bFilm = bDemoScene; FString End; if (FParse::Value(FCommandLine::Get(), TEXT("StrandEnd="), EndAt)) FParse::Value(FCommandLine::Get(), TEXT("StrandWinner="), EndFor);
 	UStaticMesh* Ball = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")); if (!Ball) return;
@@ -35,7 +35,7 @@ void FStrandStory::Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& Keep)
 }
 void FStrandStory::Begin(int32 InHero, bool bDemo)
 {
-	Reset(); Hero = InHero; Film = 0; if (!bDemo || bDemoScene) Director.Open(!bDemo && LastHero == InHero);      // another try with the same person starts at the horn
+	Reset(); Hero = InHero; Side = Heroes[Hero].Side; Film = 0; if (!bDemo || bDemoScene) Director.Open(!bDemo && LastHero == InHero);      // another try with the same person starts at the horn
 	LastHero = InHero;
 }
 void FStrandStory::Input(APlayerController* PC, bool bDemo)
@@ -43,10 +43,11 @@ void FStrandStory::Input(APlayerController* PC, bool bDemo)
 	if (!PC || bDemo || !Director.HasCamera() || Director.bOver) return; const bool bOpening = Director.Scene == EScene::Opening; if (Director.Clock - (bOpening && Director.Clock >= 20.f ? 20.f : 0.f) < 0.6f) return;      // not the click that started the battle
 	for (const FKey& K : {EKeys::SpaceBar, EKeys::Enter, EKeys::LeftMouseButton, EKeys::Gamepad_FaceButton_Bottom}) if (PC->WasInputKeyJustPressed(K)) { Director.Skip(); return; }
 }
-void FStrandStory::Frame(float Real, FBattle& Battle, const FDragon& Pale, const FDragon& Rust, const FPlayerView& Me)
+void FStrandStory::Frame(float Real, FBattle& Battle, const FWing& Wing, const FPlayerView& Me)
 {
+	Side = Me.Side;
 	if (EndAt >= 0.f && Battle.Winner < 0 && Battle.Time >= EndAt) { Battle.Winner = EndFor; Battle.WonAt = Battle.Time; }      // for tests: "-StrandEnd=100 -StrandWinner=1"
-	Director.Update(Real, Battle, Pale, Rust, Me);
+	Director.Update(Real, Battle, Wing, Me);
 	if (Director.bHorn) for (int32 S = 0; S < 2; ++S)      // the sound answers a charge with that army's horn and shouts
 	{
 		const float D = S ? 1.f : -1.f, X = S == Me.Side ? Me.Pos.X : D * 185.f, Z = Me.Pos.Z; Battle.Events.push_back({EEvent::Charge, X, 0.f, Z, 0.f, 0.f, 0.f, S, false, 0});
@@ -70,8 +71,8 @@ void FStrandStory::Look(UCameraComponent* Camera, FVector& Eye) const
 }
 FString FStrandStory::Words(ELine Line, bool bOwn) const
 {
-	if (Line == ELine::None) return FString(); const int32 Side = Hero / 4; const FString Name = LineNames[int32(Line)]; const FString* Text = Lines.Find(Name + (Side ? TEXT(".1") : TEXT(".0"))); if (!Text) Text = Lines.Find(Name + (bOwn ? TEXT(".own") : TEXT(".foe"))); if (!Text) Text = Lines.Find(Name); if (!Text) return FString();
-	const FHero& H = Heroes[Hero]; return Text->Replace(TEXT("{name}"), ANSI_TO_TCHAR(H.Name)).Replace(TEXT("{role}"), ANSI_TO_TCHAR(H.Role)).Replace(TEXT("{dragon}"), ANSI_TO_TCHAR(DragonNames[bOwn ? Side : 1 - Side]));
+	if (Line == ELine::None) return FString(); const FString Name = LineNames[int32(Line)]; const FString* Text = Lines.Find(Name + (Side ? TEXT(".1") : TEXT(".0"))); if (!Text) Text = Lines.Find(Name + (bOwn ? TEXT(".own") : TEXT(".foe"))); if (!Text) Text = Lines.Find(Name); if (!Text) return FString();
+	const FHero& H = Heroes[Hero]; return Text->Replace(TEXT("{name}"), ANSI_TO_TCHAR(H.Name)).Replace(TEXT("{role}"), ANSI_TO_TCHAR(H.Role)).Replace(TEXT("{dragon}"), ANSI_TO_TCHAR(Breeds[FMath::Max(0, Director.MomentDragon)].Name));
 }
 bool FStrandStory::Draw(UCanvas* Canvas, bool bPaused) const
 {

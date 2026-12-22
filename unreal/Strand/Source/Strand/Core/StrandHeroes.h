@@ -76,6 +76,6 @@ public:
 	FHits LastHits;
 private:
 	void Spawn(); EBlow Struck(float Damage); void Sync();
-	FBattle& Battle; float VX = 0, VZ = 0, Dodge = 0, DodgeX = 0, DodgeZ = 0, Rest = 0, GuardFor = 0;
+	FBattle& Battle; float VX = 0, VZ = 0, Dodge = 0, DodgeX = 0, DodgeZ = 0, Rest = 0, GuardFor = 0; bool bRang = false;      // bRang: a blow met the guard since the last update
 };
 }

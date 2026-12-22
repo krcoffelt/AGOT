@@ -67,14 +67,18 @@ The bronze sculpt becomes Vermithor (`dragon_rust` becomes `dragon_vermithor`) a
 
 The order is from the source. The times are [O] and fit a battle of about seven minutes.
 
-1. 0:00 Grey's rivermen march out against the host. Hightower archers thin them. 1:00 the lines meet.
-2. 2:00 The Hightower heavy horse drives them back and Rivers's bowmen cover them. We have no horses yet, so armoured foot charge instead; riders are a later job.
-3. 2:45 Lord Dustin and the Winter Wolves burst from the postern toward Ormund's standard. Dustin loses his shield arm to Bryndon, kills Bryndon and Ormund, and dies.
-4. 3:45 Daeron and Tessarion cross the field and burn the blacks outside the walls. Pate is ridden down, and Grey is burned.
-5. 4:30 Hugh and Ulf change sides. Vermithor and Silverwing set the town alight.
-6. 6:00 The gates are opened from inside. The greens have won.
+1. 0:00 Grey's rivermen march out against the host. Hightower archers thin them. About 1:05 the lines meet.
+2. 1:20 Lord Dustin and the Winter Wolves run out of the postern toward Ormund, whose household follows his heavy foot. 1:35 the Hightower heavy foot charge. We have no horses yet; riders are a later job.
+3. About 3:50 to 4:15 the Wolves reach Ormund. Dustin loses his shield arm to Bryndon, kills Bryndon and Ormund, and dies.
+4. When Ormund falls, or at 4:00, Daeron and Tessarion cross the field and burn the blacks outside the walls. Pate is ridden down, and Grey is burned.
+5. 45 seconds later Ulf and Hugh change sides. Silverwing and Vermithor set the town alight.
+6. About 6:00 to 6:30 the gates are opened from inside. The greens have won.
+
+The times are constants in `Core/StrandTale.h`. If Dustin is the player the Wolves come out at 0:25.
 
 Two ways to play: **As it was written** keeps these events and their outcome. **Your battle** (the default) lets the fight decide who lives and who wins: Dustin or Ormund may survive, and the betrayal still comes unless the player is Hugh, who is asked to choose. The battle thread builds both.
+
+In code: `AStrandBattle::Mode` is `EMode::Yours` or `EMode::Written`, set before `Begin` (`-StrandWritten` on the command line). `Tale.Choice` is `Asking` for 15 seconds while Hugh has to choose, `Tale.ChoiceLeft` counts down, and `Tale.Choose(bTurn)` answers; keys 1 and 2 do it now. No answer keeps faith. Use `MySide()` and not `Hero().Side`, because Hugh can change sides. `Dragons` is a list of three in the order Tessarion, Vermithor, Silverwing (`EDragon`), and `Breeds` has their names, riders, lengths and strength.
 
 ### Who changes what
 
@@ -87,7 +91,7 @@ Two ways to play: **As it was written** keeps these events and their outcome. **
 
 | Area | Files | Calls you add to `StrandBattle` |
 |---|---|---|
-| Battle rules, heroes, camera, controls, crowd, close-up characters | `Core/StrandSim.*`, `Core/StrandHeroes.*`, `StrandBattle.*`, `StrandTroupe.*`, `StrandAnim.*`, `StrandCast.h`, `StrandCrowdBake.cpp`, `StrandAssets.*` | battle thread only |
+| Battle rules, heroes, camera, controls, crowd, close-up characters | `Core/StrandSim.*`, `Core/StrandHeroes.*`, `Core/StrandTale.*`, `StrandBattle.*`, `StrandTroupe.*`, `StrandAnim.*`, `StrandCast.h`, `StrandCrowdBake.cpp`, `StrandAssets.*` | battle thread only |
 | Battlefield | new `StrandField.*`, new `Core/StrandGround.*`, `Content/Python/strand_field.py` | `Field.Open`, `Field.Frame` |
 | Effects | new `StrandEffects.*`, `Content/Python/strand_effects.py` | `Effects.Open`, `Effects.Event`, `Effects.Frame` |
 | Sound | new `StrandSound.*`, `Content/Python/strand_sound.py`, `Art/Sound` | `Sound.Open`, `Sound.Tick` before `ReadEvents` |
@@ -109,6 +113,7 @@ The rules use metres: x between the armies, z from dunes to sea, y up. Yaw 0 loo
 - `Blow`: a weapon arrives. `Met` says at what: `Air`, `Weapon`, `Shield`, `Armour` or `Flesh`. `Strength` is 0 to 1, `Side` is the striker's, `Index` is the man struck (or the striker, for `Air`; the player is `Sim->Count`), `bKilled` says whether it killed. X, Y, Z is the contact point at weapon height and VX, VZ the way the force went.
 - `Fall`: a body lands, `bKilled` false if he will get up. `Loose`: an archer shoots. `ArrowHit`: an arrow in a man.
 - `ArrowStuck`, `PlayerArrow`, `Charge`, `Rout`, `PointTaken`.
+- `PosternOpens`, `LeaderDown` (`Index` is the `ELeader`, `Side` his), `DragonComes` and `Betrayal` (`Index` is the `EDragon`, `Side` whom it now fights for), `GateOpens`, `CrossingFills` (the ford is choked with men). Sent once each, wherever the camera is.
 - The first four are sent only within 90 m of the camera. Everything farther is a crowd layer.
 
 Read any array in `FBattle`; change none. `Act` and `ActT` say what each man is doing and how far through it he is. A blow lands at `ActT` 0.5. `Phase` turns once every two steps (2.51 m).

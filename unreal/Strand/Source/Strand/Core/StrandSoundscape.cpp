@@ -112,6 +112,10 @@ void FSoundscape::Events(const FBattle& B)
 		case EEvent::ArrowStuck: Add(ESound::ArrowGround, At); break;
 		case EEvent::PlayerArrow: break;
 		case EEvent::Charge: if (HornRest[E.Side] <= Clock) { HornRest[E.Side] = Clock + 14.f + 8.f * Rand.Next(); Add(E.Side ? ESound::HornGreens : ESound::HornBlacks, Over); } for (int I = 0; I < 7; ++I) Add(ESound::Shout, Over + FVec{Rand.Next() * 24.f - 12.f, 0, Rand.Next() * 24.f - 12.f}, 0.8f, Rand.Next() * 1.8f); break;
+		case EEvent::PosternOpens: Scene(EHappening::PosternOpens, Over); break;
+		case EEvent::LeaderDown: Scene(EHappening::LeaderDown, Over); break;
+		case EEvent::Betrayal: Scene(EHappening::Betrayal, Over); break;
+		case EEvent::GateOpens: Scene(EHappening::GateOpens, Over); break;
 		case EEvent::PointTaken: Add(E.Side ? ESound::HornGreens : ESound::HornBlacks, Over); break;
 		case EEvent::Rout: for (int I = 0; I < 4; ++I) Add(ESound::Shout, Over + FVec{Rand.Next() * 20.f - 10.f, 0, Rand.Next() * 20.f - 10.f}, 0.7f, Rand.Next()); break;
 		}
@@ -125,15 +129,15 @@ void FSoundscape::Player(const FBattle& B)
 	if (F.bBlocked && F.SinceHit > 0.f) Add(ESound::ClashHeavy, At, 0.7f, 0, true);      // a guard raised at the last moment rings
 	if (F.bLoosed) Add(ESound::Bow, At, 1.6f, 0, true);
 }
-void FSoundscape::Scene(EScene What, const FVec& At)
+void FSoundscape::Scene(EHappening What, const FVec& At)
 {
 	auto Voices = [&](ESound Kind, int Many, float Wide, float Loud, float From, float Over) { for (int I = 0; I < Many; ++I) Add(Kind, At + FVec{(Rand.Next() - 0.5f) * Wide, 1.6f, (Rand.Next() - 0.5f) * Wide}, Loud, From + Rand.Next() * Over); };
 	switch (What)
 	{
-	case EScene::PosternOpens: Add(ESound::Postern, At); Add(ESound::HornDustin, At + FVec{8.f, 2.f, 0}, 1.f, 1.6f); Voices(ESound::Shout, 4, 24.f, 1.f, 4.f, 1.5f); HornRest[0] = Clock + 14.f; break;      // the sally: Lord Dustin's horn has the field to itself
-	case EScene::LeaderDown: Voices(ESound::Cry, 1, 4.f, 1.f, 0.2f, 0.2f); Voices(ESound::Shout, 4, 30.f, 0.8f, 0.8f, 1.5f); break;
-	case EScene::Betrayal: bBetrayed = true; RoarRest[1] = Clock; RoarRest[2] = Clock + 2.5f; break;      // Vermithor roars and Silverwing answers
-	case EScene::GateOpens: bOpened = true; Add(ESound::Gate, At); HornRest[1] = Clock + 14.f; Add(ESound::HornGreens, At + FVec{60.f, 2.f, 0}, 1.f, 5.5f); Voices(ESound::Shout, 4, 40.f, 0.9f, 5.f, 2.f); break;
+	case EHappening::PosternOpens: Add(ESound::Postern, At); Add(ESound::HornDustin, At + FVec{8.f, 2.f, 0}, 1.f, 1.6f); Voices(ESound::Shout, 4, 24.f, 1.f, 4.f, 1.5f); HornRest[0] = Clock + 14.f; break;      // the sally: Lord Dustin's horn has the field to itself
+	case EHappening::LeaderDown: Voices(ESound::Cry, 1, 4.f, 1.f, 0.2f, 0.2f); Voices(ESound::Shout, 4, 30.f, 0.8f, 0.8f, 1.5f); break;
+	case EHappening::Betrayal: bBetrayed = true; RoarRest[1] = Clock; RoarRest[2] = Clock + 2.5f; break;      // Vermithor roars and Silverwing answers
+	case EHappening::GateOpens: bOpened = true; Add(ESound::Gate, At); HornRest[1] = Clock + 14.f; Add(ESound::HornGreens, At + FVec{60.f, 2.f, 0}, 1.f, 5.5f); Voices(ESound::Shout, 4, 40.f, 0.9f, 5.f, 2.f); break;
 	}
 }
 void FSoundscape::Beasts(const FDragons& All, float Dt)

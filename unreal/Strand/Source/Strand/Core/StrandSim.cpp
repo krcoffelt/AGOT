@@ -13,7 +13,7 @@ float Wrap(float A) { return std::atan2(std::sin(A), std::cos(A)); }
 }
 
 const std::array<FArmy, 2> Armies{{
-	{"The Blacks", 9000, 1.f, 1.95f, {0.42f, 0.32f, 0.26f}},
+	{"The Blacks", 9000, 1.f, 1.83f, {0.42f, 0.32f, 0.26f}},
 	{"The Greens", 12000, -1.f, 1.f, {0.5f, 0.3f, 0.2f}},
 }};
 

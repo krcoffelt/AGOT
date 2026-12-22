@@ -88,10 +88,6 @@ void FStrandEffects::Arrows(const FBattle& Battle, const FVector& Look)
 	const int32 Touch = FMath::Max(Used, WereFlying); for (int32 I = Used; I < Touch; ++I) Shafts[I] = Parked; WereFlying = Used; if (Touch) Flying->BatchUpdateInstancesTransforms(0, MakeArrayView(Shafts.GetData(), Touch), true, true, true);
 	if (bStuckMoved) { Stuck->MarkRenderInstancesDirty(); bStuckMoved = false; }
 }
-void FStrandEffects::Frame(const FBattle& Battle, const FDragon& Pale, const FDragon& Rust, const FVector& InEye, const FVector& Look, float Dt)
-{
-	const FBreather Both[2] = {{&Pale, DragonFires[0].Fire, 1.f}, {&Rust, DragonFires[1].Fire, 1.2f}}; Frame(Battle, MakeArrayView(Both), InEye, Look, Dt);
-}
 void FStrandEffects::Frame(const FBattle& Battle, TConstArrayView<FBreather> Dragons, const FVector& InEye, const FVector& Look, float Dt)
 {
 	if (!Owner) return; Eye = InEye; Fx.Step(Battle, Dragons.GetData(), Dragons.Num(), FVec{float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}, FVec{float(Look.X), float(Look.Z), float(Look.Y)}, Dt);

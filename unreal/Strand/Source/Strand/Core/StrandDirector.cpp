@@ -32,12 +32,12 @@ FVec FDirector::Light(int Of, int I)
 	const float X = -440.f + I * 20.f; return OnGround(X, 96.f + std::sin(X * 0.006f + 0.7f) * 14.f, 2.2f);      // along the old causeway
 }
 
-void FDirector::Update(float Dt, const FBattle& B, const FDragon& Pale, const FDragon& Rust, const FPlayerView& Me)
+void FDirector::Update(float Dt, const FBattle& B, const FWing& Wing, const FPlayerView& Me)
 {
-	const FDragon* const D[2] = {&Pale, &Rust}; const bool bSkipped = bCut && Scene == EScene::None; bMoment = bCut = false; if (!bSkipped) bHorn = false; LineAge += Dt;
+	const bool bSkipped = bCut && Scene == EScene::None; bMoment = bCut = false; if (!bSkipped) bHorn = false; LineAge += Dt;
 	if (B.Winner >= 0 && Scene == EScene::None && !bOver) { Scene = B.Winner == Me.Side ? EScene::Won : EScene::Lost; Clock = !Me.bDown ? 0.f : Scene == EScene::Won ? 4.f : 5.f;      // there is no one to look at if the player has just fallen
 		 Shot = -1; Stand = Me.Pos; StandYaw = Me.Yaw; Widen = Jolt = 0; }
-	if (Scene == EScene::None) { Slow = 1.f; Dark = 0.f; Bars = std::max(0.f, Bars - Dt * 1.4f); Watch(Dt, B, D, Me); return; }
+	if (Scene == EScene::None) { Slow = 1.f; Dark = 0.f; Bars = std::max(0.f, Bars - Dt * 1.4f); Watch(Dt, B, Wing, Me); return; }
 	const float Was = Clock; Clock += Dt;
 	if (Scene == EScene::Opening)
 	{
@@ -95,7 +95,7 @@ void FDirector::Closing(const FBattle& B, const FPlayerView& Me)
 	Settle(View, B.Tide);
 }
 
-void FDirector::Watch(float Dt, const FBattle& B, const FDragon* const D[2], const FPlayerView& Me)
+void FDirector::Watch(float Dt, const FBattle& B, const FWing& Wing, const FPlayerView& Me)
 {
 	SlowLeft = std::max(0.f, SlowLeft - Dt); BreakRest = std::max(0.f, BreakRest - Dt); Slow = SlowLeft > 0.f ? Mix(1.f, 0.45f, Ease(std::min(SlowLeft / 0.35f, (1.1f - SlowLeft) / 0.12f))) : 1.f;
 	Widen = std::max(0.f, Widen - Dt * 7.f); Jolt = std::max(0.f, Jolt - Dt * 0.35f);
@@ -105,10 +105,10 @@ void FDirector::Watch(float Dt, const FBattle& B, const FDragon* const D[2], con
 	{
 		const bool bNow = B.Points[P].bFlooded; if (bNow && !WasFlooded[P] && !Is(EMoment::Tide)) Fire(EMoment::Tide, {B.Points[P].X, B.Tide, B.Points[P].Z}, -1, ELine::Tide); WasFlooded[P] = bNow;
 	}
-	if (!Is(EMoment::Dragons)) for (int S = 0; S < 2; ++S)
+	if (!Is(EMoment::Dragons)) for (const FDragon& Q : Wing)
 	{
-		if (Me.bRider && S == Me.Side) continue; const FDragon& Q = *D[S];
-		if (!bMoment && Q.Down <= 0.f && Q.Pos.Y - HeightAt(Q.Pos.X, Q.Pos.Z) < 60.f && Far(Q.Pos.X, Q.Pos.Z) < (Me.bRider ? 160.f : 110.f)) { Fire(EMoment::Dragons, Q.Pos, S, ELine::Dragons); Widen = 5.f; Jolt = 0.1f; }
+		if (Q.Id == Me.Ridden) continue;
+		if (!bMoment && Q.Down <= 0.f && Q.Pos.Y - HeightAt(Q.Pos.X, Q.Pos.Z) < 60.f && Far(Q.Pos.X, Q.Pos.Z) < (Me.bRider ? 160.f : 110.f)) { Fire(EMoment::Dragons, Q.Pos, Q.Side, ELine::Dragons); MomentDragon = Q.Id; Widen = 5.f; Jolt = 0.1f; }
 	}
 	for (const FBattleEvent& E : B.Events)
 	{
