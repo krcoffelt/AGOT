@@ -6,7 +6,7 @@ import mats as M
 
 def base(who, level=3, hair=1., gaze=A(.25, 1.62, 3.), collar=1.40):
     L = LOOK[who]; s = Face(L['recipe'], L, level, hair, collar); s.lines(L['lines'])
-    for q in L.get('scars', []): s.scar += stroke(s.v, s.n, q, .0008, .0015, len(q) + int(q[0][0] * 1e4), .6)
+    for q in L.get('scars', []): s.scar += stroke(s.v, s.n, q, .0008 * L.get('scar_depth', 1.), .0015 * L.get('scar_depth', 1.) ** .5, len(q) + int(q[0][0] * 1e4), .6)
     s.settle(); s.mesh(skin_material(L)); eyes(s, gaze); return s
 
 
@@ -28,7 +28,7 @@ def marr(level=3, hair=1., collar=1.40, chest=None, **k):
 
 def dustin(level=3, hair=1., collar=1.40, **k):
     """Hoary and scarred: white hair to the shoulder, a beard down his chest, brows like thatch."""
-    s = base('dustin', level, hair, collar=collar, **{q: v for q, v in k.items() if q == 'gaze'}); white = material_mix('white', [(.40, (.46, .44, .40)), (.40, (.24, .22, .19)), (.20, (.075, .062, .05))]); s.mats = white
+    s = base('dustin', level, hair, collar=collar, **{q: v for q, v in k.items() if q == 'gaze'}); white = material_mix('white', [(.34, (.44, .41, .36)), (.38, (.20, .18, .15)), (.28, (.050, .042, .034))]); s.mats = white
     brows(s, material_mix('browh', [(.7, (.42, .40, .37)), (.3, (.10, .085, .07))])); lashes(s, hair_mat('lash', .6, .2), 100, .75); down(s, hair_mat('vellus', .10, .2)); s.sc = Scalp(s); long_hair(s, s.sc, white); long_beard(s, white);
     h = s.hairline(); p, nn, _ = scatter(s.v, s.f, bell(h - .004, .012) * (s.v[:, 1] > 1.63), int(420 * hair), s.rng); far = s.rng.uniform(-1, 1, (len(p), 3))
     strays(s, s.sc, p, s.rng.uniform(.05, .17, len(p)), np.c_[np.sign(p[:, 0]) * .55, -.35 + 0 * p[:, 0], .05 + 0 * p[:, 0]] + far * .35, white, clump=.55, wob=.9); return s

@@ -123,10 +123,10 @@ class Gear(Full):
             nch, k = 15, 14; q = np.linspace(.16, l.len + .002, 230); t = np.arange(nch * k) / (nch * k) * 2 * np.pi; T, Q = np.meshgrid(t, q); puff = np.abs(np.sin(T * nch / 2)) ** .55; el = np.exp(-((Q - .285) / .055) ** 2); inn = .5 + .5 * np.cos(T - (-np.pi / 2 if S == 'L' else np.pi / 2)); n1 = noise(np.stack([np.cos(T), Q * 9, np.sin(T)], -1).reshape(-1, 3), 1.6, 2).reshape(T.shape); n2 = noise(np.stack([np.cos(T) * .06, Q, np.sin(T) * .06], -1).reshape(-1, 3) + 3, 34, 3).reshape(T.shape)
             P = l.pt(T, Q, .013 + puff * .0055 + np.sin(Q * 210 + np.sin(T * 2 + Q * 31) * 1.6 + n1 * 2.5) * (.0014 + .0028 * el * inn) + n2 * .0045 - .006 * sstep(l.len - .045, l.len, Q)); d = l.dirs(T, Q)[0]; gridmesh('gamb_sl' + S, P, s.linen, thick=.004, wrap=True, offset=-1, flip=S == 'R'); [s.stitch(P[3:-3, c * k], d[3:-3, c * k], s.thr, .006, .0042, .0005) for c in range(nch)]
 
-    def shoulder_field(s):
+    def shoulder_field(s, reach=.27, cells=90):
         """Height of the body over the shoulders, so things can lie on them."""
         from mathutils import Vector
-        g = np.linspace(-.27, .27, 90); X, Z = np.meshgrid(g, g); H = np.full(X.shape, np.nan); sel = ~np.isin(s.b.dom, ['head', 'handL', 'handR']); t = s.b.T(sel)
+        g = np.linspace(-reach, reach, cells); X, Z = np.meshgrid(g, g); H = np.full(X.shape, np.nan); sel = ~np.isin(s.b.dom, ['head', 'handL', 'handR']); t = s.b.T(sel)
         for i in np.ndindex(X.shape): h = t.ray_cast(Vector((X[i], 1.56, Z[i])), Vector((0, -1, 0)), .6); H[i] = h[0][1] if h[0] is not None else np.nan
         H = np.where(np.isnan(H), 1.10, H); H = gaussian_filter(H, 1.5); return lambda x, z: _bilin(g, H, x, z)
 
@@ -174,7 +174,32 @@ class Gear(Full):
         for y, t in ((1.445, .62), (1.40, .56), (1.35, .50), (end, .45)): P.append(s.tor(np.array([t * side]), np.array([y]), off + .010 * (y > 1.42) + .014 * np.exp(-((y - 1.33) / .06) ** 2))[0])
         return P
 
+    # ---------------------------------------------------------------- fur
+    def fur(s, P, mats, count, length, lie, key=None, name='fur', k=8, stand=.62, clump=.85, seed=5, r=(.00007, .00013)):
+        """Hair growing out of a sheet P (rows run the way the coat lies): long guard hairs over a dense short undercoat."""
+        import hair as H
+        rng = np.random.default_rng(seed); n = sheet_n(P); n *= np.sign((n * lie).sum()); down_ = nrm(np.gradient(P, axis=0) + 1e-9); nv, nu = P.shape[:2]; a = np.linalg.norm(np.cross(P[1:, :-1] - P[:-1, :-1], P[:-1, 1:] - P[:-1, :-1]), axis=2).ravel(); a /= a.sum()
+        for tag, m, L0, st in (('g', count, 1., stand), ('u', int(count * .8), .45, stand * 1.5)):
+            q = rng.choice(len(a), m, p=a); i, j = q // (nu - 1), q % (nu - 1); x, y = rng.uniform(0, 1, (2, m, 1)); at = lambda V: (V[i, j] * (1 - x) + V[i, j + 1] * x) * (1 - y) + (V[i + 1, j] * (1 - x) + V[i + 1, j + 1] * x) * y
+            p, nn, d = at(P), nrm(at(n)), at(down_); lk = noise(p * A(1, .6, 1) + 5, 34, 2); L = length(p) * L0 * rng.uniform(.55, 1.1, m) * (.75 + .6 * lk); side = np.cross(nn, d) * ((lk - .5) * 2.6)[:, None]; g = H.grow(p - nn * .001, nn, nrm(nn * st + d + side + rng.normal(0, .12, (m, 3))), L, k, rng, grav=.5, wob=.75, clump=clump, clumpn=44); H.lay(name + tag, g, mats, rng, r, key=None if key is None else sat(key(p) + .25 * (tag == 'u')))
+
+    def hide(s, length, neck=.074, off=.048, nt=150, nv=90, gap=.36, body=.068):
+        """A skin thrown over the shoulders: from the neck outward over whatever the body does, then straight down. length(t) is measured along it."""
+        f = s.shoulder_field(.36, 120); ax = -.030; t = np.linspace(gap, 2 * np.pi - gap, nt); rs = np.linspace(neck, .335, 160); C = np.zeros((nv, nt, 3)); O = np.stack([np.sin(t), 0 * t, np.cos(t)], -1)
+        for i, a in enumerate(t):
+            x, z = np.sin(a) * rs, ax + np.cos(a) * rs * (.95 - .15 * abs(np.cos(a))); h = np.maximum(f(x, z) + off, 1.492 - 1.05 * np.maximum(rs - .085, 0)); h = np.minimum(h, 1.512 + .060 * sstep(.09, .20, rs)); e = next((q for q in range(20, 160) if h[q] < 1.450 - .150 * np.sin(a) ** 2), 159); y = np.linspace(h[e], h[e] - .95, 120)[1:]; r0 = np.hypot(x[e], z[e]); lim = bil(s.ys, s.R, np.clip(y, .93, 1.44), (np.arctan2(x[e], z[e]) % (2 * np.pi)) + 0 * y) + body + .075 * sstep(1.12, .78, y); R = np.maximum(r0, np.maximum.accumulate(np.minimum(lim, r0 + .16))) if abs(np.sin(a)) < .85 else r0 + 0 * y
+            u = np.array([x[e], z[e]]) / r0; L = np.r_[np.c_[x[:e + 1], h[:e + 1], z[:e + 1]], np.c_[u[0] * R, y, u[1] * R]]; c = np.r_[0, np.cumsum(np.linalg.norm(np.diff(L, axis=0), axis=1))]; q = np.linspace(0, length(a), nv); C[:, i] = np.stack([np.interp(q, c, L[:, k]) for k in range(3)], -1)
+        P = np.stack([gaussian_filter(C[..., k], (2.5, 4), mode='nearest') for k in range(3)], -1); low = sstep(1.42, 1.0, P[..., 1]); P += O[None] * ((.012 * np.sin(t * 11 + 1.5 * np.sin(t * 4)) + .008)[None] * low)[..., None]; return P
+
     # ---------------------------------------------------------------- hung from the belt
+    def horn(s, t=-1.05, y=.93, off=.115, R=.135, r1=.034):
+        """A great ox horn bound in iron, slung at the hip, mouth forward."""
+        from mats import NT; k = NT('horn'); p = k.n('TexCoord').outputs['Object']; b = k.n('BsdfPrincipled', i={'Base Color': k.ramp(k.noise(26, 5, .65, p), [(.30, (.028, .018, .011)), (.52, (.11, .068, .036)), (.72, (.30, .215, .125))]), 'Roughness': .34, 'Coat Weight': .25}); k.put(b.inputs['Normal'], k.bump(k.noise(240, 4, .7, p), .25, .0006)); k.put(k.out.inputs[0], b)
+        c = s.tor(np.array([t]), np.array([y]), off)[0]; n = A(np.sin(t), 0, np.cos(t)); f = nrm(np.cross(A(0, 1, 0), n)); f = f if f[2] > 0 else -f; a = np.linspace(-2.75, .15, 170); u = np.linspace(0, 1, 170); pt = c + f * (np.cos(a) * R)[:, None] + A(0, 1, 0) * (np.sin(a) * R)[:, None] + n * (.030 * np.sin(u * 3))[:, None]; rad = .0085 + (r1 - .0085) * u ** 1.25; rad *= 1 + .02 * noise(np.c_[u * 9, 0 * u, 0 * u], 1.5, 3); N = np.tile(n, (170, 1)); ring = lambda q, k_=40: np.array([circ(x, k_, .94) for x in q])
+        sweep('horn', pt, N, ring(rad), k.m, capz=False); sweep('horn_in', pt[60:], N[60:], ring(rad[60:] * .86), s.dark, capz=False)
+        for i0, i1, g in ((0, 10, .0030), (62, 70, .0020), (112, 120, .0020), (158, 170, .0024)): j = np.arange(i0, i1); sweep('horn_band', pt[j], N[j], ring(rad[j] + g), s.steel)
+        for i in (66, 116): q = pt[i]; s.strap(f'horn_st{i}', [q + A(0, .034 if i > 100 else .024, 0), q + A(0, .06, 0) - n * .010, s.tor(np.array([t + (.16 if i > 100 else -.10)]), np.array([1.05]), .060)[0]], [n, n, n], .013, .003, s.lea2, tip=False)
+
     def lamp(s, t=-1.18, y=.985, off=.092, h=.125):
         """A working storm lantern in brass, still lit."""
         c = s.tor(np.array([t]), np.array([y]), off)[0]; ring = lambda r, z0, z1, k=28: None; a = np.arange(40) / 40 * 2 * np.pi
@@ -194,11 +219,16 @@ class Gear(Full):
         for z in (14, 30): sweep('scab_band', c[z - 3:z + 3], np.tile(n, (6, 1)), pr[z] * 1.16, s.brass); s.strap(f'scabst{z}', [c[z] + n * .012, c[z] + A(.012, .05, .02), s.tor(np.array([1.15 + .5 * (z > 20)]), np.array([1.055]), .062)[0]], [n, n, n], .018, .003, s.lea2, tip=False)
 
     # ---------------------------------------------------------------- legs and feet
+    def hose(s, color=(.050, .040, .032)):
+        """Woollen hose, wrinkled behind the knee."""
+        mat = M.cloth('hose', color, 900, dirty=.8, twill=True, hem=.25); s.legs_ = {}
+        for S, sx in (('L', 1), ('R', -1)):
+            m = A(sx, 1, 1); l = s.legs_[S] = Limb(s.b, s.b.leg_t[S], [sol.HI * m, sol.KN * m, sol.AN * m], A(sx, 0, 0)); l.R = np.minimum(l.R, .105); t = np.arange(80) / 80 * 2 * np.pi; T, Q = np.meshgrid(t, np.linspace(.10, .56, 150)); w = np.sin(Q * 150 + np.sin(T * 2 + Q * 25) * 2) * (.0016 + .003 * np.exp(-((Q - .43) / .07) ** 2)); gridmesh('hose' + S, l.pt(T, Q, .008 + w), mat, thick=.003, wrap=True, flip=S == 'R')
+
     def greaves(s, off=.034):
         """Hose, winged knee caps and ridged shin plates, buckled behind."""
-        hose = M.cloth('hose', (.050, .040, .032), 900, dirty=.8, twill=True, hem=.25)
-        for S, sx in (('L', 1), ('R', -1)):
-            m = A(sx, 1, 1); l = Limb(s.b, s.b.leg_t[S], [sol.HI * m, sol.KN * m, sol.AN * m], A(sx, 0, 0)); l.R = np.minimum(l.R, .105); t = np.arange(80) / 80 * 2 * np.pi; T, Q = np.meshgrid(t, np.linspace(.10, .56, 150)); w = np.sin(Q * 150 + np.sin(T * 2 + Q * 25) * 2) * (.0016 + .003 * np.exp(-((Q - .43) / .07) ** 2)); gridmesh('hose' + S, l.pt(T, Q, .008 + w), hose, thick=.003, wrap=True, flip=S == 'R')
+        s.hose()
+        for S, l in s.legs_.items():
             F = np.pi / 2 * (-1 if S == 'L' else 1); F = F if l.dirs(np.array([F]), np.array([.6]))[0][0][2] > 0 else -F; end = l.len - .050; TH, Q = np.meshgrid(np.linspace(-1.50, 1.50, 130), np.linspace(.520, end, 130)); f = (Q - .520) / (end - .520); r = gaussian_filter(l.rad(F + TH, Q), 6) + off + .0065 * np.exp(-np.abs(TH / .12) ** 1.4) + .005 * np.exp(-((f - 1) / .05) ** 2) + .0014 * (1 - 2 * np.abs(np.sin(TH * 5)) ** .8) * sstep(.35, .1, f) * sstep(0, .05, f); P = l.pt(F + TH * (1 - .12 * f), Q, r=r); n = l.dirs(F + TH, Q)[0]; s.shell('greave' + S, P, n, s.plate); s.edge('greave' + S, P, n, s.plate, s.brass, r=.0028, inset=.0095, band=.0065)
             for q0 in (.60, .75): th = np.linspace(F + 1.35, F + 2 * np.pi - 1.35, 40); q = 0 * th + q0; p = l.pt(th, q, off - .004); d = l.dirs(th, q)[0]; s.strap(f'gst{S}{q0}', p[::3], d[::3], .020, .003, tip=False); s.buckle(p[8] + d[8] * .0035, p[9] - p[7], d[8], .020)
             TH, PH = np.meshgrid(np.linspace(-1.50, 1.50, 120), np.linspace(-1, 1, 90)); q = .437 + PH * .078; wing = .026 * np.exp(-((np.abs(TH) - 1.30) / .26) ** 2) * np.exp(-(PH / .55) ** 2) * (np.sign(TH) * F < 0); r = gaussian_filter(l.rad(F + TH, q), 4) + off - .002 + .022 * np.cos(PH * 1.45) * np.cos(TH * .8) + .005 * np.exp(-np.abs(TH / .10) ** 1.4) + wing; P = l.pt(F + TH * (1 - .16 * PH ** 2), q, r=r); n = l.dirs(F + TH, q)[0]; s.shell('knee' + S, P, n, s.plate); s.edge('knee' + S, P, n, s.plate, s.brass, r=.0028, inset=.009, band=.0065, every=.034)

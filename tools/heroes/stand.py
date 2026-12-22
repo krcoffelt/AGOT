@@ -24,7 +24,8 @@ def weights(name, p):
     if st('gorget', 'chain', 'should'): return put(spine_05=1)
     if st('plate', 'side', 'badge', 'lan'): return put(spine_05=1) if y.mean() > 1.40 else put(spine_04=1)
     if st('tasset', 'tas', 'tst'): return put(pelvis=.45, thigh=.55) if not st('tst') else put(pelvis=.8, thigh=.2)
-    if st('hoop', 'belt', 'lamp', 'scab', 'pouch', 'quiver'): return put(pelvis=1)
+    if st('hoop', 'belt', 'lamp', 'scab', 'horn', 'pouch', 'quiver'): return put(pelvis=1)
+    if st('helm', 'leaf', 'band', 'bead', 'brow_', 'browb', 'finial', 'nasal', 'lining', 'horn_s') and not st('horn'): return put(head=1)
     if st('haute'): return put(clavicle=.75, upperarm=.25)
     if st('cop', 'spst'): return put(clavicle=.5, upperarm=.5)
     if st('lame', 'lrim'): u = min(.97, .60 + .10 * int(name[5])); return put(upperarm=u, clavicle=1 - u)
@@ -36,6 +37,11 @@ def weights(name, p):
     if st('greave', 'grim', 'gst', 'bootcuff'): return put(calf=1)
     if st('hose'): return soft(y, [(.40, 'calf_' + S), (.47, 'calf_' + S), (.575, 'thigh_' + S), (.86, 'thigh_' + S), (.99, 'pelvis')])
     if st('boot', 'sole', 'heel', 'bst'): W = soft(y, [(.02, 'foot_' + S), (.095, 'foot_' + S), (.175, 'calf_' + S), (.3, 'calf_' + S)]); f = sstep(.07, .135, p[:, 2]) * (y < .12); W *= (1 - f)[:, None]; W[:, I('ball')] += f; return W
+    if st('pelt', 'fur', 'paw'):                                                            # a skin over the shoulders gives with the arms and hangs like a cloak
+        T = soft(y, TOR); f = sstep(1.36, 1.22, y) * (p[:, 2] < -.02); T *= (1 - f)[:, None]
+        for i, k in enumerate('rml'): T += soft(y, [(.70, f'cape_{k}_03'), (1.02, f'cape_{k}_02'), (1.36, f'cape_{k}_01'), (1.47, 'spine_05')]) * (f * np.clip(1 - np.abs(np.interp(p[:, 0] / .17, [-1, 0, 1], [0, 1, 2]) - i), 0, 1))[:, None]
+        for k, s in (('l', 1), ('r', -1)): x = p[:, 0] * s; sh = sstep(.10, .22, x) * sstep(1.12, 1.30, y); T *= (1 - sh * .85)[:, None]; T[:, IX['clavicle_' + k]] += sh * .45; T[:, IX['upperarm_' + k]] += sh * .40
+        return _cut(T)
     if st('cloak'):
         t = np.interp(p[:, 0] / (.15 * (1 + .35 * (1.5 - y))), [-1, 0, 1], [0, 1, 2])
         for i, k in enumerate('rml'): W += soft(y, [(.45, f'cape_{k}_04'), (.70, f'cape_{k}_03'), (1.02, f'cape_{k}_02'), (1.36, f'cape_{k}_01'), (1.47, 'spine_05')]) * np.clip(1 - np.abs(t - i), 0, 1)[:, None]
