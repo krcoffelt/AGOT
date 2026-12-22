@@ -11,6 +11,11 @@ G.update(l_eyes=('',['eye_in'],900),l_head=('',['head'],16000),l_hat=('hood,hat'
 def keep(lo,g,names,d):
     me=lo.data; pt=np.empty(len(me.vertices),np.int32); me.attributes['part'].data.foreach_get('value',pt)
     np.savez_compressed(f'/tmp/w/at/{d}/{g}.npz',v=np.array([v.co[:] for v in me.vertices]),f=np.array([l.vertex_index for l in me.loops]),n=np.array([p.loop_total for p in me.polygons]),uv=np.array([u.uv[:] for u in me.uv_layers[0].data]),part=pt,names=np.array(names))
+def turn(me,go=True):
+    """the detailed piece must face outward as well: a ray that meets its back bakes black"""
+    if not go or not len(me.polygons): return
+    n=len(me.polygons); c=np.empty(n*3,np.float32); me.polygons.foreach_get('center',c); c=c.reshape(-1,3); m=np.empty(n*3,np.float32); me.polygons.foreach_get('normal',m); a=np.empty(n,np.float32); me.polygons.foreach_get('area',a)
+    if (a*((c-c.mean(0))*m.reshape(-1,3)).sum(1)).sum()<0: me.flip_normals()
 def baked(g,size):
     parts,pre,tris=G[g]; sc=reset(); pose(); from head import FACE; LV=g.startswith('l_'); g0=g; k=Full(FACE) if not LV else __import__('levy').Levy(__import__('levy').FARMER); g=g[2:] if g in('l_eyes','l_head') else g; [getattr(k,p)() for p in parts.split(',') if p]; k.flush(); __import__('head').build(3 if g=='head' else 2,.02,recipe=k.b.recipe if 0 else (__import__('levy').FARMER if LV else FACE),collar=1.50) if g in('head','eyes') else 0; C=bpy.context; dg=C.evaluated_depsgraph_get(); hi=[o for o in list(sc.collection.objects) if o.type=='MESH' and any(o.name.startswith(p) for p in pre) and not o.hide_render and not o.name.startswith('collider')]; t=time.time()
     # realise the copies so the bake can see rings, rivets and stitches
@@ -21,7 +26,7 @@ def baked(g,size):
             ng=inst[0].node_group; out=[n for n in ng.nodes if n.type=='GROUP_OUTPUT'][0]; src=out.inputs[0].links[0].from_socket; r=ng.nodes.new('GeometryNodeRealizeInstances'); ng.links.new(src,r.inputs[0]); ng.links.new(r.outputs[0],out.inputs[0])
     C.view_layer.update(); dg=C.evaluated_depsgraph_get()
     for o in hi:
-        me=bpy.data.meshes.new_from_object(o.evaluated_get(dg)); h=bpy.data.objects.new('H_'+o.name,me); sc.collection.objects.link(h); H.append(h); inst=any(m.type=='NODES' for m in o.modifiers)
+        me=bpy.data.meshes.new_from_object(o.evaluated_get(dg)); h=bpy.data.objects.new('H_'+o.name,me); sc.collection.objects.link(h); H.append(h); inst=any(m.type=='NODES' for m in o.modifiers); turn(me,not inst)
         if not inst and not o.name.startswith(('stitch','bead','loop','bar','prong')): low.append((o,h,len(me.polygons)))
         o.hide_render=True
     sheets=[]
@@ -46,6 +51,13 @@ def baked(g,size):
     names=[l.name[2:] for l in L]
     for i,l in enumerate(L): l.data.attributes.new('part','INT','POINT').data.foreach_set('value',np.full(len(l.data.vertices),i,np.int32))
     bpy.ops.object.select_all(action='DESELECT'); [l.select_set(True) for l in L]; C.view_layer.objects.active=L[0]; bpy.ops.object.join() if len(L)>1 else 0; lo=C.view_layer.objects.active; lo.name=lo.data.name='SK_'+g; lo.data.polygons.foreach_set('use_smooth',np.ones(len(lo.data.polygons),bool))
+    import bmesh; bm=bmesh.new(); bm.from_mesh(lo.data); pl_=bm.verts.layers.int['part']; by={}          # swept pieces come inside out: turn them, or rays miss and Unreal culls them
+    for f in bm.faces: by.setdefault(f.verts[0][pl_],[]).append(f)
+    nf=0
+    for q,fs in by.items():
+        c=np.mean([f.calc_center_median()[:] for f in fs],0); vol=sum(f.calc_area()*float((np.array(f.calc_center_median())-c)@np.array(f.normal)) for f in fs)
+        if vol<0: bmesh.ops.reverse_faces(bm,faces=fs); nf+=1
+    bm.to_mesh(lo.data); bm.free(); print('turned',nf,'of',len(by),flush=True)
     print('joined',len(lo.data.polygons),round(time.time()-t,1),flush=True)
     if g=='head':
         u=np.empty(len(lo.data.loops)*2,np.float32); D=lo.data.uv_layers[0].data; D.foreach_get('uv',u); u=u.reshape(-1,2); q=u.copy(); a=u[:,0]>.60; f=a&(u[:,1]>.145); m=a&~f; e=(u[:,0]<.2); t_=~a&~e
@@ -64,17 +76,27 @@ def baked(g,size):
     def pas(name,kind,sp,cs):
         if name in os.environ.get('SKIP','').split(','): return
         sz=size if name in('N','BC') else size//2; i=bpy.data.images.new(name,sz,sz,alpha=False); i.colorspace_settings.name=cs; im.image=i; sc.cycles.samples=sp; bpy.ops.object.bake(type=kind,use_selected_to_active=True,cage_extrusion=ex,max_ray_distance=ex*3,margin=16); i.filepath_raw=f'/tmp/w/at/game/T_{g0}_{name}.png'; i.file_format='PNG'; i.save(); print(name,round(time.time()-t,1),flush=True)
-    os.makedirs('/tmp/w/at/game',exist_ok=True); pas('N','NORMAL',4,'Non-Color'); pas('AO','AO',14,'Non-Color')
-    for inp,nm,cs in(('Base Color','BC','sRGB'),('Roughness','R','Non-Color'),('Metallic','M','Non-Color')):
+    os.makedirs('/tmp/w/at/game',exist_ok=True); pas('N','NORMAL',2,'Non-Color'); pas('AO','AO',8,'Non-Color')
+    for inp,nm,cs in(('Base Color','BC','sRGB'),('Roughness','RM','Non-Color')):
         un=[]
         for m in mats:
             nt=m.node_tree; ps=[n for n in nt.nodes if n.type=='BSDF_PRINCIPLED']; o=[n for n in nt.nodes if n.type=='OUTPUT_MATERIAL']
             if not ps or not o: continue
-            s_=ps[0].inputs[inp]; e=nt.nodes.new('ShaderNodeEmission')
-            if s_.is_linked: nt.links.new(s_.links[0].from_socket,e.inputs[0])
+            s_=ps[0].inputs[inp]; e=nt.nodes.new('ShaderNodeEmission'); cc=None
+            if nm=='RM':                                                                     # roughness and metal in one pass
+                cc=nt.nodes.new('ShaderNodeCombineColor')
+                for q,z in enumerate(('Roughness','Metallic')):
+                    y=ps[0].inputs[z]
+                    if y.is_linked: nt.links.new(y.links[0].from_socket,cc.inputs[q])
+                    else: cc.inputs[q].default_value=y.default_value
+            if cc: nt.links.new(cc.outputs[0],e.inputs[0])
+            elif s_.is_linked: nt.links.new(s_.links[0].from_socket,e.inputs[0])
             else: v=s_.default_value; e.inputs[0].default_value=tuple(v) if hasattr(v,'__len__') else (v,v,v,1)
-            nt.links.new(e.outputs[0],o[0].inputs[0]); un.append((nt,ps[0],o[0],e))
-        pas(nm,'EMIT',4,cs)
-        for nt,p,o,e in un: nt.links.new(p.outputs[0],o.inputs[0]); nt.nodes.remove(e)
+            nt.links.new(e.outputs[0],o[0].inputs[0]); un.append((nt,ps[0],o[0],e)+((cc,) if cc else ()))
+        pas(nm,'EMIT',2 if nm=='BC' else 3,cs)
+        for nt,p,o,*e in un: nt.links.new(p.outputs[0],o.inputs[0]); [nt.nodes.remove(z) for z in e]
+        if nm=='RM':
+            from PIL import Image
+            q=f'/tmp/w/at/game/T_{g0}_'; r,m_,_=Image.open(q+'RM.png').convert('RGB').split(); r.save(q+'R.png'); m_.save(q+'M.png'); os.remove(q+'RM.png')
     keep(lo,g0,names,'game')
 if __name__=='__main__': baked(sys.argv[1],int(sys.argv[2]))

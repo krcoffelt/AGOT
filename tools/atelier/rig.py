@@ -46,6 +46,7 @@ def weights(g,p,part=None):
         for i,k in enumerate('rml'): C+=soft(y,[(.55,f'cape_{k}_04'),(.88,f'cape_{k}_03'),(1.20,f'cape_{k}_02'),(1.46,f'cape_{k}_01'),(1.53,'spine_05')])*np.clip(1-np.abs(t-i),0,1)[:,None]
         c=np.where(cape)[0]; W[c]=C[c]
     W[W<.02]=0; o=np.argsort(-W,1)[:,4:]; np.put_along_axis(W,o,0,1); s=W.sum(1); assert (s>0).all(),(g,(s==0).sum()); return W/s[:,None]
+ARMG=dict(l_shield='shield_l',l_blade='weapon_r',l_spear='weapon_r',w_spear='weapon_r')      # whole pieces from the weapons thread
 def weights(g,p,part,_old=weights):
     n=len(p); y=p[:,1]; W=np.zeros((n,len(B_))); st=lambda *a:np.array([str(x).startswith(a) for x in part])
     if g.startswith('l_'):
@@ -62,7 +63,8 @@ def weights(g,p,part,_old=weights):
         W=soft(y,[(1.44,'spine_05'),(1.51,'neck_01'),(1.555,'neck_02'),(1.60,'head')]); m=st('mantle'); T=soft(y,[(1.30,'spine_05'),(1.52,'spine_05'),(1.60,'neck_01')])
         for s,k in((1,'l'),(-1,'r')): c=sstep(.10,.24,p[:,0]*s); T*=(1-c*.75)[:,None]; T[:,IX['clavicle_'+k]]+=c*.45; T[:,IX['upperarm_'+k]]+=c*.30
         W[m]=T[m]; return _cut(W)
-    if g=='eyes': W[:,IX['head']]=1; return W
+    if g in ARMG: W[:,IX[ARMG[g]]]=1; return W
+    if g in('eyes','hair','l_hair'): W[:,IX['head']]=1; return W
     if g in('helm','arm2','head','coif'):
         if g=='arm2':
             sh=st('board','rim','boss','grbar','rv_'); W[sh,IX['shield_l']]=1; W[~sh,IX['weapon_r']]=1; return W
