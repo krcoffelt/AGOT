@@ -1,13 +1,24 @@
-Place,Gullmarch Strand. The sea will be back by evening.
+Place,Tumbleton\n130 AC. The last town between the greens and the capital.
+Host,Lord Ormund Hightower's host
+Town,The gates are still open to those who can reach them
+Dragons,Vermithor and Silverwing\nThey hold for the town
 Hero,{name}\n{role}
 Horn,
-Won.0,The strand is held. Light the lamps.
-Won.1,The road is open. Bring the grain across.
-Lost.0,The lamps stay dark.
-Lost.1,The grain ships will not come.
-Dragons.own,{dragon} is with us
-Dragons.foe,{dragon} is over the field
+Won.0,The gate held. The town did not.
+Won.1,The gates are open. Tumbleton has fallen.
+Lost.0,The gates are open. There is no one left to shut them.
+Lost.1,The gate held. The host is broken.
 Contact,Hold together
 OursBreak,Our line is breaking. Hold them here.
 TheirsBreak,Their line is broken. Through the gap!
-Tide,The sea has taken the Wrecks. Keep to the high ground.
+Postern.0,The postern is open. The Winter Wolves are out!
+Postern.1,Northmen from the postern. Guard the standard!
+Leader.own,{leader} has fallen. Fight on!
+Leader.foe,{leader} is down!
+Tessarion.own,Tessarion is with us
+Tessarion.foe,Tessarion. Get your shields up!
+Betrayal.0,They have turned. The town is burning!
+Betrayal.1,The great dragons are ours. The town is burning!
+Gate.0,Someone has opened the gate
+Gate.1,The gate is open. Into the town!
+Crossing,The townspeople are at the ford. Leave them a way across.

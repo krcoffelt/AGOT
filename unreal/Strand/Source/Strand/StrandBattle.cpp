@@ -72,7 +72,7 @@ UMaterialInstanceDynamic* AStrandBattle::Skinned(const FString& Set, const FStra
 }
 void AStrandBattle::BeginPlay()
 {
-	Super::BeginPlay(); Field.Open(this, Keep); BuildArmies(); Sound.Open(this, Keep); Story.Open(this, Keep); Muster();
+	Super::BeginPlay(); Field.Open(this, Keep); BuildArmies(); Sound.Open(this, Keep); Story.Open(); Muster();
 	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0)) PC->SetViewTargetWithBlend(this);
 	bDemo = FParse::Value(FCommandLine::Get(), TEXT("StrandDemo="), DemoHero);
 }
@@ -204,7 +204,7 @@ void AStrandBattle::TellStory(float Real)
 	Story.Input(UGameplayStatics::GetPlayerController(this, 0), bDemo); if (bRider && D.bCut && !D.HasCamera()) { Mine.Reset(); Yaw = Mine.Yaw; Pitch = -0.1f; }      // skipped: back to the start of the ring
 	if (!bRider && Fighter) { Mine.Salute(Fighter->Pos); if (D.HasCamera() && !Fighter->IsDown()) Fighter->Health = Hero().Health; }
 	FPlayerView Me; Me.Side = Hero().Side; Me.bRider = bRider; Me.Pos = Fighter ? Fighter->Pos : Mine.Pos; Me.Yaw = Yaw; Me.bDown = Fighter && Fighter->IsDown(); Me.Play = PlayView; const bool bSkipped = D.bCut && !D.HasCamera();
-	Story.Frame(Real, *Sim, *Dragons[0], *Dragons[1], Me); if (bSkipped) bSnap = true; if (D.bMoment) Shake = FMath::Max(Shake, D.Jolt);
+	Story.Frame(Real, *Sim, *Dragons[1], Me); if (bSkipped) bSnap = true; if (D.bMoment) Shake = FMath::Max(Shake, D.Jolt);
 }
 void AStrandBattle::ReadEvents()
 {
