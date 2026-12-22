@@ -7,7 +7,7 @@ namespace Strand
 {
 constexpr float FieldW = 2400.f, FieldD = 1600.f, HalfW = 1200.f, HalfD = 800.f;
 constexpr float BridgeZ0 = -456.f, BridgeZ1 = 624.f, BridgeStep = 24.f, BridgeDeck = 11.f;
-constexpr float TideLow = -1.5f, TideHigh = 1.35f, TideStart = 60.f, TideFull = 780.f;
+constexpr float TideLow = -1.5f, TideHigh = 1.35f, TideStart = 60.f, TideFull = 400.f;
 constexpr float MoundX = -55.f, MoundZ = -230.f;      // the middle of Bell Mound, where the tower stands
 
 float RawHeight(float X, float Z);       // slow: work it out from nothing

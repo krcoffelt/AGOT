@@ -28,7 +28,7 @@ enum class EMet : uint8_t { Air, Weapon, Shield, Armour, Flesh };
 // what a man's body is busy with. Only Ready men choose; the rest are carried through by what was done to them.
 enum class EAct : uint8_t { Ready, Swing, Loose, Parry, Dodge, Stagger, Down, Rise };
 
-constexpr float Gravity = 9.8f;
+constexpr float TimeLimit = 840.f, Gravity = 9.8f;
 
 class FRandom
 {
@@ -71,7 +71,7 @@ public:
 	int NearestFoe(float AtX, float AtZ, int ForSide, float Radius) const;
 	template <typename F> void Near(float AtX, float AtZ, float Radius, F&& Fn) const;
 
-	int Count = 0, Player = 0, Winner = -1, PlayerKills = 0;      // soldiers are 0..Count-1; Player is the extra body at Count
+	int Count = 0, Player = 0, Winner = -1, PlayerKills = 0; float WonAt = 0;      // soldiers are 0..Count-1; Player is the extra body at Count
 	float Time = 0, Tide = TideLow;
 	std::vector<float> X, Y, Z, VX, VZ, WantX, WantZ, Yaw, Health, Cooldown, Dead, Phase, Amp, Ready, Seed;
 	std::vector<float> ActT, ActRate, Poise, Breath, Fall;      // ActT runs 0 to 1 through the current act; Poise is balance, Breath is wind; Fall is the way he was thrown, measured from his own heading
