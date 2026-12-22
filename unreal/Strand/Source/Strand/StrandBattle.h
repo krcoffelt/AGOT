@@ -4,6 +4,7 @@
 #include "Core/StrandHeroes.h"
 #include "GameFramework/Actor.h"
 #include "StrandAssets.h"
+#include "StrandEffects.h"
 #include "StrandTroupe.h"
 #include "StrandBattle.generated.h"
 
@@ -24,7 +25,6 @@ struct FStrandPool
 };
 // one kind of soldier as the distant crowd draws them, at four levels of detail
 struct FStrandCrowd { FStrandRig Rig; FStrandPool Pools[4]; };
-struct FStrandPuff { FVector At, Vel; FLinearColor Colour; float Age = 0, Life = 1, Size0 = 1, Size1 = 1, Glow = 0, Rise = 0, Drag = 1; };
 
 UCLASS()
 class AStrandBattle : public AActor
@@ -60,9 +60,7 @@ private:
 	void ReadEvents();
 	void DrawArmies(float Dt);
 	void DrawDragons(float Dt);
-	void DrawEffects(float Dt);
 	void MoveCamera(float Dt);
-	void Puff(const FVector& At, const FVector& Vel, float Life, float Size0, float Size1, const FLinearColor& Colour, float Glow, float Rise = 0, float Drag = 1);
 	bool AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share);
 	void ShowSoldier(int32 Crowd, int32 Lod, const FVector& At, float Yaw, float RowA, float RowB, float Blend, float Seed, float Hurt);
 
@@ -71,9 +69,9 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Sand;
 	UPROPERTY() TArray<TObjectPtr<UObject>> Keep;      // everything built at start-up, held against garbage collection
 	TArray<FStrandCrowd> Crowds; TArray<int32> KindCrowds[6], KindLooks[6]; FStrandTroupe Troupe; TArray<FStrandNear> Near; TArray<uint8> CrowdOf; TArray<int8> LookOf;
-	FStrandRig DragonRigs[2]; FStrandPool DragonPools[2][2], ArrowPool, PuffPool, FlagPool;
-	TArray<FStrandPuff> Puffs; TArray<FTransform> Stuck; int32 NextStuck = 0;
-	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[2] = {0, 0}, DragonBlend[2] = {0, 0}, SparePuff = 0; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false;
+	FStrandRig DragonRigs[2]; FStrandPool DragonPools[2][2], FlagPool;
+	FStrandEffects Effects;      // fire, sparks, blood, arrows, mud and dust
+	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[2] = {0, 0}, DragonBlend[2] = {0, 0}; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false;
 	FVector Eye = FVector::ZeroVector;
 	void Demo(float Dt); bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames;      // unattended runs, see Demo()
 };
