@@ -51,7 +51,8 @@ def build(force=False):
                 tools = unreal.get_editor_subsystem(unreal.SkeletalMeshEditorSubsystem)
                 for i, p in enumerate(levels[1:], 1):
                     if tools.import_lod(mesh, i, p) < 0: failed.append(os.path.basename(p))
-                ASSETS.save_loaded_asset(mesh); console(f'Strand.BuildBody {asset}.{name}'); done[name] = now
+                ASSETS.save_directory(ROOT);      # its skeleton and materials too
+                console(f'Strand.BuildBody {asset}.{name}'); done[name] = now
             skeleton = skeleton or mesh.skeleton
         for kind in sorted(d for d in os.listdir(folder) if d.startswith('Clips')) if skeleton else []:      # one folder for each weapon
             for f in sorted(os.listdir(os.path.join(folder, kind))):
