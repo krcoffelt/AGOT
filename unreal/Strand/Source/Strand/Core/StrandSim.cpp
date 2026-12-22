@@ -5,15 +5,16 @@ namespace Strand
 {
 namespace
 {
-constexpr float Pi = 3.14159265f, StartX = 190.f, BreakAt = 0.35f, SwingTime = 0.75f, WoundChance = 0.041f;
+constexpr float Pi = 3.14159265f, StartX = 190.f, BreakAt = 0.35f, SwingTime = 0.75f, WoundChance = 0.041f, Never = 1e9f, LeaderHealth = 2.6f, PosternFlow = 20.f;      // PosternFlow: men a second
 constexpr std::array<float, 3> Reach{1.75f, 2.75f, 1.6f}, Period{1.9f, 2.3f, 2.4f};
+constexpr std::array<float, 7> UnitGrit{1.f, 1.6f, 1.f, 1.f, 1.7f, 1.8f, 1.f};      // in the order of EUnit
 
 float Wrap(float A) { return std::atan2(std::sin(A), std::cos(A)); }
 }
 
 const std::array<FArmy, 2> Armies{{
-	{"The Merrow Wardens", 9000, 1.f, 1.66f, {0.42f, 0.34f, 0.24f}},
-	{"The Harrow Levy", 12000, -1.f, 1.f, {0.5f, 0.3f, 0.2f}},
+	{"The Blacks", 9000, 1.f, 1.95f, {0.42f, 0.32f, 0.26f}},
+	{"The Greens", 12000, -1.f, 1.f, {0.5f, 0.3f, 0.2f}},
 }};
 
 float FRandom::Next()
@@ -23,12 +24,14 @@ float FRandom::Next()
 }
 
 // ---------------------------------------------------------------- mustering
-FBattle::FBattle(uint32_t InSeed, float Scale) : Points{{{"Bell Mound", -10.f, -230.f, 55.f}, {"Broken Span", 0.f, 0.f, 50.f}, {"The Wrecks", 30.f, 215.f, 55.f}}}, Rand(InSeed)
+FBattle::FBattle(uint32_t InSeed, float Scale, int PlayedHero) : Points{{{"Windmill Rise", -10.f, -230.f, 55.f}, {"The Cart Road", 0.f, 0.f, 50.f}, {"The Ford", 30.f, 215.f, 55.f}}}, Rand(InSeed)
 {
+	Leaders = {{{"Lord Roderick Dustin", 0, 0}, {"Ser Garibald Grey", 0, -1}, {"Ser Pate of Longleaf", 0, 1}, {"Red Robb Rivers", 0, 2}, {"Lord Ormund Hightower", 1, 4}, {"Ser Bryndon Hightower", 1, 5}, {"Harlon Vyne", 1, 6}, {"Ser Jon Roxton", 1, -1}}};
+	for (FLeader& L : Leaders) L.bPlayed = L.Hero >= 0 && L.Hero == PlayedHero;
 	for (int S = 0; S < 2; ++S) { Initial[S] = std::max(1, int(std::lround(Armies[S].Men * Scale / 150.f))) * 150; Count += Initial[S]; }
 	Alive = Fielded = Initial; Player = Count; const size_t N = size_t(Count) + 1;
 	for (auto* V : {&X, &Y, &Z, &VX, &VZ, &WantX, &WantZ, &Yaw, &Health, &Cooldown, &Dead, &Phase, &Amp, &Ready, &Seed, &ActT, &ActRate, &Poise, &Breath, &Fall}) V->assign(N, 0.f);
-	for (auto* V : {&Side, &Arm, &Out, &Struck, &Move, &Pressed, &Swinging}) V->assign(N, 0);
+	for (auto* V : {&Side, &Arm, &Out, &Struck, &Move, &Pressed, &Swinging, &Named}) V->assign(N, 0);
 	Act.assign(N, EAct::Ready); std::fill(Poise.begin(), Poise.end(), 1.f); std::fill(Breath.begin(), Breath.end(), 1.f);
 	Company.assign(N, -1); Slot.assign(N, 0); Target.assign(N, -1); NextIn.assign(N, -1); Head.assign(size_t(GX) * GZ, -1);
 	for (FHoldPoint& P : Points) P.Y = HeightAt(P.X, P.Z);
@@ -39,21 +42,34 @@ void FBattle::Muster()
 	int I = 0;
 	for (int S = 0; S < 2; ++S)
 	{
-		const FArmy& A = Armies[S]; const int Total = Initial[S] / 150, Bows = int(std::lround(Total * A.Mix[2])), Foot = Total - Bows, Per = (Total + 2) / 3;
-		const int SpearsInFive = Foot > 0 ? int(std::lround(5.f * std::lround(Total * A.Mix[1]) / Foot)) : 0;
+		// the last companies are always the archers, and those before them the ones who wait: the Winter Wolves, or the heavy foot and Lord Ormund's own household
+		const FArmy& A = Armies[S]; const int Total = Initial[S] / 150, Bows = int(std::lround(Total * A.Mix[2])), Kept = Total < 4 ? 0 : S ? 1 + int(std::lround(Total * 0.1f)) : std::max(1, int(std::lround(Total / 15.f))), Foot = Total - Bows - Kept;
+		const int Lines = std::max(1, (Foot + 27) / 28), Per = std::max(1, (Foot + Lines - 1) / Lines), SpearsInFive = Foot > 0 ? int(std::lround(5.f * std::lround(Total * A.Mix[1]) / Foot)) : 0;
+		if (S == 0) { FirstWolf = Foot * 150; WolvesEnd = FirstWolf + Kept * 150; NextOut = FirstWolf; }
 		for (int K = 0; K < Total; ++K)
 		{
-			const bool bBows = K >= Foot; const int Line = bBows ? 0 : K / Per, Row = bBows ? 1 : Line * 2, InRow = bBows ? K - Foot : K % Per, Of = bBows ? Bows : std::min(Per, Foot - Line * Per);
-			FCompany U; U.Side = S; U.Arm = bBows ? Bow : K % 5 < SpearsInFive ? Spear : Blade; U.Yaw = A.Dir * Pi / 2;
+			const bool bBows = K >= Foot + Kept, bKept = K >= Foot && !bBows; const int Line = bBows || bKept ? 0 : K / Per, Row = bBows ? 1 : Line * 2, InRow = bBows ? K - Foot - Kept : K % Per, Of = bBows ? Bows : std::min(Per, Foot - Line * Per);
+			FCompany U; U.Side = S; U.Arm = bBows ? Bow : !bKept && K % 5 < SpearsInFive ? Spear : Blade; U.Yaw = A.Dir * Pi / 2; U.Unit = S ? (bBows ? EUnit::Archers : EUnit::Foot) : (bBows ? EUnit::Bowmen : EUnit::Rivermen); U.First = I;
 			U.GoalZ = U.Z = ((InRow + 0.5f) / Of - 0.5f) * std::min(680.f, Of * 29.f) - 15.f; U.GoalX = U.X = -A.Dir * (StartX + Row * 24.f + Rand.Next() * 4.f); U.Delay = Row * 9.f + Rand.Next() * 4.f;
-			const int Id = int(Companies.size()); Companies.push_back(U);
+			if (bKept)
+			{
+				const int N = K - Foot; U.Delay = Never;
+				if (S == 0) { U.Unit = EUnit::Wolves; U.GoalX = U.X = TownX + 20.f; U.GoalZ = U.Z = PosternZ + (N - (Kept - 1) * 0.5f) * 26.f; U.Within = 150; }
+				else if (N == Kept - 1) { U.Unit = EUnit::House; U.GoalX = U.X = StandardX; U.GoalZ = U.Z = StandardZ; }
+				else { U.Unit = EUnit::Heavy; U.GoalX = U.X = StandardX - 28.f; U.GoalZ = U.Z = (N - (Kept - 2) * 0.5f) * 40.f - 15.f; }
+			}
+			U.Grit = A.Grit * UnitGrit[size_t(U.Unit)]; const int Id = int(Companies.size()); Companies.push_back(U);
 			for (int M = 0; M < 150; ++M, ++I)
 			{
 				Side[I] = uint8_t(S); Arm[I] = U.Arm; Company[I] = Id; Slot[I] = M; Health[I] = 1.f; Seed[I] = Rand.Next(); Phase[I] = Rand.Next() * 6.28f; Cooldown[I] = Rand.Next() * 3.f; Yaw[I] = U.Yaw;
-				float PX, PZ; SlotOf(U, M, PX, PZ); X[I] = PX + (Rand.Next() - 0.5f) * 0.4f; Z[I] = PZ + (Rand.Next() - 0.5f) * 0.4f; Y[I] = HeightAt(X[I], Z[I]);
+				float PX, PZ; if (U.Within) { PX = TownX - 4.f; PZ = PosternZ; Out[I] = 1; } else SlotOf(U, M, PX, PZ); X[I] = PX + (Rand.Next() - 0.5f) * 0.4f; Z[I] = PZ + (Rand.Next() - 0.5f) * 0.4f; Y[I] = HeightAt(X[I], Z[I]);
 			}
 		}
 	}
+	// the named men take their places: Slot 7 is the middle of a company's front rank
+	auto Middle = [&](EUnit Unit, float NearZ) { int Best = -1; for (int U = 0; U < int(Companies.size()); ++U) if (Companies[U].Unit == Unit && (Best < 0 || std::fabs(Companies[U].X) < std::fabs(Companies[Best].X) - 12.f || (std::fabs(Companies[U].X) < std::fabs(Companies[Best].X) + 12.f && std::fabs(Companies[U].Z - NearZ) < std::fabs(Companies[Best].Z - NearZ)))) Best = U; return Best; };
+	auto Put = [&](ELeader Who, EUnit Unit, float NearZ, int At) { FLeader& L = Leaders[Who]; const int U = L.bPlayed ? -1 : Middle(Unit, NearZ); if (U < 0) return; const int M = Companies[U].First + At; if (Named[M]) return; L.Man = M; Named[M] = uint8_t(Who + 1); Health[M] = LeaderHealth; };
+	Put(Dustin, EUnit::Wolves, PosternZ, 7); Put(Grey, EUnit::Rivermen, 0.f, 7); Put(Pate, EUnit::Rivermen, 120.f, 7); Put(Rivers, EUnit::Bowmen, -60.f, 7); Put(Ormund, EUnit::House, 0.f, 22); Put(Bryndon, EUnit::House, 0.f, 8); Put(Vyne, EUnit::Archers, 0.f, 7); Put(Roxton, EUnit::Foot, 60.f, 7);
 }
 void FBattle::SlotOf(const FCompany& U, int M, float& OutX, float& OutZ) const
 {
@@ -78,9 +94,9 @@ bool FBattle::Hurt(int I, float Damage, bool bByPlayer)
 {
 	if (Dead[I] > 0.f || Out[I]) return false;
 	if (I == Player) { if (OnPlayerHit) (void)OnPlayerHit(Damage, 0.f, 0.f); return false; }
-	Health[I] -= Damage; if (Health[I] > 0.f) return false;
+	Health[I] -= Damage; if (Health[I] > 0.f) return false; if (Named[I] && Leaders[Named[I] - 1].bSpared) { Health[I] = 1.f; return false; }
 	Dead[I] = 0.001f; Act[I] = EAct::Ready; ActT[I] = 0; --Alive[Side[I]];
-	FCompany& U = Companies[Company[I]]; --U.Alive; U.Morale -= 0.0072f / Armies[U.Side].Grit; if (bByPlayer) ++PlayerKills;
+	FCompany& U = Companies[Company[I]]; --U.Alive; U.Morale -= 0.0072f / U.Grit; if (bByPlayer) ++PlayerKills; if (Named[I]) Mourn(ELeader(Named[I] - 1));
 	return true;
 }
 FHits FBattle::Arc(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push)
@@ -105,7 +121,7 @@ int FBattle::Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, 
 		if (K != Player && std::find(Shaken.begin(), Shaken.end(), Company[K]) == Shaken.end()) Shaken.push_back(Company[K]);
 		if (Hurt(K, K == Player ? Damage * 0.5f : Damage, bByPlayer)) ++Kills; else if (K != Player && Act[K] != EAct::Down && Rand.Next() < 0.2f) { const float A = X[K] - AtX, C = Z[K] - AtZ, L = std::max(0.3f, std::hypot(A, C)); Throw(K, A / L, C / L, 3.f, 0.7f); }
 	});
-	for (int U : Shaken) Companies[U].Morale -= 0.006f / Armies[Companies[U].Side].Grit;
+	for (int U : Shaken) Companies[U].Morale -= 0.006f / Companies[U].Grit;
 	return Kills;
 }
 void FBattle::Shoot(float FromX, float FromY, float FromZ, float VelX, float VelY, float VelZ, int BySide, float Damage, bool bMine)
@@ -144,15 +160,15 @@ void FBattle::Census()
 	for (FCompany& U : Companies) { U.Counted = 0; U.X = U.Z = 0; }
 	for (int I = 0; I < Count; ++I) { if (Dead[I] > 0.f || Out[I]) continue; FCompany& U = Companies[Company[I]]; U.X += X[I]; U.Z += Z[I]; ++U.Counted; }
 	Fielded = {0, 0};
-	for (FCompany& U : Companies) { if (U.Counted) { U.X /= U.Counted; U.Z /= U.Counted; } else U.State = EState::Gone; if (U.State < EState::Rout) Fielded[U.Side] += U.Counted; }
+	for (FCompany& U : Companies) { if (U.Counted) { U.X /= U.Counted; U.Z /= U.Counted; } else if (U.Within) { U.X = TownX; U.Z = PosternZ; } else U.State = EState::Gone; if (U.State < EState::Rout) Fielded[U.Side] += U.Counted + U.Within; }
 }
 void FBattle::Command(int Id, float Dt)
 {
-	FCompany& U = Companies[Id]; if (U.State == EState::Gone) return; const float Grit = Armies[U.Side].Grit;
+	FCompany& U = Companies[Id]; if (U.State == EState::Gone || !U.Counted) return; const float Grit = U.Grit;
 	auto LetGo = [&] { if (U.Foe >= 0) { --Companies[U.Foe].Claims; U.Foe = -1; } };
 	if (U.State == EState::Rout)
 	{
-		if (Winner < 0 && std::fabs(U.X) > 520.f && U.Alive > 60 && !U.bRallied) { U.bRallied = true; U.Morale = 0.4f; U.State = EState::Form; U.GoalX = U.X; U.GoalZ = U.Z; }
+		if (Winner < 0 && (U.Side ? U.X > 520.f : U.X < TownX + 70.f) && U.Alive > 60 && !U.bRallied) { U.bRallied = true; U.Morale = 0.4f; U.State = EState::Form; U.GoalX = U.X; U.GoalZ = U.Z; }
 		return;
 	}
 	if (Winner == 1 - U.Side && Time > WonAt + float(Id * 37 % 60) * 0.1f) U.Morale = 0;      // the beaten side breaks, a company at a time, over six seconds
@@ -161,19 +177,26 @@ void FBattle::Command(int Id, float Dt)
 		U.State = EState::Rout; LetGo(); for (FCompany& V : Companies) if (V.Side == U.Side && &V != &U && std::hypot(V.X - U.X, V.Z - U.Z) < 60.f) V.Morale -= 0.025f / Grit;
 		Emit(EEvent::Rout, U.X, 0, U.Z, U.Side); return;
 	}
-	U.Morale = std::min(1.f, U.Morale + (U.State == EState::Form ? 0.012f : 0.002f) * Dt); if (Time < U.Delay) return; if (Time > U.OrderUntil) U.Order = EOrder::None;
-	int Best = -1; float Score = 1e9f;
+	U.Morale = std::min(1.f, U.Morale + (U.State == EState::Form ? 0.012f : 0.002f) * Dt); if (Time > U.OrderUntil) U.Order = EOrder::None;
+	int Best = -1, House = -1; float Score = 1e9f;
 	for (int V = 0; V < int(Companies.size()); ++V)
 	{
-		const FCompany& E = Companies[V]; if (E.Side == U.Side || E.State >= EState::Rout) continue;
+		const FCompany& E = Companies[V]; if (E.Side == U.Side || E.State >= EState::Rout || !E.Counted) continue; if (E.Unit == EUnit::House) House = V;
 		const float S = std::hypot(E.X - U.X, E.Z - U.Z) + std::fabs(E.Z - U.Z) * 0.9f + (U.Arm == Bow ? 0.f : E.Claims * 14.f) + (U.Foe == V ? -12.f : 0.f); if (S < Score) { Score = S; Best = V; }
 	}
 	if (Best < 0) { LetGo(); U.State = EState::Form; return; }
+	if (Time < U.Delay) { if (std::hypot(Companies[Best].X - U.X, Companies[Best].Z - U.Z) > 45.f) return; U.Delay = Time; }      // those who are waiting still fight when the enemy reaches them
+	if (U.Unit == EUnit::Wolves && House >= 0 && std::hypot(Companies[Best].X - U.X, Companies[Best].Z - U.Z) > 15.f) Best = House;      // the Wolves want only one man
 	if (U.Foe != Best) { LetGo(); U.Foe = Best; ++Companies[Best].Claims; }
 	const FCompany& E = Companies[Best]; const float DX = E.X - U.X, DZ = E.Z - U.Z, D = U.Distance = std::max(1.f, std::hypot(DX, DZ)); const EState Was = U.State;
 	U.State = D < (U.Arm == Bow ? 13.f : Was == EState::Melee ? 34.f : 24.f) ? EState::Melee : EState::Form;
 	if (U.State == EState::Melee) { U.GoalX = U.X; U.GoalZ = U.Z; if (Was == EState::Form && U.Arm != Bow) Emit(EEvent::Charge, U.X, 0, U.Z, U.Side); return; }
 	float TX = E.X, TZ = E.Z; U.Speed = D < 75.f || U.Order == EOrder::Charge ? 3.7f : 2.f;
+	if (U.Unit == EUnit::Wolves) U.Speed = 4.2f;
+	if (U.Unit == EUnit::House && D > 60.f)
+	{      // Lord Ormund comes on behind his heavy foot
+		float SX = 0; int N = 0; for (const FCompany& V : Companies) if (V.Unit == EUnit::Heavy && V.State < EState::Rout) { SX += V.X; ++N; } if (N) { TX = SX / N + 45.f; TZ = StandardZ; if (std::hypot(TX - U.GoalX, TZ - U.GoalZ) < 4.f) U.Speed = 0.f; }
+	}
 	if (U.Order == EOrder::Follow) { TX = X[Player]; TZ = Z[Player]; U.Speed = std::hypot(TX - U.GoalX, TZ - U.GoalZ) < 14.f ? 0.f : 4.f; } else if (U.Order == EOrder::Hold || (U.Arm == Bow && D < 145.f)) U.Speed = 0.f;
 	U.Yaw += std::clamp(Wrap(std::atan2(DX, DZ) - U.Yaw), -0.5f * Dt, 0.5f * Dt);
 	if (U.Speed > 0.f && (U.Order == EOrder::Follow || std::hypot(U.GoalX - U.X, U.GoalZ - U.Z) < 13.f)) { const float L = std::max(1.f, std::hypot(TX - U.GoalX, TZ - U.GoalZ)); U.GoalX += (TX - U.GoalX) / L * U.Speed * Dt; U.GoalZ += (TZ - U.GoalZ) / L * U.Speed * Dt; }
@@ -186,6 +209,28 @@ int FBattle::GiveOrder(EOrder Order, int ForSide, float AtX, float AtZ, float Ra
 }
 void FBattle::PlacePlayer(float AtX, float AtZ, int OnSide) { X[Player] = AtX; Z[Player] = AtZ; Y[Player] = HeightAt(AtX, AtZ); Side[Player] = uint8_t(OnSide); Out[Player] = 0; Dead[Player] = 0; }
 void FBattle::RemovePlayer() { Out[Player] = 1; }
+
+// ---------------------------------------------------------------- what the day brings
+void FBattle::OpenPostern()
+{
+	if (bSallied) return; bSallied = true; SallyAt = Time; Emit(EEvent::PosternOpens, TownX, HeightAt(TownX, PosternZ), PosternZ);
+	for (FCompany& U : Companies) if (U.Unit == EUnit::Wolves) U.Delay = Time + float(U.First + 150 - FirstWolf) / PosternFlow + 1.f;
+}
+void FBattle::Emerge()
+{
+	for (const int Until = std::min(WolvesEnd, FirstWolf + int((Time - SallyAt) * PosternFlow)); NextOut < Until; ++NextOut)
+	{
+		const int I = NextOut; --Companies[Company[I]].Within; if (Dead[I] > 0.f) continue; Out[I] = 0; X[I] = TownX + 2.f; Z[I] = PosternZ + float(I % 4) * 0.9f - 1.35f; Y[I] = HeightAt(X[I], Z[I]); VX[I] = 4.f; VZ[I] = 0;
+	}
+}
+void FBattle::Send(EUnit Unit, float Hearten) { for (FCompany& U : Companies) if (U.Unit == Unit && U.State < EState::Rout) { U.Delay = std::min(U.Delay, Time); U.Order = EOrder::Charge; U.OrderUntil = Time + 60.f; U.Morale = std::min(1.3f, U.Morale + Hearten); } }
+void FBattle::Cheer(int ForSide, float Amount, float AtX, float AtZ, float Radius) { for (FCompany& U : Companies) if (U.Side == ForSide && U.State < EState::Rout && std::hypot(U.X - AtX, U.Z - AtZ) < Radius) U.Morale = std::min(1.3f, U.Morale + (Amount < 0.f ? Amount / U.Grit : Amount)); }
+void FBattle::Fell(ELeader Who) { FLeader& L = Leaders[Who]; if (L.bDown) return; L.bSpared = false; if (L.bPlayed) Mourn(Who); else if (L.Man >= 0) { if (Out[L.Man]) Mourn(Who); else Hurt(L.Man, 99.f); } }      // a man who has run off the field is lost to his side all the same
+void FBattle::Mourn(ELeader Who)
+{
+	FLeader& L = Leaders[Who]; const int I = L.bPlayed ? Player : L.Man; L.bDown = true; Emit(EEvent::LeaderDown, X[I], Y[I] + 1.f, Z[I], L.Side, Who);
+	const float Loss = Who == Ormund || Who == Dustin ? 0.2f : 0.1f; Cheer(L.Side, -Loss, X[I], Z[I], 120.f); Cheer(1 - L.Side, Loss * 0.5f, X[I], Z[I], 120.f); Drained[L.Side] += Who == Ormund ? 4.f : 1.5f;
+}
 
 // ---------------------------------------------------------------- soldiers
 void FBattle::Face(int I, float To, float K) { Yaw[I] += Wrap(To - Yaw[I]) * std::min(1.f, K); }
@@ -212,13 +257,13 @@ int FBattle::PickFoe(int I, float Radius) const
 }
 void FBattle::Swing(int I, int Foe)
 {
-	const float A = X[Foe] - X[I], B = Z[Foe] - Z[I], L = std::max(0.01f, std::hypot(A, B)), Grit = Armies[Side[I]].Grit; const bool bTired = Breath[I] < 0.3f; const int T = Arm[I];
+	const float A = X[Foe] - X[I], B = Z[Foe] - Z[I], L = std::max(0.01f, std::hypot(A, B)), Grit = Companies[Company[I]].Grit; const bool bTired = Breath[I] < 0.3f; const int T = Arm[I];
 	const bool bLow = Foe != Player && Act[Foe] == EAct::Down; Begin(I, EAct::Swing, SwingTime * (0.92f + Rand.Next() * 0.2f + (bTired ? 0.15f : 0.f)), bLow ? 3 : int(Rand.Next() * 2.999f)); Struck[I] = 0; if (Swinging[Foe] < 255) ++Swinging[Foe];
 	Breath[I] = std::max(0.f, Breath[I] - 0.13f); Cooldown[I] = Period[T] * (0.75f + Rand.Next() * 0.6f) * (bTired ? 1.5f : 1.f); VX[I] += A / L * 1.3f; VZ[I] += B / L * 1.3f;      // the step that goes with the blow
 	if (Foe == Player || Busy(Foe) || Arm[Foe] == Bow) return;
 	// the man being struck at sees it coming, if he is looking that way
 	if (std::sin(Yaw[Foe]) * -A + std::cos(Yaw[Foe]) * -B < 0.1f * L) return;
-	const float Skill = (0.47f + 0.07f * (Armies[Side[Foe]].Grit - Grit)) * (Breath[Foe] < 0.3f ? 0.6f : 1.f), R = Rand.Next(); const float Seconds = 1.f / ActRate[I];
+	const float Skill = (0.47f + 0.07f * (Companies[Company[Foe]].Grit - Grit) + (Named[Foe] ? 0.12f : 0.f)) * (Breath[Foe] < 0.3f ? 0.6f : 1.f), R = Rand.Next(); const float Seconds = 1.f / ActRate[I];
 	if (R < Skill) { Begin(Foe, EAct::Parry, Seconds, int(Rand.Next() * 1.999f)); Yaw[Foe] += Wrap(std::atan2(-A, -B) - Yaw[Foe]) * 0.6f; Breath[Foe] = std::max(0.f, Breath[Foe] - 0.05f); }
 	else if (R < Skill + 0.15f) { Begin(Foe, EAct::Dodge, 0.6f); const float Way = Rand.Next() < 0.5f ? -0.7f : 0.7f; VX[Foe] += (A - B * Way) / L * 2.6f; VZ[Foe] += (B + A * Way) / L * 2.6f; Breath[Foe] = std::max(0.f, Breath[Foe] - 0.08f); }
 }
@@ -230,7 +275,13 @@ void FBattle::Think(int I, float Dt)
 	if (Act[I] == EAct::Down || Act[I] == EAct::Rise || Act[I] == EAct::Stagger) { WantX[I] = WantZ[I] = 0; return; }
 	if (U.State == EState::Rout)
 	{
-		DX = -Armies[S].Dir * 4.1f; DZ = (PZ > 100.f ? -1.2f : 0.f) + Seed[I] - 0.5f; Target[I] = -1; Ready[I] = 0; if (std::fabs(PX) > 860.f) { Out[I] = 1; return; }
+		Target[I] = -1; Ready[I] = 0; if (std::fabs(PX) > 860.f) { Out[I] = 1; return; }
+		if (S == 0 && PX > TownX)
+		{      // the blacks run for the main gate, or round the north end of the wall, whichever is nearer
+			const bool bRound = PZ < (WallEndZ + GateZ) * 0.5f; const float A = TownX - 2.f - PX, B = (bRound ? WallEndZ - 14.f - 20.f * Seed[I] : GateZ) - PZ, L = std::max(1.f, std::hypot(A, B)); if (!bRound && PX < TownX + 9.f && std::fabs(B) < 14.f) { Out[I] = 1; return; }
+			DX = A / L * 4.1f; DZ = B / L * 4.1f + Seed[I] - 0.5f;
+		}
+		else { DX = -Armies[S].Dir * 4.1f; DZ = (PZ > 100.f ? -1.2f : 0.f) + Seed[I] - 0.5f; }
 	}
 	else
 	{
@@ -279,7 +330,7 @@ void FBattle::Loose(int I, const FCompany& U)
 }
 void FBattle::Strike(int I)
 {
-	const int T = Target[I]; if (T < 0 || Dead[T] > 0.f || Out[T]) { Tell(EEvent::Blow, I, 1.2f, std::sin(Yaw[I]), std::cos(Yaw[I]), Side[I], EMet::Air, 0.4f); return; } const float A = X[T] - X[I], B = Z[T] - Z[I], L = std::max(0.01f, std::hypot(A, B)), DX = A / L, DZ = B / L, Grit = Armies[Side[I]].Grit; if (L > Reach[Arm[I]] * 1.25f || (T != Player && Act[T] == EAct::Dodge)) { Tell(EEvent::Blow, I, 1.2f, DX, DZ, Side[I], EMet::Air, 0.5f); return; }
+	const int T = Target[I]; if (T < 0 || Dead[T] > 0.f || Out[T]) { Tell(EEvent::Blow, I, 1.2f, std::sin(Yaw[I]), std::cos(Yaw[I]), Side[I], EMet::Air, 0.4f); return; } const float A = X[T] - X[I], B = Z[T] - Z[I], L = std::max(0.01f, std::hypot(A, B)), DX = A / L, DZ = B / L, Grit = Companies[Company[I]].Grit; if (L > Reach[Arm[I]] * 1.25f || (T != Player && Act[T] == EAct::Dodge)) { Tell(EEvent::Blow, I, 1.2f, DX, DZ, Side[I], EMet::Air, 0.5f); return; }
 	const EMet Guard = T != Player && Arm[T] == Blade ? EMet::Shield : EMet::Weapon;
 	if (T == Player)
 	{
@@ -296,11 +347,11 @@ void FBattle::Strike(int I)
 	const bool bDown = Act[T] == EAct::Down;
 	const float High = (Y[I] - Y[T]) * 0.25f;      // a blow from higher ground carries more
 	if (!bDown && Rand.Next() < 0.7f) Throw(T, DX, DZ, 1.f + Rand.Next() * 1.3f, std::max(0.1f, (Arm[I] == Spear ? 0.26f : 0.34f) + High));
-	const bool bWound = Rand.Next() < WoundChance * Grit * (bDown ? 4.f : 1.f), bKilled = bWound && Hurt(T, 0.3f + Rand.Next() * 0.45f); Tell(EEvent::Blow, T, bDown ? 0.3f : 1.2f, DX, DZ, Side[I], bWound ? EMet::Flesh : EMet::Armour, bWound ? 0.9f : 0.5f, bKilled);
+	const bool bWound = Rand.Next() < WoundChance * Grit * (bDown ? 4.f : 1.f) * (Named[T] ? 7.f : 1.f), bKilled = bWound && Hurt(T, 0.3f + Rand.Next() * 0.45f); Tell(EEvent::Blow, T, bDown ? 0.3f : 1.2f, DX, DZ, Side[I], bWound ? EMet::Flesh : EMet::Armour, bWound ? 0.9f : 0.5f, bKilled);
 }
 void FBattle::Step(float Dt)
 {
-	Dt = std::clamp(Dt, 0.f, 0.05f); if (Dt <= 0.f) return; Time += Dt; ++Frame; Tide = TideAt(Time); BuildGrid();
+	Dt = std::clamp(Dt, 0.f, 0.05f); if (Dt <= 0.f) return; Time += Dt; ++Frame; Tide = TideAt(Time); if (NextOut < WolvesEnd && bSallied) Emerge(); BuildGrid();
 	for (int U = Frame % 15; U < int(Companies.size()); U += 15) Command(U, Dt * 15.f);
 	if (Frame % 15 == 0) { Census(); ScorePoints(Dt * 15.f); }
 	if (Frame % Slices == 0)
@@ -329,11 +380,11 @@ void FBattle::ScorePoints(float Dt)
 {
 	for (int I = 0; I < 3; ++I)
 	{
-		FHoldPoint& P = Points[I]; float C[2] = {0, 0}; Near(P.X, P.Z, P.R, [&](int K, float) { C[Side[K]] += 1.f; }); const float Sum = C[0] + C[1]; if (Sum > 20.f) P.Hold = std::clamp(P.Hold + (C[1] - C[0]) / Sum * Dt * 0.09f, -1.f, 1.f);
+		FHoldPoint& P = Points[I]; float C[2] = {0, 0}; Near(P.X, P.Z, P.R, [&](int K, float) { C[Side[K]] += 1.f; }); const float Sum = C[0] + C[1]; if (I == 2 && Sum > 1100.f && !bCrossing) { bCrossing = true; Emit(EEvent::CrossingFills, P.X, P.Y, P.Z); } if (Sum > 20.f) P.Hold = std::clamp(P.Hold + (C[1] - C[0]) / Sum * Dt * 0.09f, -1.f, 1.f);
 		P.bFlooded = Tide - P.Y > 0.7f; const int Was = P.Owner; if (P.Hold < -0.5f) P.Owner = 0; else if (P.Hold > 0.5f) P.Owner = 1; if (P.Owner != Was) Emit(EEvent::PointTaken, P.X, P.Y, P.Z, P.Owner, I);
 		if (P.Owner >= 0 && !P.bFlooded) Drained[1 - P.Owner] += Dt * 0.022f;
 	}
 	for (int S = 0; S < 2; ++S) Resolve[S] = std::clamp((float(Fielded[S]) / Initial[S] - BreakAt) / (1.f - BreakAt) * 100.f - Drained[S], 0.f, 100.f);
-	if (Winner < 0 && (Resolve[0] <= 0.f || Resolve[1] <= 0.f || Time > TimeLimit)) { Winner = Resolve[0] >= Resolve[1] ? 0 : 1; WonAt = Time; }
+	if (!bFated && (Resolve[0] <= 0.f || Resolve[1] <= 0.f || Time > TimeLimit)) Decide(Resolve[0] >= Resolve[1] ? 0 : 1);
 }
 }
