@@ -48,6 +48,7 @@ def weights(g,p,part=None):
     W[W<.02]=0; o=np.argsort(-W,1)[:,4:]; np.put_along_axis(W,o,0,1); s=W.sum(1); assert (s>0).all(),(g,(s==0).sum()); return W/s[:,None]
 def weights(g,p,part,_old=weights):
     n=len(p); y=p[:,1]; W=np.zeros((n,len(B_))); st=lambda *a:np.array([str(x).startswith(a) for x in part])
+    if g=='eyes': W[:,IX['head']]=1; return W
     if g in('helm','arm2','head','coif'):
         if g=='arm2':
             sh=st('board','rim','boss','grbar','rv_'); W[sh,IX['shield_l']]=1; W[~sh,IX['weapon_r']]=1; return W

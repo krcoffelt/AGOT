@@ -47,7 +47,7 @@ def solve(g):
         cl=IX['clavicle_'+k]; place('clavicle_'+k); d=ch.T@(tg-P[cl]); up=np.clip(d[1]*.9,-.10,.42); fw=np.clip(d[2]*.55-.05,-.15,.35); R[cl]=ch@Rz(s*up)@Ry(-s*fw); place('upperarm_'+k)
         m=A(s,1,1); hb=hd_*m; ha=nrm(LOC[IX['hand_'+k]]); gv=(GRIP-sol.WR)*m; hint_w=ch@hint
         if k=='r': Dw=nrm(g('sd')); axb=AXR*m
-        else: N=nrm(g('sn')); axb=None
+        else: N=nrm(g('sn')); axb=None; hint_w=nrm(hint_w-N*(max(hint_w@N,0)+.55))   # the elbow stays on the inner side of the shield
         f=nrm(tg-P[IX['upperarm_r' if k=='r' else 'upperarm_l']]); 
         for it in range(6):
             if k=='r':
@@ -83,14 +83,14 @@ def cape(Rs,Ps,dt,loop=False,vel=(0,0,0),passes=1):
                         for bone,r in(('pelvis',.20),('spine_03',.19),('calf_l',.115),('calf_r',.115),('thigh_l',.13),('thigh_r',.13)):
                             c=Ps[f][IX[bone]]; w=xn[i]-c; w[1]*=.35; q=np.linalg.norm(w)
                             if q<r: xn[i]+=w/max(q,1e-6)*(r-q)*np.array([1,.3,1])
-                        for bone,th in(('spine_03',.185),('pelvis',.20)):      # never through the body: stay behind the back
+                        for bone,th in(('spine_03',.238+.035*i),('pelvis',.225+.03*i)):      # never through the body: stay behind the back
                             j=IX[bone]; q=Rs[f][j].T@(xn[i]-Ps[f][j])
                             if abs(q[1])<.36 and abs(q[0])<.42 and q[2]>-th: q[2]=-th; xn[i]=Ps[f][j]+Rs[f][j]@q
                         xn[i][1]=max(xn[i][1],.02); pr=xn[i]
                 st[k]=[xn,xn-(xn-x)*np.clip(1.-12*np.maximum(np.linalg.norm(xn-xp,axis=1)-.01,0),.1,1)[:,None]]
                 if ps==(2 if loop else 1):
                     pr=a
-                    for i,b in enumerate(ids): dr=nrm(LOC[ids[i+1]]) if i<3 else nrm(A(0,-1,-.1)); u=nrm(xn[i]-pr); R0=Rs[f][c5]; Rs[f][b]=rot_ab(R0@dr,u)@R0; Ps[f][b]=pr; pr=xn[i]
+                    for i,b in enumerate(ids): dr=nrm(LOC[ids[i+1]]) if i<3 else nrm(A(0,-1,-.1)); u=nrm(xn[i]-pr); R0=Rs[f][c5]; Rs[f][b]=rot_ab(R0@dr,u)@R0; Ps[f][b]=pr; pr=pr+u*(np.linalg.norm(LOC[ids[i+1]]) if i<3 else 0)
     return Rs,Ps
 def clip(keys,sec,loop=False,life=.6,fps=30,seed=0,lead=1.,contact=None,vel=(0,0,0)):
     tr=track(keys,loop) if isinstance(keys,list) else keys; n=int(round(sec*fps)); N=n+1; Rs,Ps=[],[]; rng=np.random.default_rng(seed); ph=rng.uniform(0,6.28,8)

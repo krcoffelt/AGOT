@@ -1,14 +1,14 @@
 """contact sheet of a clip on the game model: pv.py out.jpg clip t0,t1,.. [cam angle deg]"""
 from moves import *
 import glob
-COL=dict(head=(.6,.36,.25,1),helm=(.45,.45,.45,1),coif=(.3,.3,.32,1),coat=(.24,.12,.06,1),arms=(.35,.2,.1,1),mail=(.34,.35,.37,1),legs=(.2,.13,.08,1),cloth=(.05,.28,.27,1),arm2=(.6,.55,.42,1))
+COL=dict(eyes=(.7,.7,.7,1),head=(.6,.36,.25,1),helm=(.45,.45,.45,1),coif=(.3,.3,.32,1),coat=(.24,.12,.06,1),arms=(.35,.2,.1,1),mail=(.34,.35,.37,1),legs=(.2,.13,.08,1),cloth=(.05,.28,.27,1),arm2=(.6,.55,.42,1))
 def load():
     M=[]
     for f in sorted(glob.glob('/tmp/w/at/low/*.npz')): g=os.path.basename(f)[:-4]; d=np.load(f); v=G(d['v']); M.append((g,v,d['f'],d['n'],d['uv'],weights(g,v,d['names'][d['part']])))
     return M
 def skin(v,W,R,P): return np.einsum('ij,jkl,il->ik',W,R,v)+W@(P-np.einsum('ijk,ik->ij',R,POS)) if 0 else np.einsum('ik->ik',sum((W[:,j:j+1]*((v-POS[j])@R[j].T+P[j])) for j in range(len(B_)) if W[:,j].any()))
 if __name__=='__main__':
-    a=sys.argv[1:]; ang_=[float(x) for x in (a[2] if len(a)>2 else '35').split(',')]; nf=int(os.environ.get('NF',10)); reset(); world('sunset.exr',.6,2.2); area((-2.4,-2.2,3),(0,0,1),.5,260,(1,.9,.75)); sc=bpy.context.scene; sc.cycles.max_bounces=2; M=load(); obs=[]
+    a=sys.argv[1:]; ang_=[float(x) for x in (a[2] if len(a)>2 else '35').split(',')]; nf=int(os.environ.get('NF',8)); reset(); world('sunset.exr',.6,2.2); area((-2.4,-2.2,3),(0,0,1),.5,260,(1,.9,.75)); sc=bpy.context.scene; sc.cycles.max_bounces=2; M=load(); obs=[]
     for g,v,f,n,uv,W in M:
         k=NT(g); fnm=f'/tmp/w/at/game/T_{g}_BC.png'; im=None; b=k.n('BsdfPrincipled',i={'Base Color':COL[g],'Roughness':.55}); k.put(k.out.inputs[0],b); st=np.r_[0,np.cumsum(n)]; obs.append(mesh(g,B(v),[f[st[i]:st[i+1]].tolist() for i in range(len(n))],uv,k.m))
     k=NT('fl'); k.put(k.out.inputs[0],k.n('BsdfDiffuse',i={'Color':(.2,.18,.15)})); gridmesh('floor',np.array([[A(x,0,z) for x in(-6,6)] for z in(-6,6)]),k.m,flip=True)
