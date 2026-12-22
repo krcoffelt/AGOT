@@ -3,7 +3,8 @@
 They are made again by themselves whenever this file or a sheet changes. To force it, in the editor's Python console:
     import strand_effects; strand_effects.build(force=True)
 
-For things placed by hand, such as standing fires and smoke columns, use M_FxStandingFire and M_FxStandingSmoke on an upright plane (see standing()).
+For things placed by hand, such as standing fires and smoke columns, use M_FxStandingFire on an upright
+plane, and M_FxSmokeColumn (thick, dark) or M_FxSmokeWisp (thin, grey) on one twice as tall as wide. These loop and lean to the picture's right. See standing().
 """
 import hashlib
 import os
@@ -12,8 +13,8 @@ import unreal
 ROOT, TEXTURES = '/Game/Strand', '/Game/Strand/Textures'
 LIB, ASSETS, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unreal.MaterialProperty
 KIND = {1: unreal.CustomMaterialOutputType.CMOT_FLOAT1, 3: unreal.CustomMaterialOutputType.CMOT_FLOAT3, 4: unreal.CustomMaterialOutputType.CMOT_FLOAT4}
-SHEETS = ['T_Fx_Burst', 'T_Fx_Flame', 'T_Fx_Smoke', 'T_Fx_Drops']
-MATERIALS = ['M_FxSmoke', 'M_FxFire', 'M_FxDrop', 'M_FxSpark', 'M_FxScorch', 'M_FxArrow', 'M_FxStandingFire', 'M_FxStandingSmoke']
+SHEETS = ['T_Fx_Burst', 'T_Fx_Flame', 'T_Fx_Smoke', 'T_Fx_Drops', 'T_Fx_Column', 'T_Fx_Wisp']
+MATERIALS = ['M_FxSmoke', 'M_FxFire', 'M_FxDrop', 'M_FxSpark', 'M_FxScorch', 'M_FxArrow', 'M_FxStandingFire', 'M_FxSmokeColumn', 'M_FxSmokeWisp', 'M_FxStandingSmoke']
 
 # ---- where a card is now. The same sum as FCard::Where in Core/StrandFx.cpp: change both together. Metres until the last line.
 # Spot; Vel; When: birth, life, seed; Span: size at the start, at the end, floor; Force: lift, drag, strength; Kind: tint, look
@@ -60,6 +61,9 @@ SMOKE = SHEET + 'float Look = round(fmod(Kind.z + 0.25, 100) - 0.25);' + SOFT.re
 float4 S = lerp(Tap.At(Sheet, SheetSampler, UV, F0), Tap.At(Sheet, SheetSampler, UV, min(F0 + 1, 63)), Mix); if (Kind.z > 99) S.rb = S.br;
 float Side = lerp(S.b, S.r, dot(Sun, ResolvedView.ViewRight) * 0.5 + 0.5), Cover = S.a * Kind.x * Soft;
 float3 Colour = Look < 0.5 ? float3(0.05, 0.047, 0.045) : Look < 1.5 ? float3(0.38, 0.30, 0.21) : float3(0.70, 0.72, 0.74); return float4(Colour * (0.3 + 0.35 * S.g + 0.6 * Side) * Cover, Cover);
+'''
+COLUMN = SHEET + 'float Look = 0;' + SOFT.replace('Bias', '0.5') + '''
+float4 S = lerp(Tap.At(Sheet, SheetSampler, UV, F0), Tap.At(Sheet, SheetSampler, UV, fmod(F0 + 1, 64)), Mix); float Side = lerp(S.b, S.r, dot(Sun, ResolvedView.ViewRight) * 0.5 + 0.5), Cover = S.a * Kind.x * Soft; return float4(Colour * (0.3 + 0.35 * S.g + 0.6 * Side) * Cover, Cover);
 '''
 DROP = SHEET + 'float Look = round(fmod(Kind.z + 0.25, 100) - 0.25);' + SOFT.replace('Bias', '0.3') + '''
 float4 S = lerp(Tap.At(Sheet, SheetSampler, UV, F0), Tap.At(Sheet, SheetSampler, UV, min(F0 + 1, 63)), Mix); float Cover = S.a * Kind.x * Soft, Shine = pow(saturate(S.g * 1.25), 6);
@@ -147,9 +151,9 @@ def import_sheets():
     return found
 
 
-def standing(m, code, tex, slot, look):
+def standing(m, code, tex, slot, look, speed=0.12):
     """A fire or smoke column that is placed by hand on an upright plane: scale the plane, and set Speed, Offset (0 to 1, so that neighbours differ), Strength, Tint and Glow."""
-    show = custom(m, STANDING_SHOW, {'Now': node(m, unreal.MaterialExpressionTime, -1300, 700), 'Speed': scalar(m, 'Speed', 0.594 if look == 4 else 0.12, 760), 'Offset': scalar(m, 'Offset', 0.0, 820), 'Depth0': scalar(m, 'Softness', 2.0, 880)}, x=-900, y=800)
+    show = custom(m, STANDING_SHOW, {'Now': node(m, unreal.MaterialExpressionTime, -1300, 700), 'Speed': scalar(m, 'Speed', speed, 760), 'Offset': scalar(m, 'Offset', 0.0, 820), 'Depth0': scalar(m, 'Softness', 2.0, 880)}, x=-900, y=800)
     kind = custom(m, f'return float3(Strength, Tint, {look});', {'Strength': scalar(m, 'Strength', 1.0, 960), 'Tint': scalar(m, 'Tint', 1.0, 1020)}, x=-900, y=950)
     return custom(m, code, {'UV': uv(m), 'Show': show, 'Kind': kind, **slot, **depths(m)}, 4)
 
@@ -166,7 +170,7 @@ def build(force=False):
     unreal.log('Gullmarch Strand: making the effect materials.'); E = unreal; tex = import_sheets(); ISM = E.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES
     glowing = dict(blend_mode=E.BlendMode.BLEND_ALPHA_COMPOSITE, shading_model=E.MaterialShadingModel.MSM_UNLIT, two_sided=True)
     lit = dict(blend_mode=E.BlendMode.BLEND_ALPHA_COMPOSITE, shading_model=E.MaterialShadingModel.MSM_DEFAULT_LIT, two_sided=True, translucency_lighting_mode=E.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)
-    sun = lambda m: node(m, E.MaterialExpressionVectorParameter, -1300, 700, parameter_name='Sun', default_value=E.LinearColor(-0.63, 0.74, 0.22, 0))
+    sun = lambda m: node(m, E.MaterialExpressionVectorParameter, -1300, 700, parameter_name='Sun', default_value=E.LinearColor(0.463, 0.871, 0.165, 0))
     fires = lambda m: {'Roll': sheet(m, 'Roll', tex['T_Fx_Burst'], 100), 'Stand': sheet(m, 'Stand', tex['T_Fx_Flame'], 250), 'Glow': scalar(m, 'Glow', 7.0, 400)}
     smokes = lambda m: {'Sheet': sheet(m, 'Sheet', tex['T_Fx_Smoke'], 100), 'Sun': sun(m)}
 
@@ -185,6 +189,8 @@ def build(force=False):
 
     m = material('M_FxArrow', two_sided=True); out(custom(m, 'float K = floor(UV.x); return K < 0.5 ? float3(0.17, 0.115, 0.065) * (0.8 + 0.4 * frac(UV.y * 7)) : K < 1.5 ? float3(0.16, 0.16, 0.17) : lerp(float3(0.42, 0.39, 0.34), float3(0.1, 0.085, 0.07), step(0.55, frac(UV.y * 3)));', {'UV': uv(m)}), P.MP_BASE_COLOR); out(custom(m, 'return UV.x >= 1 && UV.x < 2 ? 0.45 : 0.85;', {'UV': uv(m)}, 1, y=200), P.MP_ROUGHNESS); out(custom(m, 'return UV.x >= 1 && UV.x < 2 ? 0.9 : 0;', {'UV': uv(m)}, 1, y=350), P.MP_METALLIC); finish(m, ISM)
 
-    m = material('M_FxStandingFire', **glowing); split(m, standing(m, FIRE, tex, fires(m), 4), P.MP_EMISSIVE_COLOR); finish(m, ISM)
+    m = material('M_FxStandingFire', **glowing); split(m, standing(m, FIRE, tex, fires(m), 4, 0.594), P.MP_EMISSIVE_COLOR); finish(m, ISM)
+    for name, picture, colour in (('M_FxSmokeColumn', 'T_Fx_Column', (0.05, 0.047, 0.045)), ('M_FxSmokeWisp', 'T_Fx_Wisp', (0.33, 0.33, 0.34))):
+        m = material(name, **lit); split(m, standing(m, COLUMN, tex, {'Sheet': sheet(m, 'Sheet', tex[picture], 100), 'Sun': sun(m), 'Colour': node(m, E.MaterialExpressionVectorParameter, -1300, 1150, parameter_name='Colour', default_value=E.LinearColor(*colour, 0))}, 0, 0.15), P.MP_BASE_COLOR); matt(m); finish(m, ISM)
     m = material('M_FxStandingSmoke', **lit); split(m, standing(m, SMOKE, tex, smokes(m), 0), P.MP_BASE_COLOR); matt(m); ASSETS.set_metadata_tag(m, 'StrandFx', mark); finish(m, ISM)
     unreal.log('Gullmarch Strand: effect materials ready.')
