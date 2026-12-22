@@ -37,6 +37,14 @@ class Gear(Full):
         """A plate whose thickness goes inward, whatever way the grid winds."""
         g = sheet_n(P); flip = (g * n).sum() > 0; return gridmesh(name, P, mat, thick=thick, offset=-1 if flip else 1, flip=False, even=False)
 
+    def hauberk(s, under_plate=True):
+        """The soldier's mail coat; under a breastplate the hidden rings are left out so none can show through."""
+        super().hauberk()
+        if not under_plate: return
+        o = bpy.data.objects['hauberk']; n = len(o.data.vertices); v = np.empty(n * 3, np.float32); o.data.vertices.foreach_get('co', v); y = v.reshape(-1, 3)[:, 2]; k = np.empty(n, np.float32); a = o.data.attributes['sc'].data; a.foreach_get('value', k); k[(y > 1.035) & (y < 1.31)] = 0; a.foreach_set('value', k)
+
+    def flush(s): super().flush(); s.rb.hide_render = s.rs.hide_render = True
+
     # ---------------------------------------------------------------- torso
     def breastplate(s, rays=11, ridge=.010, y0=1.425, y1=1.062, off=.036):
         """Globose breast and back, fluted like light spreading from the lantern on the chest."""
@@ -73,7 +81,7 @@ class Gear(Full):
     def gorget(s, top=1.535):
         """Articulated steel collar over a padded one."""
         s.neck_surface(); lie = s.shoulder_field(); axz = lambda y: np.interp(y, [1.40, 1.44, 1.52, 1.62], [-.034, -.030, -.016, -.004]); t = np.arange(180) / 180 * 2 * np.pi
-        def col(T, Y, off, spread=0.): neck = bil(s.hy, s.hR, np.maximum(Y, 1.50), T % (2 * np.pi)); spread = spread * (1 - .30 * sstep(-.3, -1, np.cos(T))); r = neck + off + spread; return np.stack([np.sin(T) * r * 1.0, np.maximum(Y - .016 * np.cos(T), lie(np.sin(T) * r, np.cos(T) * r + axz(Y)) + .012 + .016 * sstep(.02, .06, off + spread)), np.cos(T) * r + axz(Y)], -1)
+        def col(T, Y, off, spread=0.): neck = bil(s.hy, s.hR, np.maximum(Y, 1.50), T % (2 * np.pi)); spread = spread * (1 - .30 * sstep(-.3, -1, np.cos(T))); r = neck + off + spread; return np.stack([np.sin(T) * r * 1.0, np.maximum(Y - .016 * np.cos(T), lie(np.sin(T) * r, np.cos(T) * r + axz(Y)) + .012 + .016 * sstep(.02, .06, off + spread) + .016 * sstep(.045, .08, off + spread)), np.cos(T) * r + axz(Y) + .020 * sstep(.035, .075, off + spread) * np.clip(np.cos(T), 0, 1)], -1)
         T, F = np.meshgrid(t, np.linspace(0, 1, 40)); pad = M.cloth('collar', s.pal['pad'], 1100, dirty=.6); ph = np.abs(np.sin(T * 17)) ** .55; P = col(T, top + .014 - .05 * F, .0085 + .0035 * ph + .004 * np.sin(np.pi * np.minimum(F * 3, 1)) - .007 * (1 - F) ** 8); gridmesh('collar', P, pad, thick=.005, wrap=True, offset=-1, flip=True, even=False)
         out = lambda T, up: nrm(np.stack([np.sin(T), 0 * T + up, np.cos(T)], -1))
         for k, (a, b, o0, o1) in enumerate(((top, top - .036, .0165, .0205), (top - .028, top - .062, .0205, .036), (top - .054, top - .114, .034, .098))):
@@ -126,7 +134,7 @@ class Gear(Full):
         """Mail collar spread over the shoulders, over a padded one."""
         f = s.shoulder_field(); ax = -.028
         def fn(u, v):
-            t = u * 2 * np.pi; r0 = .068; r = r0 + v; x, z = np.sin(t) * r * 1.0, ax + np.cos(t) * r * (.92 - .25 * sstep(.10, .20, r)); y = f(x, z); hang = 1.450 - 1.05 * np.maximum(r - .085, 0); return np.stack([x, np.maximum(y, hang) + .015 + .0016 * np.sin(t * 9 + v * 60), z], -1)
+            t = u * 2 * np.pi; r0 = .068; r = r0 + v; x, z = np.sin(t) * r * 1.0, ax + np.cos(t) * r * (.92 - .25 * sstep(.10, .20, r)); y = f(x, z) - .012 * sstep(.2, .7, np.cos(t)); hang = 1.440 - 1.05 * np.maximum(r - .085, 0); return np.stack([x, np.maximum(y, hang) + .015 + .0016 * np.sin(t * 9 + v * 60), z], -1)
         s.sheets = getattr(s, 'sheets', {}); s.sheets['mantle'] = (fn, reach - .068); from armor import mail; mail('mantle', fn, reach - .068, s.mail, seed=7); T, Q = np.meshgrid(np.arange(140) / 140, np.linspace(0, reach - .070, 40)); P = fn(T, Q); P[..., 1] -= .0060; gridmesh('mantle_pad', P, M.cloth('mpad', s.pal['pad'], 1100, dirty=.7), thick=.004, wrap=True, offset=0, even=False)
 
     # ---------------------------------------------------------------- cloth
