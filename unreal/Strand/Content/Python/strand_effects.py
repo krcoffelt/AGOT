@@ -47,9 +47,11 @@ struct FTap { float4 At(Texture2D T, SamplerState S, float2 UV, float N) { float
 float F0 = floor(Show.x + 0.001) , Mix = saturate(Show.x - F0); F0 = clamp(F0, 0, 63);
 '''
 SOFT = 'float Soft = saturate((Behind - Depth) / max(15, Show.z * 22) + Bias) * Show.y;'
-# heat to light. Tint 0 is the pale dragon's blue fire, 1 the rust dragon's
+# heat to light. The tints are EFire in Core/StrandFx.h, with the same colours: change both together. 0 cobalt (Tessarion), 1 burning wood, 2 silver-blue (Silverwing), 3 red and gold (Vermithor)
 FLAME = '''
-struct FFlame { float3 Of(float E, float Tint) { float A = max(0, E - 0.25), B = max(0, E - 0.7); float3 Rust = float3(1, 0.20, 0.025) * E * 1.9 + float3(1, 0.5, 0.08) * A * 2.4 + float3(1, 0.72, 0.28) * B * 1.8, Pale = float3(0.05, 0.24, 1) * E * 1.9 + float3(0.22, 0.65, 1) * A * 2.2 + float3(0.6, 0.85, 1) * B * 1.8; return lerp(Pale, Rust, Tint); } }; FFlame Flame;
+struct FFlame { float3 Of(float E, float Tint) { float A = max(0, E - 0.25), B = max(0, E - 0.7); float3 L = float3(0.02, 0.11, 1), M = float3(0.08, 0.36, 1), H = float3(0.42, 0.70, 1);
+if (Tint > 2.5) { L = float3(1, 0.09, 0.012); M = float3(1, 0.40, 0.04); H = float3(1, 0.80, 0.24); } else if (Tint > 1.5) { L = float3(0.10, 0.29, 0.86); M = float3(0.36, 0.64, 1); H = float3(0.85, 0.94, 1); } else if (Tint > 0.5) { L = float3(1, 0.20, 0.025); M = float3(1, 0.50, 0.08); H = float3(1, 0.72, 0.28); }
+return L * E * 1.9 + M * A * 2.4 + H * B * 1.8; } }; FFlame Flame;
 '''
 FIRE = SHEET + FLAME + SOFT.replace('Bias', '(Look > 3.5 ? 0.6 : 0.15)').join(['float Look = round(fmod(Kind.z + 0.25, 100) - 0.25);', '''
 bool bStanding = Look > 3.5; float F1 = bStanding ? fmod(F0 + 1, 64) : min(F0 + 1, 63); float4 S;

@@ -13,11 +13,11 @@ using namespace Strand;
 namespace
 {
 const TCHAR* SheetMaterials[] = {TEXT("M_FxSmoke"), TEXT("M_FxFire"), TEXT("M_FxDrop"), TEXT("M_FxSpark")};      // in the order of ESheet
-const FLinearColor LightColour[2] = {FLinearColor(0.3f, 0.6f, 1.f), FLinearColor(1.f, 0.42f, 0.12f)};
 constexpr float LightCandela = 900.f, ArrowHalf = 0.0045f;      // half the thickness of a shaft
 const FTransform Parked(FQuat::Identity, FVector(0, 0, -1e5), FVector::ZeroVector);
 
 FVector Way(const FVec& V) { return FVector(V.X, V.Z, V.Y); }      // the battle's axes to Unreal's, still in metres
+FLinearColor LightOf(float Tint) { const FVec& C = FireColours[FMath::Clamp(FMath::RoundToInt32(Tint), 0, int32(EFire::Count) - 1)].Light; return FLinearColor(C.X, C.Y, C.Z); }
 FVector At(const FVec& V) { return ToUnreal(V.X, V.Y, V.Z); }
 
 UStaticMesh* CardMesh(UObject* Outer, UMaterialInterface* Material)
@@ -90,7 +90,11 @@ void FStrandEffects::Arrows(const FBattle& Battle, const FVector& Look)
 }
 void FStrandEffects::Frame(const FBattle& Battle, const FDragon& Pale, const FDragon& Rust, const FVector& InEye, const FVector& Look, float Dt)
 {
-	if (!Owner) return; Eye = InEye; const FDragon* Both[2] = {&Pale, &Rust}; Fx.Step(Battle, Both, FVec{float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}, FVec{float(Look.X), float(Look.Z), float(Look.Y)}, Dt);
+	const FBreather Both[2] = {{&Pale, DragonFires[0].Fire, 1.f}, {&Rust, DragonFires[1].Fire, 1.2f}}; Frame(Battle, MakeArrayView(Both), InEye, Look, Dt);
+}
+void FStrandEffects::Frame(const FBattle& Battle, TConstArrayView<FBreather> Dragons, const FVector& InEye, const FVector& Look, float Dt)
+{
+	if (!Owner) return; Eye = InEye; Fx.Step(Battle, Dragons.GetData(), Dragons.Num(), FVec{float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}, FVec{float(Look.X), float(Look.Z), float(Look.Y)}, Dt);
 	for (int32 S = 0; S < Sheets; ++S)
 	{
 		Skins[S]->SetScalarParameterValue(TEXT("Now"), Fx.Now); std::vector<FCard>& New = Fx.New[S]; if (New.empty()) continue;
@@ -106,7 +110,7 @@ void FStrandEffects::Frame(const FBattle& Battle, const FDragon& Pale, const FDr
 	for (int32 I = 0; I < Lights.Num(); ++I)
 	{
 		const bool bOn = I < int32(Fx.Glows.size()); if (Lights[I]->IsVisible() != bOn) Lights[I]->SetVisibility(bOn); if (!bOn) continue; const FGlow& G = Fx.Glows[I];
-		Lights[I]->SetWorldLocation(At(G.At)); Lights[I]->SetIntensity(LightCandela * G.Power); Lights[I]->SetAttenuationRadius(G.Reach * 100.f); Lights[I]->SetLightColor(LightColour[G.Tint > 0.5f]);
+		Lights[I]->SetWorldLocation(At(G.At)); Lights[I]->SetIntensity(LightCandela * G.Power); Lights[I]->SetAttenuationRadius(G.Reach * 100.f); Lights[I]->SetLightColor(LightOf(G.Tint));
 	}
 	Arrows(Battle, Look);
 }

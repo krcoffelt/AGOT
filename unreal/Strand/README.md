@@ -16,7 +16,7 @@ An original battle: 21,000 soldiers simulated one by one, two armies, eight play
 - `Source/Strand/Core`: the battle, fighters and dragons in plain C++, with no engine types.
 - `Source/Strand/StrandBattle.*`: draws it all, reads the controls and moves the camera.
 - `Source/Strand/StrandCast.h`: the settings for outside characters. `StrandTroupe.*` hands them out near the camera, `StrandAnim.*` poses them and `StrandCrowdBake.cpp` makes the crowd version.
-- `Source/Strand/StrandEffects.*` and `Core/StrandFx.*`: dragonfire, sparks, blood, arrows, mud and dust. The textures are simulated by `tools/effects/make_sheets.py`, the materials written by `Content/Python/strand_effects.py`, and `tools/effects/preview.cpp` shows the result without Unreal.
+- `Source/Strand/StrandEffects.*` and `Core/StrandFx.*`: dragonfire, sparks, blood, arrows, mud and dust. The textures are simulated by `tools/effects/make_sheets.py`, the materials written by `Content/Python/strand_effects.py`, and `tools/effects/preview.cpp` shows the result without Unreal. `Core/StrandTownFire.*` decides which houses catch, how fire spreads and when a roof falls; `Tests/townfire_test.cpp` checks it.
 - `Source/Strand/StrandStory.*` and `Core/StrandDirector.*`: the opening scene, the big moments and the endings. Their words are in `Content/StrandData/story.csv`; `Tests/director_test.cpp` checks them without Unreal.
 - `Source/Strand/StrandGameMode.*`: menu, battle display, pause and result.
 - `Art`: source models. After changing them, run `python3 tools/battle/bake_unreal.py` from the repository root (needs numpy).
