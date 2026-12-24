@@ -5,20 +5,20 @@
 namespace Strand
 {
 const std::array<FGift, 8> Gifts{{
-	{"The Warhorn", "Swordsmen near you charge and will not break. The worse you are hurt, the harder they fight.", 65.f, 0.016f, 0.012f, 0.35f, 0.10f, 0.f, 70.f, 14.f, 130.f},
-	{"Set Spears", "Companies near you close up and hold their ground, and no charge moves them.", 60.f, 0.022f, 0.008f, 0.22f, 0.f, 0.f, 55.f, 16.f, 90.f},
-	{"Mark the Target", "Every bowman in range shoots at the company you are aiming at.", 80.f, 0.010f, 0.014f, 0.10f, 0.f, 0.45f, 45.f, 14.f, 260.f},
-	{"Roar", "Your dragon's roar shakes every enemy company below you.", 110.f, 0.006f, 0.030f, 0.f, 0.f, 0.f, 80.f, 5.f, 150.f},
-	{"Rally to Me", "Broken companies turn back to you, and those near you take new heart.", 95.f, 0.026f, 0.006f, 0.18f, 0.f, 0.15f, 75.f, 12.f, 170.f},
-	{"Into the Breach", "Companies near you follow you in at a run and hit harder.", 50.f, 0.012f, 0.026f, 0.40f, 0.20f, 0.f, 55.f, 11.f, 80.f},
-	{"Loose Together", "Bowmen near you shoot far faster, at the company you are aiming at.", 95.f, 0.010f, 0.008f, 0.08f, 0.f, 0.80f, 50.f, 10.f, 150.f},
+	{"The Warhorn", "Swordsmen near you charge and will not break. The worse you are hurt, the harder they fight.", 70.f, 0.016f, 0.014f, 0.35f, 0.10f, 0.f, 70.f, 14.f, 130.f},
+	{"Set Spears", "Companies near you close up and hold their ground, and no charge moves them.", 80.f, 0.028f, 0.014f, 0.35f, 0.f, 0.f, 55.f, 16.f, 90.f},
+	{"Mark the Target", "Every bowman in range shoots at the company you are aiming at.", 120.f, 0.012f, 0.022f, 0.15f, 0.f, 0.8f, 45.f, 14.f, 260.f},
+	{"Roar", "Your dragon's roar shakes every enemy company below you.", 130.f, 0.008f, 0.034f, 0.f, 0.f, 0.f, 80.f, 5.f, 150.f},
+	{"Rally to Me", "Broken companies turn back to you, and those near you take new heart.", 110.f, 0.030f, 0.014f, 0.30f, 0.f, 0.15f, 75.f, 12.f, 170.f},
+	{"Into the Breach", "Companies near you follow you in at a run and hit harder.", 65.f, 0.016f, 0.034f, 0.50f, 0.20f, 0.f, 55.f, 11.f, 80.f},
+	{"Loose Together", "Bowmen near you shoot far faster, at the company you are aiming at.", 130.f, 0.014f, 0.018f, 0.15f, 0.f, 1.2f, 50.f, 10.f, 150.f},
 	{"Follow the Wings", "The host cheers as you pass over, and companies below you press forward.", 130.f, 0.020f, 0.012f, 0.12f, 0.12f, 0.f, 60.f, 12.f, 190.f},
 }};
 
 void FDeeds::Kill(int Men, bool bLeader)
 {
 	if (Hero < 0 || (Men <= 0 && !bLeader)) return; const bool bRider = Hero == 3 || Hero == 7;      // a dragon burns dozens in a breath, so each counts for less
-	const float Worth = float(std::max(0, Men)) * (bRider ? 0.0022f : 0.028f) + (bLeader ? 0.45f : 0.f); Renown = std::min(1.f, Renown + Worth); Ready = std::min(1.f, Ready + Worth * 0.5f);
+	const float Worth = float(std::max(0, Men)) * (bRider ? 0.007f : 0.05f) + (bLeader ? 0.45f : 0.f); Renown = std::min(1.f, Renown + Worth); Ready = std::min(1.f, Ready + Worth * 0.5f);
 }
 void FDeeds::Fell() { Renown *= 0.25f; Left = 0; bUp = false; }
 void FDeeds::Update(float Dt, float InX, float InZ, float Wounds, bool bStanding)
@@ -32,7 +32,7 @@ bool FDeeds::Use(float AtX, float AtZ, int InQuarry)
 }
 FTouch FDeeds::Touch(const FTouched& Who) const
 {
-	FTouch T; if (Hero < 0 || !bUp) return T; const FGift& G = Gifts[size_t(Hero)]; const float D = std::hypot(Who.X - X, Who.Z - Z), Near = std::clamp(1.4f - D / G.Radius, 0.f, 1.f), Weight = Near * (0.25f + 0.75f * Renown); const bool bFriend = Who.Side == Side, bCalled = Left > 0.f && D < G.Reach;
+	FTouch T; if (Hero < 0 || !bUp) return T; const FGift& G = Gifts[size_t(Hero)]; const float D = std::hypot(Who.X - X, Who.Z - Z), Near = std::clamp(1.4f - D / G.Radius, 0.f, 1.f), Weight = Near * (0.4f + 0.6f * Renown); const bool bFriend = Who.Side == Side, bCalled = Left > 0.f && D < G.Reach;
 	if (!bFriend)
 	{
 		T.Heart = -G.Dread * Weight; if (!bCalled) return T;
@@ -54,5 +54,5 @@ FTouch FDeeds::Touch(const FTouched& Who) const
 	}
 	return T;
 }
-float FDeeds::Pressure() const { return Hero < 0 || !bUp ? 0.f : 0.045f * std::max(0.f, Renown - 0.25f); }
+float FDeeds::Pressure() const { return Hero < 0 || !bUp ? 0.f : 0.09f * std::max(0.f, Renown - 0.15f); }
 }

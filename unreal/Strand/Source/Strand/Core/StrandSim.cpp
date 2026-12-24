@@ -673,6 +673,7 @@ void FBattle::Think(int I, float Dt)
 			DX *= 1.f - .72f * Urgency;
 		}
 	}
+	const float WayX = DX, WayZ = DZ, WayL = std::sqrt(DX*DX + DZ*DZ); int Ahead = 0;      // Ahead: friends standing close in front of him
 	const int C = CellOf(PX, PZ);
 	for (int J = -1; J <= 1; ++J) for (int K = -1; K <= 1; ++K)
 	{
@@ -682,6 +683,7 @@ void FBattle::Think(int I, float Dt)
 			if (O == I || Out[O] || Dead[O] > 0.f || Act[O] == EAct::Down) continue;
 			float A = PX - X[O], B = PZ - Z[O], D = A*A + B*B;
 			if (D > 1.69f) continue;
+			if (Side[O] == S && WayL > .3f && -(A*WayX + B*WayZ) > .5f * WayL * std::sqrt(D)) ++Ahead;
 			if (D < 1.e-6f) { A = I < O ? -.001f : .001f; B = 0.f; D = 1.e-6f; }
 			const float L = std::sqrt(D), Into = -((VX[I] - VX[O]) * A + (VZ[I] - VZ[O]) * B) / L;
 			// A rank brakes as the man ahead slows. Preserve a charging enemy's impact.
@@ -703,6 +705,8 @@ void FBattle::Think(int I, float Dt)
 			if (Side[O] != S && Into > 2.6f && Rand.Next() < 0.5f) { Throw(O, -A / L, -B / L, Into * 0.7f, 0.25f * Into); VX[I] *= 0.35f; VZ[I] *= 0.35f; if (Rand.Next() < 0.3f) Throw(I, A / L, B / L, 0.8f, 0.3f); }      // the shock of a charge
 		}
 	}
+	// Nobody shoves on into the backs of his friends: the rear of a press waits for room.
+	if (Ahead && U.State == EState::Melee && T != Bow) { const float Wait = std::min(1.f, .55f * Ahead); DX -= WayX * Wait; DZ -= WayZ * Wait; }
 	if (Act[I] == EAct::Ready || Act[I] == EAct::Swing || Act[I] == EAct::Loose)
 	{
 		const float L = std::sqrt(DX*DX + DZ*DZ);
