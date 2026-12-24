@@ -512,6 +512,19 @@ void FBattle::Command(int Id, float Dt)
 	if (Time > U.OrderUntil) U.Order = EOrder::None;
 	U.NearFoe = 999.f; U.NearId = -1;      // the nearest enemy with no wall between them
 	for (int V = 0; V < int(Companies.size()); ++V) { const FCompany& E = Companies[V]; if (E.Side == U.Side || E.State >= EState::Rout || E.Zone != U.Zone) continue; const float D = std::hypot(E.X - U.X, E.Z - U.Z); if (D < U.NearFoe) { U.NearFoe = D; U.NearId = V; } }
+	if (U.State == EState::Melee)
+	{      // men who see more enemies than friends about them lose heart, and sooner when they are taken from the side or behind
+		float Theirs = 0.f, Ours = 0.f; bool bTurned = false;
+		for (const FCompany& E : Companies)
+		{
+			if (E.State >= EState::Rout || E.Arm == Bow || E.Zone != U.Zone) continue; const float A = E.X - U.X, B = E.Z - U.Z, D = std::hypot(A, B); if (D > 36.f) continue;
+			if (E.Side == U.Side) Ours += E.Counted; else { Theirs += E.Counted; if (E.State == EState::Melee && A * U.SinYaw + B * U.CosYaw < .1f * D) bTurned = true; }
+		}
+		const float Odds = Theirs / std::max(1.f, Ours); U.Morale -= (Odds > 1.2f ? .007f * std::min(Odds - 1.f, 2.f) : 0.f) / Grit * Dt; if (bTurned) U.Morale -= .008f / Grit * Dt;
+		// and the weight of men behind a line bears it forward, unless the others have set their feet
+		U.Shove = Theirs <= 0.f ? 0.f : Odds > 1.25f ? (Hand.bBrace ? 0.f : -std::min(.5f, .3f * (Odds - 1.25f) / Grit)) : Odds < .8f ? std::min(.5f, .3f * (Ours / Theirs - 1.25f)) : 0.f;
+	}
+	else U.Shove = 0.f;
 	if (Time < U.Delay) { if (U.NearFoe > 45.f) return; U.Delay = Time; }      // those who are waiting still fight when the enemy reaches them
 	if (U.Side == Holder) Guard(Id, Dt); else Assault(Id, Dt);
 	U.SinYaw = std::sin(U.Yaw); U.CosYaw = std::cos(U.Yaw);
@@ -567,7 +580,7 @@ void FBattle::Guard(int Id, float Dt)
 		if (U.Line == AtBridge) To = U.Arm == Bow ? int(AtWalls) : Posted[AtFord] < 12 && Front <= AtFord ? int(AtFord) : int(InMarket);      // the gate is too narrow for them all, so many turn again at the ford
 		else if (U.Line == AtFord) To = InMarket;
 		Post(U, std::min(int(InCastle), std::max(To, U.Arm == Bow && Front <= AtWalls ? int(AtWalls) : Front))); U.bFalling = true; U.Order = EOrder::None;
-		if (!U.bPost && U.Line < InCastle) { U.PostX += (Rand.Next() - .5f) * 9.f; U.PostZ += (Rand.Next() - .5f) * 7.f; U.PostYaw += (Rand.Next() - .5f) * .3f; } }      // they form up again as best they can
+		if (!U.bPost && U.Line < InCastle) { U.PostX += (Rand.Next() - .5f) * 9.f; U.PostZ += (Rand.Next() - .5f) * 7.f; U.PostYaw += (Rand.Next() - .5f) * .3f; if (U.Line == InMarket && U.PostZ > 745.f) { U.PostX = (Rand.Next() - .5f) * 210.f; U.PostZ = 662.f + Rand.Next() * 80.f; } } }      // they form up again as best they can
 	const bool bShutOut = Front >= AtFord && U.Z > 540.f && U.Line >= AtWalls && !(OpenNow & 7u) && !Town::Within(U.X, U.Z);
 	if (bShutOut)
 	{
@@ -609,7 +622,11 @@ void FBattle::Assault(int Id, float Dt)
 	{
 		const FCompany& E = Companies[V]; if (E.Side == U.Side || E.State >= EState::Rout) continue; FSighting& S = View[size_t(V)];
 		const float D = std::hypot(E.X - U.X, E.Z - U.Z); if (U.Arm == Bow ? D > 165.f : U.Zone != E.Zone || (D > 150.f && E.Line > Front)) S.bGone = true;
-		else if (U.Arm != Bow && Front >= AtFord && U.Foe != V && D > 20.f && E.Claims > 1 + E.Counted / 50) S.bGone = true;      // enough men are on them already: there is a wall to break
+		else if (U.Arm != Bow && Front >= AtFord && D > 8.f)
+		{      // where there is no room to fight side by side, those behind leave it to those in front and press on to the wall or the square
+			int Before = 0; const float Mine = D - (U.Foe == V ? 5.f : 0.f); for (const FCompany& F : Companies) if (F.Side == U.Side && &F != &U && F.State < EState::Rout && F.Arm != Bow && F.Zone == E.Zone && std::hypot(F.X - E.X, F.Z - E.Z) < Mine) ++Before;
+			if (Before > 1 + E.Counted / 60) S.bGone = true;
+		}
 		if (E.bFalling) S.Claims += 3;      // go for the line that matters now, not for those who are leaving it
 	}
 	FWill Will; const int Best = Consult(Id, Dt, Will); const bool bAway = Will.Plan == EPlan::Scatter || Will.Plan == EPlan::GiveGround;
@@ -811,6 +828,7 @@ void FBattle::Think(int I, float Dt)
 			if (T == Bow) V = L < 4.f ? -1.6f : 0.f;
 			const float Round = T == Bow || std::fabs(Off) > 1.f || Busy(I) ? 0.f : std::sin(Time * (0.35f + 0.4f * Seed[I]) + Seed[I] * 40.f) * (bRoom ? 0.6f : 1.1f); DX = (A * V - B * Round) / L; DZ = (B * V + A * Round) / L;
 			if (U.Plan == EPlan::GiveGround) { DX -= A / L * 1.2f; DZ -= B / L * 1.2f; }      // still facing them, step by step
+			if (T != Bow && L < R + 1.2f) { DX += A / L * U.Shove; DZ += B / L * U.Shove; }
 			// Against a raised shield a second attacker circles toward
 			// the exposed flank instead of crowding the first attacker.
 			bool Flanking=false;

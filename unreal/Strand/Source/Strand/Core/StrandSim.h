@@ -71,7 +71,7 @@ struct FCompany
 	EArm Arm = Blade; EState State = EState::Form; EOrder Order = EOrder::None; bool bRallied = false;
 	float GoalX = 0, GoalZ = 0, X = 0, Z = 0, Yaw = 0, Distance = 999, Morale = 1, Delay = 0, Speed = 0, OrderUntil = 0;
 	int First = 0, Men = 150, NearId = -1;               // First: its first man. Men: how many it mustered. NearId: the enemy company nearest to it
-	float Drill = 0.3f, HalfWide = 10, Front = 7, Open = 1, SinYaw = 0, CosYaw = 1, VX = 0, VZ = 0, NearFoe = 999;      // Front: from its middle to its foremost man. Open: how far apart the men stand now, 1 as mustered
+	float Drill = 0.3f, HalfWide = 10, Front = 7, Open = 1, SinYaw = 0, CosYaw = 1, VX = 0, VZ = 0, NearFoe = 999, Shove = 0;      // Front: from its middle to its foremost man. Open: how far apart the men stand now, 1 as mustered. Shove: metres a second the press bears them forward, or back
 	float Grit = 1, Volley = 1; EPlan Plan = EPlan::Wait; FMind Mind; FTouch Hand;      // Grit: the army's, and whatever a hero nearby adds. Volley: how much faster its bowmen shoot. Hand: all that hero does to it
 	int Zone = 0;                                        // 0 in the field, 1 in the town, 2 in the castle yard
 	// The defenders' place: which line, where on it, and how far they will go from it to meet an enemy. Attackers use Line for the breach they were sent to.
