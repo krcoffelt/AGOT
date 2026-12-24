@@ -108,9 +108,9 @@ const FTown& All() { static const FTown T; return T; }
 }
 
 const FPortal Portal[Portals]{
-	{"the town gate", 0.f, GateZ, 0.f, 3.4f, 4400.f},
-	{"the west wall", -64.f, 635.72f, 0.f, 5.6f, 5900.f},
-	{"the east wall", 64.f, 635.72f, 0.f, 5.6f, 5900.f},
+	{"the town gate", 0.f, GateZ, 0.f, 3.4f, 5000.f},
+	{"the west wall", -64.f, 635.72f, 0.f, 5.6f, 6800.f},
+	{"the east wall", 64.f, 635.72f, 0.f, 5.6f, 6800.f},
 	{"the castle gate", 88.18f, 730.24f, 0.f, 3.f, 4200.f},
 };
 const std::vector<FPiece>& Pieces() { return All().Pieces; }
