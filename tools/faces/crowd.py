@@ -138,8 +138,9 @@ def wrap(v, f, target, cell, sheets):
     corner = t.ravel()
     near = LT.cKDTree(v[:, P]).query(p)[1]
     out = v[near][corner].copy()
-    out[:, P], out[:, N], out[:, UV] = p[corner], n[corner], lay.reshape(-1, 2) / 2048
-    _, first, again = np.unique(np.c_[corner, np.repeat(back, 3)], axis=0, return_index=True, return_inverse=True)
+    way = np.repeat(facing / np.linalg.norm(facing, axis=1, keepdims=True).clip(1e-12), 3, 0)
+    out[:, P], out[:, N], out[:, UV] = p[corner], LT.lean(n[corner], way), lay.reshape(-1, 2) / 2048
+    _, first, again = np.unique(np.c_[corner, np.repeat(back, 3), np.round(out[:, N] * 64)], axis=0, return_index=True, return_inverse=True)
     return out[first], again.ravel().reshape(-1, 3)
 
 

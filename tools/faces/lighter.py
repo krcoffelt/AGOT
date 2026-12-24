@@ -17,6 +17,7 @@ from smesh import KINDS, DATA, JOINT, N, P, UV, WEIGHT, read, write
 
 SMALLEST = .014      # metres; rivets and nail heads below this are left out
 LEAST = 8            # triangles for any piece that is kept
+MIX = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4], [3, 3, 1], [3, 1, 3], [1, 3, 3]]) / np.array([[3], [6], [6], [6], [7], [7], [7]])      # places looked at in a triangle
 LINKS = .036         # rings of a mail curtain and the like: eight triangles each, on top of the budget
 TRIANGLES = dict(tunic=1700, coat=1900, kit=2600, armour0=4000, armour1=4000, armour2=4000, board0=420, board1=420, board2=420, board3=420)
 
@@ -43,6 +44,43 @@ def thin(p, g, uv, target):
     bpy.data.objects.remove(o)
     bpy.data.meshes.remove(me)
     return q, t, out.reshape(-1, 2)[loops]
+
+
+def lean(normal, way, least=.4):
+    """A big triangle can end up with a normal from a neighbouring fold, and then lights up or goes black.
+    Bring such a normal back to within about 65 degrees of the way the triangle faces."""
+    dot = (normal * way).sum(1, keepdims=True)
+    flat = normal - dot * way
+    flat /= np.linalg.norm(flat, axis=1, keepdims=True).clip(1e-6)
+    return np.where(dot < least, flat * (1 - least ** 2) ** .5 + least * way, normal)
+
+
+def patched(old, new, way, uv):
+    """Where a narrow rim has been stretched over the plate behind it, the plate's own texture comes back."""
+    edge, side = old[:, 1, P] - old[:, 0, P], old[:, 2, P] - old[:, 0, P]
+    normal = np.cross(edge, side)
+    area = np.linalg.norm(normal, axis=1)
+    keep = area > 1e-9
+    old, edge, side, normal, area = old[keep], edge[keep], side[keep], normal[keep] / area[keep][:, None], area[keep]
+    # points all over the original, more of them where a triangle is large, and what they say about the texture
+    pick = np.repeat(np.arange(len(old)), np.ceil(area / 2 / 4e-5).astype(int).clip(1, 400))
+    mix = np.random.default_rng(1).dirichlet((1, 1, 1), len(pick))
+    tree = cKDTree(np.einsum('kc,kcx->kx', mix, old[pick][:, :, P]))
+    there = np.einsum('kc,kcx->kx', mix, old[pick][:, :, UV])
+    uv = uv.copy()
+    big = np.where(np.linalg.norm(np.cross(new[:, 1] - new[:, 0], new[:, 2] - new[:, 0]), axis=1) / 2 > 3e-4)[0]
+    for i in big:
+        d, near = tree.query(MIX @ new[i], k=12)
+        near = near[np.arange(len(MIX)), (d + .05 * (1 - (normal[pick[near]] @ way[i]))).argmin(1)]
+        off = np.linalg.norm(there[near] - MIX @ uv[i], axis=1)
+        if np.median(off) < .03: continue
+        # the point that agrees best with the others; its triangle's layout is carried on to the three corners
+        best = near[np.linalg.norm(there[near][:, None] - there[near][None], axis=-1).sum(1).argmin()]
+        j = pick[best]
+        step = np.linalg.lstsq(np.stack([edge[j], side[j]], 1), (new[i] - tree.data[best]).T, rcond=None)[0].T
+        move = step @ np.stack([old[j, 1, UV] - old[j, 0, UV], old[j, 2, UV] - old[j, 0, UV]])
+        uv[i] = there[best] + move * min(1, .02 / max(np.abs(move).max(), 1e-9))
+    return uv
 
 
 def ring(p, g, uv, middle):
@@ -91,14 +129,15 @@ def lighter(v, f, target):
     facing = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
     size = np.linalg.norm(facing, axis=1)
     t, uv, facing = t[size > 1e-12], uv[size > 1e-12], (facing / size.clip(1e-12)[:, None])[size > 1e-12]
+    uv = patched(v[f], p[t], facing, uv)
     # normals and joints come from the closest original point on the same side of the sheet and the same patch of texture
     corner, way, at = t.ravel(), np.repeat(facing, 3, 0), uv.reshape(-1, 2)
     d, near = cKDTree(v[:, P]).query(p[corner], k=16)
     cost = d / .01 + 2 * (1 - (v[near][:, :, N] * way[:, None]).sum(-1)) + np.linalg.norm(v[near][:, :, UV] - at[:, None], axis=-1) * 20
     own = near[np.arange(len(near)), cost.argmin(1)]
     out = v[own].copy()
-    out[:, P], out[:, UV] = p[corner], at
-    _, first, back = np.unique(np.c_[corner, own, np.round(at * 4096)], axis=0, return_index=True, return_inverse=True)
+    out[:, P], out[:, UV], out[:, N] = p[corner], at, lean(v[own][:, N], way)
+    _, first, back = np.unique(np.c_[corner, own, np.round(at * 4096), np.round(out[:, N] * 64)], axis=0, return_index=True, return_inverse=True)
     return out[first], back.ravel().reshape(-1, 3)
 
 
