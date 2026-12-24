@@ -572,7 +572,9 @@ void FBattle::Assault(int Id, float Dt)
 	else
 	{
 		const bool bInside = (OpenNow & 7u) != 0u;
-		if (bInside) { const FHoldPoint& P = Points[Front >= InCastle ? 4 : 3]; TX = P.X; TZ = P.Z; if (Front >= InCastle && !(OpenNow >> Town::CastleGate & 1u)) { TX = Town::Portal[Town::CastleGate].X + ((Id % 5) - 2) * 3.f; TZ = Town::Portal[Town::CastleGate].Z - 5.f - float(Id % 3) * 5.f; } }
+		// One gap is too narrow for so many, so the men already hewing at another wall go on until it falls.
+		const int At = U.Line / 100 - 1; const bool bHews = At >= 0 && Front == InMarket && U.Line % 100 < 6 && U.Arm != Bow && !(OpenNow >> At & 1u) && !Town::Within(U.X, U.Z + 2.5f);
+		if (bInside && !bHews) { const FHoldPoint& P = Points[Front >= InCastle ? 4 : 3]; TX = P.X; TZ = P.Z; if (Front >= InCastle && !(OpenNow >> Town::CastleGate & 1u)) { TX = Town::Portal[Town::CastleGate].X + ((Id % 5) - 2) * 3.f; TZ = Town::Portal[Town::CastleGate].Z - 5.f - float(Id % 3) * 5.f; } }
 		else if (U.Arm == Bow) { TX = std::clamp(U.X, -48.f, 48.f); TZ = 528.f; if (U.Z > 500.f) Speed = 0.f; }
 		else
 		{
@@ -619,7 +621,7 @@ void FBattle::Siege(float Dt)
 		for (FCompany& U : Companies) if (U.Side == Holder && U.State < EState::Rout && Town::InBailey(U.X, U.Z)) U.Morale = std::max(U.Morale, .85f);
 	}
 	// Whoever stands nearest takes the next place at each wall, so that gaps are filled.
-	if (Front == AtWalls) for (int P = 0; P < Town::CastleGate; ++P)
+	if (Front == AtWalls || Front == InMarket) for (int P = 0; P < Town::CastleGate; ++P)
 	{
 		std::vector<std::pair<float, int>> Line; for (int I = 0; I < int(Companies.size()); ++I) { const FCompany& U = Companies[I]; if (U.Side == Attacker && U.State < EState::Rout && U.Line / 100 == P + 1) Line.push_back({std::hypot(U.X - Town::Portal[P].X, U.Z - Town::Portal[P].Z) - (U.Line % 100 < 6 ? 15.f : 0.f), I}); }
 		std::sort(Line.begin(), Line.end()); for (int N = 0; N < int(Line.size()); ++N) Companies[Line[N].second].Line = 100 * (P + 1) + N; Sent[P] = int(Line.size());
