@@ -85,9 +85,16 @@ PUFF_COLOUR = PUFF + 'if (Late.x <= 0) return Early * (0.7 + 0.6 * N) * 1.2; flo
 PUFF_ALPHA = PUFF + 'return Alpha * (Late.x > 0 ? 0.55 : 0.32);'
 FLAG_WAVE = 'float T = UV.x, Ph = Time * 4.2 + Side.y * 9; return float3(0, 1, 0) * (sin(T * 5 - Ph) * 24 + sin(T * 9 - Ph * 1.7) * 8) * T + float3(0, 0, -18) * T * T;'
 FLAG_COLOUR = '''
-float2 P = UV * 2 - 1; P.y *= -1.4; float3 C;
-if (Side.x < 0.5) { C = float3(0.03, 0.13, 0.14); float2 Q = P - float2(-0.12, -0.1); float L = abs(Q.x) * 1.7 + abs(Q.y) * 0.95; if (L < 0.62) C = float3(0.6, 0.55, 0.42); if (L < 0.3) C = float3(0.8, 0.4, 0.08); if (abs(length((Q - float2(0, 0.78)) * float2(1.2, 1)) - 0.17) < 0.045) C = float3(0.6, 0.55, 0.42); }
-else { C = float3(0.27, 0.075, 0.025); float2 Q = P - float2(-0.12, 0); float Y = Q.y + 0.4 * Q.x * Q.x; if (abs(frac(Y * 1.5 + 0.5) - 0.5) < 0.13 && abs(Y) < 0.98 && abs(Q.x) < 0.66) C = float3(0.6, 0.43, 0.19); }
+float2 P = UV * 2 - 1; P.y *= -1.4; float2 Q = P - float2(-0.1, -0.1); float3 C;
+if (Side.x < 0.5)
+{   // the queen's black, quartered with dark red
+    C = P.x * P.y > 0 ? float3(0.16, 0.012, 0.01) : float3(0.012, 0.011, 0.012); if (abs(P.x) < 0.05 || abs(P.y) < 0.05) C = float3(0.34, 0.25, 0.05);
+}
+else
+{   // Hightower: a white tower crowned with flame on smoke grey
+    C = float3(0.17, 0.18, 0.18); float W = 0.2 + 0.1 * saturate(-Q.y - 0.35) + (Q.y > 0.35 && Q.y < 0.55 ? 0.09 : 0);
+    if (abs(Q.x) < W && Q.y > -0.95 && Q.y < 0.55) C = float3(0.62, 0.61, 0.57); if (Q.y >= 0.55 && abs(Q.x) < 0.2 * (1 - (Q.y - 0.55) / 0.5) * (0.8 + 0.2 * sin(Q.y * 30))) C = float3(0.72, 0.16, 0.02);
+}
 return C;
 '''
 
@@ -179,7 +186,7 @@ def build(force=False):
     if not force and all(ASSETS.does_asset_exist(f'{ROOT}/{n}') for n in names): return
     for n in names:
         if ASSETS.does_asset_exist(f'{ROOT}/{n}'): ASSETS.delete_asset(f'{ROOT}/{n}')
-    unreal.log('Gullmarch Strand: making textures and materials. This takes a few minutes the first time.')
+    unreal.log('Tumbleton: making textures and materials. This takes a few minutes the first time.')
     tex = import_textures(); ISM = unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES; E = unreal
     skinned('M_StrandSkinned', tex, False); skinned('M_StrandWing', tex, True)
 
@@ -203,10 +210,11 @@ def build(force=False):
     out(custom(m, FLAG_WAVE, {'UV': uv(m, 0, 300), 'Side': side, 'Time': node(m, E.MaterialExpressionTime, -900, 400)}, y=300), P.MP_WORLD_POSITION_OFFSET); finish(m, ISM)
 
     m = material('M_StrandShaft'); out(node(m, E.MaterialExpressionConstant3Vector, -400, 0, constant=E.LinearColor(0.12, 0.08, 0.045, 1)), P.MP_BASE_COLOR); finish(m, ISM)
-    unreal.log('Gullmarch Strand: ready. Press Play.')
+    unreal.log('Tumbleton: ready. Press Play.')
 
 
-try:
-    if unreal.is_editor(): build()      # the running game loads this file too, and has nothing to make
-except Exception as problem:      # the editor must still open, so that the message can be read
-    unreal.log_error(f'Gullmarch Strand set-up failed: {problem}')
+if unreal.is_editor():      # the running game loads this file too, and has nothing to make
+    for part in ('init_unreal', 'strand_effects', 'strand_sound', 'strand_field', 'strand_people', 'strand_story'):
+        try: (build if part == 'init_unreal' else __import__(part).build)()
+        except Exception as problem:      # the editor must still open, so that the message can be read, and the other parts must still be made
+            unreal.log_error(f'Tumbleton set-up failed in {part}: {problem}')

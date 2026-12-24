@@ -1,0 +1,178 @@
+{
+ "Idle": {
+  "file": "A_Idle.fbx",
+  "seconds": 3.2,
+  "frames": 97,
+  "loop": true,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ },
+ "Ready": {
+  "file": "A_Ready.fbx",
+  "seconds": 2.4,
+  "frames": 73,
+  "loop": true,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ },
+ "Walk": {
+  "file": "A_Walk.fbx",
+  "seconds": 1.0,
+  "frames": 31,
+  "loop": true,
+  "contact_seconds": null,
+  "metres_per_loop": 1.4
+ },
+ "Run": {
+  "file": "A_Run.fbx",
+  "seconds": 0.7,
+  "frames": 22,
+  "loop": true,
+  "contact_seconds": null,
+  "metres_per_loop": 2.6
+ },
+ "Back": {
+  "file": "A_Back.fbx",
+  "seconds": 0.9,
+  "frames": 28,
+  "loop": true,
+  "contact_seconds": null,
+  "metres_per_loop": 0.95
+ },
+ "StrafeL": {
+  "file": "A_StrafeL.fbx",
+  "seconds": 0.9,
+  "frames": 28,
+  "loop": true,
+  "contact_seconds": null,
+  "metres_per_loop": 0.66
+ },
+ "StrafeR": {
+  "file": "A_StrafeR.fbx",
+  "seconds": 0.9,
+  "frames": 28,
+  "loop": true,
+  "contact_seconds": null,
+  "metres_per_loop": 0.66
+ },
+ "Attack1": {
+  "file": "A_Attack1.fbx",
+  "seconds": 1.7,
+  "frames": 52,
+  "loop": false,
+  "contact_seconds": 1.02,
+  "metres_per_loop": null
+ },
+ "Attack2": {
+  "file": "A_Attack2.fbx",
+  "seconds": 1.7,
+  "frames": 52,
+  "loop": false,
+  "contact_seconds": 1.02,
+  "metres_per_loop": null
+ },
+ "Dodge": {
+  "file": "A_Dodge.fbx",
+  "seconds": 0.5333,
+  "frames": 17,
+  "loop": false,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ },
+ "StaggerB": {
+  "file": "A_StaggerB.fbx",
+  "seconds": 0.5333,
+  "frames": 17,
+  "loop": false,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ },
+ "StaggerF": {
+  "file": "A_StaggerF.fbx",
+  "seconds": 0.5333,
+  "frames": 17,
+  "loop": false,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ },
+ "StaggerL": {
+  "file": "A_StaggerL.fbx",
+  "seconds": 0.5333,
+  "frames": 17,
+  "loop": false,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ },
+ "StaggerR": {
+  "file": "A_StaggerR.fbx",
+  "seconds": 0.5333,
+  "frames": 17,
+  "loop": false,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ },
+ "DownB": {
+  "file": "A_DownB.fbx",
+  "seconds": 0.9,
+  "frames": 28,
+  "loop": false,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ },
+ "RiseB": {
+  "file": "A_RiseB.fbx",
+  "seconds": 1.0,
+  "frames": 31,
+  "loop": false,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ },
+ "DownF": {
+  "file": "A_DownF.fbx",
+  "seconds": 0.9,
+  "frames": 28,
+  "loop": false,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ },
+ "RiseF": {
+  "file": "A_RiseF.fbx",
+  "seconds": 1.0,
+  "frames": 31,
+  "loop": false,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ },
+ "DeathB": {
+  "file": "A_DeathB.fbx",
+  "seconds": 1.5,
+  "frames": 46,
+  "loop": false,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ },
+ "DeathF": {
+  "file": "A_DeathF.fbx",
+  "seconds": 1.5,
+  "frames": 46,
+  "loop": false,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ },
+ "DeathL": {
+  "file": "A_DeathL.fbx",
+  "seconds": 1.5,
+  "frames": 46,
+  "loop": false,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ },
+ "DeathR": {
+  "file": "A_DeathR.fbx",
+  "seconds": 1.5,
+  "frames": 46,
+  "loop": false,
+  "contact_seconds": null,
+  "metres_per_loop": null
+ }
+}

@@ -8,7 +8,7 @@ FAnimInstanceProxy* UStrandAnim::CreateAnimInstanceProxy() { return new FStrandA
 void FStrandAnimProxy::PreUpdate(UAnimInstance* Instance, float DeltaSeconds)
 {
 	FAnimInstanceProxy::PreUpdate(Instance, DeltaSeconds);
-	const UStrandAnim* A = CastChecked<UStrandAnim>(Instance); Now.Reset(); Now.Append(A->Layers); Waist = A->Waist;
+	const UStrandAnim* A = CastChecked<UStrandAnim>(Instance); Now.Reset(); Now.Append(A->Layers); Waist = A->Waist; Chest = A->Chest; Head = A->Head; Lean = A->Lean; Look = A->Look;
 }
 
 bool FStrandAnimProxy::Evaluate(FPoseContext& Output)
@@ -31,5 +31,14 @@ bool FStrandAnimProxy::Evaluate(FPoseContext& Output)
 		if (bFirst) { Output.Pose.CopyBonesFrom(Over.Pose); bFirst = false; continue; }
 		for (const FCompactPoseBoneIndex I : Output.Pose.ForEachBoneIndex()) { const float W = L.Weight * (bSplit && !Upper[I.GetInt()] ? L.Legs : 1.f); if (W > 0.99f) Output.Pose[I] = Over.Pose[I]; else if (W > 0.01f) Output.Pose[I].BlendWith(Over.Pose[I], W); }
 	}
+	// bends on top of the clips: half the lean at the waist and half at the chest, and the head turns to watch the opponent
+	auto Bend = [&](FName Name, const FQuat& Turn)
+	{
+		const int32 Mesh = Bones.GetPoseBoneIndexForBoneName(Name); if (Mesh == INDEX_NONE) return; const FCompactPoseBoneIndex Bone = Bones.MakeCompactPoseIndex(FMeshPoseBoneIndex(Mesh)); if (Bone.GetInt() == INDEX_NONE) return;
+		FQuat Above = FQuat::Identity; for (FCompactPoseBoneIndex Up = Bones.GetParentBoneIndex(Bone); Up.GetInt() != INDEX_NONE; Up = Bones.GetParentBoneIndex(Up)) Above = Output.Pose[Up].GetRotation() * Above;
+		Output.Pose[Bone].SetRotation(Above.Inverse() * Turn * Above * Output.Pose[Bone].GetRotation());
+	};
+	if (Lean.SizeSquared() > 1e-5) { const FQuat Half = FQuat::FindBetweenNormals(FVector::UpVector, (FVector::UpVector + Lean * 0.5).GetSafeNormal()); Bend(Waist, Half); Bend(Chest, Half); }
+	if (FMath::Abs(Look) > 0.01f) Bend(Head, FQuat(FVector::UpVector, Look));
 	Output.Pose.NormalizeRotations(); return true;
 }
