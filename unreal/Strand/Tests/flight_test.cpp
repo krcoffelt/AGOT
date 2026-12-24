@@ -1,4 +1,4 @@
-// Build as C++17 with StrandSim.cpp, StrandHeroes.cpp and StrandGround.cpp.
+// Build as C++17 with StrandSim.cpp, StrandHeroes.cpp, StrandGround.cpp and StrandTown.cpp.
 // No renderer required. These checks exercise the flight envelope, not skinned vertices.
 #include "../Source/Strand/Core/StrandHeroes.h"
 #include "../Source/Strand/Core/StrandGround.h"

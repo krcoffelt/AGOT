@@ -1,5 +1,5 @@
 // How men are built, how they take a blow, and how the battle throws them.
-// Compile with StrandGround.cpp, StrandHeroes.cpp and StrandSim.cpp, C++17 -O2.
+// Compile with StrandGround.cpp, StrandHeroes.cpp, StrandSim.cpp and StrandTown.cpp, C++17 -O2.
 #include "StrandRecoil.h"
 #include "StrandCarriage.h"
 #include <cstdio>
@@ -132,8 +132,37 @@ static void Thrown()
 	CHECK(B.X[Rider]-Before>1.f && B.X[Rider]-Before<5.f);
 }
 
+// A man is thrown at the river wall, and another stands behind it.
+static void Walled()
+{
+	FBattle B(11,.05f);
+	const int Me=0, Other=1;
+	float Wall=0.f, Enter=1.f;
+	const float X=100.f, From=Town::WallZ(X)-12.f;
+	const bool Solid=Town::Blocks(X,HeightAt(X,From)+1.2f,From,0.f,0.f,24.f,B.Open(),Enter);
+	CHECK(Solid);
+	Wall=From+24.f*Enter;
+	auto Put=[&](int I,float Z){ B.X[I]=X; B.Z[I]=Z; B.Y[I]=HeightAt(X,Z); B.VX[I]=B.VZ[I]=0.f; B.Act[I]=EAct::Ready; };
+	Put(Me,Wall-2.2f); Put(Other,Wall+4.f);
+	const float Whole=B.Health[Other], Mine=B.Health[Me];
+	B.Step(1.e-4f);
+	B.Fling(X,Wall-3.f,9.f,10.f,.05f,1-B.Side[Me],false);
+	CHECK(B.Health[Other]==Whole && B.Taken[Other].Force<=0.f);
+	bool Slammed=false;
+	for (int N=0; N<90; ++N)
+	{
+		B.Step(1.f/60.f);
+		CHECK(B.Z[Me]<Wall);
+		Slammed|=B.Taken[Me].DirZ<-.7f;      // the wall strikes him back
+		B.Events.clear();
+	}
+	std::printf("thrown at a wall: stopped %.2f m from it, health %.2f to %.2f\n",Wall-B.Z[Me],Mine,B.Health[Me]);
+	CHECK(Slammed && B.Health[Me]<Mine-.06f);
+}
+
 int main()
 {
+	Walled();
 	Figures();
 	Recoils();
 	Walks();

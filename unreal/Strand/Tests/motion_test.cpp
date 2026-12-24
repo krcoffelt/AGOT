@@ -16,6 +16,7 @@ float DodgeDistance(int Hz)
 	FDragon D(1);
 	FFighter F(B, Heroes[0]);
 	F.Pos = {-125.f, HeightAt(-125.f, -100.f), -100.f};
+	F.LookYaw = F.Yaw = 1.5707963f;
 	FHeroInput In;
 	In.Forward = 1.f;
 	for (int N = 0; N < Hz; ++N)
@@ -173,7 +174,7 @@ static void TestAttackVariety()
 	std::vector<int> Previous(B.Count,-1);
 	std::vector<EAct> Last(B.Count,EAct::Ready);
 	int Used[10]={}, Guards[4]={}, Heavy=0, Light=0;
-	for (int Step=0; Step<150*30; ++Step)
+	for (int Step=0; Step<360*30; ++Step)
 	{
 		B.Step(1.f/30.f);
 		B.Events.clear();
@@ -221,6 +222,7 @@ int main()
 	FDragon D(1);
 	FFighter F(B, Heroes[0]);
 	F.Pos = {-8.f, HeightAt(-8.f, 0.f), 0.f};
+	F.LookYaw = F.Yaw = 1.5707963f;
 	FHeroInput In; In.Forward = 1.f;
 	for (int I = 0; I < 80; ++I) F.Update(.02f, In, D);
 	const float Stopped = F.Phase;
