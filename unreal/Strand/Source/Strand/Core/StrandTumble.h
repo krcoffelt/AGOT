@@ -126,6 +126,7 @@ struct FTumble
 	bool Known=false, Active=false, Asleep=false, ForGood=false;
 	float Age=0.f, Still=0.f, Scale=1.f;
 	int Role=0, Side=0;
+	unsigned Open=0;      // FBattle::Open(): which gates and breaches let a body through
 
 	static FQ Rotation(const float* M,int J)
 	{
@@ -447,7 +448,8 @@ private:
 			for (int I : {int(Pelvis),int(Chest),int(Skull)})
 			{
 				float X=Body[I].P.X, Z=Body[I].P.Z;
-				if (PierPush(X,Z,.16f)) { Body[I].P.X=X; Body[I].P.Z=Z; }
+				const bool Stone=PierPush(X,Z,.16f), Wall=Town::Near(X,Z) && Town::Push(X,Z,.16f,Open);
+				if (Stone || Wall) { Body[I].P.X=X; Body[I].P.Z=Z; }
 			}
 		}
 		const float Air=std::exp(-.2f*H), Stiff=std::exp(-(Dead ? 2.2f+4.f*std::clamp(Time-1.f,0.f,1.5f) : 3.f)*H);

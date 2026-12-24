@@ -126,6 +126,7 @@ struct FStrandCloseCombat
 		FFallen* F=Fallen.Find(I);
 		if (!F) return;
 		FTumble& T=F->Body;
+		T.Open=B.Open();
 		const float Away=Time-F->LastSeen;
 		F->LastSeen=Time;
 		if (!Down && B.Act[I]!=EAct::Rise) { T.Active=false; return; }

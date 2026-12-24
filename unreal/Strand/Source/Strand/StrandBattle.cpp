@@ -1018,7 +1018,7 @@ void AStrandBattle::UpdateRankShadow(float Dt)
 void AStrandBattle::DrawArmies(float Dt)
 {
 	UpdateRankShadow(Dt);
-	const FBattle& B = *Sim; using FClip = const FStrandClip*; struct FSet { FClip Idle, Walk, Run, Block, Ready, Back, Strafe[2], Attack[7], Parry[2], Dodge, Stagger[4], Down[2], Rise[2], Death[4]; bool bRises; FClip Shoot, March, Bind[7], Heavy[4]; }; TArray<FSet, TInlineAllocator<24>> Sets;
+	const FBattle& B = *Sim; using FClip = const FStrandClip*; struct FSet { FClip Idle, Walk, Run, Block, Ready, Back, Strafe[2], Attack[10], Parry[4], Dodge, Stagger[4], Down[2], Rise[2], Death[4]; bool bRises; FClip Shoot, March, Bind[10], Heavy[4], Dying[2][4]; }; TArray<FSet, TInlineAllocator<24>> Sets;
 	for (const FStrandCrowd& Crowd : Crowds)      // a set without a clip uses the nearest it has
 	{
 		const FStrandRig& R = Crowd.Rig; const FStrandClip &Idle = R.Clip(TEXT("Idle")), &Walk = R.Clip(TEXT("Walk")), &Hit = R.Clip(TEXT("Attack1"), R.Clip(TEXT("Attack"))), &Block = R.Clip(TEXT("Block"), Idle), &Parry = R.Clip(TEXT("Parry1"), Block), &Death = R.Clip(TEXT("DeathB"), R.Clip(TEXT("Death"))), &Reel = R.Clip(TEXT("StaggerB"), Block), &Down = R.Clip(TEXT("DownB"), Death), &Rise = R.Clip(TEXT("RiseB"), Down); FSet& S = Sets.AddDefaulted_GetRef();
@@ -1026,10 +1026,17 @@ void AStrandBattle::DrawArmies(float Dt)
 			{&Reel, &R.Clip(TEXT("StaggerF"), Reel), &R.Clip(TEXT("StaggerL"), Reel), &R.Clip(TEXT("StaggerR"), Reel)}, {&Down, &R.Clip(TEXT("DownF"), Down)}, {&Rise, &R.Clip(TEXT("RiseF"), Rise)}, {&Death, &R.Clip(TEXT("DeathF"), Death), &R.Clip(TEXT("DeathL"), Death), &R.Clip(TEXT("DeathR"), Death)}, &Rise != &Down,
 			&R.Clip(TEXT("Attack"),Hit), &R.Clip(TEXT("March"),Walk),
 			{&R.Clip(TEXT("Bind1"),Hit),&R.Clip(TEXT("Bind2"),Hit),&R.Clip(TEXT("Bind3"),Hit)}, {}};
-		for (int32 J=4; J<7; ++J)
+		for (int32 J=4; J<10; ++J)
 		{
 			S.Attack[J]=&R.Clip(*FString::Printf(TEXT("Attack%d"),J+1),*S.Attack[J-4]);
 			S.Bind[J]=&R.Clip(*FString::Printf(TEXT("Bind%d"),J+1),*S.Bind[J-4]);
+		}
+		for (int32 J=2; J<4; ++J) S.Parry[J]=&R.Clip(*FString::Printf(TEXT("Parry%d"),J+1),Parry);
+		for (int32 J=0; J<2; ++J) for (int32 K=0; K<4; ++K)
+		{
+			// The same four directions, but his knees go first, or the blow spins him round.
+			const TCHAR* Ways[]={TEXT("B"),TEXT("F"),TEXT("L"),TEXT("R")};
+			S.Dying[J][K]=&R.Clip(*FString::Printf(TEXT("Death%s%d"),Ways[K],J+2),*S.Death[K]);
 		}
 		const TCHAR* HeavyNames[]={TEXT("HeavyB"),TEXT("HeavyF"),TEXT("HeavyL"),TEXT("HeavyR")};
 		for (int32 J=0; J<4; ++J) S.Heavy[J]=&R.Clip(HeavyNames[J],*S.Stagger[J]);
@@ -1040,7 +1047,7 @@ void AStrandBattle::DrawArmies(float Dt)
 	// NPCs and the player share locomotion but have distinct attack banks.
 	auto Legs = [&](const FSet& S, float StridePhase, float Amp, float Ready, float Seed, float& A, float& C, float& Mix)
 	{
-		const float Stride = FMath::Frac(StridePhase / UE_TWO_PI), Breath = FMath::Frac(Clock / S.Idle->Seconds + Seed * 7.f); A = Ready > 0.5f ? S.Ready->Row(FMath::Frac(Clock / S.Ready->Seconds + Seed * 7.f)) : S.Idle->Row(Breath); C = A; Mix = 0.f;
+		const float Stride = FMath::Frac(StridePhase / UE_TWO_PI), Tempo = .82f+.36f*FMath::Frac(Seed*13.7f), Breath = FMath::Frac(Clock * Tempo / S.Idle->Seconds + Seed * 7.f); A = Ready > 0.5f ? S.Ready->Row(FMath::Frac(Clock * Tempo / S.Ready->Seconds + Seed * 7.f)) : S.Idle->Row(Breath); C = A; Mix = 0.f;
 		if (Amp > 0.6f) { A = S.Walk->Row(Stride); C = S.Run->Row(Stride); Mix = FMath::GetRangePct(0.6f, 0.95f, FMath::Min(0.95f, Amp)); } else if (Amp > 0.02f) { C = S.Walk->Row(Stride); Mix = FMath::Min(1.f, Amp / 0.35f); }
 	};
 	// Match the direction of travel in the fighter's own frame, with a
@@ -1083,16 +1090,16 @@ void AStrandBattle::DrawArmies(float Dt)
 		{
 			Base.Action=B.Dead[I]>0.f ? 5 : B.Act[I]==EAct::Swing || B.Act[I]==EAct::Parry ? 1 :
 				B.Act[I]==EAct::Loose ? 2 : 10+int32(B.Act[I]);
-			if (Base.Action==1) Base.Variation=B.Act[I]==EAct::Parry ? 8+(B.Move[I]&1) : B.Move[I];
+			if (Base.Action==1) Base.Variation=B.Act[I]==EAct::Parry ? 16+(B.Move[I]&3) : B.Move[I];
 			if (Mix>.5f) A=C;
 			C=Row; Mix=FMath::SmoothStep(0.f,1.f,Weight);
 		};
-		if (B.Dead[I] > 0.f) { Over(S.Death[W]->Row(B.Dead[I]), B.Dead[I] * 5.f); return; }
+		if (B.Dead[I] > 0.f) { const int32 Manner=(I*7+I/5)%3; Over((Manner ? S.Dying[Manner-1] : S.Death)[W]->Row(B.Dead[I]), B.Dead[I] * 5.f); return; }
 		switch (B.Act[I])
 		{
 		case EAct::Swing:
 		{
-			const int32 Action=FMath::Min<int32>(6,B.Move[I]), Foe=B.Target[I];
+			const int32 Action=FMath::Min<int32>(9,B.Move[I]), Foe=B.Target[I];
 			const bool Checked=Action!=3 && (B.WasChecked(I) || (T<=.5f && Foe>=0 &&
 				((Foe<B.Count && B.Act[Foe]==EAct::Parry && B.Target[Foe]==I)
 				|| (Foe==B.Player && Fighter && Fighter->Guard>.5f && Fighter->Hero.Kind!=EHeroKind::Bow))));
@@ -1100,7 +1107,7 @@ void AStrandBattle::DrawArmies(float Dt)
 			break;
 		}
 		case EAct::Loose: Over(S.Shoot->Row(T),FMath::Min(T,1.f-T)*10.f); break;
-		case EAct::Parry: Over(S.Parry[B.Move[I] & 1]->Row(T), FMath::Min(T, 1.f - T) * 8.f); break;
+		case EAct::Parry: Over(S.Parry[B.Move[I] & 3]->Row(T), FMath::Min(T, 1.f - T) * 8.f); break;
 		case EAct::Dodge: Over(S.Dodge->Row(T), FMath::Min(T, 1.f - T) * 8.f); break;
 		case EAct::Stagger: Over((B.Move[I] ? S.Heavy[W] : S.Stagger[W])->Row(T), FMath::Min(T * 14.f, (1.f - T) * 5.f)); break;
 		case EAct::Down: Over(S.Down[Half]->Row(T * 2.6f), T * 12.f); break;
@@ -1302,7 +1309,7 @@ void AStrandBattle::DrawArmies(float Dt)
 				Mix = FMath::SmoothStep(0.f,.12f,F.Draw);
 			}
 		}
-		else if (F.Guard > 0.05f) { Base.Action=1; Base.Variation=8; C = (bFirstPerson ? S.Block : S.Parry[0])->Row(.45f); Mix = F.Guard; }
+		else if (F.Guard > 0.05f) { Base.Action=1; Base.Variation=16; C = (bFirstPerson ? S.Block : S.Parry[0])->Row(.45f); Mix = F.Guard; }
 		if (bFirstPerson)
 		{
 			// Rotate around the eyes, keeping the grip in frame as the player looks up or down.

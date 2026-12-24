@@ -143,10 +143,11 @@ struct FRecoil
 		{
 			const int Foe=B.Target[I];
 			// Across is seen from the man who strikes, so his left is the right of the man who guards.
-			static constexpr float From[]={-.16f,-.3f,0,0,-.18f,.3f,0}, High[]={1.42f,1.33f,1.3f,.6f,1.12f,1.52f,1.02f};
-			const int Kind=Foe<B.Count && B.Act[Foe]==EAct::Swing ? std::min<int>(6,B.Move[Foe]) : 0;
+			static constexpr float From[]={-.16f,-.3f,0,0,-.18f,.3f,0,0,-.05f,-.3f}, High[]={1.42f,1.33f,1.3f,.6f,1.12f,1.52f,1.02f,1.25f,1.56f,.88f};
+			const int Kind=Foe<B.Count && B.Act[Foe]==EAct::Swing ? std::min<int>(9,B.Move[Foe]) : 0;
 			Goal={-From[Kind],High[Kind],0};
-			Ready=Rise(B.ActT[I],.12f,.42f)*(1.f-Rise(B.ActT[I],.62f,.95f));
+			// Guarding with the blade, he keeps the shield by him.
+			Ready=B.Move[I]==3 ? 0.f : Rise(B.ActT[I],.12f,.42f)*(1.f-Rise(B.ActT[I],.62f,.95f));
 		}
 		const float K=1.f-std::exp(-18.f*Dt);
 		Meet+=(Ready-Meet)*K;

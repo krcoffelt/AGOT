@@ -151,7 +151,7 @@ class Skeleton:
         wrist = centre-rotate(q, offset)
         self.limb(a, b, c, self.point('chest', a), wrist, pole, q)
 
-    def guard(self, opening, raise_guard, catch, kick, high, slip):
+    def guard(self, opening, raise_guard, catch, kick, high, slip, low=0., shove=0.):
         # The board is strapped to the left forearm. Elbow position, forearm
         # rotation and fist all drive its original bind frame, without scaling.
         shoulder = self.point('chest', 'armAL')
@@ -160,9 +160,12 @@ class Skeleton:
         direction = np.stack((.092+.125*opening-.122*raise_guard,
                               -.336+.267*raise_guard+.048*high-.047*slip,
                               .232-.062*opening+.061*raise_guard-.065*kick), -1)
+        # Up to roof his head, down to cover the thigh, or straight out into the other man.
+        direction = (direction+np.multiply.outer(high,[.02,.27,.10])
+                     +np.multiply.outer(low,[.03,-.19,.05])+np.multiply.outer(shove,[-.10,.20,.27]))
         elbow = shoulder+unit(direction)*np.linalg.norm(upper)
         yaw = .55+.61*opening-.58*raise_guard+.13*kick+.23*slip
-        q = turn(-.12-.16*kick+.1*catch, yaw, -.18*high+.15*opening+.14-.20*raise_guard)
+        q = turn(-.12-.16*kick+.1*catch-.52*high+.40*low-.08*shove, yaw-.20*shove, -.18*high+.15*opening+.14-.20*raise_guard)
         source = frame(np.cross(Z, lower), lower)
         forearm = q @ np.diag([-1., -1., 1.]) @ source.T
         self.put('armAL', shoulder, align(upper, direction))
@@ -181,6 +184,11 @@ SWORD = (
     ((-.50,.97,.06,-.42,-.83,.30),(-.21,1.21,.67,.16,.24,.67),(-.11,1.58,.49,1.29,.39,.91)),
     ((-.16,1.60,.36,1.45,1.15,1.39),(-.13,1.46,.64,.02,.10,1.29),(-.58,1.15,.33,-.42,-.92,.92)),
     ((-.365,1.066,.094,.13,-.14,.73),(-.13,1.128,.79,-.07,.17,.88),(-.18,1.184,.635,.055,.08,.66)),
+    # The shield does the work and the sword waits behind it, then a chop from
+    # behind the head with all his weight, and a flat cut at the thigh.
+    None,
+    ((-.21,1.83,-.05,2.62,-.10,.04),(-.13,1.23,.78,-.17,.12,.16),(-.05,.85,.55,-1.02,.20,.30)),
+    ((-.59,1.08,.03,.12,-1.30,1.18),(-.18,.99,.70,-.20,.12,1.32),(.05,1.02,.57,-.16,1.02,1.38)),
 )
 SPEAR = (
     ((-.34,1.49,-.02,.14,.08,.48), (-.26,1.46,.69,-.06,.14,.58), (-.26,1.39,.59,-.13,.19,.57)),
@@ -190,12 +198,21 @@ SPEAR = (
     ((-.42,.93,.02,-.21,-.18,.60),(-.26,1.08,.66,.052,.158,.66),(-.30,1.39,.36,.44,.21,.62)),
     ((-.42,1.68,.07,.44,.03,.16),(-.32,1.64,.625,-.23,.16,.21),(-.41,1.35,.401,-.36,.08,.34)),
     ((-.36,1.21,.013,.08,-.21,.71),(-.284,1.23,.77,.143,.135,.62),(-.32,1.25,.48,.214,.12,.58)),
+    None,
+    ((-.36,1.76,.02,-.04,.03,.20),(-.24,1.47,.72,-.31,.13,.24),(-.25,1.24,.52,-.47,.12,.30)),
+    ((-.42,1.03,-.03,-.03,-.08,.76),(-.27,1.01,.76,-.20,.11,.72),(-.30,1.02,.47,-.17,.10,.70)),
 )
 
 
-def weapon_pose(t, spear, attack, move, checked, body, sway, brace, kick, slip, recoil):
+def weapon_pose(t, spear, attack, move, checked, body, sway, brace, kick, slip, recoil, style=0):
     start = np.array([-.306,1.16,.27,.41,.018,.68] if spear else [-.263,1.168,.30,1.22,.13,.17])
-    if attack:
+    if attack and move == 7:
+        # The weapon rides behind the shield, close to the hip.
+        press = ramp(t,.25,.50)*(1-ramp(t,.60,.95))
+        p = np.tile(start, (len(t), 1))
+        p[:, :3] += body-[0., .935, 0.]+press[:,None]*np.array([-.07,-.03,-.20])
+        p[:, 3] -= (.12 if spear else .22)*press
+    elif attack:
         wind, strike, finish = map(np.array, (SPEAR if spear else SWORD)[move])
         if checked and move<4:
             # Catch at the shield face instead of swinging through it.
@@ -210,7 +227,7 @@ def weapon_pose(t, spear, attack, move, checked, body, sway, brace, kick, slip, 
         if move>=4:
             # A caught blow shares the whole approach. Only the rebound
             # diverges, so switching clips on the hit frame stays continuous.
-            times = [0,(.275,.32,.316)[move-4],.50,.658,.85,1.]
+            times = [0,(.275,.32,.316,.27,.35,.30)[move-4],.50,.658,.85,1.]
             if checked:
                 finish = strike+np.array([-.08,.065,-.24,.23 if spear else .73,-.29,-.1])
                 times[3] = .618
@@ -227,6 +244,13 @@ def weapon_pose(t, spear, attack, move, checked, body, sway, brace, kick, slip, 
         p[:, 2] -= .14*brace+.087*kick+.16*recoil
         p[:, 3] += (.17 if spear else .34)*brace-.24*recoil+.067*sway
         p[:, 4] -= .13*recoil+.08*kick
+        if style == 1:
+            # The weapon stays low under a raised shield.
+            p[:, :3] += brace[:,None]*np.array([-.03,-.13,-.02])
+        elif style == 3:
+            # He beats the blow aside with his own weapon, across his body and out again.
+            across = np.array([.10,.10,.34,-.12,.42,.30] if spear else [.13,.21,.38,-.10,.62,.55])
+            p += (brace*(1.-.4*kick))[:,None]*across+kick[:,None]*np.array([-.16,.03,.05,-.10,-.52,.10])
     elev, az, roll = p[:, 3:].T
     q = turn(-elev, az, roll)
     return p[:, :3], q[:, :, 2], -q[:, :, 1]
@@ -261,7 +285,11 @@ def bake(name, seconds, kind, names, rest):
     checked = name.startswith('Bind')
     attack = checked or name.startswith('Attack')
     parry = name.startswith('Parry')
-    move = int(name[-1])-1 if attack else 0
+    number = int(name.lstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz') or 1)
+    move = number-1 if attack else 0
+    # Against a common blow, one from above, one at the legs, or with the weapon.
+    style = number-1 if parry else 0
+    shoving = move == 7
     variant = move>=4
     heavy = name.startswith('Heavy')
     low = attack and move == 3
@@ -275,7 +303,7 @@ def bake(name, seconds, kind, names, rest):
     trail = ramp(t,.495,.656)*(1-ramp(t,.66,.95))*attack
     brace = ramp(t,.015,.39)*(1-ramp(t,.69,.987))*parry
     kick = ramp(t,.476,.575)*(1-ramp(t,.58,.78))*parry
-    high = brace*(name == 'Parry2')
+    high, beneath, beat = (brace*(style==j) for j in (1,2,3))
     slip = ramp(t,.013,.386)*(1-ramp(t,.54,.989))*(name == 'Dodge')
     recoil = ramp(t,0,.274)*(1-ramp(t,.274,.97))*name.startswith('Stagger')
     if heavy:
@@ -301,9 +329,15 @@ def bake(name, seconds, kind, names, rest):
         stop = ramp(t,.50,.602)*(1-ramp(t,.636,.858))*checked
         hold = hit-.63*stop
         opening = .37*wind+.87*hit+.17*trail-.27*stop
-        shift = (-.052,.044,-.023)[k]*wind+(.019,-.041,-.048)[k]*drive
-        drop = (.115,.024,.068)[k]*wind+(.033,.072,.099)[k]*drive+.026*stop
-        forward = (-.075,-.038,-.059)[k]*wind+(.125,.112,.184)[k]*drive-.106*stop
+        shift = (-.052,.044,-.023,-.020,-.012,-.060)[k]*wind+(.019,-.041,-.048,.036,.010,.022)[k]*drive
+        drop = (.115,.024,.068,.092,-.022,.085)[k]*wind+(.033,.072,.099,.060,.150,.145)[k]*drive+.026*stop
+        forward = (-.075,-.038,-.059,-.092,-.080,-.050)[k]*wind+(.125,.112,.184,.255,.170,.130)[k]*drive-.106*stop
+        if shoving:
+            opening = 0*t
+    if parry:
+        # He gives at the knees under a blow from above and stoops to one at his legs.
+        drop += .075*high+.150*beneath
+        forward -= .040*high-.035*beneath
     if heavy:
         # Chest yields first. The knees absorb the blow as the boot
         # catches the body, with a counter-twist on the way up.
@@ -323,9 +357,13 @@ def bake(name, seconds, kind, names, rest):
     cant = .012*sway+.061*wind-.089*hold+.076*brace+.39*slip-.346*side
     if variant:
         if not bow:
-            twist = -.18+(-.41,.54,-.115)[k]*wind+(.78,.65,.71)[k]*hold+(.13,-.48,.06)[k]*trail
-        lean = .107+(.16,-.157,.087)[k]*wind+(.025,.176,.211)[k]*hold-.106*stop
-        cant = (.184,-.13,.04)[k]*wind+(-.122,.095,.13)[k]*hold
+            twist = -.18+(-.41,.54,-.115,.26,-.20,-.50)[k]*wind+(.78,.65,.71,-.40,.56,.86)[k]*hold+(.13,-.48,.06,.05,.12,.22)[k]*trail
+        lean = .107+(.16,-.157,.087,.10,-.24,.11)[k]*wind+(.025,.176,.211,.19,.40,.24)[k]*hold-.106*stop
+        cant = (.184,-.13,.04,.03,.05,.12)[k]*wind+(-.122,.095,.13,-.03,-.05,.10)[k]*hold
+    if parry:
+        lean += -.150*high+.250*beneath+.03*beat
+        twist += .62*beat-.30*beat*kick+.08*beneath
+        cant += .05*beneath
     if heavy:
         twist += .29*side-.17*back-.36*plant
         lean += .39*plant
@@ -381,8 +419,8 @@ def bake(name, seconds, kind, names, rest):
             extend = ramp(t,.185,.397)*(1-ramp(t,.732,.924))*attack
             if variant:
                 extend = ramp(t,.129,.405)*(1-ramp(t,.712,.962))
-                ankle[:,0] += (.046,.085,-.017)[k]*extend
-                ankle[:,2] += (.133,.092,.222)[k]*extend
+                ankle[:,0] += (.046,.085,-.017,-.02,.01,.06)[k]*extend
+                ankle[:,2] += (.133,.092,.222,.262,.205,.165)[k]*extend
             else:
                 ankle[:,2] += .203*extend
             ankle[:,1] += .088*extend*(1-extend)*4
@@ -404,26 +442,29 @@ def bake(name, seconds, kind, names, rest):
         # upper horn catches high, sweeps from outside or checks the ribs.
         # Ranged Loose events retain the separate bow draw clip.
         rush = hold if variant else hit*(.20 if checked else 1.)
-        across = (.24,.12,.27,.26,.18,.315,.205)[move]
-        lift = (.47,.34,.16,.01,.29,.48,.24)[move]
-        reach = (.71,.72,.676,.59,.67,.66,.75)[move]
+        across = (.24,.12,.27,.26,.18,.315,.205,.10,.22,.16)[move]
+        lift = (.47,.34,.16,.01,.29,.48,.24,.30,.52,.05)[move]
+        reach = (.71,.72,.676,.59,.67,.66,.75,.70,.70,.66)[move]
         hand = body+np.stack((.274+.096*wind+(across-.274)*hit+.08*trail,
                               .31+.048*sway+.056*wind+(lift-.31)*hit-.12*recoil,
                               .327-.115*wind+(reach-.327)*rush-.104*recoil), -1)
+        # He has only the stave to turn a blow with: across his face, over his head, down by his thigh, or swept outwards.
+        hand += np.multiply.outer(brace,((-.09,.10,.07),(-.12,.27,.02),(-.05,-.10,.12),(-.20,.09,.13))[style])
         if heavy:
             # Keep the bow beyond the chest as the bowman doubles over.
             hand[:,2] += .165*plant+.073*recoil
-        pitch = .17+((1.53,1.59,1.65,2.57,1.24,1.86,1.65)[move]-.17)*hit-.29*wind+.08*trail
-        roll = .254+(.23,-.74,.69,.28,-.44,.68,.47)[move]*wind-.29*hit
-        az = (-.44,-.25,-.45,-.44,-.14,-.66,-.33)[move]*hit+.32*wind-.24*trail
+        pitch = .17+((1.53,1.59,1.65,2.57,1.24,1.86,1.65,.62,1.80,1.95)[move]-.17)*hit-.29*wind+.08*trail
+        roll = .254+(.23,-.74,.69,.28,-.44,.68,.47,.10,.15,-.55)[move]*wind-.29*hit
+        az = (-.44,-.25,-.45,-.44,-.14,-.66,-.33,-.20,-.30,-.50)[move]*hit+.32*wind-.24*trail
+        roll = roll+(.55,1.02,.30,-.25)[style]*brace
         q = turn(pitch,az,roll)
         actor.grip('L', hand, q[:,:,1], q[:,:,2], [.53,-1.,-.28], bow=True)
         goal = body+np.stack((-.215-.084*wind,.179+.111*hit+.042*sway,.28+.13*hit),-1)
         actor.limb('armAR','armBR','handR', actor.point('chest','armAR'),goal,
                    [-.91,-.85,-.43],turn(-1.09,-.13,.57))
     else:
-        actor.guard(opening,brace,hit,kick,high,slip)
-        centre, axis, palm = weapon_pose(t,spear,attack,move,checked,body,sway,brace,kick,slip,recoil)
+        actor.guard(opening+.30*beat,brace*(.35 if style==3 else 1.),hit,kick,high,slip,beneath,(hit-.45*wind)*shoving)
+        centre, axis, palm = weapon_pose(t,spear,attack,move,checked,body,sway,brace,kick,slip,recoil,style)
         actor.grip('R',centre,axis,palm,[-1.,-.65,-.36],spear=spear)
     for side,sign in [('L',1),('R',-1)]:
         if motion is not None:
@@ -449,14 +490,16 @@ def bake(name, seconds, kind, names, rest):
     return seconds, transforms
 
 
-def collapse(direction, names, rest, ready, rising=False, knocked=False):
+def collapse(direction, names, rest, ready, rising=False, knocked=False, manner=1):
     """Articulate in the plane of the blow. A recovery leads with the
-    chin and knees, while the hips lead the initial loss of balance."""
+    chin and knees, while the hips lead the initial loss of balance.
+    In the second manner his knees go first and he topples from them. In the
+    third the blow spins him round as he falls."""
     t = np.linspace(0.,1.,65)
     actor = Skeleton(names,rest,len(t))
     side = {'L':1.,'R':-1.}.get(direction,0.)
     forward = 1. if direction=='F' else -1.
-    contact = .78 if knocked else .55
+    contact = .78 if knocked else (.55,.69,.60)[manner-1]
     if rising:
         tilt = 1-ramp(t,.105,.88)
         curl = ramp(t,.015,.39)*(1-ramp(t,.59,1.))
@@ -468,6 +511,11 @@ def collapse(direction, names, rest, ready, rising=False, knocked=False):
         curl = ramp(t,0.,.24)*(1-ramp(t,.3,contact+.10))
         fold = ramp(t,.02,.29)*(1-ramp(t,contact-.07,contact+.18))
         weight = ramp(t,0.,contact-.07)
+        if manner == 2:
+            tilt = ramp(t,.29,contact)
+            fold = ramp(t,.0,.33)*(1-ramp(t,contact-.05,contact+.20))
+            weight = ramp(t,0.,.32)
+            curl = .75*ramp(t,.03,.30)*(1-ramp(t,contact-.12,contact+.12))
         impact = ramp(t,contact,contact+.073)*(1-ramp(t,contact+.073,contact+.21))
     def fall(angle):
         return turn(forward*angle,0.,0.)
@@ -497,6 +545,11 @@ def collapse(direction, names, rest, ready, rising=False, knocked=False):
         flex = (1.55+.25*sign)*fold + (.33+.16*sign)*tilt
         if forward>0: flex *= 1.-.82*tilt
         thigh = fall(lean) @ turn(-(.62+.09*sign)*flex,sign*.12,.098*sign)
+        if manner == 2:
+            # Sink onto both knees, one after the other, with the shins behind.
+            kneel = ramp(t,.03 if sign*(side or 1.)>0 else 0.,.33)*(1-ramp(t,contact-.10,contact+.17))
+            flex = 1.62*kneel+(.30+.16*sign)*tilt*(1.-kneel)*(1. if forward<0 else .3)
+            thigh = fall(lean) @ turn(-.09*kneel-.55*flex*(1.-kneel),sign*.13,.10*sign)
         shin = thigh @ turn(flex,0,0)
         lay(a,'hips',thigh)
         lay(b,a,shin)
@@ -513,6 +566,9 @@ def collapse(direction, names, rest, ready, rising=False, knocked=False):
         # A lateral hit spins the hips away before landing on the back.
         # Turning about a world-up axis leaves every support height intact.
         actor.pose[:] = turn(0.,-side*1.45*ramp(t,.015,contact+.07),0.)[:,None] @ actor.pose
+    if manner == 3:
+        way = side or (1. if forward>0 else -1.)
+        actor.pose[:] = turn(0.,way*1.85*ramp(t,.0,contact+.05),0.)[:,None] @ actor.pose
     # Project the lowest anatomical contact onto the floor. This also
     # keeps the same resting pose for the knockdown and the start of rise.
     supports = [pelvis[:,1]-.145]
@@ -527,7 +583,7 @@ def collapse(direction, names, rest, ready, rising=False, knocked=False):
     # Ease through successive changes of support (heel, knee, seat,
     # shoulder) without imparting a velocity discontinuity to the pelvis.
     height = pelvis[:,1]-np.min(supports,axis=0)
-    smooth = gaussian_filter1d(height,2.,mode='nearest')
+    smooth = gaussian_filter1d(height,2.8 if manner==2 else 2.,mode='nearest')
     # Anticipate local peaks rather than clipping to the floor a second
     # time, which would reintroduce a corner where the support changes.
     smooth += 1.22*gaussian_filter1d(np.maximum(height-smooth,0.),1.2,mode='nearest')
@@ -567,12 +623,13 @@ def collapse(direction, names, rest, ready, rising=False, knocked=False):
 def expand(kind, names, rest, clips):
     """Return companion NPC clips. Leave the camera weapon banks unmodified."""
     lengths = {'Ready':2.8,'Travel':1.05,'Charge':.70,'March':1.05,'Back':1.05,'StrafeL':1.05,'StrafeR':1.05,
-               'Dodge':.60,'Parry1':.75,'Parry2':.75}
+               'Dodge':.60}
+    lengths.update({'Parry'+n:.75 for n in '1234'})
     lengths.update({'Stagger'+side:.60 for side in 'BFLR'})
     lengths.update({'Attack'+n:.75 for n in '1234'})
     lengths.update({'Bind'+n:.75 for n in '123'})
     lengths.update({'Heavy'+side:.79 for side in 'BFLR'})
-    for n,duration in zip('567',(.78,.88,.92)):
+    for n,duration in zip(('5','6','7','8','9','10'),(.78,.88,.92,.74,1.02,.86)):
         lengths['Attack'+n] = lengths['Bind'+n] = duration
     extra = {name:bake(name,duration,kind,names,np.asarray(rest,dtype=float))
              for name,duration in lengths.items() if name not in clips}
@@ -581,5 +638,8 @@ def expand(kind, names, rest, clips):
         for side in directions:
             if prefix+side not in clips:
                 extra[prefix+side] = collapse(side,names,rest,ready,prefix=='Rise',prefix=='Down')
+    for manner in (2,3):
+        for side in 'BFLR':
+            extra[f'Death{side}{manner}'] = collapse(side,names,rest,ready,manner=manner)
     return extra
 

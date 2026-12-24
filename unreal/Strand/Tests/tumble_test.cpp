@@ -1,4 +1,4 @@
-// Compile with StrandGround.cpp, StrandHeroes.cpp and StrandSim.cpp, C++17 -O2.
+// Compile with StrandGround.cpp, StrandHeroes.cpp, StrandSim.cpp and StrandTown.cpp, C++17 -O2.
 // Arguments: path to StrandData/ and, optionally, a file for the poses so that they can be drawn.
 #include "StrandTumble.h"
 #include <chrono>
