@@ -1,6 +1,7 @@
 // The one actor that runs the battle: steps the simulation, draws both armies, the dragons, the tide and the field, and moves the camera.
 #pragma once
 #include "CoreMinimal.h"
+#include "Core/StrandBlur.h"
 #include "Core/StrandTale.h"
 #include "GameFramework/Actor.h"
 #include "StrandAssets.h"
@@ -82,6 +83,7 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UObject>> Keep;      // everything built at start-up, held against garbage collection
 	TArray<FStrandCrowd> Crowds; TArray<int32> KindCrowds[6], KindLooks[6]; FStrandTroupe Troupe; TArray<FStrandNear> Near; TArray<uint8> CrowdOf; TArray<int8> LookOf;
 	FStrandRig DragonRigs[3]; FStrandPool DragonPools[3][2], FlagPool;
+	Strand::FBlur Blur; void BlurFrame(float Dt);
 	FStrandEffects Effects;      // fire, sparks, blood, arrows, mud and dust
 	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[3] = {}, DragonBlend[3] = {}, DragonSize[3] = {1, 1, 1}; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false, bPadRun = false;
 	FVector Eye = FVector::ZeroVector; Strand::FView PlayView;

@@ -27,7 +27,7 @@ float FCard::Size(float T) const { return Size0 + (Size1 - Size0) * std::sqrt(st
 
 void FFx::Reset()
 {
-	for (auto& N : New) N.clear(); Marks.clear(); Glows.clear(); Burning.clear(); WasPhase.clear(); WasDead.clear(); OwedHaze = 0; Owed = OwedSmoke = OwedWind = Heat = WasFlap = NextBed = {}; WasMouth = {}; Town.Reset(); OwedTown.assign(Town.Houses.size(), {});
+	for (auto& N : New) N.clear(); Marks.clear(); Glows.clear(); Burning.clear(); WasPhase.clear(); WasDead.clear(); OwedHaze = OwedMist = 0; bFirstMist = true; Owed = OwedSmoke = OwedWind = Heat = WasFlap = NextBed = {}; WasMouth = {}; Town.Reset(); OwedTown.assign(Town.Houses.size(), {});
 }
 FVec FFx::Ball(float R) { FVec V; do V = {Roll(-1, 1), Roll(-1, 1), Roll(-1, 1)}; while (V.Dot(V) > 1.f); return V * R; }
 
@@ -197,15 +197,27 @@ void FFx::Feet(const FBattle& B, const FVec& Eye, const FVec& Look)
 		const float Foot = B.Phase[I] < 3.14159f ? 0.12f : -0.12f; --Left; Splash(B, Spot + FVec{Face.Z * Foot, 0, -Face.X * Foot}, Face * -1.f, 0.35f + 0.55f * B.Amp[I]);
 	}
 }
-// farther off, a thin haze of dust or spray hangs over the companies that are fighting
+// dust and smoke hang over the companies that are fighting, thin close to the eye so that the next man can always be seen
 void FFx::Haze(const FBattle& B, const FVec& Eye, float Dt)
 {
-	if (B.Companies.empty()) return;
-	for (OwedHaze += Dt * 60.f; OwedHaze >= 1.f; OwedHaze -= 1.f)
+	if (B.Companies.empty() || Thick <= 0.f) return;
+	for (OwedHaze += Dt * 75.f; OwedHaze >= 1.f; OwedHaze -= 1.f)
 	{
 		const FCompany& U = B.Companies[size_t(Rand.Next() * float(B.Companies.size())) % B.Companies.size()]; if (U.State != EState::Melee) continue;
-		const float X = U.X + Roll(-10.f, 10.f), Z = U.Z + Roll(-10.f, 10.f), Far = std::hypot(X - Eye.X, Z - Eye.Z); if (Far < 38.f || Far > 480.f) continue;
-		const float Wet = GroundWet(X, Z, B.Tide); FCard C; C.Look = Wet > 0.9f ? ELook::Steam : ELook::Dust; C.Birth = Now; C.At = {X, Surface(B, X, Z) + 1.f, Z}; C.Vel = {Roll(0.4f, 1.2f), 0.3f, Roll(-0.3f, 0.3f)}; C.Life = Roll(4.f, 7.f); C.Size0 = 2.f; C.Size1 = Roll(7.f, 12.f); C.Seed = Rand.Next(); C.Strength = 0.32f - 0.14f * Wet; Add(C);
+		const float X = U.X + Roll(-11.f, 11.f), Z = U.Z + Roll(-11.f, 11.f), Far = std::hypot(X - Eye.X, Z - Eye.Z); if (Far < 32.f || Far > 480.f) continue;
+		const float Clear = Ramp(20.f, 70.f, Far), Wet = GroundWet(X, Z, B.Tide); const bool bSmoke = Rand.Next() < 0.22f; FCard C; C.Look = bSmoke ? ELook::Smoke : Wet > 0.9f ? ELook::Steam : ELook::Dust; C.Birth = Now; C.At = {X, Surface(B, X, Z) + (bSmoke ? 2.5f : 1.f), Z}; C.Vel = {Roll(0.5f, 1.4f), bSmoke ? 0.6f : 0.3f, Roll(-0.3f, 0.3f)}; C.Life = Roll(5.f, 8.f); C.Size0 = 2.5f; C.Size1 = Roll(8.f, 14.f); C.Seed = Rand.Next(); C.Strength = std::min(0.7f, Thick * (0.44f - 0.14f * Wet) * (0.45f + 0.55f * Clear)); Add(C);
+	}
+}
+// banks of ground mist drift over the field, thickest in the hollows and by the water. They stay low, under about 12 m: what is higher is cloud, and belongs to the sky.
+void FFx::Mist(const FBattle& B, const FVec& Eye, const FVec& Look, float Dt)
+{
+	if (Thick <= 0.f || Eye.Y - Surface(B, Eye.X, Eye.Z) > 220.f) return; constexpr float Life = 17.f, Alive = 24.f; const float Face = std::atan2(Look.X, Look.Z);
+	if (bFirstMist) { OwedMist = Alive; bFirstMist = false; }      // the field is misty from the first frame, not only after a while
+	for (OwedMist += Dt * Alive / Life; OwedMist >= 1.f; OwedMist -= 1.f)
+	{
+		const float Turn = Face + Roll(-1.f, 1.f) * (Rand.Next() < 0.75f ? 0.9f : 3.14f), Far = 62.f + 240.f * std::pow(Rand.Next(), 0.8f), X = Eye.X + std::sin(Turn) * Far, Z = Eye.Z + std::cos(Turn) * Far; if (std::fabs(X) > HalfW || std::fabs(Z) > HalfD) continue;
+		const float G = Surface(B, X, Z), Round = 0.25f * (Surface(B, X + 30.f, Z) + Surface(B, X - 30.f, Z) + Surface(B, X, Z + 30.f) + Surface(B, X, Z - 30.f)), Low = Ramp(-1.5f, 1.5f, Round - G), Wet = GroundWet(X, Z, B.Tide);
+		FCard C; C.Look = ELook::Steam; C.Life = Life * Roll(0.8f, 1.2f); C.Birth = Now - (Dt > 0.f && OwedMist > 3.f ? Rand.Next() * 0.6f * C.Life : 0.f); C.Size0 = Roll(10.f, 16.f) * (0.7f + 0.3f * Ramp(40.f, 140.f, Far)); C.Size1 = C.Size0 * Roll(1.3f, 1.7f); C.At = {X, G + C.Size0 * 0.16f, Z}; C.Vel = {Roll(0.5f, 1.3f), 0.02f, Roll(-0.25f, 0.35f)}; C.Seed = Rand.Next(); C.Strength = std::min(0.5f, Thick * (0.24f + 0.14f * Low + 0.1f * Wet)); Add(C);
 	}
 }
 // each downbeat close to the ground drives a ring of sand or spray outward
@@ -224,7 +236,7 @@ void FFx::Wind(const FBattle& B, const FBreather& Who, int S, float Dt)
 
 void FFx::Step(const FBattle& B, const FBreather* Dragons, int Count, const FVec& Eye, const FVec& Look, float Dt)
 {
-	Now += Dt; Glows.clear(); Town.Events.clear(); Feet(B, Eye, Look); Beds(B, Eye); Haze(B, Eye, Dt);
+	Now += Dt; Glows.clear(); Town.Events.clear(); Feet(B, Eye, Look); Beds(B, Eye); Haze(B, Eye, Dt); Mist(B, Eye, Look, Dt);
 	for (int S = 0; S < std::min(Count, MaxDragons); ++S)
 	{
 		const FDragon& D = *Dragons[S].Dragon; const float Tint = float(Dragons[S].Fire); Breath(B, Dragons[S], S, Dt); Wind(B, Dragons[S], S, Dt); if (Heat[S] <= 0.01f) continue; const float Waver = Heat[S] * (0.85f + 0.15f * std::sin(Now * 31.f) * std::sin(Now * 47.f + S)) * Dragons[S].Girth, Wide = 0.6f + 0.4f * Dragons[S].Girth; const FVec M = D.Mouth(); int House = -1; FVec Face; const float Reach = D.bBreathing ? Town.Stop(M, D.Aim, (D.Hit - M).Length(), House, Face) : 10.f;

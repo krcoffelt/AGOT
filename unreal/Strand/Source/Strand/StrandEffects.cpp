@@ -10,6 +10,8 @@
 
 using namespace Strand;
 
+static TAutoConsoleVariable<float> CVarHaze(TEXT("Strand.Haze"), 1.f, TEXT("How thick the battle's dust, smoke and ground mist are. 0 none, 1 as made, 2 twice as dense."));
+
 namespace
 {
 const TCHAR* SheetMaterials[] = {TEXT("M_FxSmoke"), TEXT("M_FxFire"), TEXT("M_FxDrop"), TEXT("M_FxSpark")};      // in the order of ESheet
@@ -90,7 +92,7 @@ void FStrandEffects::Arrows(const FBattle& Battle, const FVector& Look)
 }
 void FStrandEffects::Frame(const FBattle& Battle, TConstArrayView<FBreather> Dragons, const FVector& InEye, const FVector& Look, float Dt)
 {
-	if (!Owner) return; Eye = InEye; Fx.Step(Battle, Dragons.GetData(), Dragons.Num(), FVec{float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}, FVec{float(Look.X), float(Look.Z), float(Look.Y)}, Dt);
+	if (!Owner) return; Eye = InEye; Fx.Thick = FMath::Clamp(CVarHaze.GetValueOnGameThread(), 0.f, 3.f); Fx.Step(Battle, Dragons.GetData(), Dragons.Num(), FVec{float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}, FVec{float(Look.X), float(Look.Z), float(Look.Y)}, Dt);
 	for (int32 S = 0; S < Sheets; ++S)
 	{
 		Skins[S]->SetScalarParameterValue(TEXT("Now"), Fx.Now); std::vector<FCard>& New = Fx.New[S]; if (New.empty()) continue;

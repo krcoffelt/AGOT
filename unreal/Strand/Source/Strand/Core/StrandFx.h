@@ -51,6 +51,7 @@ public:
 	void Step(const FBattle& B, const FBreather* Dragons, int Count, const FVec& Eye, const FVec& Look, float Dt);
 	void Guard(const FVec& At, const FVec& Facing);      // the player's own guard takes a blow
 
+	float Thick = 1;                                     // how much haze and mist: 0 none, 1 as made, 2 twice as dense
 	FTownFire Town;                                      // empty until it is given houses
 	float Now = 0;                                       // never goes back, even when a new battle starts
 	std::array<std::vector<FCard>, size_t(ESheet::Count)> New;      // born this step; whoever draws them clears these
@@ -65,6 +66,7 @@ private:
 	void Wind(const FBattle& B, const FBreather& Who, int S, float Dt);
 	void Feet(const FBattle& B, const FVec& Eye, const FVec& Look);
 	void Haze(const FBattle& B, const FVec& Eye, float Dt);
+	void Mist(const FBattle& B, const FVec& Eye, const FVec& Look, float Dt);
 	void Beds(const FBattle& B, const FVec& Eye);
 	void Sparks(const FVec& At, const FVec& Way, int N, float Speed);
 	void Blood(const FVec& At, const FVec& Way, bool bKilled, float Far);
@@ -76,6 +78,6 @@ private:
 	FRandom Rand{4021};
 	std::vector<FBed> Burning; std::vector<float> WasPhase; std::vector<uint8_t> WasDead;
 	std::vector<std::array<float, 3>> OwedTown;      // flames, smoke and embers still to come from each house
-	float OwedHaze = 0; std::array<float, MaxDragons> Owed{}, OwedSmoke{}, OwedWind{}, Heat{}, WasFlap{}, NextBed{}; std::array<FVec, MaxDragons> WasMouth{}, WasAim{}, Sweep{};
+	float OwedHaze = 0, OwedMist = 0; bool bFirstMist = true; std::array<float, MaxDragons> Owed{}, OwedSmoke{}, OwedWind{}, Heat{}, WasFlap{}, NextBed{}; std::array<FVec, MaxDragons> WasMouth{}, WasAim{}, Sweep{};
 };
 }

@@ -54,7 +54,8 @@ AStrandBattle::AStrandBattle()
 {
 	PrimaryActorTick.bCanEverTick = true; RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); RootComponent->SetMobility(EComponentMobility::Movable);
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera")); Camera->SetupAttachment(RootComponent); Camera->SetUsingAbsoluteLocation(true); Camera->SetUsingAbsoluteRotation(true);
-	Camera->PostProcessSettings.bOverride_MotionBlurAmount = true; Camera->PostProcessSettings.MotionBlurAmount = 0.07f;      // enough to soften a fast blade; more than this smears the whole picture when the player turns
+	Camera->PostProcessSettings.bOverride_MotionBlurAmount = true; Camera->PostProcessSettings.MotionBlurAmount = FBlur::Calm;      // BlurFrame changes it every frame
+	Camera->PostProcessSettings.bOverride_MotionBlurMax = true; Camera->PostProcessSettings.MotionBlurMax = 4.f;      // no smear longer than this share of the picture's width, in percent
 }
 UInstancedStaticMeshComponent* AStrandBattle::MakePool(FStrandPool& Pool, UStaticMesh* Mesh, UMaterialInterface* Material, int32 Count, bool bShadow, int32 Floats)
 {
@@ -341,8 +342,19 @@ void AStrandBattle::DrawDragons(float Dt)
 		for (FStrandPool& P : DragonPools[S]) { P.Add(Spot, V, Turn, FVector(DragonSize[S])); P.Flush(); }
 	}
 }
+// blur rises in a sprint, a blow taken and a fast flight, and is held back while the view turns: see Core/StrandBlur.h
+static TAutoConsoleVariable<float> CVarBlur(TEXT("Strand.Blur"), 1.f, TEXT("Motion blur. 0 none, 1 as made, 2 twice as strong."));
+void AStrandBattle::BlurFrame(float Dt)
+{
+	FBlurSense S; S.Yaw = Yaw; S.Pitch = Pitch;
+	if (Phase == EStrandPhase::Menu) Blur.Reset();
+	else if (Fighter) { S.X = Fighter->Pos.X; S.Y = Fighter->Pos.Y; S.Z = Fighter->Pos.Z; S.Walk = Hero().Speed * 0.95f; S.Run = Hero().Speed * 1.4f; S.Hurt = FMath::Max(Fighter->Hurt, Fighter->Shake); S.bStriking = Fighter->Attack > 0.f; Blur.Step(S, Dt); }
+	else { const FDragon& D = Mount(); S.X = D.Pos.X; S.Y = D.Pos.Y; S.Z = D.Pos.Z; S.Walk = 26.f; S.Run = 54.f; S.Hurt = Shake; S.bFlying = true; Blur.Step(S, Dt); }
+	Camera->PostProcessSettings.MotionBlurAmount = Blur.Amount * FMath::Clamp(CVarBlur.GetValueOnGameThread(), 0.f, 2.f);
+}
 void AStrandBattle::MoveCamera(float Dt)
 {
+	BlurFrame(Dt);
 	FVector Facing; float Held; if (Field.View(Eye, Facing, Held)) { Camera->SetWorldLocationAndRotation(Eye, Facing.Rotation()); Camera->SetFieldOfView(Held); return; }
 	FVec Want, Look; float Fov = 62.f, Follow = 22.f; const float Jolt = (Fighter ? FMath::Max(Fighter->Shake, Story.Director.Jolt) * 0.32f : Shake * 1.4f) * FStrandOptions::Get().Shake; const bool bJump = bSnap;
 	if (Phase == EStrandPhase::Menu && bMenuView) { Want = MenuView.Eye; Look = MenuView.Look; Fov = MenuView.Fov - 10.f; Follow = 60.f; }

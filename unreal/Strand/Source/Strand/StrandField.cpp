@@ -88,7 +88,8 @@ void FStrandField::Light()
 	}
 	USkyLightComponent* Sky = Make<USkyLightComponent>(); Sky->bRealTimeCapture = true; Sky->SetIntensity(1.15f); Sky->RegisterComponent();
 	UExponentialHeightFogComponent* Fog = Make<UExponentialHeightFogComponent>(); Fog->SetWorldLocation(ToUnreal(0, 1.f, 0));
-	Fog->SetFogDensity(0.011f); Fog->SetFogHeightFalloff(0.09f); Fog->SetSecondFogDensity(0.0035f); Fog->SetSecondFogHeightFalloff(0.012f); Fog->SetFogMaxOpacity(0.94f);
+	Fog->SetFogDensity(0.013f); Fog->SetFogHeightFalloff(0.08f); Fog->SetSecondFogDensity(0.008f); Fog->SetSecondFogHeightFalloff(0.6f);      // the second lies on the ground and is half gone at about 17 m
+	 Fog->SetFogMaxOpacity(0.94f);
 	Fog->SetFogInscatteringColor(FLinearColor(0.17f, 0.21f, 0.26f)); Fog->SetDirectionalInscatteringColor(FLinearColor(1.5f, 0.86f, 0.42f)); Fog->SetDirectionalInscatteringExponent(7.f); Fog->SetDirectionalInscatteringStartDistance(6000.f);
 	Fog->SetVolumetricFog(true); Fog->SetVolumetricFogScatteringDistribution(0.55f); Fog->SetVolumetricFogExtinctionScale(1.5f); Fog->SetVolumetricFogDistance(14000.f); Fog->RegisterComponent();
 
