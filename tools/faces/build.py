@@ -357,7 +357,7 @@ def pack(v, n, f, px, w, shade=1.):
     g /= g.sum(1, keepdims=True)
     e = np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]])
     flip = (e * n[f].mean(1)).sum(1) < 0      # wind every triangle to agree with its normals
-    f = np.where(flip[:, None], f[:, ::-1], f)
+    f = np.where(flip[:, None], f[:, ::-1], f)[(e ** 2).sum(1) > 1e-18]
     return np.c_[v, n, px / (W, H), np.where(g > 0, o, 0), g, np.broadcast_to(shade, len(v))], f
 
 
@@ -404,9 +404,9 @@ def meshes(s, strands, mid):
         for side in (True, False):
             own = zone[at_neck[zone] == side]
             pick[centre_neck == side] = own[cKDTree(v[own]).query(p[t[centre_neck == side]])[1]]
-        pick = pick.ravel()
-        idx, back = np.unique(pick, return_inverse=True)
-        out.append(pack(v[idx], n[idx], back.ravel().reshape(-1, 3), px0[idx], skin[idx]))
+        points, first, back = np.unique(np.c_[t.ravel(), pick.ravel()], axis=0, return_index=True, return_inverse=True)
+        own = points[:, 1]
+        out.append(pack(p[points[:, 0]], n[own], back.ravel().reshape(-1, 3), px0[own], skin[own]))
     else: out.append(pack(v, n, f, place(raw), skin))
     for k, sg in enumerate((-1, 1)):
         p, m, t, px = eyeball_mesh(*s.eye[sg], *((3, 8) if mid else (9, 24)))
@@ -429,7 +429,7 @@ def meshes(s, strands, mid):
         q = strands[name]
         if mid:
             if name == 'brow': continue
-            count, width, seg = max(1, int(count * .22)), width * 2.1, max(2, seg // 2)
+            count, width, seg = max(1, int(count * .34)), width * 1.9, max(2, seg // 2)
         p, px, along, root, t = cards(q, count, width, soft, kinds, seg, rng)
         near = tree.query(root)[1]
         base = skin[near] if name != 'locks' else np.eye(64)[np.full(len(p), HEAD)]
@@ -617,7 +617,7 @@ def build(name):
     index = list(FOLK).index(name)
     s, strands = capture(name)
     s.style = FOLK[name]
-    textures(s, strands, bake(s), name, index)
+    if not os.environ.get('MESH_ONLY'): textures(s, strands, bake(s), name, index)
     for mid in (False, True):
         v, f = meshes(s, strands, mid)
         smesh.write(f'head_{index:02d}' + '_mid' * mid, v, f)
