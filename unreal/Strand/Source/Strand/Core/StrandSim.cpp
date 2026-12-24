@@ -366,6 +366,18 @@ int FBattle::Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, 
 	for (int U : Shaken) Companies[U].Morale -= 0.006f / Armies[Companies[U].Side].Grit;
 	return Kills;
 }
+int FBattle::Maul(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push, bool bByPlayer)
+{
+	int Kills = 0; std::vector<int> Shaken; const float S = std::sin(Facing), C = std::cos(Facing), Edge = HalfAngle >= 3.14f ? -2.f : std::cos(HalfAngle);
+	Near(AtX, AtZ, Range, [&](int K, float D)
+	{
+		if (Side[K] == BySide) return; const float L = std::max(.3f, std::sqrt(D)), A = (X[K] - AtX) / L, B = (Z[K] - AtZ) / L; if (D > 1.f && A * S + B * C < Edge) return;
+		if (K != Player && std::find(Shaken.begin(), Shaken.end(), Company[K]) == Shaken.end()) Shaken.push_back(Company[K]);
+		if (Hurt(K, K == Player ? Damage * .35f : Damage * (.6f + .6f * Rand.Next()), bByPlayer)) ++Kills; else if (K != Player && Act[K] != EAct::Down) Throw(K, A, B, Push, 1.f);
+	});
+	for (int U : Shaken) Companies[U].Morale -= .02f / Armies[Companies[U].Side].Grit;
+	return Kills;
+}
 void FBattle::Shoot(float FromX, float FromY, float FromZ, float VelX, float VelY, float VelZ, int BySide, float Damage, bool bMine)
 {
 	const int I = Arrows.Next; Arrows.Next = (I + 1) % MaxArrows;

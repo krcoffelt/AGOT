@@ -14,10 +14,12 @@
 #include "StrandField.h"
 #include "StrandSound.h"
 #include "StrandTroupe.h"
+#include "StrandMounts.h"
 #include "StrandBattle.generated.h"
 
 class UCameraComponent;
 class UExponentialHeightFogComponent;
+class APlayerController;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
@@ -71,11 +73,15 @@ public:
 	bool IsMelee() const { return bMelee; }
 	bool AwaitingControl() const { return bAwaitControl; }
 	bool FirstPerson() const { return bFirstPerson; }
+	const UCameraComponent* View() const { return Camera; }
 	bool InspectingMount() const { return bOrbit && Phase == EStrandPhase::Playing; }
 	void ToggleView() { bFirstPerson = !bFirstPerson; bSnap = true; }
+	bool Grounded() const { return bBeasts && Dragons[Hero().Side] && Dragons[Hero().Side]->bGrounded; }
+	bool CanBite() const { return bBeasts; }
 	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }
 
 private:
+	friend class FStrandScorpions; TSharedPtr<class FStrandScorpions> Scorpions;      // on the castle, StrandScorpions.cpp
 	bool bMenuShot=false;
 	bool bOrbit = false;
 	float OrbitAzimuth = 0.f, OrbitElevation = .19f, OrbitDistance = 6.5f;
@@ -92,6 +98,16 @@ private:
 	void ReadEvents();
 	void DrawArmies(float Dt);
 	void AdvanceFlight(float Dt);
+	// the dragons' bodies, in StrandMounts.cpp
+	bool OpenBeast(int32 S, const FString& Name);
+	void BindBeasts();
+	void AskBeast(const APlayerController& PC);
+	void StepBeast(int32 S, float Dt, bool bRider);
+	void ShowBeasts(float Dt, bool bRider);
+	bool TooHighToLand(int32 S) const;
+	FTransform SeatOf(int32 S) const;
+	Strand::FVec RiderEye(int32 S) const;
+	bool bBeasts = false; Strand::FBeastRig Beasts[2]; FStrandLiveRig Live[2]; Strand::FClaws Claws[2]; std::vector<Strand::FClaws*> AllClaws; Strand::FBeastWorld BeastField; Strand::FClawInput Ask;
 	void DrawDragons(float Dt);
 	void MoveCamera(float Dt);
 	void BlurFrame(float Dt);
@@ -126,7 +142,7 @@ private:
 	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[2] = {0, 0}, DragonBlend[2] = {0, 0}, Jaw[2] = {0, 0}; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false;
 	FVector Eye = FVector::ZeroVector;
 	Strand::FResponse Stroke[2], Tempo[2], MouthOpen[2], Lens, CameraKick, CameraBob, CameraSide;
-	float LastJolt=0.f;
+	float LastJolt=0.f, GroundView=0.f;
 	void Demo(float Dt); bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames; double DemoCost[8] = {};
 	double ResolutionSum=0;
 	float MinResolution=100, MaxResolution=0; bool bDemoProfiled = false;      // unattended runs, see Demo()

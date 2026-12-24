@@ -9,6 +9,7 @@
 
 namespace Strand
 {
+struct FClawNote; struct FShotEvent;
 // one drawing order for each sheet: the later ones are drawn over the earlier ones. Pall is smoke and mist that hangs for a long time, behind the
 // quick puffs of the fighting.
 enum class ESheet : uint8_t { Pall, Smoke, Fire, Drop, Spark, Count };
@@ -38,6 +39,10 @@ public:
 	void Reset();
 	void Event(const FBattle& B, const FBattleEvent& E, const FVec& Eye);
 	void Step(const FBattle& B, const FDragon* const Dragons[2], const FVec& Eye, const FVec& Look, float Dt);
+	void Claw(const FBattle& B, const FClawNote& Note, float Length);      // a dragon lands, treads, leaps or bites
+	void Shot(const FBattle& B, const FShotEvent& E);      // a scorpion looses or burns, or its bolt ends somewhere
+	void Wake(const FVec& From, const FVec& To);           // the thin wake of a bolt over one frame
+	void Smoulder(const FVec& At, float Vigour);           // one puff over something burnt
 	void Guard(const FVec& At, const FVec& Facing);      // the player's own guard takes a blow
 
 	int Place(size_t Sheet, const FCard& C);             // the slot to draw a new card in: one whose card is over, or if there is none, the next in turn

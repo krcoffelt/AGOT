@@ -87,6 +87,7 @@ public:
 	void Telegraph(float Facing, float Range, float HalfAngle, int Combo, float UntilImpact);
 	FHits Arc(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push);
 	int Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer);
+	int Maul(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push, bool bByPlayer);      // a dragon's jaws, feet or body: strikes everyone it reaches
 	void Shoot(float FromX, float FromY, float FromZ, float VelX, float VelY, float VelZ, int BySide, float Damage, bool bMine);
 	int GiveOrder(EOrder Order, int ForSide, float AtX, float AtZ, float Radius = 110.f, float Seconds = 45.f);
 	void PlacePlayer(float AtX, float AtZ, int OnSide);
@@ -116,6 +117,7 @@ public:
 	struct FArrows { std::array<float, MaxArrows> X{}, Y{}, Z{}, VX{}, VY{}, VZ{}, Damage{}; std::array<uint8_t, MaxArrows> On{}, Side{}, Mine{}; int Next = 0; } Arrows;
 	float EarX = 0, EarZ = 0, EarR = 90;
 	std::vector<FBattleEvent> Events;                     // the renderer reads these after each step, then clears them
+	class FScorpions* Engines = nullptr;                  // the scorpions on the castle, if there are any; see StrandScorpion.h
 	std::function<EBlow(float Damage, float DirX, float DirZ)> OnPlayerHit;      // what the player did about a blow, and the way it came
 	bool WasChecked(int I) const { return Struck[I]==2; }
 	bool Busy(int I) const { return Act[I] != EAct::Ready; }

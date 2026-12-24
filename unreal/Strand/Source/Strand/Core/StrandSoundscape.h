@@ -6,7 +6,8 @@
 namespace Strand
 {
 // single sounds. The names of their files are in SoundInfo.
-enum class ESound : uint8_t { Clash, ClashHeavy, Shield, Armor, Flesh, Swing, SwingHeavy, Fall, Mail, Bow, ArrowBy, ArrowSand, ArrowWood, StepSand, StepMud, StepWater, Shout, HornWardens, HornLevy, RoarPale, RoarRust, FlapPale, FlapRust, FireStartPale, FireStartRust, Won, Lost, Count };
+enum class ESound : uint8_t { Clash, ClashHeavy, Shield, Armor, Flesh, Swing, SwingHeavy, Fall, Mail, Bow, ArrowBy, ArrowSand, ArrowWood, StepSand, StepMud, StepWater, Shout, HornWardens, HornLevy, RoarPale, RoarRust, FlapPale, FlapRust, FireStartPale, FireStartRust, Won, Lost,
+	Pawl, ScorpionAim, ScorpionLock, ScorpionLoose, BoltBy, BoltStrike, BoltEarth, ScorpionRuin, Count };
 // sounds that never stop: only their loudness and place change
 enum class EBed : uint8_t { Wind, Surf, Lapping, CrowdFar, Fight1, Fight2, Fight3, March, BreathPale, BreathRust, Burn1, Burn2, Burn3, Calm, Battle, Peak, Count };
 enum class EBus : uint8_t { Effects, Voices, Music, Count };
@@ -32,6 +33,7 @@ public:
 	void Reset();
 	// call once after each step, before the battle's events are cleared
 	void Update(float Dt, const FBattle& B, const FDragon& Pale, const FDragon& Rust, const FEars& Ears);
+	std::vector<FCue> Asked;     // put sounds here from outside. The next Update plays them
 	std::vector<FCue> Cues;      // new this update, the closest first
 	std::array<FBedState, size_t(EBed::Count)> Beds;
 	float Heat = 0;              // how hard the fighting is round the listener, 0 to 1
