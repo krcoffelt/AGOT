@@ -32,6 +32,7 @@ public:
 	void Reset();
 	// call once after each step, before the battle's events are cleared
 	void Update(float Dt, const FBattle& B, const FDragon& Pale, const FDragon& Rust, const FEars& Ears);
+	std::vector<FCue> Asked;     // put sounds here from outside. The next Update plays them
 	std::vector<FCue> Cues;      // new this update, the closest first
 	std::array<FBedState, size_t(EBed::Count)> Beds;
 	float Heat = 0;              // how hard the fighting is round the listener, 0 to 1

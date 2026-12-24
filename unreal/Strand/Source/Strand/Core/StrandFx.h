@@ -8,6 +8,7 @@
 
 namespace Strand
 {
+struct FClawNote;
 // one drawing order for each sheet: the later ones are drawn over the earlier ones
 enum class ESheet : uint8_t { Smoke, Fire, Drop, Spark, Count };
 enum class ELook : uint8_t
@@ -36,6 +37,7 @@ public:
 	void Reset();
 	void Event(const FBattle& B, const FBattleEvent& E, const FVec& Eye);
 	void Step(const FBattle& B, const FDragon* const Dragons[2], const FVec& Eye, const FVec& Look, float Dt);
+	void Claw(const FBattle& B, const FClawNote& Note, float Length);      // a dragon lands, treads, leaps or bites
 	void Guard(const FVec& At, const FVec& Facing);      // the player's own guard takes a blow
 
 	float Now = 0;                                       // never goes back, even when a new battle starts

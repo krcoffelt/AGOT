@@ -23,24 +23,28 @@ class FBeastRig
 public:
 	// Bones: the text of a .sbone file, which tools/dragonkit/beast_rig.py explains. Rows: three rows of four floats a joint, as in the .sanim files.
 	// Nothing here depends on what the bones are called or on how many legs, tail bones or fingers there are.
+	// "Glide" is the one clip it must have. A dragon with no "Idle" gets a standing pose made from the pose it was modelled in, wings folded.
 	bool Load(const std::string& Bones, const std::vector<FBeastClip>& InClips, const float* Rows, int RowCount, int JointCount);
 	const FBeastClip* Clip(const char* Name) const;
-	struct FLeg { int Hip = -1, Knee = -1, Foot = -1; float Side = 1; bool bFore = false; }; struct FWingBones { int Arm = -1, Fore = -1, Hand = -1; std::vector<int> Fingers, Tips; float Side = 1; };
-	std::vector<FBeastJoint> Joints; std::vector<FBeastClip> Clips; std::vector<FQuatf4> Turns; std::vector<FVec> Roots;      // Turns: a row of joints for every clip row
-	std::vector<int> Tail, Neck; std::vector<FLeg> Legs; std::array<FWingBones, 2> Wings; std::vector<uint8_t> Part;      // Part: 0 trunk, 1 leg, 2 wing, 3 neck and head
-	int Root = 0, Hips = 0, Chest = 0, Head = 0, Jaw = -1; FVec Mouth, Saddle; float Stand = 4.7f, Long = 20.f;      // Stand: how high the flying point sits above the soles
+	struct FLeg { int Hip = -1, Knee = -1, Foot = -1; float Side = 1; bool bFore = false, bWing = false; std::vector<int> Toes; }; struct FWingBones { int Arm = -1, Fore = -1, Hand = -1; std::vector<int> Fingers, Tips; std::vector<float> Order, TipOrder; float Side = 1; };
+	std::vector<FBeastJoint> Joints; std::vector<FBeastClip> Clips; std::vector<FQuatf4> Turns; std::vector<FVec> Offsets;      // for every clip row, how each joint is turned against its parent and where it sits from it
+	std::vector<int> Tail, Neck, Spine; std::vector<FLeg> Legs; std::array<FWingBones, 2> Wings; std::vector<uint8_t> Part;      // Part: 0 trunk, 1 leg, 2 wing, 3 neck and head, 4 saddle and rider
+	int Root = 0, Hips = 0, Chest = 0, Head = 0, Jaw = -1; FVec Mouth, Saddle; float Stand = 4.7f, Long = 20.f; bool bWingWalk = false;      // Stand: how high the flying point sits above the soles. bWingWalk: its folded wings are its front feet
+private:
+	void MakeStand(); void Place(int Row, std::vector<FQuatf4>& Turn, std::vector<FVec>& At) const;
 };
 
 // what the body is asked to show this frame. Metres and seconds in the battle's axes
 struct FBeastWish
 {
-	FVec Pos, Vel; float Yaw = 0, Pitch = 0, Roll = 0, YawRate = 0, Flap = 0, FlapAmount = 0.5f;
+	FVec Pos, Vel; float Yaw = 0, Pitch = 0, Roll = 0, YawRate = 0, Flap = 0, FlapAmount = 0.5f;      // Flap: how far through a wingbeat, 0 to 2 pi, counted as FDragon::Flap is
 	float Ground = 0;                                    // 0 flying, 1 standing on its feet
 	float Reach = 0;                                     // legs stretched toward the ground before it is touched
 	float Fold = 0;                                      // wings folded away
 	float Fire = 0, Beat = 0, Coil = 0, Jaw = 0;         // Beat: hard wing strokes; Coil: -1 neck drawn back, 1 thrown forward; Jaw: 0 shut, 1 wide
 	float Thrash = 0, Limp = 0, Crouch = 0;              // Thrash: shaking what is in the jaws; Limp: hurt and hanging; Crouch: before a leap
 	FVec Look{0, 0, 1}; bool bGrip = false; FVec Grip; float GripPull = 0;      // Look: a direction. Grip: a point the mouth should be at, and how firmly
+	float Ridden = 0;                                    // 1 while the player looks out from its back: the wings then keep clear of the eye
 	std::function<float(float, float)> GroundAt;
 };
 struct FFootfall { FVec At; float Weight = 0; int Leg = 0; };
@@ -63,8 +67,8 @@ private:
 	struct FFoot { FVec At, From; float Swing = -1, Length = 0.4f, Rest = 0; };
 	void Blend(float Dt, const FBeastWish& W); void Forward(int From = 0); void Bend(int Joint, const FVec& Axis, float Angle); void Aim(int Joint, const FVec& Was, const FVec& Now, float Most = 9.f);
 	void Limbs(float Dt, const FBeastWish& W); void Walk(float Dt, const FBeastWish& W); void Trail(float Dt, const FBeastWish& W); void Seize(const FBeastWish& W, float Dt);
-	std::vector<FQuatf4> Local, Turn; std::vector<FVec> Place; std::vector<float> Out; FVec RootAt, MouthAt, SaddleAt, Shove, WasPos, WasVel, Pull;
+	std::vector<FQuatf4> Local, Turn; std::vector<FVec> Place, Offset; std::vector<float> Out; FVec MouthAt, SaddleAt, Shove, WasPos, WasVel, Pull;
 	std::vector<FFoot> Feet; std::vector<FVec> Bead, WasBead, TailRest, Home; std::vector<FQuatf4> HomeTurn; FVec GripAt; std::vector<float> Links; FSpring NeckYaw, NeckPitch, HeadYaw, HeadPitch, JawAt, Squat, Sway, Twist; std::vector<FSpring> LegSwing, LegSpread; FSpring Tip[2], Wrist[2], Lift[2];
-	float Clock = 0, Gait = 0, Stride = 0, HandWas[2] = {0, 0}, FlyRow = 0, FlyMix = 0, DiveMix = 0, FireMix = 0, Grab = 0, LastH = 0; bool bFresh = true;
+	float LegLong = 4, Clock = 0, Gait = 0, Stride = 0, HandWas[2] = {0, 0}, FlyRow = 0, FlyMix = 0, DiveMix = 0, FireMix = 0, Grab = 0, LastH = 0; bool bFresh = true;
 };
 }

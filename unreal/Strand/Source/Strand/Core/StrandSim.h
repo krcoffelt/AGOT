@@ -76,6 +76,7 @@ public:
 	void Telegraph(float Facing, float Range, float HalfAngle, int Combo, float UntilImpact);
 	FHits Arc(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push);
 	int Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer);
+	int Maul(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push, bool bByPlayer);      // a dragon's jaws, feet or body: strikes everyone it reaches
 	void Shoot(float FromX, float FromY, float FromZ, float VelX, float VelY, float VelZ, int BySide, float Damage, bool bMine);
 	int GiveOrder(EOrder Order, int ForSide, float AtX, float AtZ, float Radius = 110.f, float Seconds = 45.f);
 	void PlacePlayer(float AtX, float AtZ, int OnSide);

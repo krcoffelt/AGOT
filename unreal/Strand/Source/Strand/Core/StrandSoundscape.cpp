@@ -46,6 +46,7 @@ void FSoundscape::Update(float Dt, const FBattle& B, const FDragon& Pale, const 
 	{
 		WasPhase = B.Phase; WasAct = B.ActT; Passed.assign(FBattle::MaxArrows, 1); NextArrow = B.Arrows.Next; LastCount = B.Count;
 	}
+	for (const FCue& C : Asked) Add(C.Sound, C.At, C.Loud, C.Delay, C.bMine); Asked.clear();
 	const FDragon* const D[2] = {&Pale, &Rust};
 	if (Ears.bField) { Soldiers(B); Arrows(B, Dt); Events(B); Player(B); }
 	Dragons(D, Dt); Crowds(B, Dt); Shore(B, D, Dt); Music(B, Dt);

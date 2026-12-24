@@ -1,4 +1,5 @@
 #include "StrandFx.h"
+#include "StrandClaws.h"
 #include <algorithm>
 #include <cmath>
 #if __has_include("StrandGround.h")
@@ -103,6 +104,23 @@ void FFx::Splash(const FBattle& B, const FVec& At, const FVec& Way, float Force)
 	const float Wet = GroundWet(At.X, At.Z, B.Tide); const bool bSea = Afloat(B, At.X, At.Z, 0.04f); const float G = Surface(B, At.X, At.Z);
 	if (bSea || Wet > 0.35f) { FCard C; C.Look = bSea ? ELook::Water : ELook::Mud; C.Birth = Now; C.At = {At.X, G + 0.04f, At.Z}; C.Vel = Way * (Force * 0.8f) + FVec{0, Force * Roll(1.2f, 2.2f), 0} + Ball(Force * 0.3f); C.Drag = 0.7f; C.Lift = -9.8f; C.Life = Roll(0.35f, 0.6f) * std::sqrt(std::max(0.6f, Force)); C.Size0 = 0.16f * Force; C.Size1 = Roll(0.55f, 0.95f) * Force; C.Floor = G - 0.05f; C.Seed = Rand.Next(); C.Strength = bSea ? 0.75f : 0.95f; Add(C); }
 	else { FCard C; C.Look = ELook::Dust; C.Birth = Now; C.At = {At.X, G + 0.1f, At.Z}; C.Vel = Way * (Force * 0.4f) + FVec{0.3f, Force * 0.25f, 0}; C.Drag = 1.4f; C.Life = Roll(0.9f, 1.9f); C.Size0 = 0.3f * Force; C.Size1 = Roll(1.1f, 2.f) * Force; C.Seed = Rand.Next(); C.Strength = 0.16f; Add(C); }
+}
+void FFx::Claw(const FBattle& B, const FClawNote& Note, float Length)
+{
+	const float Big = Length / 30.f; auto Ring = [&](int N, float Power, float Wide)
+	{      // earth or water thrown out all round
+		const float Wet = GroundWet(Note.At.X, Note.At.Z, B.Tide); const bool bSea = Afloat(B, Note.At.X, Note.At.Z, 0.05f);
+		for (int I = 0; I < N; ++I) { const float A = (I + Rand.Next()) * 6.2832f / N; const FVec Way{std::sin(A), 0, std::cos(A)}; FCard C; C.Look = bSea ? ELook::Steam : ELook::Dust; C.Birth = Now; C.At = Note.At + Way * (Wide * Roll(0.3f, 1.f)); C.At.Y = Surface(B, C.At.X, C.At.Z) + 0.4f; C.Vel = Way * (Power * Roll(0.5f, 1.1f)) + FVec{0, Power * Roll(0.08f, 0.3f), 0}; C.Drag = 1.6f; C.Life = Roll(1.4f, 3.f); C.Size0 = 1.1f * Big; C.Size1 = Roll(4.f, 8.f) * Big; C.Seed = Rand.Next(); C.Strength = (bSea ? 0.4f : 0.55f - 0.35f * Wet) * std::min(1.f, 0.4f + Power / 14.f); Add(C); }
+		if (bSea || Wet > 0.3f) for (int I = 0; I < N / 2; ++I) { const float A = Roll(0.f, 6.2832f); Splash(B, Note.At + FVec{std::sin(A), 0, std::cos(A)} * Wide, {std::sin(A), 0, std::cos(A)}, Power * 0.22f); }
+	};
+	switch (Note.What)
+	{
+	case EClawEvent::Touchdown: Ring(26, 13.f * Note.Force + 5.f, 5.f * Big); break;
+	case EClawEvent::Leap: Ring(18, 13.f, 4.f * Big); break;
+	case EClawEvent::Step: Ring(3 + int(3.f * Note.Force), 2.5f + 3.f * Note.Force, 1.f * Big); break;
+	case EClawEvent::Bite: case EClawEvent::Pierced: for (int I = 0; I < 12; ++I) { FCard C; C.Look = ELook::Blood; C.Birth = Now; C.At = Note.At + Ball(0.5f); C.Vel = Ball(7.f) + FVec{0, 1.5f, 0}; C.Drag = 1.1f; C.Lift = -9.f; C.Life = Roll(0.6f, 1.2f); C.Size0 = Roll(0.3f, 0.6f); C.Size1 = Roll(1.2f, 2.6f); C.Floor = HeightAt(C.At.X, C.At.Z); C.Seed = Rand.Next(); C.Strength = 0.9f; Add(C); } break;
+	default: break;
+	}
 }
 void FFx::Guard(const FVec& At, const FVec& Facing) { Sparks(At, Facing * -1.f, 14, 5.f); }
 void FFx::Event(const FBattle& B, const FBattleEvent& E, const FVec& Eye)

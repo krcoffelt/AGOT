@@ -640,15 +640,19 @@ void AStrandHUD::Display(AStrandBattle& B)
 	DrawRect(Fade(Ink,.85f),Mid-3*U,CY-3*U,6*U,6*U);
 	DrawRect(Bone,Mid-1.6f*U,CY-1.6f*U,3.2f*U,3.2f*U);
 	if (B.Phase!=EStrandPhase::Playing) return;
-	if (S.Time<40.f && W>1650*U)
+	if ((S.Time<40.f || B.Grounded()) && W>1650*U)
 	{
 		Gradient(W-425*U,21*U,425*U,122*U,Fade(Ink,0),Fade(Ink,.73f));
 		auto Hint=[&](int I,const TCHAR* Keys,const TCHAR* Pad){ Text(bUsingPad ? Pad : Keys,W-42*U,(30+28*I)*U,Bone,20,1); };
 		if (Rider)
 		{
+			const bool Walking=B.Grounded();
 			Hint(0,TEXT("LMB   Dragonfire     RMB   Orbit"),TEXT("R2   Dragonfire     L2   Orbit"));
-			Hint(1,TEXT("W / S   Speed     Shift   Surge"),TEXT("Left stick   Speed     L3   Surge"));
-			Hint(2,TEXT("Scroll   Zoom"),TEXT("L1 / R1   Zoom while orbiting"));
+			Hint(1,Walking ? TEXT("WASD   Walk     Shift   Run") : TEXT("W / S   Speed     Shift   Surge"),
+				Walking ? TEXT("Left stick   Walk     L3   Run") : TEXT("Left stick   Speed     L3   Surge"));
+			if (B.CanBite()) Hint(2,Walking ? TEXT("E   Bite     F   Take off") : TEXT("E   Bite     F   Land"),
+				Walking ? TEXT("R1   Bite     Circle   Take off") : TEXT("R1   Bite     Circle   Land"));
+			else Hint(2,TEXT("Scroll   Zoom"),TEXT("L1 / R1   Zoom while orbiting"));
 		}
 		else
 		{
@@ -825,8 +829,8 @@ void AStrandHUD::PauseMenu(AStrandBattle& B)
 	Row(1,TEXT("Look"),TEXT("Right stick   /   Mouse"));
 	Row(2,Air ? TEXT("Dragonfire") : Archer ? TEXT("Hold to draw, release to shoot") : TEXT("Strike"),TEXT("R2   /   Left mouse"));
 	Row(3,Air ? TEXT("Orbit") : Archer ? TEXT("Aim") : TEXT("Guard or parry"),TEXT("L2   /   Right mouse"));
-	Row(4,Air ? TEXT("Surge") : TEXT("Run"),TEXT("L3   /   Shift"));
-	Row(5,Air ? TEXT("Zoom while orbiting") : TEXT("Dodge"),Air ? TEXT("L1 / R1   /   Wheel") : TEXT("Circle   /   Space"));
+	Row(4,Air ? TEXT("Surge, run on the ground") : TEXT("Run"),TEXT("L3   /   Shift"));
+	Row(5,Air ? TEXT("Bite     Land or take off") : TEXT("Dodge"),Air ? TEXT("R1     Circle   /   E     F") : TEXT("Circle   /   Space"));
 	if (Air)
 	{
 		if (B.IsMelee()) Row(6,TEXT("Change fighter"),TEXT("D-pad right   /   1–8"));
