@@ -39,12 +39,12 @@ public:
 	void Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer);
 	bool Scald(FDragon& Foe, float Dt) const;
 	void Harm(float Amount);
-	void Salute(const FVec& At) { Friend = At; bSalute = true; }      // its first flight crosses low over this spot, without fire, before it goes hunting
+	int FireKills = 0;    // confirmed casualties from this dragon, including AI passes
 	FVec Mouth() const;
 	int Side; FVec Pos, Vel, Aim, Hit; float Yaw = 0, Pitch = 0, Roll = 0, YawRate = 0, Speed = 30, Health = 100, MaxHealth = 100, Fuel = 1, Down = 0, Flap = 0, FlapAmount = 0.5f, Glow = 0; bool bBreathing = false, bScorching = false;
 private:
-	enum class EMode : uint8_t { Wait, Climb, Dive, Duel, Pass } Mode = EMode::Wait;
-	FVec Goal, Friend; bool bSalute = false; int Prey = -1; float Clock = 0, FireTick = 0; FRandom Rand;
+	enum class EMode : uint8_t { Wait, Climb, Dive, Duel } Mode = EMode::Wait;
+	FVec Goal; int Prey = -1; float Clock = 0, FireTick = 0; FRandom Rand;
 };
 
 class FFighter
@@ -56,12 +56,17 @@ public:
 	void Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon);
 	int Command(EOrder Order) { return Battle.GiveOrder(Order, Hero.Side, Pos.X, Pos.Z); }
 	bool IsDown() const { return Dead > 0.f; }
+	float RiposteTime() const { return Riposte; }
 	float Dodging() const { return Dodge > 0.f ? Dodge * 2.f : 0.f; }      // 1 at the start of a dodge, 0 at its end
-	const FHero& Hero; FVec Pos; float Yaw = 0, LookYaw = 0, LookPitch = -0.2f, Health = 100, Stamina = 1, Attack = 0, Draw = 0, Guard = 0, Dead = 0, Phase = 0, Amp = 0, Hurt = 0, Shake = 0, SinceHit = 9, Wait = 0, HitFrom = 0; int Falls = 0, Combo = 0;
+	const FHero& Hero; FVec Pos; float StrikeBrake=0, GuardRecoil=0; float Yaw = 0, LookYaw = 0, LookPitch = -0.2f, Health = 100, Stamina = 1, Attack = 0, Draw = 0, Guard = 0, Dead = 0, Phase = 0, Amp = 0, Hurt = 0, Shake = 0, SinceHit = 9, Wait = 0, HitFrom = 0; int Falls = 0, Combo = 0;
 	bool bLanded = false, bBlocked = false, bLoosed = false;      // things that happened this update, for sound and effects
+	FVec Velocity() const { return {VX,0,VZ}; }
 	FHits LastHits;
 private:
-	void Spawn(); EBlow Struck(float Damage); void Sync();
+	bool PendingGuard=false;
+	void Spawn(); EBlow Struck(float Damage, float Facing=-1.f); void Sync();
+	float Riposte=0.f, ParryRest=0.f, BufferedCut=0.f, BufferedDodge=0.f;
+	bool FreshGuard=false, Counter=false, HeldAttack=false;
 	FBattle& Battle; float VX = 0, VZ = 0, Dodge = 0, DodgeX = 0, DodgeZ = 0, Rest = 0, GuardFor = 0;
 };
 }

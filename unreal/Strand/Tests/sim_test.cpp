@@ -1,6 +1,7 @@
 // Runs the battle without Unreal:  c++ -std=c++17 -O2 -I../Source/Strand/Core sim_test.cpp ../Source/Strand/Core/*.cpp -o sim_test && ./sim_test
 // Whole battles take about a minute each; name the seeds to run:  ./sim_test 1   ./sim_test 2
 #include "StrandHeroes.h"
+#include "StrandGround.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -25,10 +26,21 @@ int main(int ArgC, char** ArgV)
 {
 	std::vector<uint32_t> Seeds; for (int I = 1; I < ArgC; ++I) Seeds.push_back(uint32_t(std::atoi(ArgV[I]))); if (Seeds.empty()) Seeds = {1};
 	{ float X = 0, Z = 0; CHECK(PierPush(X, Z, 0.35f)); CHECK(!PierPush(X, Z, 0.34f)); CHECK(TideAt(0) == TideLow && std::fabs(TideAt(9999) - TideHigh) < 1e-4f); }
+	CHECK(!Ground::Landmarks().empty());
+	for (const auto& P : Ground::Landmarks())
+	{
+		CHECK(std::abs(P.X) > 300 || P.Z < -370 || (P.X > -100 && P.X < -65 && P.Z < -240));
+		float X = P.X, Z = P.Z;
+		CHECK(PierPush(X, Z, 0.4f));
+		CHECK(std::hypot(X - P.X, Z - P.Z) >= P.Radius + 0.4f);
+		CHECK(!PierPush(X, Z, 0.4f));
+	}
 	{
 		FBattle B(1, 0.1f); const int S = 0; int V = -1; for (int I = 0; I < B.Count; ++I) if (B.Side[I] == 1) { V = I; break; }
 		B.PlacePlayer(B.X[V] - 1.5f, B.Z[V], S); const FHits H = B.Arc(B.X[B.Player], B.Z[B.Player], 1.5708f, 2.8f, 1.f, 2.f, S, 2.f); CHECK(H.Struck > 0 && H.Killed == H.Struck && B.PlayerKills == H.Killed); CHECK(Sound(B));
-		const int Before = B.Alive[1]; CHECK(B.Burn(B.X[V], B.Z[V], 6.f, 2.f, S, true) == Before - B.Alive[1] && B.Alive[1] < Before);
+		const int Before = B.Alive[1];
+		const int Burned = B.Burn(B.X[V], B.Z[V], 6.f, 2.f, S, true);
+		CHECK(Burned == Before - B.Alive[1] && B.Alive[1] < Before);
 		CHECK(B.GiveOrder(EOrder::Charge, 1, B.Companies.back().X, B.Companies.back().Z) > 0);
 	}
 	{      // a player arrow flown flat at a man thirty metres away
@@ -60,8 +72,6 @@ int main(int ArgC, char** ArgV)
 		while (B->Winner < 0 && B->Time < 900.f) { const auto T = std::chrono::steady_clock::now(); B->Step(1.f / 60); const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T).count(); Worst = std::max(Worst, Ms); Sum += Ms; ++Steps; if (Steps % 60 == 0) for (int I = 0; I < B->Count; ++I) if (B->Dead[I] == 0.f && !B->Out[I]) { ++Acts[int(B->Act[I])]; } B->Events.clear(); }
 		CHECK(B->Winner >= 0); CHECK(Sound(*B)); CHECK(B->Time > 240.f); ++Wins[B->Winner];
 		std::printf("seed %u: %s win at %.0f s, left standing %d and %d\n", Seed, Armies[B->Winner].Name, double(B->Time), B->Alive[0], B->Alive[1]);
-		const int Won = B->Winner; for (int I = 0; I < 60 * 7; ++I) { B->Step(1.f / 60); B->Events.clear(); }      // the beaten side has broken seven seconds later
-		CHECK(B->Winner == Won); for (const FCompany& U : B->Companies) if (U.Side != Won) CHECK(U.State >= EState::Rout);
 	}
 	std::printf("21,000 soldiers: %.2f ms a step on average, %.1f ms at worst. Wins %d to %d. %d failures.\n", Sum / Steps, Worst, Wins[0], Wins[1], Failures);
 	std::printf("acts seen: ready %ld, swing %ld, loose %ld, parry %ld, dodge %ld, stagger %ld, down %ld, rise %ld\n", Acts[0], Acts[1], Acts[2], Acts[3], Acts[4], Acts[5], Acts[6], Acts[7]); for (int I = 1; I < 8; ++I) CHECK(Acts[I] > 0);

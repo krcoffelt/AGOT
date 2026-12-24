@@ -1,6 +1,7 @@
 // Procedural skinned dragon: geometry, skeleton and procedural animation.
 // Local space: +Z forward (head), +Y up, +X is the dragon's left.
 import * as THREE from 'three';
+import { stroke, strokeAngle, recovery, trailTurn, foldWings } from './flightMotion.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { GeoBuilder, curve, lerp, clamp01, mixC, hexC } from './builder.js';
 import { scaleTextures, membraneTextures, registerMembraneMaterial } from './textures.js';
@@ -61,7 +62,7 @@ export class Dragon {
   constructor(def) {
     this.def = def;
     this.group = new THREE.Group();
-    this.phase = 0; this.t = 0;
+    this.phase = 0; this.t = 0; this.tailTurn = [];
     this.pose = { flap: 0, tuck: 0, brake: 0, landed: 0, mouth: 0, lookYaw: 0, lookPitch: 0, bank: 0, yawRate: 0, pitchRate: 0 };
     this._build();
   }
@@ -572,64 +573,75 @@ export class Dragon {
   update(dt, a) {
     const P = this.pose, b = this.bones;
     const k6 = 1 - Math.exp(-dt * 6), k3 = 1 - Math.exp(-dt * 3), k10 = 1 - Math.exp(-dt * 10);
-    P.flap += (a.flap - P.flap) * k6; P.tuck += (a.tuck - P.tuck) * k3; P.brake += (a.brake - P.brake) * k3;
+    P.flap += (a.flap - P.flap) * k6; P.brake += (a.brake - P.brake) * k3;
+    foldWings(P, a.tuck, dt);
     P.landed += (a.landed - P.landed) * (1 - Math.exp(-dt * 2.2)); P.mouth += (a.mouth - P.mouth) * k10;
     P.lookYaw += (a.lookYaw - P.lookYaw) * k3; P.lookPitch += (a.lookPitch - P.lookPitch) * k3;
     P.bank += (a.bank - P.bank) * k6; P.yawRate += (a.yawRate - P.yawRate) * k3; P.pitchRate += (a.pitchRate - P.pitchRate) * k3;
     this.t += dt;
-    this.phase += dt * a.rate * Math.PI * 2;
-    const t = this.t, ph = this.phase, sn = Math.sin(ph), cs = Math.cos(ph);
+    this.rateS = THREE.MathUtils.damp(this.rateS ?? a.rate, a.rate, 3, dt);
+    this.phase += dt * this.rateS * Math.PI * 2;
+    const t = this.t, ph = this.phase, phase = ph / (2 * Math.PI);
     const F = P.flap, T = P.tuck, Bk = P.brake, Ld = P.landed, fly = 1 - Ld;
-    const up = Math.max(0, cs);
+    const lift = stroke(phase), cs = -Math.sin(strokeAngle(phase));
+    const fore = stroke(phase - .065), hand = stroke(phase - .13);
+    const up = recovery(phase - .015), fold = recovery(phase - .062);
+    const drift = (1 - clamp01(F)) * (1 - .5 * T);
     const idle = Math.sin(t * 0.9) * 0.5 + Math.sin(t * 2.3 + 1.0) * 0.2;
 
     // ---- body
-    b.root.position.set(0, -0.5 * F * sn * fly + Ld * 0.07 * Math.sin(t * 1.15), 0);
+    b.root.position.set(0, -(.36 * F + .035 * drift) * stroke(phase - .17) * fly + Ld * 0.07 * Math.sin(t * 1.15), 0);
     b.root.rotation.set(0.045 * F * cs * fly - 0.32 * Ld - 0.1 * Bk * fly, 0, 0);
     b.chest.rotation.set(-0.03 * F * cs * fly + 0.02 * idle * Ld, 0, 0);
 
     // ---- wings
     for (const side of [1, -1]) {
       const w = side > 0 ? b.wing.L : b.wing.R;
-      const flut = 0.012 * Math.sin(t * 7.3 + side) * (1 - F) * fly;
-      let elev = 0.11 + F * 0.82 * sn + Bk * 0.28 + flut + side * P.bank * -0.05;
+      const flut = .025 * drift * stroke(phase + side * .03) * fly;
+      let elev = 0.11 + F * .72 * lift + Bk * 0.28 + flut + side * P.bank * -0.05;
       let sweep = 0.10 + F * 0.15 * cs + T * 0.78 - Bk * 0.24;
       let twist = 0.02 - F * 0.30 * cs - Bk * 0.45 + T * 0.04;
-      let foreZ = 0.05 + F * 0.38 * Math.sin(ph - 1.0), foreY = 0.08 + F * 0.44 * up + T * 0.5;
-      let handZ = 0.06 + F * 0.36 * Math.sin(ph - 1.7), handY = 0.10 + F * 0.5 * up + T * 0.8;
-      let tipZ = 0.08 + F * 0.32 * Math.sin(ph - 2.3) + flut * 3;
+      let foreZ = 0.05 + F * .42 * (fore - lift), foreY = 0.08 + F * 0.44 * up + T * 0.5;
+      let handZ = 0.06 + F * .38 * (hand - fore), handY = 0.10 + F * 0.5 * fold + T * 0.8;
       let fan = 1 - 0.55 * T - 0.28 * F * up;
       // folded on the ground
       elev = lerp(elev, 0.98 + 0.03 * idle, Ld); sweep = lerp(sweep, 1.28, Ld); twist = lerp(twist, -0.1, Ld);
       foreZ = lerp(foreZ, 0.0, Ld); foreY = lerp(foreY, -2.42, Ld);
       handZ = lerp(handZ, 0.0, Ld); handY = lerp(handY, 2.55, Ld);
-      tipZ = lerp(tipZ, 0.02, Ld); fan = lerp(fan, 0.16, Ld);
+      fan = lerp(fan, 0.16, Ld);
       w.hum.rotation.set(twist, side * sweep, side * elev, 'ZYX');
       w.fore.rotation.set(0, side * foreY, side * foreZ, 'ZYX');
-      w.hand.rotation.set(0, side * handY, side * handZ, 'ZYX');
+      w.hand.rotation.set(-.15 * F * fly * Math.sin(strokeAngle(phase - .085)), side * handY, side * handZ, 'ZYX');
       const fw = [1, 0.8, 0.55, 0.3];
       for (let k = 0; k < 4; k++) {
         const close = -(this.fingerAngles[k]) * (1 - fan);
-        w.fingers[k][0].rotation.set(0, side * close, side * tipZ * fw[k], 'ZYX');
-        w.fingers[k][1].rotation.set(0, side * close * 0.15, side * tipZ * 0.7 * fw[k], 'ZYX');
+        const distal = stroke(phase - .18 - .01 * k);
+        const tip = stroke(phase - .23 - .01 * k);
+        const base = lerp(.08 + flut, .02, Ld);
+        const bend = (.35 * F + .06 * drift) * fly;
+        w.fingers[k][0].rotation.set(0, side * close, side * (base + bend * (distal - hand)) * fw[k], 'ZYX');
+        w.fingers[k][1].rotation.set(0, side * close * .15, side * (.7 * base + bend * (tip - distal)) * fw[k], 'ZYX');
       }
     }
 
     // ---- legs
     for (const side of [1, -1]) {
       const l = side > 0 ? b.leg.L : b.leg.R;
-      const trail = 0.05 * Math.sin(ph - 0.6) * F;
-      l.thigh.rotation.set(lerp(0.32, 1.78 + trail, fly), 0, side * lerp(0.06, -0.16, fly));
-      l.shin.rotation.set(lerp(0.0, -0.55, fly), 0, 0);
-      l.foot.rotation.set(lerp(0.0, 1.5, fly), 0, 0);
+      const trail = .078*Math.sin(ph-.6+side*.11)*F;
+      const extend = Bk*Bk*(3-2*Bk);
+      const flex = .096*F*Math.sin(ph-1.38)-.08*side*P.bank;
+      l.thigh.rotation.set(lerp(.32,1.78+trail-1.12*extend,fly),0,side*lerp(.06,-.16+.18*extend,fly));
+      l.shin.rotation.set(lerp(0,-.55+flex+.29*extend,fly),0,side*.048*fly*Bk);
+      l.foot.rotation.set(lerp(0,1.5+.12*F*Math.sin(ph-2.1)-1.32*extend,fly),side*.07*fly*Bk,0);
     }
 
     // ---- tail: trailing, swaying, reacting to turns
     for (let i = 0; i < TAIL_N; i++) {
       const f = i / (TAIL_N - 1);
       const sway = Math.sin(t * 1.25 - i * 0.55) * (0.035 + 0.03 * f) * fly + Math.sin(t * 0.6 - i * 0.4) * 0.04 * Ld;
-      const yaw = sway + P.yawRate * (0.10 + 0.10 * f) + P.bank * 0.02;
-      const pit = P.pitchRate * (0.06 + 0.07 * f) + Math.sin(ph - 0.9 - i * 0.35) * 0.035 * F * fly + lerp(0.01, i < 3 ? -0.11 : 0.045, Ld);
+      const trail = trailTurn(this.tailTurn, i, dt, P);
+      const yaw = sway + trail.yawRate * (0.10 + 0.10 * f) + P.bank * 0.02;
+      const pit = trail.pitchRate * (0.06 + 0.07 * f) + Math.sin(ph - 0.9 - i * 0.35) * 0.035 * F * fly + lerp(0.01, i < 3 ? -0.11 : 0.045, Ld);
       b.tail[i].rotation.set(pit, yaw, 0);
     }
     b.hip.rotation.set(-0.02 * F * cs * fly, 0, 0);

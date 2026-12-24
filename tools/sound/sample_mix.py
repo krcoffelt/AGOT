@@ -41,19 +41,19 @@ def scene():
     for k in range(34): one('bow', 17.6 + abs(r.normal(0, 0.16)), r.uniform(0.15, 0.4), r.uniform(-0.9, -0.2), r.uniform(5, 50))      # a volley out, and one back
     for k in range(12): one('arrow_by', 20 + r.uniform(0, 1.1), r.uniform(0.3, 0.8), r.uniform(-1, 1)); one(('arrow_sand', 'arrow_wood')[k % 3 == 0], 20.2 + r.uniform(0, 1.3), r.uniform(0.4, 0.9), r.uniform(-1, 1), r.uniform(0, 14))
     t = 23.0
-    while t < 28.6: one('step_mud' if t < 26 else 'step_water', t, 0.7, 0.12 * (-1) ** int(t * 4)); one('mail', t, 0.16); t += 0.31      # your own run
+    while t < 28.6: one('step_mud' if t < 26 else 'step_water', t, 0.55, 0.12 * (-1) ** int(t * 4)); one('mail', t, 0.16); t += 0.31      # your own run
     for at, what, g in ((29, 'swing', .5), (29.25, 'shield', 1), (30.3, 'swing', .5), (30.55, 'clash', .8), (31.2, 'clash', .6), (32, 'swing_heavy', .6), (32.3, 'armor', 1), (32.8, 'fall', .8), (34.1, 'clash_heavy', .9), (34.8, 'swing', .5), (35.05, 'flesh', .9), (35.6, 'fall', .8), (37, 'shield', 1), (37.5, 'shield', .8), (38.1, 'swing_heavy', .6), (38.4, 'clash_heavy', .9),
-                        (40, 'clash', .7), (40.5, 'clash', .7), (41.1, 'armor', 1), (41.7, 'fall', .8), (43.6, 'swing', .5), (43.85, 'shield', 1), (45, 'clash', .7), (45.6, 'swing_heavy', .6), (45.9, 'flesh', 1), (46.4, 'fall', .8), (66, 'clash', .6), (67.2, 'shield', .8), (68.5, 'clash_heavy', .8)): one(what, at, g * 0.8, r.uniform(-0.3, 0.3)); one('cry' if what == 'flesh' else 'grunt', at + 0.08, 0.4 if what in ('flesh', 'swing_heavy', 'armor') else 0, r.uniform(-0.4, 0.4), 3)
+                        (40, 'clash', .7), (40.5, 'clash', .7), (41.1, 'armor', 1), (41.7, 'fall', .8), (43.6, 'swing', .5), (43.85, 'shield', 1), (45, 'clash', .7), (45.6, 'swing_heavy', .6), (45.9, 'flesh', 1), (46.4, 'fall', .8), (66, 'clash', .6), (67.2, 'shield', .8), (68.5, 'clash_heavy', .8)): one(what, at, g * 0.8, r.uniform(-0.3, 0.3))
     one('roar_rust', 49, 3.0, -0.8, 240)      # Old Furrow comes in from the left and burns past
     for k in range(12): at = 51 + k * 0.82; p = (at - 55.4) / 4.4; one('flap_rust', at, 1.0 / (0.55 + 1.6 * abs(p)) * 0.7, float(np.clip(p, -0.9, 0.9)), abs(p) * 70)
     one('firestart_rust', 54.6, 1.0, -0.4); bed('breath_rust', [(0, 0), (54.7, 0), (55.1, 0.75), (57.6, 0.6), (58.4, 0), (84, 0)], pan=0.1); bed('burning', [(0, 0), (55.5, 0), (57, 0.8), (72, 0.5), (84, 0.25)], pan=0.3); one('roar_rust', 58.8, 0.85, 0.6, 20); one('roar_pale', 63.2, 2.6, -0.6, 200)
-    for k in range(14): one(('cry', 'shout')[k % 2], 55.4 + r.exponential(1.0), r.uniform(0.2, 0.5), r.uniform(-0.8, 0.8), r.uniform(5, 40))
+    for k in range(14): one('shout', 55.4 + r.exponential(1.0), r.uniform(0.2, 0.5), r.uniform(-0.8, 0.8), r.uniform(5, 40))
     one('horn_wardens', 72.5, 2.2, -0.4, 150)
     bed('music_calm', [(0, 0), (4, 0.75), (22, 0.7), (28, 0.35), (70, 0.35), (78, 0.7), (84, 0)], 'music'); bed('music_battle', [(0, 0), (17, 0), (24, 0.8), (70, 0.8), (77, 0), (84, 0)], 'music'); bed('music_peak', [(0, 0), (44, 0), (50, 0.85), (68, 0.85), (75, 0), (84, 0)], 'music')
 
 
 if __name__ == '__main__':
-    scene(); out = mix['world'] * 0.54 + mix['music'] * 0.72; env = np.abs(out).max(1); block = 480; peak = np.maximum.reduceat(env, np.arange(0, len(env), block)); peak = np.maximum.reduce([np.roll(peak, k) for k in range(-3, 4)])      # a look-ahead limiter
+    scene(); out = mix['world'] * 0.62 + mix['music'] * 0.62; env = np.abs(out).max(1); block = 480; peak = np.maximum.reduceat(env, np.arange(0, len(env), block)); peak = np.maximum.reduce([np.roll(peak, k) for k in range(-3, 4)])      # a look-ahead limiter
     g = np.minimum(1, 0.8 / np.maximum(peak, 1e-6)); hold = g.copy()
     for i in range(1, len(g)): hold[i] = min(g[i], hold[i - 1] + (1 - hold[i - 1]) * 0.05)
     g = np.interp(np.arange(len(out)), np.arange(len(g)) * block, hold)[:, None]; out = out * g; out[-SR * 3:] *= np.linspace(1, 0, SR * 3)[:, None]

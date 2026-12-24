@@ -1,233 +1,591 @@
 #include "StrandField.h"
-#include "Components/BoxComponent.h"
-#include "Components/DirectionalLightComponent.h"
-#include "Components/ExponentialHeightFogComponent.h"
-#include "Components/InstancedStaticMeshComponent.h"
-#include "Components/PointLightComponent.h"
-#include "Components/PostProcessComponent.h"
-#include "Components/SkyLightComponent.h"
-#include "Components/StaticMeshComponent.h"
+#include "StrandRanges.h"
 #include "Core/StrandGround.h"
+#include "Core/StrandSim.h"
+#include "StrandAssets.h"
+#include "StrandMeadow.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
-#include "Materials/MaterialInstanceDynamic.h"
-#include "Misc/CommandLine.h"
-#include "Misc/Parse.h"
-#include "StrandAssets.h"
+#include "Materials/MaterialInterface.h"
+#include "StaticMeshResources.h"
 
+namespace StrandField
+{
 using namespace Strand;
-
-DEFINE_LOG_CATEGORY_STATIC(LogStrandField, Log, All);
+using Ground::EKind;
+using Meadow::EStand;
 
 namespace
 {
-// The painted sky's sun stands here, so the light must come from here too. See tools/battlefield/sky.cpp
-const FRotator SunTurn(-9.5f, -118.f, 0.f);
-constexpr float Bare = 0.45f;      // how much of the trampled middle has to be under a thing before grass gives up
-float Turns(float YawRadians) { return -FMath::RadiansToDegrees(YawRadians); }      // battle heading to Unreal yaw
+struct FForm
+{
+	const TCHAR* File;
+	const TCHAR* Surface;
+	float Range, Mid, Far;
+	bool Shadow;
+	int Levels = 3;
+};
+
+// Metres to cull, then projected diameters for each LOD transition.
+constexpr FForm Forms[] = {
+	{TEXT("pine"), TEXT("M_FieldPine"), 1450, .18f, .054f, true},
+	{TEXT("lean"), TEXT("M_FieldPine"), 1450, .18f, .054f, true},
+	{TEXT("snag"), TEXT("M_FieldPine"), 950, .16f, .04f, true},
+	{TEXT("tor"), TEXT("M_FieldSlate"), 950, .061f, .019f, true},
+	{TEXT("slab"), TEXT("M_FieldSlate"), 740, .055f, .019f, true},
+	{TEXT("shingle"), TEXT("M_FieldSlate"), 57, .28f, .092f, false},
+	{TEXT("marram"), TEXT("M_FieldMarram"), 105, .11f, .042f, false},
+	{TEXT("gorse"), TEXT("M_FieldGorse"), 240, .12f, .038f, true},
+	{TEXT("sward"), TEXT("M_FieldMarram"), 268, .21f, .083f, false},
+	{TEXT("heather"), TEXT("M_FieldHeather"), 290, .16f, .059f, false},
+	{TEXT("fern"), TEXT("M_FieldFern"), 42, .088f, 0, true, 2},
+	{TEXT("bramble"), TEXT("M_FieldBramble"), 63, 0, 0, true, 1},
+	{TEXT("fescue"), TEXT("M_FieldMarram"), 47, .17f, .092f, false},
+	{TEXT("oats"), TEXT("M_FieldMarram"), 68, .15f, .066f, false},
+	{TEXT("daisies"), TEXT("M_FieldMarram"), 44, .18f, .083f, false},
+};
+static_assert(UE_ARRAY_COUNT(Forms) == int(EKind::Count) + int(EStand::Count));
+
+float RoadDistance(float X, float Z)
+{
+	// The road fans out into the pasture beyond the armies.
+	return FMath::Abs(Z-Ground::CartTrack(X)) + 6.f*FMath::SmoothStep(380.f,430.f,FMath::Abs(X));
 }
 
-template <typename T> T* FStrandField::Make() { T* C = NewObject<T>(Owner); C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(Owner->GetRootComponent()); return C; }
-
-UStaticMesh* FStrandField::Piece(const FString& Name)
+// The three piers beside the foot crossing share a single instanced mesh.
+// Model the joints and worn arrises in relief so grazing light catches them.
+// All dimensions are in the same space as the piers in battlekit/props.py.
+void BridgeStone(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 {
-	UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Strand/Field/SM_%s.SM_%s"), *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
-	if (!M) UE_LOG(LogStrandField, Error, TEXT("SM_%s is missing. Open the project in the editor once, or type Strand.BuildField in its console."), *Name);
-	return M;
-}
-FTransform FStrandField::On(float X, float Z, float Heading, float Size, float Sink, bool bLean) const
-{
-	FQuat Q(FRotator(0.f, Turns(Heading), 0.f));
-	if (bLean) { const float E = 0.6f; const FVector N = FVector(HeightAt(X - E, Z) - HeightAt(X + E, Z), HeightAt(X, Z - E) - HeightAt(X, Z + E), 2.f * E).GetSafeNormal(); Q = FQuat::FindBetweenNormals(FVector::UpVector, N) * Q; }
-	return FTransform(Q, ToUnreal(X, HeightAt(X, Z) - Sink, Z), FVector(Size));
-}
-void FStrandField::Many(const TCHAR* Name, const TArray<FTransform>& Where, float Far, bool bShadow, float Sway)
-{
-	UStaticMesh* Mesh = Where.Num() ? Piece(Name) : nullptr; if (!Mesh) return;
-	UInstancedStaticMeshComponent* C = Make<UInstancedStaticMeshComponent>(); C->SetStaticMesh(Mesh); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(bShadow); C->SetCanEverAffectNavigation(false); C->SetGenerateOverlapEvents(false);
-	if (Far > 0.f) { C->SetCullDistances(int32(Far * 70.f), int32(Far * 100.f)); C->SetAffectDistanceFieldLighting(false); }
-	C->SetWorldPositionOffsetDisableDistance(FMath::Max(1, int32(Sway * 100.f))); C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;      // swaying grass must not redraw every shadow
-	C->AddInstances(Where, false, true); C->RegisterComponent();
-}
-
-void FStrandField::Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& InKeep)
-{
-	Owner = InOwner; Keep = &InKeep; const double Start = FPlatformTime::Seconds();
-	Light(); Ground(); Bridge(); Things(); Wreckage(); Growth(); Burn(); Frame(TideLow, FVector::ZeroVector, 0.f);
-	UE_LOG(LogStrandField, Display, TEXT("The field took %.2f s to set out"), FPlatformTime::Seconds() - Start);
-}
-void FStrandField::Frame(float Tide, const FVector& Eye, float Now)
-{
-	if (FMath::Abs(Tide - LastTide) >= 0.0005f) { LastTide = Tide; for (UMaterialInstanceDynamic* M : Tidal) M->SetScalarParameterValue(TEXT("Tide"), Tide); }
-	for (FSheet& S : Sheets)
+	TArray<TArray<FStrandVertex>> Vertices;
+	TArray<TArray<uint32>> Triangles;
+	auto& V = Vertices.AddDefaulted_GetRef();
+	auto& I = Triangles.AddDefaulted_GetRef();
+	FRandomStream R(4676);
+	const FVector3f Up(0,1,0);
+	// Unequal beds, shared by all the faces meeting at a corner.
+	float Beds[15] = {1.09f};
+	for (int K=1; K<=14; ++K)
+		Beds[K]=1.09f+K*.39f+(K==14 ? 0.f : R.FRandRange(-.059f,.059f));
+	auto Course = [&](FVector3f Base, FVector3f Normal, float Length, int Row)
 	{
-		const FVector To = (Eye - S.Foot).GetSafeNormal2D(); if (To.IsNearlyZero()) continue;
-		const FVector Right(To.Y, -To.X, 0.f); if (S.bLeans && FMath::Abs(Right.X) > 0.2f) S.bMirror = Right.X < 0.f;      // the wind blows towards +x, whichever side it is seen from
-		const float Side = S.bMirror ? -1.f : 1.f, Off = (0.5f - S.FootAt) * S.Wide * Side; const FQuat Turn = FRotationMatrix::MakeFromXY(Right, FVector::DownVector).ToQuat();
-		S.Plane->SetWorldTransform(FTransform(Turn, S.Foot + Right * (Off * 100.f) + FVector(0, 0, S.Tall * 50.f), FVector(S.Wide * Side, S.Tall, 1.f)));
-	}
-	for (const FGlow& G : Glows) G.Lamp->SetIntensity(G.Strength * (0.8f + 0.2f * FMath::PerlinNoise1D(Now * 5.f + G.Seed)));
-}
-bool FStrandField::View(FVector& Eye, FVector& Look, float& Fov) const
-{
-	static const int32 Which = [] { int32 N = 0; FParse::Value(FCommandLine::Get(), TEXT("StrandView="), N); return N; }();
-	// where the camera stands, how far above the ground, and what it looks at: metres in battle axes
-	struct FSpot { float X, Z, Up, ToX, ToY, ToZ, Fov; }; static const FSpot Spots[5] = {{66, 236, 2.f, -10, 7, 60, 68}, {-92, -286, 2.2f, -38, 12, -170, 66}, {-19, 44, 1.7f, 4, 6, 110, 74}, {-190, 60, 24.f, 20, 2, 60, 62}, {-34, -128, 1.8f, 6, 8, 20, 68}};
-	if (Which < 1 || Which > 5) return false; const FSpot& S = Spots[Which - 1];
-	Eye = ToUnreal(S.X, HeightAt(S.X, S.Z) + S.Up, S.Z); Look = (ToUnreal(S.ToX, S.ToY, S.ToZ) - Eye).GetSafeNormal(); Fov = S.Fov; return true;
-}
-
-// ---------------------------------------------------------------- sky, light and air
-void FStrandField::Light()
-{
-	// a low sun under a storm: warm from the sea, cold from everywhere else
-	UDirectionalLightComponent* Sun = Make<UDirectionalLightComponent>(); Sun->SetWorldRotation(SunTurn); Sun->SetIntensity(9.f); Sun->SetLightColor(FLinearColor(1.f, 0.73f, 0.47f)); Sun->SetLightSourceAngle(1.2f); Sun->SetEnableLightShaftBloom(true); Sun->SetBloomScale(0.12f); Sun->SetVolumetricScatteringIntensity(1.6f); Sun->RegisterComponent();
-	if (UStaticMesh* Ball = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")))
-	{
-		UStaticMeshComponent* Dome = Make<UStaticMeshComponent>(); Dome->SetStaticMesh(Ball); Dome->SetMaterial(0, StrandAssets::Material(TEXT("M_FieldSky"))); Dome->SetWorldScale3D(FVector(60000.f)); Dome->SetCollisionEnabled(ECollisionEnabled::NoCollision); Dome->SetCastShadow(false); Dome->SetAffectDistanceFieldLighting(false); Dome->SetAffectDynamicIndirectLighting(false); Dome->RegisterComponent();
-	}
-	USkyLightComponent* Sky = Make<USkyLightComponent>(); Sky->bRealTimeCapture = true; Sky->SetIntensity(1.15f); Sky->RegisterComponent();
-	UExponentialHeightFogComponent* Fog = Make<UExponentialHeightFogComponent>(); Fog->SetWorldLocation(ToUnreal(0, 1.f, 0));
-	Fog->SetFogDensity(0.011f); Fog->SetFogHeightFalloff(0.09f); Fog->SetSecondFogDensity(0.0035f); Fog->SetSecondFogHeightFalloff(0.012f); Fog->SetFogMaxOpacity(0.94f);
-	Fog->SetFogInscatteringColor(FLinearColor(0.17f, 0.21f, 0.26f)); Fog->SetDirectionalInscatteringColor(FLinearColor(1.5f, 0.86f, 0.42f)); Fog->SetDirectionalInscatteringExponent(7.f); Fog->SetDirectionalInscatteringStartDistance(6000.f);
-	Fog->SetVolumetricFog(true); Fog->SetVolumetricFogScatteringDistribution(0.55f); Fog->SetVolumetricFogExtinctionScale(1.5f); Fog->SetVolumetricFogDistance(14000.f); Fog->RegisterComponent();
-
-	UPostProcessComponent* Post = Make<UPostProcessComponent>(); Post->bUnbound = true; FPostProcessSettings& P = Post->Settings;
-	P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.55f; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = 0.42f; P.bOverride_FilmGrainIntensity = true; P.FilmGrainIntensity = 0.1f; P.bOverride_MotionBlurAmount = true; P.MotionBlurAmount = 0.25f;
-	P.bOverride_AutoExposureMinBrightness = true; P.AutoExposureMinBrightness = -1.f; P.bOverride_AutoExposureMaxBrightness = true; P.AutoExposureMaxBrightness = 3.f; P.bOverride_AutoExposureBias = true; P.AutoExposureBias = 0.25f;      // in EV100, to suit a sun of 9 lux
-	P.bOverride_AmbientOcclusionIntensity = true; P.AmbientOcclusionIntensity = 0.55f; P.bOverride_ColorContrastShadows = true; P.ColorContrastShadows = FVector4(1.f, 1.f, 1.f, 1.06f); P.bOverride_ColorSaturation = true; P.ColorSaturation = FVector4(1.f, 1.f, 1.f, 0.94f);
-	P.bOverride_ColorGainShadows = true; P.ColorGainShadows = FVector4(0.95f, 1.f, 1.07f, 1.f); P.bOverride_ColorGainHighlights = true; P.ColorGainHighlights = FVector4(1.05f, 1.f, 0.94f, 1.f); Post->RegisterComponent();
-}
-
-// ---------------------------------------------------------------- the land and the sea
-void FStrandField::Ground()
-{
-	auto Tide = [this](const TCHAR* Name) { UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(Name), Owner); Keep->Add(M); Tidal.Add(M); return M; };
-	auto Place = [this](UStaticMesh* Mesh, UMaterialInterface* Material) { UStaticMeshComponent* C = Make<UStaticMeshComponent>(); C->SetStaticMesh(Mesh); if (Material) C->SetMaterial(0, Material); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); return C; };
-	UMaterialInterface* Land = Tide(TEXT("M_FieldGround"));
-	for (int32 J = 0; J < 8; ++J) for (int32 I = 0; I < 12; ++I) if (UStaticMesh* M = Piece(FString::Printf(TEXT("Ground_%d_%d"), I, J))) Place(M, Land)->RegisterComponent();
-	if (UStaticMesh* M = Piece(TEXT("GroundFar"))) Place(M, Land)->RegisterComponent();
-	if (UStaticMesh* M = Piece(TEXT("Sea"))) { UStaticMeshComponent* C = Place(M, Tide(TEXT("M_FieldWater"))); C->SetCastShadow(false); C->SetAffectDistanceFieldLighting(false); C->SetBoundsScale(1.1f); C->RegisterComponent(); }
-	// what falling bodies land on
-	for (int32 J = 0; J < 4; ++J) for (int32 I = 0; I < 5; ++I) if (UStaticMesh* M = Piece(FString::Printf(TEXT("GroundSolid_%d_%d"), I, J)))
-	{
-		UStaticMeshComponent* C = Place(M, nullptr); C->SetHiddenInGame(true); C->SetCastShadow(false); C->SetAffectDistanceFieldLighting(false); C->SetAffectDynamicIndirectLighting(false); C->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); C->SetCollisionObjectType(ECC_WorldStatic); C->SetCollisionResponseToAllChannels(ECR_Block); C->RegisterComponent();
-	}
-}
-
-// ---------------------------------------------------------------- the sea-bridge: a pier every 24 m, with a span between two whole piers unless it has fallen
-void FStrandField::Bridge()
-{
-	const TSet<int32> Fallen = {-8, -7, -1, 0, 8, 9, 10, 15, 19, 20, 22}; FRandomStream R(5); const int32 K0 = FMath::CeilToInt(BridgeZ0 / BridgeStep), K1 = FMath::FloorToInt(BridgeZ1 / BridgeStep);
-	TArray<FTransform> Pier, PierBroken, Span, SpanBroken, Rubble[2];
-	auto Turned = [](float X, float Y, float Z, float Heading) { return FTransform(FRotator(0.f, Turns(Heading), 0.f), ToUnreal(X, Y, Z)); };
-	for (int32 K = K0; K <= K1; ++K)
-	{
-		const float Z = K * BridgeStep; const bool bNext = K < K1 && !Fallen.Contains(K), bLast = K > K0 && !Fallen.Contains(K - 1), bFlip = R.FRand() < 0.5f;
-		(bNext || bLast ? Pier : PierBroken).Add(Turned(0, 0, Z, bFlip ? UE_PI : 0.f)); if (K == K1) continue;
-		if (bNext) { Span.Add(Turned(0, 0, Z + 12.f, bFlip ? UE_PI : 0.f)); continue; }
-		if (bLast) SpanBroken.Add(Turned(0, 0, Z + 12.f, 0.f)); else if (K + 1 < K1 && !Fallen.Contains(K + 1) && R.FRand() < 0.6f) SpanBroken.Add(Turned(0, 0, Z + 12.f, UE_PI));
-		for (int32 Q = 0; Q < 2; ++Q) { const float X = R.FRandRange(-3.f, 3.f), RZ = Z + 7.5f + Q * 8.5f; Rubble[Q].Add(On(X, RZ, R.FRand() * UE_TWO_PI, R.FRandRange(0.85f, 1.2f), 0.25f)); }
-	}
-	Many(TEXT("pier"), Pier); Many(TEXT("pier_broken"), PierBroken); Many(TEXT("span"), Span); Many(TEXT("span_broken"), SpanBroken); Many(TEXT("rubble_a"), Rubble[0]); Many(TEXT("rubble_b"), Rubble[1]);
-}
-
-// ---------------------------------------------------------------- everything men walk around, and rock beyond the fight
-void FStrandField::Things()
-{
-	FRandomStream R(11); TArray<FTransform> Tower, Wall, WreckLong, WreckRibs, Rock[4], Cobble[6], Engine, Wagon, Stakes; int32 Carts = 0;
-	for (const FSolid& S : Solids())
-	{
-		const FTransform T = On(S.X, S.Z, S.Yaw);
-		switch (S.Kind)
+		const FVector3f Across(Normal.Z,0,-Normal.X);
+		const float Bottom = Beds[Row];
+		const bool Binding = Row == 4 || Row == 12;
+		float Left = -.5f*Length;
+		while (Left < .5f*Length)
 		{
-		case ESolid::Tower: Tower.Add(T); break;
-		case ESolid::Wall: Wall.Add(T); break;
-		case ESolid::WreckLong: WreckLong.Add(T); Fires.Add({T.GetLocation() + FVector(0, 0, 20), 3.4f, 45.f, true}); break;
-		case ESolid::WreckRibs: WreckRibs.Add(T); break;
-		case ESolid::Rock: Rock[R.RandHelper(4)].Add(On(S.X, S.Z, S.Yaw, S.Size * 1.15f, S.Size * 0.12f)); break;
-		case ESolid::Engine: Engine.Add(T); break;
-		case ESolid::Wagon: Wagon.Add(On(S.X, S.Z, S.Yaw, 1.f, 0.05f, true)); if (++Carts % 2) Fires.Add({T.GetLocation() + FVector(0, 0, 70), 2.4f, 18.f, false}); break;
-		case ESolid::Stakes: Stakes.Add(On(S.X, S.Z, S.X > 0 ? 0.f : UE_PI, 1.f, 0.1f)); break;
+			float Right = Left+R.FRandRange(.57f,Binding ? 1.42f : 1.08f);
+			if (Right > .5f*Length-.44f) Right=.5f*Length;
+			const float W=(Right-Left)*.5f, H=(Beds[Row+1]-Bottom)*.5f;
+			const FVector3f Centre=Base+Across*(Left+W)+Up*(Bottom+H);
+			Left=Right;
+			const float Relief=R.FRandRange(.039f,.074f)+(Binding ? .044f : 0.f);
+			const float Value=R.FRandRange(.64f,1.f);
+			const float Weather=R.FRandRange(.0f,.26f);
+			const FVector2f Shift(R.FRand(),R.FRand());
+			auto Point = [&](float U, float Y, float D, FVector3f N, float Light)
+			{
+				FStrandVertex Q{};
+				Q.P=Centre+Across*U+Up*Y+Normal*D;
+				Q.N=N.GetSafeNormal();
+				Q.UV=Shift+FVector2f(U,-Y)*.51f;
+				Q.Joint.Y=Light;
+				Q.Joint.Z=Shift.X;
+				Q.Joint.W=Shift.Y;
+				const float Stain=FMath::PerlinNoise2D(FVector2D(Q.P.X*1.73f+Q.P.Z, Q.P.Y*.76f));
+				const float Damp=1.f-FMath::SmoothStep(1.1f,3.8f,Q.P.Y+.9f*Stain);
+				Q.Joint.X=FMath::Clamp(Weather+.21f*Stain+Damp*.62f,0.f,.83f);
+				Q.Shade=Value*Light*(1.f-.23f*Damp);
+				V.Add(Q);
+			};
+			const uint32 First=V.Num();
+			Point(0,0,Relief+.006f,Normal,1.f);
+			// Subdivide each long edge to break up its silhouette. The
+			// mortar bed stays continuous even where a large chip is missing.
+			constexpr float DU[]={-1,-.76f,-.28f,.33f,.79f,1,1,1,1,.76f,.26f,-.29f,-.77f,-1,-1,-1};
+			constexpr float DY[]={-1,-1,-1,-1,-1,-1,-.5f,.43f,1,1,1,1,1,1,.54f,-.47f};
+			constexpr uint32 Count=UE_ARRAY_COUNT(DU);
+			for (uint32 K=0; K<Count; ++K)
+			{
+				const float A=DU[K], B=DY[K];
+				const float U=A*W, Y=B*H;
+				const float XEdge=FMath::Abs(A)==1.f ? A : 0.f;
+				const float YEdge=FMath::Abs(B)==1.f ? B : 0.f;
+				const FVector3f Edge=Across*XEdge+Up*YEdge;
+				const float Chip=R.FRandRange(.009f,.038f)+(R.FRand()<.14f ? .043f : 0.f);
+				const float D=Relief+R.FRandRange(-.009f,.009f);
+				const float Gap=R.FRandRange(.005f,.013f);
+				Point(U,Y,.019f,Normal,.52f);
+				Point(U-XEdge*Gap,Y-YEdge*Gap,D-.017f,Edge+Normal*.66f,.76f);
+				Point(U-A*(Gap+Chip),Y-B*(Gap+Chip),D,Normal+.17f*Edge,.98f);
+			}
+			for (uint32 K=0; K<Count; ++K)
+			{
+				const uint32 A=First+1+K*3, B=First+1+((K+1)%Count)*3;
+				I.Append({A,B,A+1, B,B+1,A+1, A+1,B+1,A+2, B+1,B+2,A+2, First,A+2,B+2});
+			}
 		}
-		UBoxComponent* Box = Make<UBoxComponent>(); Box->SetBoxExtent(FVector(S.HalfX, S.HalfZ, S.Kind == ESolid::Tower ? 9.f : S.Kind == ESolid::Rock ? S.Size * 0.8f : 1.1f) * 100.f); Box->SetWorldTransform(T); Box->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); Box->SetCollisionObjectType(ECC_WorldStatic); Box->SetCollisionResponseToAllChannels(ECR_Block); Box->SetGenerateOverlapEvents(false); Box->RegisterComponent();
-	}
-	// boulders under the headlands, and stacks standing out in the sea
-	for (int32 I = 0; I < 420; ++I) { const float Side = R.FRand() < 0.5f ? -1.f : 1.f, X = Side * R.FRandRange(840.f, 1080.f), Z = R.FRandRange(-420.f, 560.f); const FGroundMix G = GroundMix(X, Z); if (G.Turf > 0.3f && R.FRand() < 0.8f) continue; const float S = 0.8f + 4.5f * FMath::Pow(R.FRand(), 3.f); Rock[R.RandHelper(4)].Add(On(X, Z, R.FRand() * UE_TWO_PI, S, S * 0.2f)); }
-	const float Stacks[9][4] = {{-640, 720, 30, 0}, {-760, 690, 20, 1}, {-560, 860, 15, 3}, {720, 700, 26, 1}, {830, 780, 38, 0}, {610, 900, 14, 3}, {-1050, 980, 46, 1}, {1180, 1150, 52, 3}, {-300, 1500, 24, 0}};
-	for (const auto& S : Stacks) Rock[int32(S[3])].Add(FTransform(FRotator(0.f, R.FRand() * 360.f, 0.f), ToUnreal(S[0], -8.f, S[1]), FVector(S[2], S[2], S[2] * 1.5f)));
-	// stones on the shingle and shed from the causeway
-	// They lie in drifts, as the sea sorts them: one or two big ones, a skirt of smaller, and bare ground between. Most are half buried.
-	for (int32 D = 0; D < 44000; ++D)
-	{
-		const float CX = R.FRandRange(-620.f, 620.f), CZ = R.FRandRange(-60.f, 420.f); if (R.FRand() > GroundMix(CX, CZ).Shingle) continue;
-		const float Big = 0.13f + 0.42f * FMath::Pow(R.FRand(), 2.f), Long = R.FRandRange(1.f, 6.f), Turn = R.FRandRange(-0.5f, 0.5f); const int32 Count = 3 + int32(34.f * FMath::Square(R.FRand()));
-		for (int32 I = 0; I < Count; ++I)
-		{
-			const float A = R.FRand() * UE_TWO_PI, Out = I ? FMath::Sqrt(-FMath::Loge(1.f - 0.97f * R.FRand())) : 0.f, U = FMath::Cos(A) * Out * Long, V = FMath::Sin(A) * Out * (0.5f + Long * 0.25f), X = CX + U * FMath::Cos(Turn) - V * FMath::Sin(Turn), Z = CZ + U * FMath::Sin(Turn) + V * FMath::Cos(Turn);
-			if (GroundMix(X, Z).Shingle < 0.12f) continue; const float S = I ? FMath::Max(0.05f, Big * R.FRandRange(0.25f, 0.95f) / (1.f + Out * 0.35f)) : Big;
-			FTransform T = On(X, Z, R.FRand() * UE_TWO_PI, S, S * R.FRandRange(-0.1f, 0.34f), true); T.SetRotation(T.GetRotation() * FQuat(R.GetUnitVector(), R.FRandRange(0.f, 0.6f))); T.SetScale3D(FVector(S * R.FRandRange(0.7f, 1.3f), S * R.FRandRange(0.7f, 1.3f), S * R.FRandRange(0.6f, 1.2f))); Cobble[R.RandHelper(6)].Add(T);
-		}
-	}
-	Many(TEXT("tower"), Tower); Many(TEXT("wall"), Wall); Many(TEXT("wreck_long"), WreckLong); Many(TEXT("wreck_ribs"), WreckRibs); Many(TEXT("engine"), Engine); Many(TEXT("wagon"), Wagon); Many(TEXT("stakes"), Stakes);
-	const TCHAR* Rocks[4] = {TEXT("rock_a"), TEXT("rock_b"), TEXT("rock_c"), TEXT("rock_d")}; for (int32 I = 0; I < 4; ++I) Many(Rocks[I], Rock[I]);
-	const TCHAR* Cobbles[6] = {TEXT("cobble_a"), TEXT("cobble_b"), TEXT("cobble_c"), TEXT("cobble_d"), TEXT("cobble_e"), TEXT("cobble_f")}; for (int32 I = 0; I < 6; ++I) Many(Cobbles[I], Cobble[I], 200.f);
-}
-
-// ---------------------------------------------------------------- what the morning's fighting has left lying about
-void FStrandField::Wreckage()
-{
-	FRandomStream R(23); const TCHAR* Names[9] = {TEXT("shield_teal"), TEXT("shield_rust"), TEXT("shield_split"), TEXT("spear"), TEXT("spear"), TEXT("helmet"), TEXT("sword"), TEXT("barrel"), TEXT("driftwood")}; const float Share[9] = {0.12f, 0.16f, 0.1f, 0.2f, 0.18f, 0.12f, 0.1f, 0.01f, 0.01f}; TArray<FTransform> Lies[9];
-	for (int32 I = 0; I < 5200; ++I)
-	{
-		// it lies in drifts, thickest where the lines met
-		const float X = R.FRandRange(-1.f, 1.f) * R.FRandRange(20.f, 230.f), Z = R.FRandRange(-330.f, 340.f); if (std::abs(X) < 6.f && PierExists(FMath::RoundToInt(Z / BridgeStep))) continue;
-		if (FMath::PerlinNoise2D(FVector2D(X, Z) * 0.031f) < R.FRandRange(-0.1f, 0.55f)) continue;
-		float Pick = R.FRand(); int32 K = 0; while (K < 8 && (Pick -= Share[K]) > 0.f) ++K;
-		FTransform T = On(X, Z, R.FRand() * UE_TWO_PI, 1.f, K == 3 || K == 4 ? 0.f : 0.015f, true); const float Tip = K < 3 ? R.FRandRange(-24.f, 24.f) : 0.f;
-		if (K == 3 && R.FRand() < 0.4f) T.SetRotation(T.GetRotation() * FQuat(FRotator(0.f, 0.f, R.FRandRange(-75.f, -50.f))));      // driven into the ground
-		else if (K == 6) { if (R.FRand() < 0.35f) T.SetRotation(T.GetRotation() * FQuat(FRotator(R.FRandRange(-20.f, 20.f), 0.f, R.FRandRange(-20.f, 20.f)))); else { T.SetRotation(T.GetRotation() * FQuat(FRotator(90.f, 0.f, 0.f))); T.AddToTranslation(FVector(0, 0, 3.f)); } }
-		else T.SetRotation(T.GetRotation() * FQuat(FRotator(Tip, 0.f, Tip * 0.6f))); Lies[K].Add(T);
-	}
-	Lies[3].Append(Lies[4]); Lies[4].Reset(); for (int32 K = 0; K < 9; ++K) Many(Names[K], Lies[K], K < 7 ? 160.f : 0.f);
-	TArray<FTransform> Standards[2];
-	for (int32 I = 0; I < 26; ++I) { const int32 S = I & 1; const float X = (S ? 1.f : -1.f) * R.FRandRange(-60.f, 340.f), Z = R.FRandRange(-310.f, 290.f); if (std::abs(X) < 9.f) continue; FTransform T = On(X, Z, R.FRand() * UE_TWO_PI); T.SetRotation(T.GetRotation() * FQuat(FRotator(R.FRandRange(-24.f, 24.f), 0.f, R.FRandRange(-24.f, 24.f)))); Standards[S].Add(T); }
-	Many(TEXT("standard_teal"), Standards[0], 0.f, true, 120.f); Many(TEXT("standard_rust"), Standards[1], 0.f, true, 120.f);
-}
-
-// ---------------------------------------------------------------- what grows: marram on the dunes and the mound, salt turf on the marsh, reeds by its pools
-void FStrandField::Growth()
-{
-	FRandomStream R(37); TArray<FTransform> Marram[2], Salt, Reeds;
-	auto Grow = [&](TArray<FTransform>& To, float X, float Z, float Size) { To.Add(On(X, Z, R.FRand() * UE_TWO_PI, Size * R.FRandRange(0.75f, 1.25f), 0.02f, true)); };
-	for (int32 I = 0; I < 520000; ++I)
-	{
-		const float X = R.FRandRange(-560.f, 560.f), Z = R.FRandRange(-600.f, -60.f), P = FMath::PerlinNoise2D(FVector2D(X, Z) * 0.09f); if (Z < -470.f && R.FRand() < 0.35f) continue;
-		const FGroundMix G = GroundMix(X, Z); const float Over = HeightAt(X, Z) - WaterTable(X, Z);
-		if (Over > 0.02f && Over < 0.5f && Z < -110.f && P > 0.22f && G.Churn < 0.4f) { if (R.FRand() < 0.4f) Grow(Reeds, X, Z, 1.f); continue; }
-		if (G.Turf < 0.25f + R.FRand() * 0.6f || G.Churn > Bare + R.FRand() * 0.4f) continue;
-		const bool bDune = Z < -400.f || FMath::Square(X - MoundX) + FMath::Square(Z - MoundZ) < 80.f * 80.f; if (bDune ? P > -0.15f && R.FRand() < 0.6f : P > 0.38f && R.FRand() < 0.4f) Grow(Marram[R.RandHelper(2)], X, Z, bDune ? 1.f : 0.7f); else if (!bDune) Grow(Salt, X, Z, 1.f);
-	}
-	UE_LOG(LogStrandField, Display, TEXT("%d clumps of marram, %d of salt turf, %d of reeds"), Marram[0].Num() + Marram[1].Num(), Salt.Num(), Reeds.Num());
-	Many(TEXT("marram_a"), Marram[0], 210.f, true, 35.f); Many(TEXT("marram_b"), Marram[1], 210.f, true, 35.f); Many(TEXT("saltgrass"), Salt, 75.f, false, 20.f); Many(TEXT("reeds"), Reeds, 210.f, true, 35.f);
-}
-
-// ---------------------------------------------------------------- what is still burning
-void FStrandField::Burn()
-{
-	// and the camps far behind each army, which make the field feel larger than the fight
-	for (const FVector& P : {FVector(-520, 0, -250), FVector(-610, 0, 40), FVector(560, 0, -190), FVector(690, 0, -60), FVector(470, 0, -330)}) Fires.Add({ToUnreal(float(P.X), HeightAt(float(P.X), float(P.Z)), float(P.Z)), 0.f, 95.f, true});
-	UStaticMesh* Flat = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane")); if (!Flat) return; FRandomStream R(41);
-	auto Hang = [&](const TCHAR* Material, const FVector& Foot, float Wide, float Tall, float FootAt, bool bLeans, float Strength)
-	{
-		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(Material), Owner); Keep->Add(M); M->SetScalarParameterValue(TEXT("Offset"), R.FRand()); M->SetScalarParameterValue(TEXT("Strength"), Strength); if (Tall > 60.f) M->SetScalarParameterValue(TEXT("Speed"), 0.07f);
-		UStaticMeshComponent* C = Make<UStaticMeshComponent>(); C->SetStaticMesh(Flat); C->SetMaterial(0, M); C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(false); C->SetAffectDistanceFieldLighting(false); C->SetAffectDynamicIndirectLighting(false); C->SetTranslucentSortPriority(bLeans ? 0 : 1); C->RegisterComponent();
-		Sheets.Add({C, Foot, Wide, Tall, FootAt, bLeans, false});
 	};
-	for (const FFire& F : Fires)
+	for (int S : {-1,1})
+	for (int Row=0; Row<14; ++Row)
 	{
-		Hang(F.bDark ? TEXT("M_FxSmokeColumn") : TEXT("M_FxSmokeWisp"), F.Foot, F.Smoke * 0.5f, F.Smoke, 0.23f, true, F.Smoke > 60.f ? 0.7f : 0.92f); if (F.Flame <= 0.f) continue;
-		for (int32 I = 0; I < 3; ++I) { const float H = F.Flame * R.FRandRange(0.6f, 1.1f); Hang(TEXT("M_FxStandingFire"), F.Foot + FVector(R.FRandRange(-1.f, 1.f), R.FRandRange(-1.f, 1.f), 0.f) * F.Flame * 45.f - FVector(0, 0, H * 5.f), H, H, 0.5f, false, 1.f); }
-		UPointLightComponent* L = Make<UPointLightComponent>(); L->SetWorldLocation(F.Foot + FVector(0, 0, F.Flame * 50.f)); L->SetIntensityUnits(ELightUnits::Candelas); L->SetLightColor(FLinearColor(1.f, 0.42f, 0.12f)); L->SetAttenuationRadius(F.Flame * 600.f); L->SetSourceRadius(F.Flame * 25.f); L->SetCastShadows(false); L->SetVolumetricScatteringIntensity(1.5f); L->MaxDrawDistance = 26000.f; L->MaxDistanceFadeRange = 5000.f; L->RegisterComponent(); Glows.Add({L, F.Flame * 16.f, R.FRand() * 90.f});
+		Course(FVector3f(0,0,S*2.1f),FVector3f(0,0,float(S)),8.f,Row);
+		for (int End : {-1,1})
+		{
+			// The triangular cutwaters turn at 45 degrees on each side.
+			const FVector3f N(End*.707107f,0,S*.707107f);
+			Course(FVector3f(End*4.f,0,0)+N*1.5f,N,2.96f,Row);
+		}
 	}
+	auto PlacePiers = [&](const TCHAR* Surface, int32 Range)
+	{
+		auto* Mesh=StrandAssets::BuildMesh(Owner,Vertices,Triangles,StrandAssets::Material(Surface));
+		if (!Mesh) return;
+		Keep.Add(Mesh);
+		auto* C=NewObject<UInstancedStaticMeshComponent>(Owner);
+		C->SetupAttachment(Owner->GetRootComponent());
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(Mesh);
+		C->SetCanEverAffectNavigation(false);
+		C->SetGenerateOverlapEvents(false);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCullDistances(Range-1200,Range);
+		for (int Bay=-1; Bay<=1; ++Bay)
+			C->AddInstance(FTransform(ToUnreal(0,0,Bay*BridgeStep)),true);
+		C->RegisterComponent();
+	};
+	PlacePiers(TEXT("M_FieldBridge"),11500);
+
+	// Trails of ivy rooted under the projecting course. Model the leaves as
+	// folded fans so that even their shadows have a lobed outline.
+	V.Reset();
+	I.Reset();
+	auto Vine = [&](FVector3f Root, FVector3f N, float Length)
+	{
+		const FVector3f Across(N.Z,0,-N.X);
+		const float Phase=R.FRandRange(0.f,6.28f);
+		const float Drift=R.FRandRange(-.13f,.13f);
+		FVector3f Prev=Root;
+		auto PlantPoint = [&](FVector3f P, FVector3f Normal, float U, float Y, float Hue, float Bark, float Shade)
+		{
+			FStrandVertex Q{};
+			Q.P=P; Q.N=Normal.GetSafeNormal(); Q.UV=FVector2f(U,Y);
+			Q.Joint=FVector4f(Hue,Bark,0,0); Q.Shade=Shade;
+			V.Add(Q);
+		};
+		int Side=1;
+		for (float T=.046f; T<Length; T+=R.FRandRange(.044f,.087f))
+		{
+			const float Offset=Drift*T+.088f*FMath::Sin(4*T+Phase)+.032f*FMath::Sin(13*T+Phase);
+			const FVector3f Bud=Root-Up*T+Across*Offset+N*(.098f+.023f*FMath::Sin(T*9.f));
+			const FVector3f Radius=Across*(.006f-.004f*T/Length);
+			uint32 Base=V.Num();
+			for (FVector3f Point : {Prev,Bud})
+			{
+				PlantPoint(Point-Radius,N,0,0,0,1,.7f);
+				PlantPoint(Point+Radius,N,1,0,0,1,.7f);
+			}
+			I.Append({Base,Base+2,Base+1,Base+1,Base+2,Base+3});
+			Prev=Bud;
+			if (R.FRand()<.08f) continue;
+			Side=-Side;
+			const float Size=R.FRandRange(.056f,.102f)*(1.f-.42f*T/Length);
+			const float Angle=Side*R.FRandRange(.26f,1.44f);
+			const FVector3f Axis=Across*FMath::Sin(Angle)-Up*FMath::Cos(Angle);
+			const FVector3f Cross=Across*FMath::Cos(Angle)+Up*FMath::Sin(Angle);
+			const FVector3f Face=(N+Cross*R.FRandRange(-.73f,.73f)+Up*R.FRandRange(-.3f,.75f)).GetSafeNormal();
+			const FVector3f Centre=Bud+(Axis*.51f+N*.42f)*Size;
+			const float Hue=R.FRandRange(.05f,.96f);
+			Base=V.Num();
+			PlantPoint(Centre,Face,.5f,.5f,Hue,0,.73f);
+			constexpr float X[]={0,-.47f,-.39f,-.91f,-.38f,0,.38f,.91f,.39f,.47f};
+			constexpr float Y[]={-.51f,-.69f,-.31f,.29f,.16f,1.13f,.16f,.29f,-.31f,-.69f};
+			for (uint32 K=0; K<UE_ARRAY_COUNT(X); ++K)
+			{
+				const FVector3f Tip=Centre+Size*(Cross*X[K]+Axis*Y[K]-N*(.14f+.28f*FMath::Abs(X[K])));
+				PlantPoint(Tip,Face+Cross*X[K]*.42f,.5f+.5f*X[K],.5f+.43f*Y[K],Hue,0,1.f);
+				I.Append({Base,Base+1+K,Base+1+(K+1)%uint32(UE_ARRAY_COUNT(X))});
+			}
+		}
+	};
+	for (int S : {-1,1})
+	{
+		const FVector3f N(0,0,float(S));
+		for (float X : {-3.32f,-1.37f,1.94f,3.29f})
+		{
+			const float Drop=R.FRandRange(1.7f,4.2f);
+			for (int K=-4; K<=4; ++K)
+			{
+				const float Span=Drop*(1.f-.155f*FMath::Abs(K))*R.FRandRange(.68f,1.16f);
+				Vine(FVector3f(X+.079f*K,Beds[13],2.1f*S),N,Span);
+			}
+		}
+	}
+	PlacePiers(TEXT("M_FieldIvy"),5400);
+}
+
+// The far end of the crossing is scenery beyond the foot player's boundary.
+// Keep the bridge approach, market square and hill spur clear of housing.
+void MarketTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
+{
+	const TCHAR* Kit[] = {TEXT("home0"), TEXT("home1"), TEXT("home2"), TEXT("home3"),
+		TEXT("home4"), TEXT("home5"), TEXT("keep"), TEXT("gate"), TEXT("wall"),
+		TEXT("tower"), TEXT("redstall"), TEXT("bluestall")};
+	TArray<FTransform> Layout[UE_ARRAY_COUNT(Kit)];
+	auto Put = [&](int Kind, float X, float Z, float Yaw, float Scale, float Lift = 0)
+	{
+		Layout[Kind].Emplace(FRotator(0,Yaw,0), ToUnreal(X,HeightAt(X,Z)+Lift,Z), FVector(Scale));
+	};
+	FRandomStream R(1347);
+	Put(6,83,751,166,1.07f);
+	Put(7,0,633,180,1.14f,11.f-HeightAt(0,633));
+	for (int Sign : {-1,1})
+	{
+		// A low river wall turns back around each end of the town.
+		for (int I = 0; I < 13; ++I)
+		{
+			const float X = Sign*(16.f+12*I), Z = 633.f + I*.68f;
+			Put(8,X,Z,Sign*3.25f,1.f);
+			if (I == 5 || I == 12) Put(9,X,Z,0,1.14f);
+		}
+		for (int I = 0; I < 11; ++I)
+		{
+			Put(8,Sign*161.f,647.f+12*I,90,1);
+			if (I == 5 || I == 10) Put(9,Sign*161.f,647.f+12*I,0,1.1f);
+		}
+		for (int I = 0; I < 8; ++I)
+			Put(10+(I%2), Sign*9.f,664.f+6.6f*I,Sign*90.f,.94f);
+	}
+	for (int Row = 0; Row < 9; ++Row)
+	{
+		const float Z = 648.f + Row*16.f;
+		for (int Col = -13; Col <= 13; ++Col)
+		{
+			const float X = Col*11.f + 3.6f*FMath::Sin(Z*.057f+Col*.46f);
+			const float P = Z + 2.4f*FMath::Sin(X*.052f+Row*.39f);
+			if (FMath::Abs(X) < (Row < 5 ? 22 : 11) || FMath::Abs(Col) == 7 ||
+				(X > 30 && P > 684 && X < 132) || R.FRand() < .13f) continue;
+			const int Kind = R.RandRange(0,5);
+			const float Turn = (Row%2 ? 180.f : 0.f) + R.FRandRange(-11,11);
+			Put(Kind,X,P,Turn,R.FRandRange(.83f,1.14f));
+		}
+	}
+	auto* Material = StrandAssets::Material(TEXT("M_FieldTown"));
+	for (int I=0; I<int(UE_ARRAY_COUNT(Kit)); ++I)
+	{
+		auto* Mesh = StrandAssets::LoadMesh(Owner,{FString::Printf(TEXT("field_%s_lod0.smesh"),Kit[I])},Material);
+		if (!Mesh) continue;
+		Keep.Add(Mesh);
+		auto* C = NewObject<UInstancedStaticMeshComponent>(Owner);
+		C->SetupAttachment(Owner->GetRootComponent());
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(Mesh);
+		C->SetCanEverAffectNavigation(false);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetAffectDynamicIndirectLighting(false);
+		C->AddInstances(Layout[I],false,true);
+		C->RegisterComponent();
+		UE_LOG(LogTemp, Display, TEXT("StrandField: %d %s"), Layout[I].Num(), Kit[I]);
+	}
+}
+}
+
+void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
+{
+	BuildRanges(Owner, Keep);
+	MarketTown(Owner, Keep);
+	BridgeStone(Owner, Keep);
+	TArray<FTransform> Groups[UE_ARRAY_COUNT(Forms)];
+	FRandomStream Rand(8512);
+	auto Plant = [&](EKind Kind, float X, float Z, float Scale, float Yaw,
+		float HeightScale = 1.f, EStand Stand = EStand::Count)
+	{
+		const bool Detail = Stand != EStand::Count;
+		if (Kind > EKind::Shingle && FMath::Abs(Z)<105.f && FMath::Abs(X)<430.f)
+		{
+			const float D = RoadDistance(X,Z) + .19f*FMath::Sin(X*1.71f + Z*2.93f);
+			if (D < 2.51f) return;
+			const float T = FMath::SmoothStep(2.51f,4.8f,D);
+			Scale *= .31f+.69f*T;
+			HeightScale *= .62f+.38f*T;
+		}
+		// Match the worn footway in M_FieldSand. Keep trunks and collidable rock fixed.
+		if (Kind > EKind::Shingle && FMath::Abs(X+63)<43 && FMath::Abs(Z+247)<36)
+		{
+			const float Bend = Z+242-(X+57)*.58f-1.08f*FMath::Sin((X+57)*.36f)
+				+3.7f*FMath::Exp(-FMath::Square((X+74)*.19f));
+			const float Fray = .21f*FMath::Sin(5*Z+X*1.84f)+.15f*FMath::Cos(X*2.2f);
+			const float Edge = FMath::Abs(Bend)+Fray;
+			if (Edge < .74f) return;
+			Scale *= .23f+.77f*FMath::SmoothStep(.76f,2.38f,Edge);
+		}
+		const float Y = HeightAt(X, Z);
+		FQuat Turn = FRotator(0, Yaw, 0).Quaternion();
+		if (Kind >= EKind::Shingle)
+		{
+			const FVector Normal(HeightAt(X - .5f, Z) - HeightAt(X + .5f, Z),
+				HeightAt(X, Z - .5f) - HeightAt(X, Z + .5f), 1.);
+			Turn = FQuat::FindBetweenNormals(FVector::UpVector, Normal.GetSafeNormal()) * Turn;
+		}
+		const float Stretch = Kind <= EKind::Snag ? 1.05f+.57f*FMath::Abs(FMath::Sin(X*.413f+Z)) : HeightScale;
+		const int K = Detail ? int(EKind::Count)+int(Stand) : int(Kind);
+		// Flattening the turf also shortens the underground stems. Keep the outer
+		// tufts planted when a clump crosses the diagonal between two terrain faces.
+		const float Burial = Detail ? Scale*(.009f+.053f*FMath::Max(0.f,1.f-HeightScale)) : 0.f;
+		Groups[K].Emplace(Turn, ToUnreal(X, Y-Burial, Z), FVector(Scale,Scale,Scale*Stretch));
+	};
+
+	// Shelter beneath the pines, with the occasional bare patch at an exposed root.
+	for (const auto& P : Ground::Landmarks())
+	{
+		Plant(P.Kind, P.X, P.Z, P.Scale, P.Yaw);
+		if (HeightAt(P.X, P.Z) < 2.4f) continue;
+		for (int I = 0; I < 4; ++I)
+		{
+			const float A = Rand.FRand() * UE_TWO_PI, D = P.Radius + Rand.FRandRange(.2f, 3.9f);
+			const float Scale = Rand.FRandRange(.58f, 1.23f);
+			Plant(I == 0 ? EKind::Gorse : I == 1 ? EKind::Heather : EKind::Sward,
+				P.X + D*FMath::Cos(A), P.Z + D*FMath::Sin(A), Scale, Rand.FRand()*360);
+		}
+	}
+	// Streaks of marram and shingle above the tide line, shorter and sparser on the trampled flats.
+	for (int I = 0; I < 13500; ++I)
+	{
+		const float CX = Rand.FRandRange(-635, 635), CZ = Rand.FRandRange(-510, 355);
+		const float H = HeightAt(CX, CZ);
+		const bool Grass = H > 1.7f && Rand.FRand() < FMath::Clamp(.16f + (H - 1.7f)*.18f, .16f, .91f);
+		const bool Down = H > 5.1f;
+		const int Count = Grass ? (Down ? 18 : 8) : 4;
+		const float Angle = .27f + .52f*FMath::Sin(CZ*.05f + CX*.026f);
+		for (int J = 0; J < Count; ++J)
+		{
+			const float D = Rand.FRandRange(-4.f, 4.f);
+			const float X = CX + FMath::Cos(Angle)*D, Z = CZ + FMath::Sin(Angle)*D + Rand.FRandRange(-.85f, .85f);
+			if (FMath::Abs(X) < 6 || HeightAt(X, Z) < (Grass ? 1.62f : TideLow)) continue;
+			const EKind Kind = Grass ? (Down && J == 0 ? EKind::Gorse : EKind::Marram) : EKind::Shingle;
+			const float Scale = Rand.FRandRange(.46f, 1.24f) * (Grass && !Down ? .59f : 1.f);
+			Plant(Kind, X, Z, Scale, Rand.FRand()*360);
+		}
+	}
+	// Leeward tussocks gather into long drifts around the exposed crest.
+	for (int I = 0; I < 310; ++I)
+	{
+		const float A = Rand.FRand() * UE_TWO_PI, R = Rand.FRandRange(2.f, 58.f);
+		const float CX = -71.f + R*FMath::Cos(A), CZ = -248.f + R*FMath::Sin(A);
+		const float Width = Rand.FRandRange(.5f, 2.7f), Length = Rand.FRandRange(2.f, 9.f);
+		for (int J = 0; J < 27; ++J)
+		{
+			const float D = Rand.FRandRange(-Length, Length);
+			const float X = CX + D, Z = CZ + .4f*D + Rand.FRandRange(-Width, Width);
+			if (X > -12 || HeightAt(X, Z) < 5.6f) continue;
+			const float Scale = Rand.FRandRange(.42f, 1.12f) * (1.f - .36f*FMath::Abs(D)/Length);
+			const EKind Kind = J == 0 ? EKind::Shingle : J == 1 && I%3 == 0 ? EKind::Gorse : EKind::Marram;
+			Plant(Kind, X, Z, Scale, Rand.FRand()*360);
+		}
+	}
+
+	// Curving, connected swathes of turf. On the trampled flats only the short
+	// species survive, with gaps for the bridge, shoreline and tidal runnels.
+	for (int I = 0; I < 335000; ++I)
+	{
+		const float X = Rand.FRandRange(-685,685), Z = Rand.FRandRange(-555,195);
+		const float H = HeightAt(X,Z);
+		if (H < 1.58f || FMath::Abs(X) < 8) continue;
+		const float U = X + 26*FMath::Sin(Z*.044f), V = Z + 13*FMath::Sin(X*.065f);
+		const float Bank = FMath::PerlinNoise2D(FVector2D(U*.011f,V*.031f)) +
+			.44f*FMath::PerlinNoise2D(FVector2D(X*.08f,Z*.095f));
+		const float Growth = FMath::SmoothStep(1.55f,5.6f,H);
+		if (Bank + Growth*.49f < Rand.FRandRange(-.05f,.44f)) continue;
+		const float Pick = Rand.FRand();
+		const EKind Kind = Pick < .09f ? EKind::Heather : Pick < .124f && H > 3 ? EKind::Gorse : EKind::Sward;
+		const float Scale = Rand.FRandRange(.77f,1.5f)*(.68f+.38f*Growth);
+		// Trampled turf between formations stays low even on the new high shoulders.
+		const float Lane = 1.f-FMath::SmoothStep(221.f,348.f,FMath::Abs(X));
+		const float HeightScale = FMath::Lerp(.43f+.57f*Growth,.32f+.24f*Growth,Lane);
+		Plant(Kind, X, Z, Scale, Rand.FRand()*360,HeightScale);
+	}
+
+	// Short blades fill gaps between the larger clumps when the camera is on
+	// foot. Seed heads, flowers and scrub come in colonies rather than confetti.
+	FRandomStream MeadowRand(782);
+	for (int I=0; I<48500; ++I)
+	{
+		const float CX = MeadowRand.FRandRange(-365,365), CZ = MeadowRand.FRandRange(-386,188);
+		const float H = HeightAt(CX,CZ);
+		if (H < TideHigh-.21f || FMath::Abs(CX)<7.f) continue;
+		const float Bank = FMath::PerlinNoise2D(FVector2D(CX*.037f,CZ*.061f)) +
+			.48f*FMath::PerlinNoise2D(FVector2D(CX*.126f,CZ*.174f));
+		const float Density = FMath::SmoothStep(-.54f,.41f,Bank);
+		const float Water = FMath::SmoothStep(TideHigh-.21f,TideHigh+1.3f,H);
+		const float U = MeadowRand.FRand();
+		const EStand Stand = U < .066f && H > 2.6f ? EStand::Daisies :
+			U < .27f && H > 1.95f ? EStand::WildOats : EStand::Fescue;
+		const int Count = FMath::RoundToInt((2.5f+7.4f*Density)*(.33f+.67f*Water));
+		const float Tilt = .41f*FMath::Sin(CX*.043f + CZ*.025f);
+		for (int J=0; J<Count; ++J)
+		{
+			const float D = MeadowRand.FRandRange(-3.f,3.f);
+			const float X = CX+D, Z = CZ+D*Tilt+MeadowRand.FRandRange(-1.18f,1.18f);
+			if (FMath::Abs(X)<6.f || HeightAt(X,Z)<TideHigh-.25f) continue;
+			const float Size = MeadowRand.FRandRange(.74f,1.31f);
+			const float Mown = .55f+.39f*Density+.13f*FMath::Sin(X*.66f+Z*.35f);
+			Plant(EKind::Marram,X,Z,Size,MeadowRand.FRand()*360,Mown,Stand);
+		}
+		if (I%6 == 0 && Bank > -.14f && Water > .5f)
+		{
+			const float Size = MeadowRand.FRandRange(.46f,1.14f);
+			Plant(I%24 == 0 ? EKind::Bramble : EKind::Fern,CX,CZ,Size,MeadowRand.FRand()*360,.69f);
+		}
+		// These small flints sit nearly flush, below the height of a boot.
+		if (Bank < -.23f || I%9 == 0)
+		{
+			const float Size = MeadowRand.FRandRange(.37f,1.15f);
+			Plant(EKind::Shingle,CX,CZ,Size,MeadowRand.FRand()*360);
+		}
+	}
+
+	// Chips gather in the wheel ruts. Taller herbs survive along the two verges.
+	for (int I=0; I<3000; ++I)
+	{
+		const float X = MeadowRand.FRandRange(-397,397);
+		if (FMath::Abs(X)<6.f) continue;
+		const float Sign = I%2 ? -1.f : 1.f;
+		const float Z = Ground::CartTrack(X);
+		const float Rut = Sign*MeadowRand.FRandRange(.55f,1.17f);
+		const float Size = MeadowRand.FRandRange(.25f,.71f);
+		Plant(EKind::Shingle,X,Z+Rut,Size,MeadowRand.FRand()*360);
+		const float Verge = Z + Sign*MeadowRand.FRandRange(3.1f,6.3f);
+		Plant(EKind::Marram,X,Verge,.69f+Size,MeadowRand.FRand()*360,1.f,
+			I%9 == 0 ? EStand::Daisies : EStand::WildOats);
+		if (I%4 == 0) Plant(EKind::Heather,X,Verge,Size,MeadowRand.FRand()*360);
+	}
+
+	// At the broken spans, the ledge between the stone and the limit of
+	// foot traffic shelters heavier growth. Loose chips spill into both gaps.
+	FRandomStream PierRand(685);
+	for (int Bay=-1; Bay<=1; ++Bay)
+	for (int S : {-1,1})
+	{
+		for (int Patch=0; Patch<18; ++Patch)
+		{
+			const float CX=PierRand.FRandRange(-4.2f,4.2f);
+			for (int J=0; J<9; ++J)
+			{
+				const float X=CX+PierRand.FRandRange(-.55f,.55f);
+				const float D=PierRand.FRandRange(2.26f,J<6 ? 3.14f : 4.8f);
+				const float Z=Bay*BridgeStep+S*D;
+				const float Size=PierRand.FRandRange(.43f,1.14f);
+				const float Turn=PierRand.FRand()*360.f;
+				if (J>=4) Plant(EKind::Shingle,X,Z,Size*(D<3.1f ? 1.36f : .57f),Turn);
+				else if (J==0 && Patch%3==0) Plant(EKind::Fern,X,Z,Size,Turn,.86f);
+				else Plant(EKind::Marram,X,Z,Size,Turn,.82f,J==0 ? EStand::WildOats : EStand::Fescue);
+			}
+		}
+	}
+
+	// Coppices frame the river bend. Leave the town's central axis and quay open.
+	for (int I=0; I<5600; ++I)
+	{
+		const float X = Rand.FRandRange(-1120,1120), Z = Rand.FRandRange(586,796);
+		const float H = HeightAt(X,Z);
+		if (H < 1.55f || (FMath::Abs(X)<172 && Z<778 && !(X>39 && X<123 && Z>690 && Z<716))) continue;
+		if (FMath::PerlinNoise2D(FVector2D(X*.009f,Z*.019f)) < -.09f) continue;
+		const float Scale = Rand.FRandRange(.67f,1.55f);
+		Plant(I%3 ? EKind::Pine : EKind::Lean,X,Z,Scale,Rand.FRand()*360);
+	}
+	for (int I=0; I<32000; ++I)
+	{
+		const float X = Rand.FRandRange(-490,490), Z = Rand.FRandRange(570,797);
+		if (HeightAt(X,Z) < 1.3f || (FMath::Abs(X)<169 && Z>632 && Z<779 &&
+			!(X>33 && X<129 && Z>692)) || FMath::Abs(X)<9) continue;
+		const float Scale = Rand.FRandRange(.72f,1.41f);
+		Plant(I%8 ? EKind::Sward : EKind::Gorse,X,Z,Scale,Rand.FRand()*360);
+	}
+
+	// Small gardens run between the terraces and along the keep's approach.
+	for (int I=0; I<105; ++I)
+	{
+		float X = Rand.FRandRange(38,125), Z = Rand.FRandRange(691,710);
+		if (I < 44)
+		{
+			X = (I%2 ? -1.f : 1.f)*(I<23 ? 16.f : 77.f)+Rand.FRandRange(-1.7f,1.7f);
+			Z = Rand.FRandRange(662, I<23 ? 717 : 779);
+		}
+		if (X>72 && X<85 && Z>690) continue;
+		const float Scale = Rand.FRandRange(.61f,1.18f);
+		Plant(I%4 ? EKind::Pine : EKind::Lean,X,Z,Scale,Rand.FRand()*360);
+	}
+	// Broken bands of rock and scrub on either side of the gate.
+	for (int I=0; I<148; ++I)
+	{
+		const float X = (I%2 ? -1.f : 1.f)*Rand.FRandRange(18,209), Z = Rand.FRandRange(588,625);
+		if (HeightAt(X,Z)<-.6f) continue;
+		const float Scale = Rand.FRandRange(.43f,1.12f);
+		Plant(I%4 ? EKind::Slab : EKind::Tor,X,Z,Scale,Rand.FRand()*360);
+		if (HeightAt(X,Z)<1.8f) continue;
+		if (I%3 == 0) Plant(EKind::Lean,X+2,Z+2,Scale,Rand.FRand()*360);
+		for (int J=0; J<21; ++J)
+		{
+			const float U = X+Rand.FRandRange(-6,6), V = Z+Rand.FRandRange(-2,3);
+			const float S = Rand.FRandRange(.97f,2.26f);
+			Plant(J%4 ? EKind::Gorse : EKind::Heather,U,V,S,Rand.FRand()*360);
+		}
+	}
+
+	// Keep the heavier leaf meshes close to the viewer. Scatter plants at roots,
+	// build up the edges of the path and let small chips spill onto the track.
+	for (const auto& P : Ground::Landmarks())
+	{
+		if (HeightAt(P.X,P.Z)<2.6f) continue;
+		const float A = Rand.FRand()*UE_TWO_PI, D = P.Radius+Rand.FRandRange(.38f,1.32f);
+		const float Scale = Rand.FRandRange(.72f,1.58f);
+		Plant(Scale<.95f ? EKind::Bramble : EKind::Fern,P.X+D*FMath::Cos(A),P.Z+D*FMath::Sin(A),Scale,A*57.3f);
+	}
+	for (int I=0; I<380; ++I)
+	{
+		const float X = Rand.FRandRange(-96,-31);
+		const float Verge = (I%2 ? 1.f : -1.f)*Rand.FRandRange(1.44f,5.8f);
+		const float Z = -242+(X+57)*.58f+1.08f*FMath::Sin((X+57)*.36f)
+			-3.7f*FMath::Exp(-FMath::Square((X+74)*.19f));
+		const float Size = Rand.FRandRange(.56f,1.72f);
+		if (I%4 == 0) Plant(EKind::Shingle,X,Z+Verge*.24f,Size*.37f,Rand.FRand()*360);
+		else Plant(I%5 ? EKind::Fern : EKind::Bramble,X,Z+Verge,Size,Rand.FRand()*360);
+	}
+	// Build once. Instance culling and wind run on the GPU, with no per-frame component updates.
+	for (int K = 0; K < int(UE_ARRAY_COUNT(Forms)); ++K)
+	{
+		const FForm& Form = Forms[K];
+		UMaterialInterface* Material = StrandAssets::Material(Form.Surface);
+		UStaticMesh* Mesh = nullptr;
+		if (K >= int(EKind::Count)) Mesh = Meadow::Build(Owner,Material,EStand(K-int(EKind::Count)));
+		else
+		{
+			TArray<FString> Files;
+			for (int L = 0; L < Form.Levels; ++L) Files.Add(FString::Printf(TEXT("field_%s_lod%d.smesh"), Form.File, L));
+			Mesh = StrandAssets::LoadMesh(Owner, Files, Material);
+		}
+		if (!Mesh) continue;
+		Keep.Add(Mesh);
+		if (FStaticMeshRenderData* Data = Mesh->GetRenderData())
+		{
+			if (Form.Levels > 1) Data->ScreenSize[1].Default = Form.Mid;
+			if (Form.Levels > 2) Data->ScreenSize[2].Default = Form.Far;
+		}
+		auto* C = NewObject<UInstancedStaticMeshComponent>(Owner);
+		C->SetupAttachment(Owner->GetRootComponent());
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetStaticMesh(Mesh);
+		C->SetCanEverAffectNavigation(false);
+		C->SetGenerateOverlapEvents(false);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCastShadow(Form.Shadow);
+		C->SetAffectDynamicIndirectLighting(false);
+		C->SetCullDistances(int(Form.Range*84), int(Form.Range*100));
+		C->AddInstances(Groups[K], false, true);
+		C->RegisterComponent();
+		UE_LOG(LogTemp, Display, TEXT("StrandField: %d %s"), Groups[K].Num(), Form.File);
+	}
+}
 }

@@ -26,6 +26,7 @@ UAudioComponent* FStrandSound::Make(USoundAttenuation* InShape)
 void FStrandSound::Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& Keep)
 {
 	Owner = InOwner; Kept = &Keep; Scape.Reset(); int32 Missing = 0; LastPick.Init(-1, int32(ESound::Count)); Shapes.Reset(); Voices.Reset(); Waiting.Reset();
+	Speech = Make(nullptr);
 	for (int32 S = 0; S < int32(ESound::Count); ++S)
 	{
 		const FSoundInfo& Info = SoundInfo[S]; Waves[S].Reset(); const FString File(ANSI_TO_TCHAR(Info.File)); for (int32 V = 0; V < FMath::Max(1, Info.Variants); ++V) { USoundWave* W = LoadWave(Info.Variants ? FString::Printf(TEXT("%s_%d"), *File, V + 1) : File); if (W) { Waves[S].Add(W); Keep.Add(W); } else ++Missing; }
@@ -40,9 +41,38 @@ void FStrandSound::Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& Keep)
 	}
 	if (Missing) UE_LOG(LogTemp, Warning, TEXT("%d sounds are missing from /Game/Strand/Sound. Open the project in the editor once to import them."), Missing);
 }
+void FStrandSound::Reset()
+{
+	Scape.Reset();
+	Waiting.Reset();
+	if (Speech) Speech->Stop();
+}
+
+void FStrandSound::SetDialogueEnabled(bool Enabled)
+{
+	bDialogue = Enabled;
+	if (!Enabled && Speech) Speech->Stop();
+}
+
+float FStrandSound::Speak(const char* Clip, float Level)
+{
+	if (!Speech || !bDialogue) return 0.f;
+	Speech->Stop();
+	USoundWave* Wave = LoadWave(UTF8_TO_TCHAR(Clip));
+	if (!Wave)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("Strand dialogue missing %s, showing subtitles only"), UTF8_TO_TCHAR(Clip));
+		return 0.f;
+	}
+	Speech->SetSound(Wave);
+	Speech->SetVolumeMultiplier(Gain(EBus::Voices) * Level);
+	Speech->Play();
+	return Wave->Duration;
+}
+
 void FStrandSound::Hold(bool bHeld)
 {
-	if (bHeld == bHolding) return; bHolding = bHeld; for (FVoice& V : Voices) if (V.Out) V.Out->SetPaused(bHeld); for (int32 B = 0; B < int32(EBed::Count); ++B) if (Beds[B] && BedInfo[B].Bus != EBus::Music) Beds[B]->SetPaused(bHeld);
+	if (bHeld == bHolding) return; if (Speech) Speech->SetPaused(bHeld); bHolding = bHeld; for (FVoice& V : Voices) if (V.Out) V.Out->SetPaused(bHeld); for (int32 B = 0; B < int32(EBed::Count); ++B) if (Beds[B] && BedInfo[B].Bus != EBus::Music) Beds[B]->SetPaused(bHeld);
 }
 void FStrandSound::Play(const FCue& Cue)
 {
