@@ -1,49 +1,32 @@
 """The horse's skeleton and its leg solver. Metres, Y up, facing +Z; every rest orientation is identity.
 
-The mesh is Lyndon Daniels' CC0 "Realtime Ranchers" horse. `fit` puts it in game space and gives the
-draught horse the longer cannon and neater hoof of a riding destrier. The same map places the joints.
+The joints sit where they do in a living horse, inside the body drawn in sculpt.py. +X is the horse's left.
 """
 import numpy as np
+from sculpt import shrink, head as at_head, EAR0
 
-SCALE, GROUND, CENTRE = .184, -5.01, -.75      # source units to metres; source z of the ground; source y that becomes z = 0
-STRETCH, FROM = 1.14, -.6
-
-
-def fit(v):
-    v = np.array(v, float); x, y, z = v[..., 0].copy(), v[..., 1].copy(), v[..., 2].copy()
-    low = np.clip((-3.95 - z) / .5, 0, 1); low = low * low * (3 - 2 * low)
-    front = y < .6
-    cx = np.where(front, 1.31, .97) * np.sign(x); cy = np.where(front, -1.9, 2.3)
-    leg = (z < -3.4)
-    k = np.where(leg, 1 - .16 * low, 1.)
-    x = cx + (x - cx) * k; y = cy + (y - cy) * k
-    z = np.where(z < FROM, FROM + (z - FROM) * STRETCH, z)
-    base = FROM + (GROUND - FROM) * STRETCH
-    return np.stack([x, z - base, -(y - CENTRE)], -1) * SCALE
-
-
-# name, parent, source x, y, z
+_ear = tuple(EAR0 + [0, .015, 0]); _jaw = tuple(at_head(0, .125, .130))
+# name, parent, x, y, z as drawn (before the back is closed up)
 _J = [
-    ('root', None, 0, CENTRE, GROUND), ('pelvis', 'root', 0, 2.6, 2.2), ('loin', 'pelvis', 0, 1.0, 1.9), ('chest', 'loin', 0, -1.0, 1.7),
-    ('withers', 'chest', 0, -2.5, 1.9), ('neck1', 'withers', 0, -3.5, 2.05), ('neck2', 'neck1', 0, -4.55, 2.7), ('neck3', 'neck2', 0, -5.55, 3.25),
-    ('head', 'neck3', 0, -6.35, 3.45), ('jaw', 'head', 0, -6.25, 2.75), ('ear_l', 'head', .35, -6.75, 3.95), ('ear_r', 'head', -.35, -6.75, 3.95),
-    ('tail1', 'pelvis', 0, 4.45, 2.2), ('tail2', 'tail1', 0, 5.15, 1.1), ('tail3', 'tail2', 0, 5.45, -.4), ('tail4', 'tail3', 0, 5.5, -1.8),
+    ('root', None, 0, 0, 0), ('pelvis', 'root', 0, 1.440, -.560), ('loin', 'pelvis', 0, 1.420, -.220), ('chest', 'loin', 0, 1.380, .100),
+    ('withers', 'chest', 0, 1.360, .360), ('neck1', 'withers', 0, 1.340, .560), ('neck2', 'neck1', 0, 1.560, .680), ('neck3', 'neck2', 0, 1.760, .790),
+    ('head', 'neck3', 0, 1.900, .915), ('jaw', 'head', *_jaw), ('ear_l', 'head', *_ear), ('ear_r', 'head', -_ear[0], *_ear[1:]),
+    ('tail1', 'pelvis', 0, 1.480, -.880), ('tail2', 'tail1', 0, 1.240, -1.020), ('tail3', 'tail2', 0, .950, -1.060), ('tail4', 'tail3', 0, .650, -1.070),
 ]
 for _s, _k in (('l', 1), ('r', -1)):
-    _J += [('scapula_' + _s, 'withers', .7 * _k, -2.45, 2.55), ('humerus_' + _s, 'scapula_' + _s, 1.25 * _k, -3.4, .8), ('radius_' + _s, 'humerus_' + _s, 1.22 * _k, -2.5, -.4),
-           ('cannon_' + _s, 'radius_' + _s, 1.27 * _k, -2.08, -2.35), ('pastern_' + _s, 'cannon_' + _s, 1.32 * _k, -1.72, -3.8), ('hoof_' + _s, 'pastern_' + _s, 1.31 * _k, -1.92, -4.5)]
+    _J += [('scapula_' + _s, 'withers', .110 * _k, 1.500, .380), ('humerus_' + _s, 'scapula_' + _s, .165 * _k, 1.150, .645), ('radius_' + _s, 'humerus_' + _s, .163 * _k, .955, .418),
+           ('cannon_' + _s, 'radius_' + _s, .153 * _k, .515, .462), ('pastern_' + _s, 'cannon_' + _s, .150 * _k, .168, .445), ('hoof_' + _s, 'pastern_' + _s, .150 * _k, .075, .505)]
 for _s, _k in (('l', 1), ('r', -1)):
-    _J += [('femur_' + _s, 'pelvis', .95 * _k, 3.1, 1.5), ('tibia_' + _s, 'femur_' + _s, 1.12 * _k, 2.45, -.1), ('hock_' + _s, 'tibia_' + _s, .96 * _k, 3.3, -2.05),
-           ('hpastern_' + _s, 'hock_' + _s, .98 * _k, 2.85, -3.8), ('hhoof_' + _s, 'hpastern_' + _s, .96 * _k, 2.35, -4.45)]
-_J += [('mane1', 'neck1', 0, -3.6, 3.3), ('mane2', 'neck2', 0, -4.7, 3.7), ('mane3', 'neck3', 0, -5.7, 3.9), ('forelock', 'head', 0, -7.0, 3.9)]
+    _J += [('femur_' + _s, 'pelvis', .125 * _k, 1.270, -.600), ('tibia_' + _s, 'femur_' + _s, .165 * _k, 1.010, -.430), ('hock_' + _s, 'tibia_' + _s, .140 * _k, .610, -.845),
+           ('hpastern_' + _s, 'hock_' + _s, .135 * _k, .165, -.855), ('hhoof_' + _s, 'hpastern_' + _s, .135 * _k, .070, -.795)]
+_J += [('mane1', 'neck1', 0, 1.800, .520), ('mane2', 'neck2', 0, 1.935, .670), ('mane3', 'neck3', 0, 2.005, .820), ('forelock', 'head', 0, 2.020, 1.000)]
 NAMES = [j[0] for j in _J]; ID = {n: i for i, n in enumerate(NAMES)}; PARENT = [ID[j[1]] if j[1] else -1 for j in _J]
-REST = fit([j[2:] for j in _J]); REST[0] = 0
-N = len(NAMES)
+REST = np.array([[x, y, float(shrink(z))] for *_, x, y, z in _J]); N = len(NAMES)
 # where a hoof meets the ground: the centre of the sole and the toe, under each leg
 LEGS = ('hl', 'hr', 'fl', 'fr')
 SOLE, TOE = {}, {}
-for _l, _x, _c, _t in (('fl', 1.31, -1.9, -2.42), ('fr', -1.31, -1.9, -2.42), ('hl', .96, 2.3, 1.52), ('hr', -.96, 2.3, 1.52)):
-    SOLE[_l] = fit([_x, _c, GROUND]); TOE[_l] = fit([_x, _t, GROUND])
+for _l, _x, _h, _t in (('fl', .150, .443, .597), ('fr', -.150, .443, .597), ('hl', .135, -.855, -.701), ('hr', -.135, -.855, -.701)):
+    _h, _t = float(shrink(_h)), float(shrink(_t)); SOLE[_l] = np.array([_x, 0, (_h + _t) / 2]); TOE[_l] = np.array([_x, 0, _t])
 
 
 def rx(a): c, s = np.cos(a), np.sin(a); return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
