@@ -236,8 +236,14 @@ void FBattle::Post(FCompany& U, int Line)
 	case AtBridge: U.PostX = Row(15) * 37.f; U.PostZ = 14.f + float(N / 15) * 26.f; U.Leash = U.Arm == Bow ? 30.f : 85.f; if (U.Arm == Bow) U.PostZ = 72.f; break;
 	case AtFord: U.PostX = Row(5) * 25.f; U.PostZ = N / 5 == 3 ? 548.f : 566.f + float(N / 5 % 4) * 18.f; U.Leash = 42.f; break;
 	case AtWalls: U.PostX = (std::fmod(Step, 6.f) * 22.f + 27.f) * (N % 2 ? 1.f : -1.f); if (std::fabs(std::fabs(U.PostX) - 64.f) < 11.f) U.PostX += U.PostX < 0.f ? -13.f : 13.f; U.PostZ = Town::WallZ(U.PostX) + 5.f; U.Leash = 4.f; break;
-	case InMarket: U.PostX = Row(3) * 40.f; U.PostZ = 672.f + float(N / 3) * 17.f; U.Leash = 60.f; break;
-	default: U.PostX = Town::KeepX + (N % 2 ? 1.f : -1.f) * (N < 2 ? 5.f : 19.f) * 1.05f; U.PostZ = Town::KeepZ + (N < 2 ? -19.f : N < 4 ? 0.f : 17.f) + (U.PostX - Town::KeepX) * -.24f; U.Leash = 30.f; break;
+	case InMarket:
+	{
+		// Across the square first, then the streets on either side of it. Late comers form up behind the others.
+		constexpr float Place[12][2]{{0, 672}, {-40, 672}, {40, 672}, {0, 690}, {-77, 682}, {40, 690}, {-40, 690}, {0, 708}, {-77, 712}, {40, 708}, {-40, 708}, {0, 728}};
+		U.PostX = Place[N % 12][0] + float(N / 12) * 5.f; U.PostZ = Place[N % 12][1] + float(N / 12) * 8.f; U.Leash = 60.f; break;
+	}
+	default: if (N >= 8) { U.PostX = Town::Portal[Town::CastleGate].X + Row(3) * 21.f; U.PostZ = 718.f; U.Leash = 40.f; break; }      // no room inside: hold the slope before the castle gate
+		U.PostX = Town::KeepX + (N % 2 ? 1.f : -1.f) * (N < 2 ? 5.f : 19.f) * 1.05f; U.PostZ = Town::KeepZ + (N < 2 ? -19.f : N < 4 ? 0.f : 17.f) + (U.PostX - Town::KeepX) * -.24f; U.Leash = 30.f; break;
 	}
 }
 void FBattle::SlotOf(const FCompany& U, int M, float& OutX, float& OutZ) const
@@ -501,7 +507,7 @@ void FBattle::Shape(FCompany& U, int Foe, float Dt)
 {
 	if (U.Foe != Foe) { if (U.Foe >= 0) --Companies[U.Foe].Claims; U.Foe = Foe; if (Foe >= 0) ++Companies[Foe].Claims; }
 	const EState Was = U.State; if (Foe < 0) { U.Distance = 999.f; U.State = EState::Form; return; }
-	const FCompany& E = Companies[Foe]; U.Distance = std::max(1.f, std::hypot(E.X - U.X, E.Z - U.Z)); const bool bClose = Town::Within(U.X, U.Z) == Town::Within(E.X, E.Z) && Town::InBailey(U.X, U.Z) == Town::InBailey(E.X, E.Z);      // never through a wall
+	const FCompany& E = Companies[Foe]; U.Distance = std::max(1.f, std::hypot(E.X - U.X, E.Z - U.Z)); const bool bClose = Town::Within(U.X, U.Z + 2.5f) == Town::Within(E.X, E.Z + 2.5f) && Town::InBailey(U.X, U.Z) == Town::InBailey(E.X, E.Z);      // never through a wall
 	U.State = !U.bFalling && bClose && U.Distance < (U.Arm == Bow ? 13.f : Was == EState::Melee ? 34.f : 24.f) ? EState::Melee : EState::Form;
 	if (U.State == EState::Melee) { U.GoalX = U.X; U.GoalZ = U.Z; if (Was == EState::Form && U.Arm != Bow) Emit(EEvent::Charge, U.X, 0, U.Z, U.Side, int(&U - Companies.data())); }
 }
@@ -520,11 +526,13 @@ void FBattle::March(FCompany& U, float TX, float TZ, float Speed, float Dt)
 void FBattle::Guard(int Id, float Dt)
 {
 	FCompany& U = Companies[Id];
-	if (U.Line < Front || (U.Line == AtBridge && U.Morale < .32f) || (U.Line == AtFord && (U.Morale < .55f || U.Alive < 85) && OpenNow & 1u)) { int To = U.Line + 1;
+	if (U.Line < Front || (U.Line == AtBridge && U.Morale < .32f) || (U.Line == AtFord && (U.Morale < .55f || U.Alive < 85) && OpenNow & 1u) || (U.Line == InMarket && Front >= InMarket && U.Morale < .45f && OpenNow >> Town::CastleGate & 1u)) { int To = U.Line + 1;
 		if (U.Line == AtBridge) To = U.Arm == Bow ? int(AtWalls) : Posted[AtFord] < 12 && Front <= AtFord ? int(AtFord) : int(InMarket);      // the gate is too narrow for them all, so many turn again at the ford
 		else if (U.Line == AtFord) To = InMarket;
 		Post(U, std::min(int(InCastle), std::max(To, U.Arm == Bow && Front <= AtWalls ? int(AtWalls) : Front))); U.bFalling = true; U.Order = EOrder::None; }
-	if (Front >= AtFord && U.Z > 540.f && U.Line >= AtWalls && !(OpenNow & 7u) && !Town::Within(U.X, U.Z))
+	// Men who hold a breach or a street against so many tire, and give way after a minute or two.
+	if (Front >= InMarket && U.Line == InMarket && U.State == EState::Melee) U.Morale -= .007f * Dt;
+	if ((Front >= AtFord && U.Z > 540.f && U.Line >= AtWalls && !(OpenNow & 7u) && !Town::Within(U.X, U.Z + 2.5f)) || (U.Line == InCastle && !(OpenNow >> Town::CastleGate & 1u) && !Town::InBailey(U.X, U.Z)))
 	{
 		// Left outside when the gate shut, they turn and fight with their backs to the wall, but not for long.
 		if (U.Leash != 46.f) { U.Leash = 46.f; U.PostX = U.GoalX = U.X; U.PostZ = U.GoalZ = std::min(U.Z, 614.f); U.PostYaw = Armies[Attacker].Dir > 0.f ? Pi : 0.f; }
@@ -553,7 +561,7 @@ void FBattle::Assault(int Id, float Dt)
 	for (int V = 0; V < int(Companies.size()); ++V)
 	{
 		const FCompany& E = Companies[V]; if (E.Side == U.Side || E.State >= EState::Rout) continue;
-		const float D = std::hypot(E.X - U.X, E.Z - U.Z); const bool bReach = Town::Within(U.X, U.Z) == Town::Within(E.X, E.Z) && Town::InBailey(U.X, U.Z) == Town::InBailey(E.X, E.Z); if (U.Arm == Bow ? D > 165.f : !bReach || (D > 150.f && E.Line > Front)) continue;
+		const float D = std::hypot(E.X - U.X, E.Z - U.Z); const bool bReach = Town::Within(U.X, U.Z + 2.5f) == Town::Within(E.X, E.Z + 2.5f) && Town::InBailey(U.X, U.Z) == Town::InBailey(E.X, E.Z); if (U.Arm == Bow ? D > 165.f : !bReach || (D > 150.f && E.Line > Front)) continue;
 		// Go for the line that matters now, spread along it, and do not all choose the same company.
 		const float S = D + std::fabs(E.X - U.X) * 0.9f + (U.Arm == Bow ? 0.f : E.Claims * 14.f) + (U.Foe == V ? -12.f : 0.f) + (E.bFalling ? 40.f : 0.f); if (S < Score) { Score = S; Best = V; }
 	}
@@ -604,6 +612,12 @@ void FBattle::Siege(float Dt)
 	else if (Front == AtWalls && (Portal[0] <= 0.f || Portal[1] <= 0.f || Portal[2] <= 0.f)) Front = InMarket;
 	else if (Front == InMarket && Points[3].Owner == Attacker) Front = InCastle;
 	if (Front != Was) { Emit(EEvent::LineFalls, 0, 0, 0, Holder, Front); for (FCompany& U : Companies) if (U.Side == Attacker) U.Morale = std::min(1.f, U.Morale + .15f); }
+	// Whatever has gone before, the men in the castle make their stand, and the besiegers have the prize in sight.
+	if (Front == InCastle && Was != InCastle)
+	{
+		Drained[Holder] -= std::max(0.f, 45.f - Resolve[Holder]); Drained[Attacker] -= std::max(0.f, 30.f - Resolve[Attacker]);
+		for (FCompany& U : Companies) if (U.Side == Holder && U.State < EState::Rout && Town::InBailey(U.X, U.Z)) U.Morale = std::max(U.Morale, .85f);
+	}
 	// Whoever stands nearest takes the next place at each wall, so that gaps are filled.
 	if (Front == AtWalls) for (int P = 0; P < Town::CastleGate; ++P)
 	{

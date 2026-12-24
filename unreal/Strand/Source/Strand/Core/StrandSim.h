@@ -32,7 +32,7 @@ enum class EAct : uint8_t { Ready, Swing, Loose, Parry, Dodge, Stagger, Down, Ri
 constexpr float FieldW = 2400.f, FieldD = 1600.f, HalfW = 1200.f, HalfD = 800.f;
 constexpr float BridgeZ0 = -456.f, BridgeZ1 = 576.f, BridgeStep = 24.f, BridgeDeck = 11.f;      // the last arches before the gate are gone: a causeway climbs there instead
 constexpr float TideLow = -1.5f, TideHigh = 1.35f, TideStart = 60.f, TideFull = 780.f, Gravity = 9.8f;
-constexpr float Nightfall = 1080.f;      // the defenders win if the castle is still theirs
+constexpr float Nightfall = 1320.f;      // the defenders win if the castle is still theirs
 // The army that holds Tumbleton. Everything about attack and defence follows from this one number.
 constexpr int Holder = 1, Attacker = 1 - Holder;
 // The lines of the defence, in the order in which they are given up
