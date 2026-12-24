@@ -34,9 +34,24 @@ struct FSkin
 FSkin K; float2 Size = float2(BoneColumns, BoneRows);
 float4 J = float4(UV4.xy, UV5.xy), W = float4(UV6.xy, UV7.xy); float3 Rest = float3(UV1.xy, UV2.x), N = float3(UV2.y, UV3.xy);
 '''
+# Extra.y holds a man's height and build in sixteen steps each; see StampOf in Core/StrandFigure.h. The build widens him in the rest
+# pose, away from the middle of the trunk, leg or arm it belongs to. Things that stick out, like a blade or a shield, only move along.
 SKIN_POSITION = SKIN + '''
-float3 Q = lerp(K.Pose(Bones, BonesSampler, Clip.x, Size, float4(Rest, 1), J, W), K.Pose(Bones, BonesSampler, Clip.y, Size, float4(Rest, 1), J, W), Clip.z);
-float Tall = Extra.y > 1.5 ? 1.05 : 0.95 + 0.1 * frac(Extra.y * 13.7); if (Extra.y == 0.0) Tall = 1.0;
+float Tall = Extra.y > 1.5 ? 1.05 : 1.0; float3 Bulk = 0;
+if (Extra.y > 0.0 && Extra.y < 1.0)
+{
+    float Code = floor(Extra.y * 256.0), Step = floor(Code / 16.0);
+    Tall = 0.905 + 0.170 * (Step + 0.5) / 16.0;
+    float Wide = lerp(-0.09, 0.15, (Code - Step * 16.0 + 0.5) / 16.0), Side = Rest.x < 0.0 ? -1.0 : 1.0, Out = abs(Rest.x);
+    float Arm = smoothstep(0.15, 0.27, Out - max(0.0, 1.2 - Rest.y) * 0.55), Leg = smoothstep(0.98, 0.80, Rest.y);
+    float3 Down = float3(0.5652 * Side, -0.8249, 0.0), Root = float3(0.195 * Side, 1.445, 0.0);
+    float3 Middle = lerp(float3(0.112 * clamp(Rest.x / 0.09, -1.0, 1.0) * Leg, Rest.y, 0.0), Root + Down * dot(Rest - Root, Down), Arm);
+    float3 Off = Rest - Middle; float Belly = 1.0 + 0.7 * step(0.0, Wide) * exp(-pow((Rest.y - 1.08) / 0.13, 2.0)) * (1.0 - Arm);
+    float Neck = 1.0 - smoothstep(1.46, 1.56, Rest.y) * (1.0 - Arm);
+    Bulk = Off * Wide * Belly * lerp(1.0, 0.6, Arm) * Neck * min(1.0, 0.16 / max(length(Off), 0.001));
+}
+float4 Shape = float4(Rest + Bulk, 1);
+float3 Q = lerp(K.Pose(Bones, BonesSampler, Clip.x, Size, Shape, J, W), K.Pose(Bones, BonesSampler, Clip.y, Size, Shape, J, W), Clip.z);
 float3 D = (K.Turn(Q * Tall, Extra.x) - Rest) * 100.0; return float3(D.x, D.z, D.y);
 '''
 SKIN_NORMAL = SKIN + '''
@@ -138,6 +153,28 @@ return C*fibre*fade*gathered*(1-.52*dirt)*(1-.51*seam);
 '''
 
 
+# The 24 faces lie in the lower left of a crowd's texture, four to a row. His mesh points at the first of them.
+CROWD_FACE = '''
+if (Atlas < 0.5 || ST.x >= 0.5 || ST.y < 0.5) return ST;
+float Face = floor(Extra.z * 0.5 + 0.001);
+return ST + float2((Face - 4.0 * floor(Face / 4.0)) * 0.125, floor(Face / 4.0) * 0.0625);
+'''
+# The same variation from man to man as M_StrandCloth, M_FirstPersonSteel and M_StrandPortrait give him close by.
+CROWD_COLOUR = '''
+float Hurt = Atlas < 0.5 ? Extra.z : Extra.z - 2.0 * floor(Extra.z * 0.5 + 0.001);
+float V = Extra.y == 0.0 ? 1.0 : Extra.y > 1.5 ? 1.18 : 0.78 + 0.4 * frac(Extra.y * 91.7);
+float3 Tint = V * lerp(float3(1, 1, 1), float3(1.06, 1, 0.92), frac(Extra.y * 37.3));
+if (Atlas > 0.5)
+{
+    float3 Cloth = lerp(0.71, 1.18, frac(Extra.y * 91.7)) * lerp(float3(0.88, 0.99, 1.13), float3(1.09, 0.97, 0.81), frac(Extra.y * 37.3));
+    float3 Metal = lerp(float3(0.74, 0.78, 0.82), float3(1.30, 1.29, 1.24), frac(Extra.y * 27.19 + 0.22));
+    float3 Skin = lerp(float3(0.80, 0.76, 0.73), float3(1.07, 1.06, 1.06), frac(Extra.y * 43.9));
+    Tint = ST.y < 0.5 ? (ST.x < 0.5 ? Cloth : Metal) : (ST.x < 0.5 ? Skin : lerp(Cloth, Metal, 0.5));
+}
+return Base * Tint + Hurt * float3(0.25, 0.02, 0.01);
+'''
+
+
 def node(m, kind, x, y, **props):
     e = LIB.create_material_expression(m, kind, x, y)
     for k, v in props.items(): e.set_editor_property(k, v)
@@ -161,7 +198,7 @@ def out(source, prop, pin=''):
 
 SURFACES = ROOT + '/Surfaces/Materials'
 FIELD_MAPS = ROOT + '/Surfaces/Field'
-NEAR = ('M_SaddleScales', 'M_FirstPersonSteel', 'M_StrandPortrait', 'M_StrandCloth')
+NEAR = ('M_SaddleScales', 'M_FirstPersonSteel', 'M_StrandPortrait', 'M_StrandCloth', 'M_FirstPersonSteelFade', 'M_StrandClothFade')
 
 
 def material(name, **props):
@@ -192,7 +229,7 @@ def import_textures(refresh_dragons=False):
         def stale(f):
             asset = os.path.join(dest, os.path.splitext(f)[0] + '.uasset')
             return not os.path.isfile(asset) or os.path.getmtime(asset) < os.path.getmtime(os.path.join(folder, f))
-        files = [f for f in files if f.startswith(('T_Pale_', 'T_Rust_', 'T_Close_', 'T_Portrait_', 'T_SurfaceDetail')) and stale(f)]
+        files = [f for f in files if f.startswith(('T_Pale_', 'T_Rust_', 'T_Close_', 'T_Face', 'T_SurfaceDetail', 'T_WardensCrowd', 'T_LevyCrowd')) and stale(f)]
         if not files: return {}
         unreal.log(f'Refreshing {len(files)} mount and close-up textures')
     for f in files:
@@ -206,19 +243,20 @@ def import_textures(refresh_dragons=False):
         if name == 'T_SurfaceDetail':
             t.set_editor_property('srgb', False)
             t.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_BC7)
-        if name.startswith(('T_Close_', 'T_Portrait_', 'T_SurfaceDetail')) or '_Scutes_' in name:
+        if name.startswith(('T_Close_', 'T_Face', 'T_SurfaceDetail')) or '_Scutes_' in name:
             t.set_editor_property('never_stream', True)
         ASSETS.save_loaded_asset(t); found[name] = t
     return found
 
 
-def surface(m, tex, smooth, orm=True, tint=None):
+def surface(m, tex, smooth, orm=True, tint=None, at=None):
     """Base colour, bump and packed occlusion, roughness and metal."""
-    S = unreal.MaterialSamplerType; base = texture(m, 'BaseColor', tex['T_Wardens_BaseColor'], S.SAMPLERTYPE_COLOR, 0); bump = texture(m, 'Normal', tex['T_Wardens_Normal'], S.SAMPLERTYPE_NORMAL, 300)
+    S = unreal.MaterialSamplerType; base = texture(m, 'BaseColor', tex['T_Wardens_BaseColor'], S.SAMPLERTYPE_COLOR, 0); bump = texture(m, 'Normal', tex['T_Wardens_Normal'], S.SAMPLERTYPE_NORMAL, 300); maps = [base, bump]
     where = node(m, unreal.MaterialExpressionWorldPosition, -900, 520); out(custom(m, BUMP, {'Smooth': smooth, 'WorldPos': where, 'UV': uv(m, 0, 620), 'Map': (bump, 'RGB')}, y=300), P.MP_NORMAL)
     colour = custom(m, tint[0], {'Base': (base, 'RGB'), **tint[1]}, y=0) if tint else None; out(colour or base, P.MP_BASE_COLOR, '' if colour else 'RGB')
-    if orm: pack = texture(m, 'ORM', tex['T_Wardens_ORM'], S.SAMPLERTYPE_MASKS, 900); out(pack, P.MP_AMBIENT_OCCLUSION, 'R'); out(pack, P.MP_ROUGHNESS, 'G'); out(pack, P.MP_METALLIC, 'B')
+    if orm: pack = texture(m, 'ORM', tex['T_Wardens_ORM'], S.SAMPLERTYPE_MASKS, 900); maps.append(pack); out(pack, P.MP_AMBIENT_OCCLUSION, 'R'); out(pack, P.MP_ROUGHNESS, 'G'); out(pack, P.MP_METALLIC, 'B')
     else: out(node(m, unreal.MaterialExpressionConstant, -400, 900, r=0.62), P.MP_ROUGHNESS)
+    for t in maps if at else (): LIB.connect_material_expressions(at, '', t, 'UVs')
     return base
 
 
@@ -234,12 +272,23 @@ def near_surface(m, name, extra, where, normal, channels):
                    'C':uv(m,3,640), 'Depth':node(m,unreal.MaterialExpressionPixelDepth,-1050,800)}, x=-760)
     view = node(m, unreal.MaterialExpressionCameraVectorWS, -900, 1100)
     inputs = {**channels, 'ST':st, 'G':grain, 'A':a, 'B':b, 'N':normal, 'View':view}
+    # the seventh per-soldier number: how far he has faded in, from 0 to 1
+    fade = node(m, unreal.MaterialExpressionPerInstanceCustomData, -900, 1750, data_index=6)
     if name == 'M_StrandPortrait':
+        # The red channel of light travels furthest through skin, so the edge of a shadow on it turns warm.
         out(custom(m,detail.PORTRAIT,inputs),P.MP_BASE_COLOR)
         out(custom(m,detail.PORTRAIT_ROUGH,inputs,FLOAT1,y=730),P.MP_ROUGHNESS)
+        out(custom(m,detail.PORTRAIT_SPECULAR,inputs,FLOAT1,y=790),P.MP_SPECULAR)
         out(custom(m,detail.PORTRAIT_WRAP,inputs,y=850),P.MP_EMISSIVE_COLOR)
-        out(normal,P.MP_NORMAL)
+        out(custom(m,detail.PORTRAIT_SCATTER,inputs,y=1000),P.MP_SUBSURFACE_COLOR)
+        out(custom(m,detail.PORTRAIT_THICKNESS,inputs,FLOAT1,y=1060),P.MP_OPACITY)
+        pores = custom(m,detail.PORTRAIT_HEIGHT,inputs,FLOAT1,y=470)
+        out(custom(m,detail.RELIEF,{'Pos':where,'N':normal,'Height':pores},y=560),P.MP_NORMAL)
+        out(custom(m,detail.DITHER+'return Pack.b > lerp(.22,.70,dither) && Fade > dither ? 1 : 0;',{'Pack':channels['Pack'],'Fade':fade},FLOAT1,y=1120),P.MP_OPACITY_MASK)
         return
+    if name.endswith('Fade'):
+        out(custom(m,detail.DITHER+'return Fade > dither ? 1 : 0;',{'Fade':fade},FLOAT1,y=1120),P.MP_OPACITY_MASK)
+        name = name[:-4]
     if name == 'M_StrandCloth':
         weave = custom(m,detail.WEAVE,{'A':a,'B':b},FLOAT1,x=-720,y=530)
         fabric = {**inputs,'Weave':weave}
@@ -264,7 +313,7 @@ def close_surface(m, tex, smooth, extra, mount):
     where = node(m, unreal.MaterialExpressionWorldPosition, -900, 520)
     normal = custom(m,BUMP,{'Smooth':smooth,'WorldPos':where,'UV':uv(m,0,620),'Map':(bump,'RGB')},y=300)
     out(pack,P.MP_AMBIENT_OCCLUSION,'R')
-    out(pack,P.MP_METALLIC,'B')
+    if m.get_name() != 'M_StrandPortrait': out(pack,P.MP_METALLIC,'B')      # heads keep the shape of their hair cards there
     channels = {'Base':(base,'RGB'),'Pack':(pack,'RGB'),'Extra':extra}
     if not mount:
         near_surface(m, m.get_name(), extra, where, normal, channels)
@@ -347,6 +396,10 @@ def close_surface(m, tex, smooth, extra, mount):
 def skinned(name, tex, wing, mount=False, close=False):
     m = material(name, tangent_space_normal=False, two_sided=wing or mount)
     if wing: m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    if name.endswith('Fade') or name == 'M_StrandPortrait': m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
+    if name == 'M_StrandPortrait':
+        m.set_editor_property('two_sided', True)
+        m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_PREINTEGRATED_SKIN)
     bones = node(m, unreal.MaterialExpressionTextureObjectParameter, -900, 1300, parameter_name='Bones', texture=tex['T_Wardens_ORM'], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
     clip, extra = per_instance(m, 0, 1500), per_instance(m, 3, 1650)
     feed = {'Bones': bones, 'Clip': clip, 'Extra': extra, 'BoneColumns': node(m, unreal.MaterialExpressionScalarParameter, -900, 1800, parameter_name='BoneColumns', default_value=51.0), 'BoneRows': node(m, unreal.MaterialExpressionScalarParameter, -900, 1900, parameter_name='BoneRows', default_value=300.0)}
@@ -382,7 +435,12 @@ float3 Q = lerp(A,B,Clip.z);
         finish(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
         return
     # Extra.y is the soldier's seed (2 for the player), Extra.z how badly they have just been hurt
-    base = surface(m, tex, smooth, orm=not wing, tint=('float V = Extra.y == 0.0 ? 1.0 : Extra.y > 1.5 ? 1.18 : 0.78 + 0.4 * frac(Extra.y * 91.7); return Base * V * lerp(float3(1, 1, 1), float3(1.06, 1, 0.92), frac(Extra.y * 37.3)) + Extra.z * float3(0.25, 0.02, 0.01);', {'Extra': extra}))
+    if wing: base = surface(m, tex, smooth, orm=False, tint=('float V = Extra.y == 0.0 ? 1.0 : Extra.y > 1.5 ? 1.18 : 0.78 + 0.4 * frac(Extra.y * 91.7); return Base * V * lerp(float3(1, 1, 1), float3(1.06, 1, 0.92), frac(Extra.y * 37.3)) + Extra.z * float3(0.25, 0.02, 0.01);', {'Extra': extra}))
+    else:
+        # Atlas is 1 for crowds with a texture from tools/faces/crowd.py; Extra.z then holds twice the number of his face as well.
+        atlas, st = node(m, unreal.MaterialExpressionScalarParameter, -1300, 100, parameter_name='Atlas', default_value=0.0), uv(m, 0, 60)
+        at = custom(m, CROWD_FACE, {'ST': st, 'Extra': extra, 'Atlas': atlas}, unreal.CustomMaterialOutputType.CMOT_FLOAT2, x=-1150)
+        base = surface(m, tex, smooth, tint=(CROWD_COLOUR, {'Extra': extra, 'ST': st, 'Atlas': atlas}), at=at)
     if wing: out(custom(m, 'return Base * float3(1.0, 0.62, 0.4) * 0.8;', {'Base': (base, 'RGB')}, y=1100), P.MP_SUBSURFACE_COLOR)
     finish(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
 
@@ -438,6 +496,20 @@ def build_near(tex, force):
         ASSETS.save_loaded_asset(result)
 
 
+def build_crowd(tex, force):
+    # As build_near: an existing checkout picks up a changed shader by itself.
+    version = sha256(Path(__file__).read_bytes()).hexdigest()
+    for name, wing in (('M_StrandSkinned', False), ('M_StrandWing', True)):
+        path = f'{ROOT}/{name}'
+        if ASSETS.does_asset_exist(path):
+            if not force and ASSETS.get_metadata_tag(unreal.load_asset(path), 'StrandSurface') == version: continue
+            ASSETS.delete_asset(path)
+        skinned(name, tex, wing)
+        result = unreal.load_asset(path)
+        ASSETS.set_metadata_tag(result, 'StrandSurface', version)
+        ASSETS.save_loaded_asset(result)
+
+
 def build(force=False):
     names = ['M_StrandSkinned', 'M_StrandWing', 'M_StrandProp', 'M_StrandGround', 'M_StrandWater', 'M_StrandPuff', 'M_StrandShaft']
     if not force and all(ASSETS.does_asset_exist(f'{ROOT}/{n}') for n in names):
@@ -448,13 +520,14 @@ def build(force=False):
         build_standards(force)
         tex = {'T_Wardens_' + suffix: unreal.load_asset(ROOT + '/Textures/T_Wardens_' + suffix)
                for suffix in ('BaseColor','Normal','ORM')}
+        build_crowd(tex, force)
         build_near(tex, force)
         return
     for n in names:
         if ASSETS.does_asset_exist(f'{ROOT}/{n}'): ASSETS.delete_asset(f'{ROOT}/{n}')
     unreal.log('Tumbleton: making textures and materials. This takes a few minutes the first time.')
     tex = import_textures(); ISM = unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES; E = unreal
-    skinned('M_StrandSkinned', tex, False); skinned('M_StrandWing', tex, True)
+    build_crowd(tex, force)
     build_near(tex, force)
 
     m = material('M_StrandProp', tangent_space_normal=False); surface(m, tex, node(m, E.MaterialExpressionVertexNormalWS, -900, 420), tint=('return Base * Shade;', {'Shade': (node(m, E.MaterialExpressionVertexColor, -900, 180), '')})); finish(m, ISM)

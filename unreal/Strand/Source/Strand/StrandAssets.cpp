@@ -128,7 +128,8 @@ UMaterialInterface* StrandAssets::Material(const TCHAR* Name)
 	// Match the generated surface library in Content/Python/init_unreal.py.
 	const FString Key(Name);
 	const bool bSurface = Key.StartsWith(TEXT("M_Field")) || Key == TEXT("M_FirstPersonSteel")
-		|| Key == TEXT("M_SaddleScales") || Key == TEXT("M_StrandCloth") || Key == TEXT("M_StrandPortrait");
+		|| Key == TEXT("M_SaddleScales") || Key == TEXT("M_StrandCloth") || Key == TEXT("M_StrandPortrait")
+		|| Key == TEXT("M_StrandClothFade") || Key == TEXT("M_FirstPersonSteelFade");
 	const FString Path = FString::Printf(TEXT("/Game/Strand/%s%s.%s"), bSurface ? TEXT("Surfaces/Materials/") : TEXT(""), Name, Name);
 	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *Path)) return M;
 	UE_LOG(LogStrandAssets, Error, TEXT("%s is missing. Open the project in the editor once: Content/Python/init_unreal.py makes it."), *Path);

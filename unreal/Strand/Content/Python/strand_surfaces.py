@@ -199,71 +199,69 @@ float wood = .034*G.x+.073*G.z-.062*stripped-.043*G.y;
 return lerp(wool,wood,shield);
 """
 
-# The portrait atlas offsets each complexion a little. Use rest distances
-# in mm from the eye line for shading across the lids, ear and hair seams.
+# Heads: see tools/faces/build.py for the layout of a face's texture. A is the rest position across and up,
+# B.x the rest position forward, in metres, so features can be found by their place on the head.
 HEAD = """
-float hair = step(.68,ST.y);
-float eye = step(.715,ST.x)*step(.48,ST.y)*(1-hair);
-float skin = 1-eye-hair;
-float primary = (1-step(.71,ST.x))*(1-hair);
-float lips = step(.715,ST.x)*step(.095,ST.y)*(1-step(.135,ST.y));
-float2 face = float2(abs(A.x),1.666-A.y)*1000;
+float side = step(.625,ST.x), low = step(.3125,ST.y);
+float skin = 1-side, hair = side*low;
+float eye = side*(1-low)*(1-step(.875,ST.x));
+float teeth = side*(1-low)*step(.875,ST.x);
+float2 face = float2(abs(A.x),1.668-A.y)*1000;
 float front = smoothstep(.01,.062,B.x);
+float brim = 1-smoothstep(-52,-22,face.y);
+float2 mid = (face-float2(0,30))*float2(.06,.030);
+float oil = skin*exp2(-dot(mid,mid))*front;
 float2 orbit = (face-float2(31,0))*float2(.052,.089);
 float socket = exp2(-dot(orbit,orbit))*front;
-float brim = 1-smoothstep(-29,10,face.y);
-float jaw = smoothstep(55,82,face.y+.009*face.x*face.x+14*G.x);
-float stubble = jaw*primary;
-float2 mid = (face-float2(0,16))*float2(.06,.039);
-float oil = primary*exp2(-dot(mid,mid))*front;
-float roots = hair*(1-smoothstep(.695,.84,ST.y));
+float roots = hair*smoothstep(.62,1.,ST.y);
 float variation = frac(Extra.y*43.9);
 """
 
 PORTRAIT = HEAD + """
-// Brow, cheek pad, crease beside the nostril and cast under the lower lip.
-float2 pad = (face-float2(46,23))*float2(.050,.080);
-float flush = exp2(-dot(pad,pad))*front;
-float2 crease = float2(face.x-.36*face.y-5,face.y-47)*float2(.22,.073);
-float fold = exp2(-dot(crease,crease))*front;
-float2 chin = (face-float2(0,69))*float2(.057,.181);
-float hollow = exp2(-dot(chin,chin))*front;
-float grime = primary*smoothstep(.085,.314,-G.x+.33*G.z)*(1-oil);
-float3 tint = lerp(float3(.49,.41,.38),float3(.96,.99,1.07),variation);
-float3 flesh = Base*tint*float3(.87,.92,.98)*(1+.31*G.x);
-flesh *= 1+flush*float3(.11,-.048,-.088)-socket*float3(.42,.51,.48);
-flesh *= 1-stubble*float3(.42,.32,.23)-grime*float3(.27,.26,.29);
-flesh *= (1-.36*brim)*(1-.34*fold-.42*hollow)*(1-.23*lips);
+// Two soldiers with one face still differ in how brown, how dirty and how grey they are.
+float3 tint = lerp(float3(.80,.76,.73),float3(1.07,1.06,1.06),variation);
+float3 flesh = Base*tint*(1+.16*G.x-.20*G.y);
+float grime = smoothstep(.085,.314,-G.x+.33*G.z)*(1-oil);
+flesh *= 1-(.35+.65*frac(Extra.y*71.3))*grime*float3(.27,.28,.31);
+flesh *= 1-.30*brim;
 
-// Group the beard into darker roots and finer sun-bleached tips. The
-// coarser grain follows the jaw even when the hair UVs change per lock.
-float beard = smoothstep(19,58,face.y)*front;
-float3 locks = Base*lerp(.62,1.08,frac(Extra.y*21.7));
-locks *= lerp(float3(.76,.91,1.03),float3(1.06,.96,.93),frac(Extra.y*16.03));
-locks *= (1-.41*roots-.23*brim)*(1+.39*G.x+.23*G.z-.15*beard);
+float3 locks = Base*lerp(.68,1.22,frac(Extra.y*21.7));
+locks *= lerp(float3(.90,.97,1.06),float3(1.08,.98,.90),frac(Extra.y*16.03));
+locks *= (1-.38*roots)*(1+.30*G.x+.20*G.z);
 
-// The iris and its outer ring share the atlas' millimetre coordinates.
-// Attenuate the painted glints so the moving corneal highlight dominates.
-float2 ocular = (ST-float2(.856,.587))*float2(129.62963,83.33333);
-float radius = length(ocular);
-float iris = (1-smoothstep(5.15,6.24,radius))*smoothstep(2.42,3.27,radius);
-float3 pigment = lerp(float3(.51,.89,1.85),float3(1.20,.84,.54),frac(Extra.y*19.6));
-float3 cornea = Base*lerp(float3(.89,.91,.96),pigment,iris);
-float glint = smoothstep(.14,.49,Base.r)*(1-smoothstep(3,5,radius));
-cornea *= (1-.59*glint)*(1-.31*smoothstep(7,13,abs(ocular.x)));
-return flesh*skin + cornea*eye + locks*hair + Extra.z*float3(.14,.006,.002)*skin;
+return flesh*skin + Base*(eye+teeth) + locks*hair + Extra.z*float3(.14,.006,.002)*skin;
 """
 
 PORTRAIT_ROUGH = HEAD + """
-float matte = Pack.g-.052-.081*oil+.099*stubble+.093*G.x+.047*socket;
-float sheen = .48+.27*Pack.g+.087*G.z+.048*roots;
-float wet = .126+.2*Pack.g;
-return lerp(clamp(lerp(matte,sheen,hair),.387,.82),wet,eye);
+float matte = Pack.g-.05*oil+.075*G.x+.05*G.y;
+// Fine relief that no longer fits in a pixel broadens the highlight instead of sparkling.
+float3 dx = ddx(N), dy = ddy(N);
+float spread = min(.05,.2*(dot(dx,dx)+dot(dy,dy)));
+matte = sqrt(matte*matte+spread);
+return saturate(clamp(matte,.34,.85)*skin + clamp(Pack.g+.10*G.z+.06*roots,.34,.8)*hair + Pack.g*(eye+teeth));
 """
 
+# Skin reflects a little less than the engine's default of .5, a wet eye a little more.
+PORTRAIT_SPECULAR = HEAD + "return .40*skin*lerp(.55,1,Pack.r)+.30*hair+.62*eye+.5*teeth;"
+
+PORTRAIT_SCATTER = HEAD + "return Base*(skin*float3(1.,.34,.22)+(hair+eye)*float3(.5,.42,.36));"
+
+# How much light the surface lets through: ears, nostrils and lids most, hair and eyes hardly any.
+PORTRAIT_THICKNESS = HEAD + """
+float ear = smoothstep(66,76,face.x)*(1-front);
+return saturate(skin*(.34+.36*ear+.16*socket)+.12*(hair+eye));
+"""
+
+PORTRAIT_HEIGHT = HEAD + "return skin*(.017*G.x-.022*G.y)*(1-.5*socket);"
+
+# Light from the ground and from other men under the helmet, so that no face goes black.
 PORTRAIT_WRAP = HEAD + """
-float3 warm = Base*float3(.087,.044,.027)*(.63+.37*variation);
-float3 soft = warm*(1-.34*brim-.38*socket-.42*stubble);
-float3 hairFill = sqrt(max(Base,0))*float3(.017,.014,.013)*(1-.6*roots);
-return soft*skin + hairFill*hair + Base*.049*eye;
+float3 warm = Base*float3(.040,.024,.018)*lerp(.5,1,Pack.r);
+return warm*skin*(1-.4*brim) + Base*float3(.022,.020,.019)*hair + Base*.035*eye;
+"""
+
+# Noise that changes every frame, which temporal anti-aliasing blends into a soft edge or a steady fade.
+DITHER = """
+float2 spot = Parameters.SvPosition.xy+float(View.StateFrameIndexMod8)*5.588238;
+float dither = frac(52.9829189*frac(dot(spot,float2(.06711056,.00583715))));
 """

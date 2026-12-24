@@ -179,7 +179,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 	}
 	else if (Mode == EMode::Hide)
 	{
-		if (Flat < 50.f) { const float A = Rand.Next() * 6.2831853f; Goal.X = std::clamp(Pos.X + std::sin(A) * 190.f, -600.f, 600.f); Goal.Z = std::clamp(Pos.Z + std::cos(A) * 190.f, -420.f, 420.f); }
+		if (Flat < 50.f) { const float A = Rand.Next() * 6.2831853f; Goal.X = std::clamp(Pos.X + std::sin(A) * 190.f, -600.f, 600.f); Goal.Z = std::clamp(Pos.Z + std::cos(A) * 190.f, -420.f, 640.f); }
 		Health = std::min(MaxHealth * .62f, Health + 1.6f * Dt); if (Clock <= 0.f || Foe.Down > 0.f) { Mode = EMode::Climb; Clock = 1.f; }
 	}
 	else

@@ -56,7 +56,7 @@ bool PierExists(int K);
 bool PierPush(float& X, float& Z, float Radius);      // true when the point was inside a pier and has been moved out
 void MoveOnGround(float& X, float& Y, float& Z, float& VX, float& VZ, float Dt, float Radius,
                   float MaxX, float MinZ, float MaxZ, unsigned Open = 0);      // Open: FBattle::Open()
-void AdvanceGait(float& Phase, float& Amp, float Distance, float Dt, float Response, float ShortStep=0.f);
+void AdvanceGait(float& Phase, float& Amp, float Distance, float Dt, float Response, float ShortStep=0.f, float Legs=1.f);
 float SlopeSpeed(float Rise);
 
 struct FArmy { const char* Name; int Men; float Dir; /* the way along z that is forward */ float Grit; std::array<float, 3> Mix; };
@@ -74,6 +74,9 @@ struct FCompany
 struct FHoldPoint { const char* Name; float X, Z, R; float Y = 0, Hold = 0; int Owner = -1; bool bFlooded = false; };
 struct FBattleEvent { EEvent Type; float X, Y, Z, VX, VY, VZ; int Side; bool bKilled; int Index; EMet Met = EMet::Air; float Strength = 0; };
 enum class EBlow : uint8_t { Landed, Blocked, Turned, Evaded };      // Turned: parried at the last moment, which throws the attacker open
+// The last blow a man took. DirX, Up and DirZ are the way the weapon was going, High is where it met him in metres above his feet,
+// and Force is 1 for an ordinary cut and 3 or more for a charge or a dragon. By is who did it, or -1 when it was no soldier.
+struct FTaken { float Time = -99, DirX = 0, Up = 0, DirZ = 0, High = 1.3f, Force = 0; int By = -1; EMet Met = EMet::Air; };
 struct FHits { int Struck = 0, Killed = 0; bool Caught = false; };
 
 class FBattle
@@ -86,6 +89,11 @@ public:
 	// what the player and dragons can do to the field
 	void Telegraph(float Facing, float Range, float HalfAngle, int Combo, float UntilImpact);
 	FHits Arc(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push);
+	// A dragon landing, a tail or a falling wall: everyone but BySide within Radius is thrown away from the point, less the further off he
+	// stands. Speed is in metres a second at the centre. Way, if it is not zero, sweeps them along instead of outwards.
+	FHits Fling(float AtX, float AtZ, float Radius, float Speed, float Damage, int BySide, bool bByPlayer, float WayX = 0.f, float WayZ = 0.f);
+	// A rider leaves the saddle, dead or alive: he is put where he is now, keeps the speed he had, and falls from there.
+	void Unseat(int I, float AtX, float AtZ, float Facing, float SpeedX, float SpeedZ, float Damage = 0.f);
 	int Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer);
 	int Maul(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push, bool bByPlayer);      // a dragon's jaws, feet or body: strikes everyone it reaches
 	void Shoot(float FromX, float FromY, float FromZ, float VelX, float VelY, float VelZ, int BySide, float Damage, bool bMine);
@@ -105,9 +113,10 @@ public:
 
 	int Count = 0, Player = 0, Winner = -1, PlayerKills = 0;      // soldiers are 0..Count-1; Player is the extra body at Count
 	float Time = 0, Tide = TideLow;
-	std::vector<float> X, Y, Z, VX, VZ, WantX, WantZ, Yaw, Health, Cooldown, Dead, Phase, Amp, Ready, Seed;
+	std::vector<float> X, Y, Z, VX, VZ, WantX, WantZ, Yaw, Health, Cooldown, Dead, Phase, Amp, Ready, Seed, Legs, Stamp;      // Legs is the length of his step against other men's. Stamp is his height, build and shade in one number for the graphics card
 	std::vector<float> ActT, ActRate, Poise, Breath, Fall;      // ActT runs 0 to 1 through the current act; Poise is balance, Breath is wind; Fall is the way he was thrown, measured from his own heading
 	std::vector<EAct> Act;
+	std::vector<FTaken> Taken;
 	std::vector<uint8_t> Side, Arm, Out, Move;                  // Move stores the attack (0..6), parry or stagger variant, or target company for a bow draw
 	std::vector<int> Company, Slot, Target;
 	std::vector<FCompany> Companies;
@@ -144,6 +153,8 @@ private:
 	void Strike(int I);
 	float Obstruction(int I, int Foe, float L, float DX, float DZ) const;
 	void Swing(int I, int Foe);
+	void Mark(int I, float DirX, float Up, float DirZ, float High, float Force, int By, EMet Met);
+	void Shock(int I, int O, float DirX, float DirZ, float Into);      // I runs into O, who is an enemy
 	void Begin(int I, EAct What, float Seconds, int Which = 0);
 	void Throw(int I, float DirX, float DirZ, float Force, float Balance);      // knocks a man about: he staggers, or goes down when his balance is spent
 	int PickFoe(int I, float Radius) const;

@@ -7,6 +7,9 @@
 #include "Core/StrandGroom.h"
 #include "Core/StrandBearing.h"
 #include "Core/StrandFootwork.h"
+#include "Core/StrandRecoil.h"
+#include "Core/StrandTumble.h"
+#include "Core/StrandCarriage.h"
 
 // One row per fighter, shared by all material groups. An actor's simulation
 // state follows its battle id even when the near list changes order.
@@ -15,20 +18,32 @@ struct FStrandCloseCombat
 	static constexpr int32 Capacity=36;
 	static constexpr int32 Bones=64;
 	static constexpr int32 Stride=Bones*12;
+	// Soldiers of the middle distance only need the joints of the ordinary clips.
+	static constexpr int32 MiddleCapacity=200;
+	static constexpr int32 MiddleBones=19;
+	static constexpr int32 MiddleStride=MiddleBones*12;
 	struct FReaction
 	{
 		Strand::FExpression Face;
 		Strand::FGroom Hair;
 		Strand::FBearing Bearing;
+		Strand::FRecoil Recoil;
+		Strand::FCarriage Carriage;
 		Strand::FFootwork Feet;
 		FStrandMotion Motion;
 		float LastSeen=-1.f, Pressure=0.f;
 	};
 
-	FStrandRig Palette;
+	FStrandRig Palette, MiddlePalette;
+	TArray<float> MiddleMatrices;
+	int32 MiddleCount=0;
 	TArray<float> Matrices;
 	TMap<int32,FReaction> Reactions;
 	TMap<int32,float> Blows;
+	// Kept apart from the reactions: a body lies where it fell even after the camera has been elsewhere.
+	struct FFallen { Strand::FTumble Body; float LastSeen=-1.f, Landed=-99.f; };
+	TMap<int32,FFallen> Fallen;
+	static constexpr int32 MostFallen=384;
 	TArray<Strand::FCombatant> Actors;
 	Strand::FContact Contact;
 	int32 Count=0;
@@ -38,28 +53,35 @@ struct FStrandCloseCombat
 
 	void Open()
 	{
-		Palette.Rows=Capacity+1; // reserve the last available row for the player's hands
-		Palette.Joints=Bones;
-		auto* T=UTexture2D::CreateTransient(Bones*3,Palette.Rows,PF_A32B32G32R32F);
-		T->SRGB=false;
-		T->NeverStream=true;
-		T->Filter=TF_Nearest;
-		T->AddressX=T->AddressY=TA_Clamp;
-		T->CompressionSettings=TC_HDR_F32;
-		T->UpdateResource();
-		Palette.Bones=T;
+		auto Make=[](FStrandRig& Rig,int32 Joints,int32 Rows)
+		{
+			Rig.Rows=Rows;
+			Rig.Joints=Joints;
+			auto* T=UTexture2D::CreateTransient(Joints*3,Rows,PF_A32B32G32R32F);
+			T->SRGB=false;
+			T->NeverStream=true;
+			T->Filter=TF_Nearest;
+			T->AddressX=T->AddressY=TA_Clamp;
+			T->CompressionSettings=TC_HDR_F32;
+			T->UpdateResource();
+			Rig.Bones=T;
+		};
+		Make(Palette,Bones,Capacity+1); // reserve the last available row for the player's hands
+		Make(MiddlePalette,MiddleBones,MiddleCapacity);
 		Matrices.SetNumZeroed(Palette.Rows*Stride);
+		MiddleMatrices.SetNumZeroed(MiddleCapacity*MiddleStride);
 		Actors.Reserve(Palette.Rows);
 	}
 	void Reset()
 	{
 		Reactions.Reset();
 		Blows.Reset();
+		Fallen.Reset();
 		Actors.Reset();
 		Contact=Strand::FContact{};
 		HasViewHands=false;
 		PlayerFeet={};
-		Count=0;
+		Count=MiddleCount=0;
 	}
 	void Event(const Strand::FBattleEvent& E)
 	{
@@ -94,6 +116,82 @@ struct FStrandCloseCombat
 		State.Motion.Step(M,MovingAction ? Base : nullptr,Legs,Mix,Dt,Yaw,Rig.Joints==19);
 		return M;
 	}
+	// A man who is killed or knocked down stops following the clip and falls with the speed he had. The clip
+	// remains as the way he tries to fall. While he gets up the clip takes him back, bit by bit.
+	void Tumble(const Strand::FBattle& B,Strand::FCombatant& A,float Dt,float Time)
+	{
+		using namespace Strand;
+		const int I=A.Id;
+		const bool Dead=B.Dead[I]>0.f, Down=Dead || B.Act[I]==EAct::Down;
+		FFallen* F=Fallen.Find(I);
+		if (!F) return;
+		FTumble& T=F->Body;
+		const float Away=Time-F->LastSeen;
+		F->LastSeen=Time;
+		if (!Down && B.Act[I]!=EAct::Rise) { T.Active=false; return; }
+		// He went down while nobody was looking: the clip already has him lying there.
+		if (!T.Active && (!Down || Away>.12f)) return;
+		const FTaken& Blow=B.Taken[I];
+		if (!T.Active)
+		{
+			const bool Struck=B.Time-Blow.Time<.2f;
+			const FVec Push=Struck ? FVec{Blow.DirX,FMath::Max(-.35f,Blow.Up)*.6f,Blow.DirZ}*(48.f*FMath::Min(Blow.Force,7.f)) : FVec{};
+			T.Start({B.VX[I],0,B.VZ[I]},Push,Struck ? Blow.High : 1.2f);
+			F->Landed=Blow.Time;
+		}
+		else if (Blow.Time>F->Landed)
+		{
+			// Struck again on the ground, or on the way to it.
+			T.Strike(FVec{Blow.DirX,.15f,Blow.DirZ}*(34.f*FMath::Min(Blow.Force,7.f)),Blow.High);
+			F->Landed=Blow.Time;
+		}
+		if (!Down)
+		{
+			T.Rejoin(A,B.ActT[I]*1.9f,Dt);
+			return;
+		}
+		// Whoever already lies here is something to land on.
+		FTumble::FLump Lumps[FTumble::LumpsEach*4];
+		int Count=0;
+		if (!T.Asleep) for (const auto& Other : Fallen)
+		{
+			if (Count>=FTumble::LumpsEach*4) break;
+			const FTumble& O=Other.Value.Body;
+			if (Other.Key==I || !O.Active || !O.ForGood || (O.Body[0].P-T.Body[0].P).Length()>1.4f) continue;
+			// Of two who are falling at once, one gives way.
+			if (!O.Asleep && Other.Key>I) continue;
+			Count+=O.Lumps(Lumps+Count);
+		}
+		T.Step(A,Dt,Dead,Lumps,Count);
+	}
+	void Forget(float Time)
+	{
+		if (Fallen.Num()<=MostFallen) return;
+		Fallen.ValueSort([](const FFallen& L,const FFallen& R){return L.LastSeen>R.LastSeen;});
+		int32 Kept=0;
+		for (auto It=Fallen.CreateIterator(); It; ++It)
+			if (++Kept>MostFallen*3/4 && It.Value().LastSeen<Time) It.RemoveCurrent();
+	}
+	// A row for a soldier of the middle distance: the crowd's own pose, so
+	// that he does not move when the crowd's mesh takes over behind him.
+	int32 MiddleSoldier(const FStrandRig& Rig,float A,float C,float Mix)
+	{
+		check(MiddleCount<MiddleCapacity && Rig.Joints<=MiddleBones);
+		float* M=MiddleMatrices.GetData()+MiddleCount*MiddleStride;
+		const FStrandSample First(Rig,A), Second(Rig,C);
+		for (int32 K=0; K<12*Rig.Joints; ++K) M[K]=FMath::Lerp(First[K],Second[K],Mix);
+		return MiddleCount++;
+	}
+	static void Send(UTexture2D* To,const float* From,int32 Joints,int32 Rows)
+	{
+		if (!Rows) return;
+		const uint32 Pitch=Joints*12*sizeof(float);
+		const FUpdateTextureRegion2D* Region=new FUpdateTextureRegion2D(0,0,0,0,Joints*3,Rows);
+		uint8* Upload=static_cast<uint8*>(FMemory::Malloc(Rows*Pitch));
+		FMemory::Memcpy(Upload,From,Rows*Pitch);
+		To->UpdateTextureRegions(0,1,Region,Pitch,16,Upload,
+			[](uint8* Data,const FUpdateTextureRegion2D* Area){FMemory::Free(Data); delete Area;});
+	}
 	// The near rig and ordinary crowd sample exactly the same base clips.
 	int32 Soldier(const Strand::FBattle& B,int32 I,const FStrandRig& Rig,float A,float C,float Mix,
 		const FStrandStride& Legs,float Dt,float Time)
@@ -102,9 +200,11 @@ struct FStrandCloseCombat
 		const int32 Row=Count++;
 		FighterIds[Row]=I;
 		float* M=Layer(I,Rig,Row,Legs,A,C,Mix,Dt,Time,B.Yaw[I]);
+		const float Size=Strand::DrawnTall(I,B.Seed[I]);
+		Strand::FCombatant Lying{I,int(B.Arm[I]),int(B.Side[I]),{B.X[I],B.Y[I],B.Z[I]},B.Yaw[I],Size,M};
+		Tumble(B,Lying,Dt,Time);
 		if (B.Dead[I]<=0.f && B.Act[I]!=Strand::EAct::Down && !(B.Act[I]==Strand::EAct::Rise && B.ActT[I]<.84f))
 		{
-			const float Size=B.Seed[I]==0.f ? 1.f : .95f+.1f*FMath::Frac(B.Seed[I]*13.7f);
 			Actors.Add(Strand::FCombatant{I,int(B.Arm[I]),int(B.Side[I]),{B.X[I],B.Y[I],B.Z[I]},B.Yaw[I],Size,M});
 		}
 		return Row;
@@ -153,11 +253,23 @@ struct FStrandCloseCombat
 			if (Time-R.LastSeen>.12f) R=FReaction{};
 			R.LastSeen=Time;
 			const int I=Actor.Id;
+			R.Carriage.Step(B,I,Actor.Mat,Dt);
+			R.Recoil.Step(B,I,Actor.Mat,Dt);
 			R.Feet.Step(Actor,Dt,B.Act[I]!=Strand::EAct::Dodge,{B.VX[I],0,B.VZ[I]},B.Amp[I],B.Phase[I]);
-			R.Bearing.Step(B,Actor.Id,Actor.Mat,Time,Dt,Blows.FindRef(Actor.Id));
+			R.Bearing.Step(B,Actor.Id,Actor.Mat,Time,Dt,.25f*Blows.FindRef(Actor.Id));
 		}
 		Contact.Solve(Actors.GetData(),Actors.Num(),Dt);
 		Effects.Touches(Actors.GetData(),Actors.Num());
+		// Remember the finished pose, so that a fall can start from what was on the screen.
+		for (const auto& Actor : Actors)
+		{
+			if (Actor.Id==B.Player) continue;
+			FFallen& F=Fallen.FindOrAdd(Actor.Id);
+			if (F.Body.Active) continue;
+			F.Body.Watch(Actor,Time-F.LastSeen>.12f ? 0.f : Dt);
+			F.LastSeen=Time;
+		}
+		Forget(Time);
 		float Impact[Capacity+1]={};
 		const int32 Soldiers=Count-int32(HasViewHands);
 		for (const auto& Actor : Actors)
@@ -182,18 +294,11 @@ struct FStrandCloseCombat
 		}
 		for (auto It=Reactions.CreateIterator(); It; ++It)
 			if (Time-It.Value().LastSeen>.25f) It.RemoveCurrent();
-		if (Count)
-		{
-			constexpr uint32 Pitch=Stride*sizeof(float);
-			const FUpdateTextureRegion2D* Region=new FUpdateTextureRegion2D(0,0,0,0,Bones*3,Count);
-			uint8* Upload=static_cast<uint8*>(FMemory::Malloc(Count*Pitch));
-			FMemory::Memcpy(Upload,Matrices.GetData(),Count*Pitch);
-			Palette.Bones->UpdateTextureRegions(0,1,Region,Pitch,16,Upload,
-				[](uint8* Data,const FUpdateTextureRegion2D* Area){FMemory::Free(Data); delete Area;});
-		}
+		Send(Palette.Bones,Matrices.GetData(),Bones,Count);
+		Send(MiddlePalette.Bones,MiddleMatrices.GetData(),MiddleBones,MiddleCount);
 		Actors.Reset();
 		HasViewHands=false;
 		Blows.Reset();
-		Count=0;
+		Count=MiddleCount=0;
 	}
 };
