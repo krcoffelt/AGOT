@@ -553,6 +553,14 @@ int FBattle::PickFoe(int I, float Radius) const
 	});
 	return Best;
 }
+// The guard that answers each attack: 0 in front of him, 1 over his head, 2 down by his legs, 3 with his own weapon.
+// Now and then a man beats a cut aside with the blade, but nobody stops a shove or a chop from overhead that way.
+static int ParryFor(int Attack, float Luck)
+{
+	static constexpr int Answer[] = {1, 0, 0, 2, 2, 1, 2, 0, 1, 2};
+	return Attack != 7 && Attack != 8 && Luck < .3f ? 3 : Answer[std::min(9, Attack)];
+}
+static constexpr float Shove = 1.2f;      // how close he has to be to reach with the shield
 void FBattle::Swing(int I, int Foe)
 {
 	const float A = X[Foe] - X[I], B = Z[Foe] - Z[I], L = std::max(0.01f, std::hypot(A, B)), Grit = Armies[Side[I]].Grit; const bool bTired = Breath[I] < 0.3f; const int T = Arm[I];
@@ -561,8 +569,8 @@ void FBattle::Swing(int I, int Foe)
 	// a backhand in close quarters. Never repeat an upright attack.
 	const float SideStep=(VX[Foe]*B-VZ[Foe]*A)/L;
 	const bool Shield=Foe==Player ? Ready[Player]>.5f : Arm[Foe]!=Bow && Poise[Foe]>.53f;
-	const int Options[]={0,1,2,4,5,6};
-	const int Start=std::min(5,int(Rand.Next()*6.f));
+	const int Options[]={0,1,2,4,5,6,8,9};
+	const int Start=std::min(7,int(Rand.Next()*8.f));
 	int Choice=Options[Start];
 	// Bias a third of attacks without eliminating the basic cuts against shields.
 	if (Rand.Next()<.34f)
@@ -573,10 +581,12 @@ void FBattle::Swing(int I, int Foe)
 	}
 	if (Choice==LastSwing[I])
 	{
-		for (int J=1; J<6 && Choice==LastSwing[I]; ++J) Choice=Options[(Start+J)%6];
+		for (int J=1; J<8 && Choice==LastSwing[I]; ++J) Choice=Options[(Start+J)%8];
 	}
+	// Pressed chest to chest there is no room to cut, so he puts his shield into the other man and makes some.
+	if (T!=Bow && L<Shove && LastSwing[I]!=7 && Rand.Next()<(L<.95f ? .42f : .2f)) Choice=7;
 	if (Low) Choice=3;
-	constexpr float Length[]={SwingTime,.79f,.68f,.82f,.78f,.88f,.92f};
+	constexpr float Length[]={SwingTime,.79f,.68f,.82f,.78f,.88f,.92f,.74f,1.02f,.86f};
 	Begin(I,EAct::Swing,Length[Choice]*(.93f+Rand.Next()*.14f+(bTired ? .17f : 0.f)),Choice);
 	Struck[I]=0;
 	if (Swinging[Foe]<255) ++Swinging[Foe];
@@ -586,7 +596,7 @@ void FBattle::Swing(int I, int Foe)
 	// the man being struck at sees it coming, if he is looking that way
 	if (std::sin(Yaw[Foe]) * -A + std::cos(Yaw[Foe]) * -B < 0.1f * L) return;
 	const float Skill = (0.47f + 0.07f * (Armies[Side[Foe]].Grit - Grit)) * (Breath[Foe] < 0.3f ? 0.6f : 1.f), R = Rand.Next(); const float Seconds = 1.f / ActRate[I];
-	if (R < Skill) { Target[Foe]=I; Begin(Foe, EAct::Parry, Seconds, Move[I] & 1); TurnRate[Foe]=0.f; Breath[Foe] = std::max(0.f, Breath[Foe] - 0.05f); }
+	if (R < Skill) { Target[Foe]=I; Begin(Foe, EAct::Parry, Seconds, ParryFor(Move[I], Rand.Next())); TurnRate[Foe]=0.f; Breath[Foe] = std::max(0.f, Breath[Foe] - 0.05f); }
 	else if (R < Skill + 0.15f) { Begin(Foe, EAct::Dodge, 0.6f); const float Way = Rand.Next() < 0.5f ? -0.7f : 0.7f; VX[Foe] += (A - B * Way) / L * 2.6f; VZ[Foe] += (B + A * Way) / L * 2.6f; Breath[Foe] = std::max(0.f, Breath[Foe] - 0.08f); }
 }
 float FBattle::Obstruction(int I,int Foe,float L,float DX,float DZ) const
@@ -751,7 +761,7 @@ void FBattle::ReleaseArrow(int I)
 }
 void FBattle::Strike(int I)
 {
-	const int T = Target[I]; if (T < 0 || Dead[T] > 0.f || Out[T]) { Tell(EEvent::Blow, I, 1.2f, std::sin(Yaw[I]), std::cos(Yaw[I]), Side[I], EMet::Air, 0.4f); return; } const float A = X[T] - X[I], B = Z[T] - Z[I], L = std::max(0.01f, std::hypot(A, B)), DX = A / L, DZ = B / L, Grit = Armies[Side[I]].Grit; if (L > Reach[Arm[I]] + .16f || std::sin(Yaw[I])*DX + std::cos(Yaw[I])*DZ < (Arm[I]==Spear ? .88f : .62f) || (T != Player && Act[T] == EAct::Dodge)) { Tell(EEvent::Blow, I, 1.2f, DX, DZ, Side[I], EMet::Air, 0.5f); return; }
+	const int T = Target[I]; if (T < 0 || Dead[T] > 0.f || Out[T]) { Tell(EEvent::Blow, I, 1.2f, std::sin(Yaw[I]), std::cos(Yaw[I]), Side[I], EMet::Air, 0.4f); return; } const float A = X[T] - X[I], B = Z[T] - Z[I], L = std::max(0.01f, std::hypot(A, B)), DX = A / L, DZ = B / L, Grit = Armies[Side[I]].Grit; if (L > (Move[I]==7 ? Shove : Reach[Arm[I]]) + .16f || std::sin(Yaw[I])*DX + std::cos(Yaw[I])*DZ < (Arm[I]==Spear ? .88f : .62f) || (T != Player && Act[T] == EAct::Dodge)) { Tell(EEvent::Blow, I, 1.2f, DX, DZ, Side[I], EMet::Air, 0.5f); return; }
 	if (Obstruction(I,T,L,DX,DZ)!=0.f)
 	{
 		Tell(EEvent::Blow,I,1.2f,DX,DZ,Side[I],EMet::Air,.4f);
@@ -760,15 +770,16 @@ void FBattle::Strike(int I)
 	const EMet Guard = Arm[T] == Blade ? EMet::Shield : EMet::Weapon;
 	// Where each attack meets him and which way it is travelling then, measured from the clips: across to the striker's left, up, and height above the feet.
 	struct FPath { float Across, Up, High; };
-	static constexpr FPath Paths[] = {{.3f, -.7f, 1.32f}, {.9f, -.15f, 1.34f}, {0, 0, 1.36f}, {0, -.9f, .2f}, {.35f, .6f, 1.25f}, {-.8f, -.55f, 1.48f}, {0, 0, 1.07f}};
-	const FPath& Path = Paths[std::min<int>(6, Move[I])];
+	static constexpr FPath Paths[] = {{.3f, -.7f, 1.32f}, {.9f, -.15f, 1.34f}, {0, 0, 1.36f}, {0, -.9f, .2f}, {.35f, .6f, 1.25f}, {-.8f, -.55f, 1.48f}, {0, 0, 1.07f}, {0, .1f, 1.25f}, {.1f, -.9f, 1.52f}, {.9f, -.05f, .84f}};
+	const FPath& Path = Paths[std::min<int>(9, Move[I])];
+	const bool Shoving = Move[I]==7;
 	const float Across = Path.Across * (Arm[I] == Spear ? .35f : 1.f), PathX = DX + DZ * Across, PathZ = DZ - DX * Across, PathL = 1.f / std::hypot(PathX, PathZ);
 	const auto Met = [&](EMet What, float Force) { Mark(T, PathX * PathL, Path.Up, PathZ * PathL, Path.High, Force, I, What); };
 	if (T == Player)
 	{
 		if (!OnPlayerHit) return;
 		const float Closing=std::clamp((VX[I]-VX[T])*DX+(VZ[I]-VZ[T])*DZ,-1.f,2.f);
-		const float Power=Move[I]==5 || Move[I]==0 ? .103f : Move[I]==2 ? .073f : .088f;
+		const float Power=Shoving ? .045f : Move[I]==8 ? .115f : Move[I]==5 || Move[I]==0 ? .103f : Move[I]==2 ? .073f : .088f;
 		const EBlow R=OnPlayerHit(Power*(1.f+.08f*Closing),DX,DZ);
 		if (R==EBlow::Evaded) { Tell(EEvent::Blow,I,1.2f,DX,DZ,Side[I],EMet::Air,.5f); return; }
 		Tell(EEvent::Blow, T, 1.3f, DX, DZ, Side[I], R == EBlow::Landed ? EMet::Flesh : Guard, R == EBlow::Turned ? 1.f : 0.6f);
@@ -780,7 +791,7 @@ void FBattle::Strike(int I)
 	{
 		Struck[I]=2;
 		VX[I]-=.62f*DX; VZ[I]-=.62f*DZ;
-		Met(Guard,Move[I]==5 || Move[I]==0 ? 1.1f : .8f);
+		Met(Guard,Shoving || Move[I]==8 ? 1.4f : Move[I]==5 || Move[I]==0 ? 1.1f : .8f);
 		Tell(EEvent::Blow, T, Path.High, DX, DZ, Side[I], Guard, 0.4f + 0.5f * Rand.Next()); VX[T] += DX * 0.7f; VZ[T] += DZ * 0.7f; Cooldown[I] += 0.25f;
 		if (Rand.Next() < 0.12f) { Throw(T, DX, DZ, 1.4f, 0.35f); return; }                                          // beaten through the guard
 		if (Rand.Next() < 0.4f) { Target[T] = I; Cooldown[T] = 0.f; } if (Rand.Next() < 0.12f) Throw(I, -DX, -DZ, 1.f, 0.3f); return;      // the answer comes straight back
@@ -790,9 +801,17 @@ void FBattle::Strike(int I)
 	const float High = (Y[I] - Y[T]) * 0.25f;      // a blow from higher ground carries more
 	Struck[I]=3;
 	const float Closing=std::clamp((VX[I]-VX[T])*DX+(VZ[I]-VZ[T])*DZ,-1.f,2.f);
-	const float Mass=Move[I]==5 || Move[I]==0 ? 1.13f : Move[I]==2 ? .86f : 1.f;
+	const float Mass=Shoving || Move[I]==8 ? 1.24f : Move[I]==5 || Move[I]==0 ? 1.13f : Move[I]==2 ? .86f : 1.f;
 	const float Force=std::clamp((1.48f+.26f*Closing+.52f*Rand.Next())*Mass,1.f,2.55f);
 	Met(EMet::Armour,.62f*Force);
+	if (Shoving && !bDown)
+	{
+		// A shield does not cut. It moves him, and sometimes puts him on his back.
+		Throw(T,DX,DZ,Force*1.15f,.42f+High);
+		VX[I]-=DX*Force*.12f; VZ[I]-=DZ*Force*.12f;
+		Tell(EEvent::Blow, T, Path.High, DX, DZ, Side[I], EMet::Shield, .75f);
+		return;
+	}
 	if (!bDown && Rand.Next()<.71f)
 		Throw(T,DX,DZ,Force,std::max(.1f,(Arm[I]==Spear ? .26f : .34f)*Mass+High));
 	else if (!bDown)

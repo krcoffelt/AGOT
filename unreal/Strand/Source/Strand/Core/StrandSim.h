@@ -98,7 +98,7 @@ public:
 	std::vector<float> ActT, ActRate, Poise, Breath, Fall;      // ActT runs 0 to 1 through the current act; Poise is balance, Breath is wind; Fall is the way he was thrown, measured from his own heading
 	std::vector<EAct> Act;
 	std::vector<FTaken> Taken;
-	std::vector<uint8_t> Side, Arm, Out, Move;                  // Move stores the attack (0..6), parry or stagger variant, or target company for a bow draw
+	std::vector<uint8_t> Side, Arm, Out, Move;                  // Move stores the attack (0..9), parry (0..3) or stagger variant, or target company for a bow draw
 	std::vector<int> Company, Slot, Target;
 	std::vector<FCompany> Companies;
 	std::array<FHoldPoint, 3> Points;

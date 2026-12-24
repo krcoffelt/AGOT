@@ -164,8 +164,12 @@ static void Exchange(std::string Folder,int Role)
 	const FBank Attacker(Folder+"wardens_"+(Role==Blade ? "swordsman" : "spearman")+"_combat.sanim");
 	const FBank Defender(Folder+"levy_swordsman_combat.sanim");
 	int Before=0,After=0,Frames=0;
-	for (const char* Swing:{"Attack1","Attack2","Attack3","Attack5","Attack6","Attack7",
-		"Bind1","Bind2","Bind3","Bind5","Bind6","Bind7"})
+	for (const char* Swing:{"Attack1","Attack2","Attack3","Attack5","Attack6","Attack7","Attack9","Attack10",
+		"Bind1","Bind2","Bind3","Bind5","Bind6","Bind7","Bind9","Bind10"})
+	for (const char* Answer:{"Parry1","Parry2","Parry3","Parry4"})
+	{
+	// Nobody meets a chop from overhead by covering his legs, or with his blade. ParryFor in StrandSim.cpp picks the answer.
+	if (std::string(Swing+(Swing[0]=='A' ? 6 : 4))=="9" && std::string(Answer)!="Parry2") continue;
 	for (float Range:{1.38f,1.55f,1.73f})
 	for (float Offset:{-.2f,0.f,.2f})
 	{
@@ -173,7 +177,7 @@ static void Exchange(std::string Folder,int Role)
 		for (int I=0; I<=45; ++I)
 		{
 			const float T=I/45.f;
-			auto A=Attacker.Pose(Swing,T), B=Defender.Pose("Parry1",T);
+			auto A=Attacker.Pose(Swing,T), B=Defender.Pose(Answer,T);
 			FCombatant Pair[]={{1,Role,0,{},0,1,A.data()},
 				{2,Blade,1,{Offset,0,Range+float(Role)},3.14159265f,1,B.data()}};
 			auto Touch=[&](){
@@ -186,11 +190,12 @@ static void Exchange(std::string Folder,int Role)
 			if (Touch())
 			{
 				++After;
-				std::printf("clip=%s range=%.2f offset=%.2f frame=%d\n",Swing,Range,Offset,I);
+				std::printf("clip=%s against=%s range=%.2f offset=%.2f frame=%d\n",Swing,Answer,Range,Offset,I);
 			}
 			for (auto& M:{A,B}) for (float V:M) assert(std::isfinite(V));
 			++Frames;
 		}
+	}
 	}
 	std::printf("role=%d frames=%d cuts before=%d after=%d\n",Role,Frames,Before,After);
 	std::fflush(stdout);
