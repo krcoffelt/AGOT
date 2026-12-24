@@ -126,7 +126,7 @@ def long_beard(s, mats, n=52000, chin=.21, cheek=.045, moustache=.075, reach=che
     p, nn, _ = scatter(s.v, s.f, np.clip(mask - must, 0, 1) * soul, int(n * s.hair), s.rng); ctr = bell(p[:, 0], .044) * sstep(m + .010, m - .022, p[:, 1]); L = (cheek + (chin - cheek) * ctr ** .8) * s.rng.uniform(.45, 1.08, len(p)); d = nrm(nn * .55 + np.c_[-p[:, 0] * 5, -.75 + 0 * p[:, 0], .10 + .25 * ctr])
     q = grow(p - nn * .0006, nn, d, L, 18, s.rng, grav=2.0, wob=.55, clump=.90, clumpn=95); wave = np.linspace(0, 1, 18)[None] ** 1.3; lock = noise(p * A(1, .35, 1) + 13, 55, 2); L *= .62 + .85 * lock; ph = noise(p + 4, 45, 2) * 9; q[..., 0] += .009 * np.sin(wave * 13 + ph[:, None]) * wave * (L / chin)[:, None]; q[..., 0] *= 1 - .22 * wave * ctr[:, None]
     need = reach(q[..., 1]) + .012 + .020 * s.rng.uniform(0, 1, (len(p), 1)); k = .010; low = sstep(1.60, 1.50, q[..., 1]); q[..., 2] += low * (k * np.logaddexp(q[..., 2] / k, need / k) - q[..., 2]); lay('beard', q, mats, s.rng, (.00005, .000085), key=sat(.5 + 1.2 * noise(p + 9, 30, 2) - .5 * ctr))
-    p, nn, _ = scatter(s.v, s.f, must, int(5200 * s.hair), s.rng); sg = np.sign(p[:, 0]); far = np.abs(p[:, 0]) / .03; q = grow(p - nn * .0006, nn, nrm(nn * .55 + np.c_[sg * (.14 + .9 * far), -.65 + 0 * far, 0 * far]), moustache * s.rng.uniform(.5, 1.05, len(p)), 14, s.rng, grav=1.7, wob=.4, clump=.6, clumpn=30); lay('moust', q, mats, s.rng, (.00005, .00008))
+    whiskers(s, mats, moustache)
 
 
 def long_hair(s, sc, mats, n=30000, body=.007, fall=.10, part=1.30, seed=3):
@@ -134,3 +134,9 @@ def long_hair(s, sc, mats, n=30000, body=.007, fall=.10, part=1.30, seed=3):
     h = s.hairline(); rng = s.rng; p, nn, _ = scatter(s.v, s.f, sstep(-.006, .018, h) ** 1.4 * (.55 + .45 * sstep(-.3, .3, noise(s.v, 40, 2))), int(n * s.hair), rng); a = np.arctan2(p[:, 0], p[:, 2] + .01); a = np.where(np.abs(p[:, 0]) < .012, a + rng.normal(0, .5, len(p)), a); a = np.sign(a) * (part + (np.pi - part) * np.clip(np.abs(a) / np.pi, 0, 1) ** .9); r = rng.uniform(.098, .120, len(p)); g = np.stack([np.sin(a) * r, 1.535 + rng.normal(0, .008, len(p)), np.cos(a) * r * .95 - .022], -1)
     over = lambda d: nrm(d * A(1.1, .5, .3) + np.c_[.55 * np.sin(a), .02 + 0 * a, -.35 + .25 * np.cos(a)]); q = sc.comb(p, g, k=16, body=body, via=over, seed=seed, spread=.008); d = nrm(q[:, -1] - q[:, -2] + A(0, -.02, 0)); lock = noise(p + 21, 32, 2); L = fall * rng.uniform(.4, 1.1, len(p)) * (.6 + .9 * lock); w = grow(q[:, -1], nn, d, L, 10, rng, grav=2.0, wob=1.1, clump=.72, clumpn=60); t = np.linspace(0, 1, 16)[None]; q[..., 0] += .007 * np.sin(t * 8 + lock[:, None] * 14) * t; q[..., 2] += .006 * np.sin(t * 7 + lock[:, None] * 19) * t; w += q[:, -1:] - w[:, :1]
     lie = .112 + .55 * np.maximum(1.50 - w[..., 1], 0); f = np.hypot(w[..., 0], w[..., 2] + .025); k = np.maximum(1, lie / np.maximum(f, 1e-3)); w[..., 0] *= k; w[..., 2] = (w[..., 2] + .025) * k - .025; lay('comb', np.concatenate([q, w[:, 1:]], 1), mats, rng, (.00005, .00008), key=sat(.5 + 1.1 * noise(p + 5, 24, 2)))
+
+
+def whiskers(s, mats, length, n=5200):
+    """A moustache falling to either side of the mouth."""
+    X, Y, Z = s.v.T; m = s.mouth; must = bell(X, .036) * sstep(m + .005, m + .010, Y) * sstep(m + .027, m + .019, Y) * sstep(.075, .088, Z)
+    p, nn, _ = scatter(s.v, s.f, must, int(n * s.hair), s.rng); sg = np.sign(p[:, 0]); far = np.abs(p[:, 0]) / .03; q = grow(p - nn * .0006, nn, nrm(nn * .55 + np.c_[sg * (.14 + .9 * far), -.65 + 0 * far, 0 * far]), length * s.rng.uniform(.5, 1.05, len(p)), 14, s.rng, grav=1.7, wob=.4, clump=.6, clumpn=30); lay('moust', q, mats, s.rng, (.00005, .00008))

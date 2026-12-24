@@ -17,10 +17,10 @@ bell = lambda x, s: np.exp(-(x / s) ** 2)
 class Face:
     """Skin mesh with everything placed relative to this person's own eyes, nose and mouth."""
 
-    def __init__(s, recipe, look, level=3, hair=1.0, collar=1.40, seed=4):
+    def __init__(s, recipe, look, level=3, hair=1.0, collar=1.40, seed=4, mask=None):
         s.r, s.look, s.hair, s.rng = recipe, look, hair, np.random.default_rng(seed)
         s.P = P = pe.person(recipe); keep = pe.skin_faces(); fv, fuv = P['fv'][keep], P['fuv'][keep]; c = P['p'][fv].mean(1)
-        sel = (c[:, 1] > collar) & (np.abs(c[:, 0]) < .17)
+        sel = (c[:, 1] > collar) & (np.abs(c[:, 0]) < .17) if mask is None else mask
         s.v, s.f, s.uv, _ = pe.subdivide(P['p'], fv[sel], fuv[sel], P['w'], level); s.n = smooth_normals(s.v, s.f)
         J = lambda k: P['X']['head'](P['J'][k + '____head'][None])[0]
         s.mouth = (J('oris05')[1] + J('oris01')[1]) / 2; s.lipz = J('oris01')[2]; mid = s.v[(np.abs(s.v[:, 0]) < .004) & (s.v[:, 1] > s.mouth) & (s.v[:, 1] < EYE)]; s.nose = mid[mid[:, 2].argmax()]
