@@ -96,7 +96,7 @@ int main()
 				B->Events.push_back({EEvent::Charge, 0, 0, 0, 0, 0, 0, S, false, 0});
 				B->Companies[0].Arm = Blade;
 				break;
-			case ECall::Ground: B->Events.push_back({EEvent::PointTaken, 0, 0, 0, 0, 0, 0, 1-S, false, (I/6)%3}); break;
+			case ECall::Ground: B->Events.push_back({EEvent::PointTaken, 0, 0, 0, 0, 0, 0, 1-S, false, (I/6)%5}); break;
 			case ECall::Wounded: B->Events.push_back({EEvent::Blow, 0, 0, 0, 0, 0, 0, 1-S, false, 1, EMet::Flesh}); break;
 			case ECall::Ranks: B->Events.push_back({EEvent::Rout, 0, 0, 0, 0, 0, 0, S, false, 0}); break;
 			case ECall::Tide: B->Time = 550; B->Tide = TideAt(B->Time); B->EarZ = ShoreZ(B->Tide); break;

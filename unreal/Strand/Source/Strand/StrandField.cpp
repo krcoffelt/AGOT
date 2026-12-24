@@ -228,63 +228,77 @@ void BridgeStone(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 
 // The far end of the crossing is scenery beyond the foot player's boundary.
 // Keep the bridge approach, market square and hill spur clear of housing.
-void MarketTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
+// Everything stands where Town::Pieces() says, because the same list stops men and arrows.
+void MarketTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, StrandField::FGates& Gates)
 {
 	const TCHAR* Kit[] = {TEXT("home0"), TEXT("home1"), TEXT("home2"), TEXT("home3"),
 		TEXT("home4"), TEXT("home5"), TEXT("keep"), TEXT("gate"), TEXT("wall"),
 		TEXT("tower"), TEXT("redstall"), TEXT("bluestall")};
-	TArray<FTransform> Layout[UE_ARRAY_COUNT(Kit)];
-	auto Put = [&](int Kind, float X, float Z, float Yaw, float Scale, float Lift = 0)
-	{
-		Layout[Kind].Emplace(FRotator(0,Yaw,0), ToUnreal(X,HeightAt(X,Z)+Lift,Z), FVector(Scale));
-	};
-	FRandomStream R(1347);
-	Put(6,83,751,166,1.07f);
-	Put(7,0,633,180,1.14f,11.f-HeightAt(0,633));
-	for (int Sign : {-1,1})
-	{
-		// A low river wall turns back around each end of the town.
-		for (int I = 0; I < 13; ++I)
-		{
-			const float X = Sign*(16.f+12*I), Z = 633.f + I*.68f;
-			Put(8,X,Z,Sign*3.25f,1.f);
-			if (I == 5 || I == 12) Put(9,X,Z,0,1.14f);
-		}
-		for (int I = 0; I < 11; ++I)
-		{
-			Put(8,Sign*161.f,647.f+12*I,90,1);
-			if (I == 5 || I == 10) Put(9,Sign*161.f,647.f+12*I,0,1.1f);
-		}
-		for (int I = 0; I < 8; ++I)
-			Put(10+(I%2), Sign*9.f,664.f+6.6f*I,Sign*90.f,.94f);
-	}
-	for (int Row = 0; Row < 9; ++Row)
-	{
-		const float Z = 648.f + Row*16.f;
-		for (int Col = -13; Col <= 13; ++Col)
-		{
-			const float X = Col*11.f + 3.6f*FMath::Sin(Z*.057f+Col*.46f);
-			const float P = Z + 2.4f*FMath::Sin(X*.052f+Row*.39f);
-			if (FMath::Abs(X) < (Row < 5 ? 22 : 11) || FMath::Abs(Col) == 7 ||
-				(X > 30 && P > 684 && X < 132) || R.FRand() < .13f) continue;
-			const int Kind = R.RandRange(0,5);
-			const float Turn = (Row%2 ? 180.f : 0.f) + R.FRandRange(-11,11);
-			Put(Kind,X,P,Turn,R.FRandRange(.83f,1.14f));
-		}
-	}
+	static_assert(int(UE_ARRAY_COUNT(Kit)) == int(Town::GateDoors), "One mesh for each kind of building");
 	auto* Material = StrandAssets::Material(TEXT("M_FieldTown"));
-	for (int I=0; I<int(UE_ARRAY_COUNT(Kit)); ++I)
+	auto Load = [&](const TCHAR* Name)
 	{
-		auto* Mesh = StrandAssets::LoadMesh(Owner,{FString::Printf(TEXT("field_%s_lod0.smesh"),Kit[I])},Material);
-		if (!Mesh) continue;
-		Keep.Add(Mesh);
-		auto* C = NewObject<UInstancedStaticMeshComponent>(Owner);
+		auto* Mesh = StrandAssets::LoadMesh(Owner,{FString::Printf(TEXT("field_%s_lod0.smesh"),Name)},Material);
+		if (Mesh) Keep.Add(Mesh);
+		return Mesh;
+	};
+	auto Ready = [&](UStaticMeshComponent* C, UStaticMesh* Mesh)
+	{
 		C->SetupAttachment(Owner->GetRootComponent());
 		C->SetMobility(EComponentMobility::Movable);
 		C->SetStaticMesh(Mesh);
 		C->SetCanEverAffectNavigation(false);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetAffectDynamicIndirectLighting(false);
+	};
+	auto Single = [&](UStaticMesh* Mesh, const FTransform& At, bool bShow) -> USceneComponent*
+	{
+		if (!Mesh) return nullptr;
+		auto* C = NewObject<UStaticMeshComponent>(Owner);
+		Ready(C,Mesh);
+		C->RegisterComponent();
+		C->SetWorldTransform(At);
+		C->SetVisibility(bShow);
+		return C;
+	};
+	TArray<FTransform> Layout[UE_ARRAY_COUNT(Kit)];
+	Gates.Doors.Reset();
+	Gates.Doors.SetNum(Town::Portals);
+	UStaticMesh* const Wall = Load(TEXT("wall"));
+	UStaticMesh* const Breach = Load(TEXT("breach"));
+	UStaticMesh* const Wreck = Load(TEXT("wreck"));
+	for (const Town::FPiece& P : Town::Pieces())
+	{
+		const FTransform At(FRotator(0,P.Yaw,0),ToUnreal(P.X,P.Y,P.Z),FVector(P.Scale));
+		if (P.Portal < 0) { Layout[P.Kind].Add(At); continue; }
+		auto& Door = Gates.Doors[P.Portal];
+		if (P.Kind == Town::Wall)
+		{
+			Door.Whole.Add(Single(Wall,At,true));
+			Door.Broken.Add(Single(Breach,At,false));
+			continue;
+		}
+		// Two leaves hung on the sides of the passage. They swing inward, toward the piece's own -Z.
+		const bool bKeep = P.Kind == Town::KeepDoors;
+		UStaticMesh* const Leaf = Load(bKeep ? TEXT("keepleaf") : TEXT("gateleaf"));
+		const float Half = bKeep ? 2.9f : 3.14f, Along = bKeep ? 20.f : 0.f;
+		for (int Side = 0; Side < 2; ++Side)
+		{
+			const FTransform Hinge(FRotator(0,Side ? 180.f : 0.f,0),ToUnreal(Side ? Half : -Half,0,Along));
+			const FTransform Hung = Hinge*At;
+			Door.Shut[Side] = Hung.Rotator();
+			USceneComponent* const C = Single(Leaf,Hung,true);
+			Door.Leaf[Side] = C;
+			Door.Whole.Add(C);
+		}
+		Door.Broken.Add(Single(Wreck,FTransform(ToUnreal(0,.02f,Along-2.6f))*At,false));
+	}
+	for (int I=0; I<int(UE_ARRAY_COUNT(Kit)); ++I)
+	{
+		auto* Mesh = I == Town::Wall ? Wall : Load(Kit[I]);
+		if (!Mesh) continue;
+		auto* C = NewObject<UInstancedStaticMeshComponent>(Owner);
+		Ready(C,Mesh);
 		C->AddInstances(Layout[I],false,true);
 		C->RegisterComponent();
 		UE_LOG(LogTemp, Display, TEXT("StrandField: %d %s"), Layout[I].Num(), Kit[I]);
@@ -292,10 +306,28 @@ void MarketTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 }
 }
 
-void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
+void FGates::Show(const FBattle& Battle, float Dt)
+{
+	for (int P = 0; P < Doors.Num(); ++P)
+	{
+		FDoor& Door = Doors[P];
+		const bool bStands = Battle.Portal[P] > 0.f;
+		for (const auto& C : Door.Whole) if (C.IsValid() && C->GetVisibleFlag() != bStands) C->SetVisibility(bStands);
+		for (const auto& C : Door.Broken) if (C.IsValid() && C->GetVisibleFlag() == bStands) C->SetVisibility(!bStands);
+		const float Want = Battle.Open() >> P & 1u ? 1.f : 0.f;
+		if (!bStands || !Door.Leaf[0].IsValid()) { Door.Swing = 1.f; continue; }
+		const float Next = Battle.Time < .2f ? Want : FMath::FInterpConstantTo(Door.Swing,Want,Dt,.4f);
+		if (Next == Door.Swing && Battle.Time >= .2f) continue;
+		Door.Swing = Next;
+		for (int Side = 0; Side < 2; ++Side) if (Door.Leaf[Side].IsValid())
+			Door.Leaf[Side]->SetWorldRotation(Door.Shut[Side]+FRotator(0,(Side ? 84.f : -84.f)*FMath::SmoothStep(0.f,1.f,Next),0));
+	}
+}
+
+void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates)
 {
 	BuildRanges(Owner, Keep);
-	MarketTown(Owner, Keep);
+	MarketTown(Owner, Keep, Gates);
 	BridgeStone(Owner, Keep);
 	TArray<FTransform> Groups[UE_ARRAY_COUNT(Forms)];
 	FRandomStream Rand(8512);
@@ -321,12 +353,12 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 			if (Edge < .74f) return;
 			Scale *= .23f+.77f*FMath::SmoothStep(.76f,2.38f,Edge);
 		}
-		const float Y = HeightAt(X, Z);
+		const float Y = EarthAt(X, Z);
 		FQuat Turn = FRotator(0, Yaw, 0).Quaternion();
 		if (Kind >= EKind::Shingle)
 		{
-			const FVector Normal(HeightAt(X - .5f, Z) - HeightAt(X + .5f, Z),
-				HeightAt(X, Z - .5f) - HeightAt(X, Z + .5f), 1.);
+			const FVector Normal(EarthAt(X - .5f, Z) - EarthAt(X + .5f, Z),
+				EarthAt(X, Z - .5f) - EarthAt(X, Z + .5f), 1.);
 			Turn = FQuat::FindBetweenNormals(FVector::UpVector, Normal.GetSafeNormal()) * Turn;
 		}
 		const float Stretch = Kind <= EKind::Snag ? 1.05f+.57f*FMath::Abs(FMath::Sin(X*.413f+Z)) : HeightScale;
@@ -341,7 +373,7 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	for (const auto& P : Ground::Landmarks())
 	{
 		Plant(P.Kind, P.X, P.Z, P.Scale, P.Yaw);
-		if (HeightAt(P.X, P.Z) < 2.4f) continue;
+		if (EarthAt(P.X, P.Z) < 2.4f) continue;
 		for (int I = 0; I < 4; ++I)
 		{
 			const float A = Rand.FRand() * UE_TWO_PI, D = P.Radius + Rand.FRandRange(.2f, 3.9f);
@@ -354,7 +386,7 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	for (int I = 0; I < 13500; ++I)
 	{
 		const float CX = Rand.FRandRange(-635, 635), CZ = Rand.FRandRange(-510, 355);
-		const float H = HeightAt(CX, CZ);
+		const float H = EarthAt(CX, CZ);
 		const bool Grass = H > 1.7f && Rand.FRand() < FMath::Clamp(.16f + (H - 1.7f)*.18f, .16f, .91f);
 		const bool Down = H > 5.1f;
 		const int Count = Grass ? (Down ? 18 : 8) : 4;
@@ -363,7 +395,7 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 		{
 			const float D = Rand.FRandRange(-4.f, 4.f);
 			const float X = CX + FMath::Cos(Angle)*D, Z = CZ + FMath::Sin(Angle)*D + Rand.FRandRange(-.85f, .85f);
-			if (FMath::Abs(X) < 6 || HeightAt(X, Z) < (Grass ? 1.62f : TideLow)) continue;
+			if (FMath::Abs(X) < 6 || EarthAt(X, Z) < (Grass ? 1.62f : TideLow)) continue;
 			const EKind Kind = Grass ? (Down && J == 0 ? EKind::Gorse : EKind::Marram) : EKind::Shingle;
 			const float Scale = Rand.FRandRange(.46f, 1.24f) * (Grass && !Down ? .59f : 1.f);
 			Plant(Kind, X, Z, Scale, Rand.FRand()*360);
@@ -379,7 +411,7 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 		{
 			const float D = Rand.FRandRange(-Length, Length);
 			const float X = CX + D, Z = CZ + .4f*D + Rand.FRandRange(-Width, Width);
-			if (X > -12 || HeightAt(X, Z) < 5.6f) continue;
+			if (X > -12 || EarthAt(X, Z) < 5.6f) continue;
 			const float Scale = Rand.FRandRange(.42f, 1.12f) * (1.f - .36f*FMath::Abs(D)/Length);
 			const EKind Kind = J == 0 ? EKind::Shingle : J == 1 && I%3 == 0 ? EKind::Gorse : EKind::Marram;
 			Plant(Kind, X, Z, Scale, Rand.FRand()*360);
@@ -391,7 +423,7 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	for (int I = 0; I < 335000; ++I)
 	{
 		const float X = Rand.FRandRange(-685,685), Z = Rand.FRandRange(-555,195);
-		const float H = HeightAt(X,Z);
+		const float H = EarthAt(X,Z);
 		if (H < 1.58f || FMath::Abs(X) < 8) continue;
 		const float U = X + 26*FMath::Sin(Z*.044f), V = Z + 13*FMath::Sin(X*.065f);
 		const float Bank = FMath::PerlinNoise2D(FVector2D(U*.011f,V*.031f)) +
@@ -413,7 +445,7 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	for (int I=0; I<48500; ++I)
 	{
 		const float CX = MeadowRand.FRandRange(-365,365), CZ = MeadowRand.FRandRange(-386,188);
-		const float H = HeightAt(CX,CZ);
+		const float H = EarthAt(CX,CZ);
 		if (H < TideHigh-.21f || FMath::Abs(CX)<7.f) continue;
 		const float Bank = FMath::PerlinNoise2D(FVector2D(CX*.037f,CZ*.061f)) +
 			.48f*FMath::PerlinNoise2D(FVector2D(CX*.126f,CZ*.174f));
@@ -428,7 +460,7 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 		{
 			const float D = MeadowRand.FRandRange(-3.f,3.f);
 			const float X = CX+D, Z = CZ+D*Tilt+MeadowRand.FRandRange(-1.18f,1.18f);
-			if (FMath::Abs(X)<6.f || HeightAt(X,Z)<TideHigh-.25f) continue;
+			if (FMath::Abs(X)<6.f || EarthAt(X,Z)<TideHigh-.25f) continue;
 			const float Size = MeadowRand.FRandRange(.74f,1.31f);
 			const float Mown = .55f+.39f*Density+.13f*FMath::Sin(X*.66f+Z*.35f);
 			Plant(EKind::Marram,X,Z,Size,MeadowRand.FRand()*360,Mown,Stand);
@@ -489,7 +521,7 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	for (int I=0; I<5600; ++I)
 	{
 		const float X = Rand.FRandRange(-1120,1120), Z = Rand.FRandRange(586,796);
-		const float H = HeightAt(X,Z);
+		const float H = EarthAt(X,Z);
 		if (H < 1.55f || (FMath::Abs(X)<172 && Z<778 && !(X>39 && X<123 && Z>690 && Z<716))) continue;
 		if (FMath::PerlinNoise2D(FVector2D(X*.009f,Z*.019f)) < -.09f) continue;
 		const float Scale = Rand.FRandRange(.67f,1.55f);
@@ -498,8 +530,8 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	for (int I=0; I<32000; ++I)
 	{
 		const float X = Rand.FRandRange(-490,490), Z = Rand.FRandRange(570,797);
-		if (HeightAt(X,Z) < 1.3f || (FMath::Abs(X)<169 && Z>632 && Z<779 &&
-			!(X>33 && X<129 && Z>692)) || FMath::Abs(X)<9) continue;
+		if (EarthAt(X,Z) < 1.3f || (FMath::Abs(X)<169 && Z>632 && Z<779 &&
+			!(X>33 && X<129 && Z>692)) || FMath::Abs(X)<9 || (FMath::Abs(X)<86 && Z<637)) continue;
 		const float Scale = Rand.FRandRange(.72f,1.41f);
 		Plant(I%8 ? EKind::Sward : EKind::Gorse,X,Z,Scale,Rand.FRand()*360);
 	}
@@ -508,23 +540,19 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	for (int I=0; I<105; ++I)
 	{
 		float X = Rand.FRandRange(38,125), Z = Rand.FRandRange(691,710);
-		if (I < 44)
-		{
-			X = (I%2 ? -1.f : 1.f)*(I<23 ? 16.f : 77.f)+Rand.FRandRange(-1.7f,1.7f);
-			Z = Rand.FRandRange(662, I<23 ? 717 : 779);
-		}
-		if (X>72 && X<85 && Z>690) continue;
+		// The market, the lanes and the road up to the castle gate are fought over, so nothing grows there.
+		if (I < 44 || (X>62 && X<106)) continue;
 		const float Scale = Rand.FRandRange(.61f,1.18f);
 		Plant(I%4 ? EKind::Pine : EKind::Lean,X,Z,Scale,Rand.FRand()*360);
 	}
 	// Broken bands of rock and scrub on either side of the gate.
 	for (int I=0; I<148; ++I)
 	{
-		const float X = (I%2 ? -1.f : 1.f)*Rand.FRandRange(18,209), Z = Rand.FRandRange(588,625);
-		if (HeightAt(X,Z)<-.6f) continue;
+		const float X = (I%2 ? -1.f : 1.f)*Rand.FRandRange(92,209), Z = Rand.FRandRange(588,625);
+		if (EarthAt(X,Z)<-.6f) continue;
 		const float Scale = Rand.FRandRange(.43f,1.12f);
 		Plant(I%4 ? EKind::Slab : EKind::Tor,X,Z,Scale,Rand.FRand()*360);
-		if (HeightAt(X,Z)<1.8f) continue;
+		if (EarthAt(X,Z)<1.8f) continue;
 		if (I%3 == 0) Plant(EKind::Lean,X+2,Z+2,Scale,Rand.FRand()*360);
 		for (int J=0; J<21; ++J)
 		{
@@ -538,7 +566,7 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	// build up the edges of the path and let small chips spill onto the track.
 	for (const auto& P : Ground::Landmarks())
 	{
-		if (HeightAt(P.X,P.Z)<2.6f) continue;
+		if (EarthAt(P.X,P.Z)<2.6f) continue;
 		const float A = Rand.FRand()*UE_TWO_PI, D = P.Radius+Rand.FRandRange(.38f,1.32f);
 		const float Scale = Rand.FRandRange(.72f,1.58f);
 		Plant(Scale<.95f ? EKind::Bramble : EKind::Fern,P.X+D*FMath::Cos(A),P.Z+D*FMath::Sin(A),Scale,A*57.3f);
@@ -583,6 +611,11 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 		C->SetCastShadow(Form.Shadow);
 		C->SetAffectDynamicIndirectLighting(false);
 		C->SetCullDistances(int(Form.Range*84), int(Form.Range*100));
+		// The plants sway but their shadows hold still. Redrawing them every
+		// frame cost 5 ms in the pine wood at 4K. -StrandStill=0 compares.
+		int32 Still=1;
+		FParse::Value(FCommandLine::Get(),TEXT("StrandStill="),Still);
+		if (Still) C->ShadowCacheInvalidationBehavior=EShadowCacheInvalidationBehavior::Static;
 		C->AddInstances(Groups[K], false, true);
 		C->RegisterComponent();
 		UE_LOG(LogTemp, Display, TEXT("StrandField: %d %s"), Groups[K].Num(), Form.File);

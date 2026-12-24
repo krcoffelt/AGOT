@@ -11,13 +11,13 @@ constexpr float HalfPi = 1.5707963f;
 }
 
 const std::array<FHero, 8> Heroes{{
-	{"Jeyne Flowers", "Footly sworn sword", "Hold the gate with a heavy shield and a longsword.", 0, EHeroKind::Blade, 130, 0.95f, 5.6f, 2.7f, 1.05f, 0.5f, 0, 0},
+	{"Jeyne Flowers", "Footly sworn sword", "Break the gate with a heavy shield and a longsword.", 0, EHeroKind::Blade, 130, 0.95f, 5.6f, 2.7f, 1.05f, 0.5f, 0, 0},
 	{"Pate of Longtable", "Merryweather spearman", "Keep the Oldtown men at bay with a long ash spear.", 0, EHeroKind::Spear, 105, 1.15f, 5.9f, 4.3f, 0.34f, 0.58f, 0, 0},
-	{"Ellyn Rivers", "Riverlands archer", "Shoot from the rise with a longbow. Avoid close combat.", 0, EHeroKind::Bow, 85, 1.2f, 6.1f, 2.2f, 0.8f, 0.6f, 0, 0},
-	{"Gaemon Waters", "Rider of Ashwing", "A swift, tight-turning dragon from the caverns of Dragonstone.", 0, EHeroKind::Rider, 100, 0, 1.12f, 0, 0, 0, 1.25f, 1.f},
-	{"Alys of Oldtown", "Hightower guard", "Break the line with a broad blade and a round shield.", 1, EHeroKind::Blade, 125, 1.1f, 5.4f, 2.8f, 1.35f, 0.6f, 0, 0},
+	{"Ellyn Rivers", "Riverlands archer", "Pick men off the walls with a longbow. Avoid close combat.", 0, EHeroKind::Bow, 85, 1.2f, 6.1f, 2.2f, 0.8f, 0.6f, 0, 0},
+	{"Gaemon Waters", "Rider of Ashwing", "A swift, tight-turning dragon. Keep clear of the scorpions on the castle.", 0, EHeroKind::Rider, 100, 0, 1.12f, 0, 0, 0, 1.25f, 1.f},
+	{"Alys of Oldtown", "Hightower guard", "Hold the breach with a broad blade and a round shield.", 1, EHeroKind::Blade, 125, 1.1f, 5.4f, 2.8f, 1.35f, 0.6f, 0, 0},
 	{"Wat the Pike", "Honeywine levy", "A short boar spear and a quick thrust for the press at the ford.", 1, EHeroKind::Spear, 100, 1.f, 6.2f, 3.9f, 0.4f, 0.46f, 0, 0},
-	{"Meg of Ashford", "Reach bowyer", "Loose quick volleys from the riverbank with a yew bow.", 1, EHeroKind::Bow, 85, 1.f, 6.2f, 2.2f, 0.8f, 0.45f, 0, 0},
+	{"Meg of Ashford", "Reach bowyer", "Loose quick volleys from the wall with a yew bow.", 1, EHeroKind::Bow, 85, 1.f, 6.2f, 2.2f, 0.8f, 0.45f, 0, 0},
 	{"Aethan Flowers", "Rider of Cindermaw", "A great copper-winged dragon. Wide turns and sustained fire.", 1, EHeroKind::Rider, 135, 0, 0.95f, 0, 0, 0, 0.85f, 1.5f},
 }};
 const std::array<const char*, 2> DragonNames{{"Ashwing", "Cindermaw"}};
@@ -27,7 +27,7 @@ FVec Heading(float Yaw, float Pitch) { return {std::sin(Yaw) * std::cos(Pitch), 
 // ---------------------------------------------------------------- dragons
 void FDragon::Reset()
 {
-	const float D = Side ? 1.f : -1.f; Pos = {D * 420.f, 95.f, -60.f + D * 60.f}; Vel = {}; Goal = Pos; Yaw = -D * HalfPi; Pitch = Roll = YawRate = 0; Speed = 30; Health = MaxHealth = Heroes[Side * 4 + 3].Health;
+	const bool bHome = Side == Holder; Pos = bHome ? FVec{-90.f, 135.f, 640.f} : FVec{90.f, 105.f, -520.f}; Vel = {}; Goal = Pos; Yaw = bHome ? 2.f * HalfPi : 0.f;      // over the town, or behind the attack Pitch = Roll = YawRate = 0; Speed = 30; Health = MaxHealth = Heroes[Side * 4 + 3].Health;
 	FireKills = 0; Fuel = 1; Down = Clock = FireTick = 0; bBreathing = bScorching = false; Mode = EMode::Wait; Prey = -1; Aim = Heading(Yaw, 0);
 }
 void FDragon::Harm(float Amount) { if (Down > 0.f) return; Health -= Amount; if (Health <= 0.f) { Health = 0; Down = 14.f; } }
@@ -56,7 +56,7 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 	// Check the projected path before pulling out of a dive. Allow extra room
 	// under the banked wing and start climbing before reaching the bridge deck.
 	auto Clearance = [&](float X, float Z) {
-		float H = std::max({HeightAt(X, Z), Battle.Tide, Ground::Canopy(X,Z)});
+		float H = std::max({HeightAt(X, Z), Battle.Tide, Ground::Canopy(X,Z)});      // the town's roofs are part of the canopy
 		// Approach the protected deck height gradually from the river
 		// and both ends of the bridge. Keep the entire deck at full height.
 		const float Outside=std::max({0.f,std::abs(X)-9.f,BridgeZ0-Z,Z-BridgeZ1});
@@ -117,7 +117,7 @@ bool FDragon::Scald(FDragon& Foe, float Dt) const
 void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 {
 	Clock -= Dt; const float Flat = std::hypot(Goal.X - Pos.X, Goal.Z - Pos.Z); bool bAway = false;
-	if (Mode == EMode::Wait) { Goal = {(Side ? 330.f : -330.f) + std::sin(Battle.Time * 0.18f) * 150.f, 105.f, std::cos(Battle.Time * 0.18f) * 190.f - 40.f}; if (Battle.Time > 48.f + Side * 9.f) Mode = EMode::Climb; }
+	if (Mode == EMode::Wait) { Goal = {std::sin(Battle.Time * 0.18f) * 170.f, Side == Holder ? 120.f : 105.f, (Side == Holder ? 470.f : -400.f) + std::cos(Battle.Time * 0.18f) * 150.f}; if (Battle.Time > 48.f + Side * 9.f) Mode = EMode::Climb; }
 	else if (Mode == EMode::Climb)
 	{
 		if (Clock <= 0.f || Flat < 40.f)
@@ -161,7 +161,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 		Goal=Foe.Pos+Foe.Vel*std::clamp(Range/(Speed+25.f),.15f,1.55f);
 		bAway=Range<22.f || Clock<=0.f || Foe.Down>0.f || Fuel<.06f;
 	}
-	if (bAway) { const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -600.f, 600.f), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, -420.f, 420.f)}; Mode = EMode::Climb; Clock = 8.f; }
+	if (bAway) { const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -600.f, 600.f), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, -420.f, 640.f)}; Mode = EMode::Climb; Clock = 8.f; }
 	const FVec To = Goal - Pos; const float D = std::max(0.01f, To.Length()), Ahead = Heading(Yaw, Pitch).Dot(To) / D; bool bFire = false; Aim = Heading(Yaw, Pitch);
 	if (Mode == EMode::Dive) { bFire = D < 88.f && Ahead > 0.72f; Aim = (FVec{Goal.X, Goal.Y - 15.f, Goal.Z} - Mouth()).Unit(); } else if (Mode == EMode::Duel) { bFire = D < 75.f && Ahead > 0.9f; Aim = (Foe.Pos - Mouth()).Unit(); }
 	Fly(Battle, Dt, std::atan2(To.X, To.Z), std::atan2(To.Y, std::hypot(To.X, To.Z)), Mode == EMode::Dive ? 0.75f : 0.55f, bFire, false); Scald(Foe, Dt);
@@ -170,7 +170,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 // ---------------------------------------------------------------- on foot
 FFighter::FFighter(FBattle& InBattle, const FHero& InHero) : Hero(InHero), Battle(InBattle)
 {
-	LookYaw = Yaw = Hero.Side ? -HalfPi : HalfPi; Battle.PlayerKills = 0;
+	Battle.PlayerKills = 0;
 	Battle.OnPlayerHit = [this](float Damage, float DirX, float DirZ) {
 		if (DirX != 0.f || DirZ != 0.f) HitFrom = std::atan2(-DirX, -DirZ);
 		const float Facing=-(DirX*std::sin(LookYaw)+DirZ*std::cos(LookYaw));
@@ -191,9 +191,12 @@ void FFighter::Spawn()
 	Riposte=ParryRest=BufferedCut=BufferedDodge=0.f;
 	FreshGuard=Counter=HeldAttack=false;
 	Battle.Arm[Battle.Player]=Hero.Kind==EHeroKind::Bow ? Bow : Hero.Kind==EHeroKind::Spear ? Spear : Blade;
-	const float D = Hero.Side ? 1.f : -1.f; const FCompany* Best = nullptr; float Score = 1e9f;      // step out in front of a company near the centre of the front line
-	for (const FCompany& U : Battle.Companies) if (U.Side == Hero.Side && U.State < EState::Rout && U.Alive > 40) { const float S = U.X * D * 3.f + std::fabs(U.Z); if (S < Score) { Score = S; Best = &U; } }
-	Pos.X = Best ? Best->X - D * 11.f : D * 200.f; Pos.Z = Best ? Best->Z : 0.f;
+	// Step out in front of a company where the fighting is or will be, looking the way it looks.
+	const FCompany* Best = nullptr; float Score = 1e9f;
+	for (const FCompany& U : Battle.Companies) if (U.Side == Hero.Side && U.State < EState::Rout && U.Alive > 40 && !U.bFalling) { const float S = std::min(U.Distance, 400.f) + std::fabs(U.X) * .5f - U.Z * Armies[U.Side].Dir * .4f + (U.State == EState::Melee ? 25.f : 0.f); if (S < Score) { Score = S; Best = &U; } }
+	const float Way = Best ? Best->Yaw : Armies[Hero.Side].Dir > 0.f ? 0.f : 2.f * HalfPi, Ahead = Best && Best->State == EState::Melee ? -9.f : 9.5f;
+	Pos.X = (Best ? Best->X : 0.f) + std::sin(Way) * Ahead; Pos.Z = (Best ? Best->Z : -200.f * Armies[Hero.Side].Dir) + std::cos(Way) * Ahead; LookYaw = Yaw = Way; LookPitch = -.1f;
+	for (int I = 0; I < 6 && Town::Push(Pos.X, Pos.Z, .5f, Battle.Open()); ++I) {}
 	PierPush(Pos.X, Pos.Z, .4f);
 	PendingGuard=false; StrikeBrake=GuardRecoil=0.f; Health = Hero.Health; Stamina = 1.f; Dead = Attack = Draw = Dodge = VX = VZ = 0;
 	Guard = GuardFor = Rest = Phase = Amp = 0.f; SinceHit = 9; Wait = 0; Sync();
@@ -313,7 +316,7 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 	});
 	const float Contact = std::min(95.f * Dt, 3.f / std::max(.001f, std::hypot(OutX, OutZ)));
 	VX += OutX * Contact; VZ += OutZ * Contact;
-	MoveOnGround(Pos.X, Pos.Y, Pos.Z, VX, VZ, Dt, .4f, HalfW - 90.f, 150.f - HalfD, 560.f);
+	MoveOnGround(Pos.X, Pos.Y, Pos.Z, VX, VZ, Dt, .4f, HalfW - 90.f, 150.f - HalfD, HalfD - 8.f, Battle.Open());
 	Battle.PlacePlayer(Pos.X, Pos.Z, Hero.Side);
 	const float Across=std::abs(VX*C-VZ*S), Along=std::abs(VX*S+VZ*C);
 	const float GuardStride=(Guard>.05f || Attack>0.f || Draw>0.f) ? .68f-.16f*Across/(Along+Across+.0001f) : 0.f;
