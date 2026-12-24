@@ -62,10 +62,46 @@ def pose(g, anim, at):
     return [up(i) for i in range(n)]
 
 
-def main():
+def detail_module(name):
+    from importlib import import_module
+    return import_module('.'+name, __package__) if __package__ else import_module(name)
+
+
+def mesh_file(path, mesh):
+    vertices, indices = mesh
+    assert np.isfinite(vertices).all() and indices.max() < len(vertices)
+    assert np.allclose(vertices[:,12:16].sum(1),1,atol=1.e-4)
+    path.write_bytes(b'SMSH' + struct.pack('<II', len(vertices), indices.size)
+                     + vertices.astype('<f4').tobytes() + indices.astype('<u4').tobytes())
+
+
+def close_animation(out, name, kit, arms, meshes, clips, rows, headers):
+    fingers = detail_module('finger_rig')
+    detail = []
+    for clip, matrix in zip(clips, rows):
+        motion = matrix.copy()
+        if hasattr(kit, 'animate'):
+            motion = kit.animate(arms, motion, clip['name'], name)
+        loose = fingers.animate(arms, motion.copy(), clip['name'], name, pressure=0.)
+        tight = fingers.animate(arms, motion, clip['name'], name, pressure=1.)
+        assert loose.shape == tight.shape and loose.shape[1] == 62
+        motion = np.concatenate((loose, tight[:,32:62]), axis=1)
+        assert len(motion) == len(matrix) and np.isfinite(motion).all()
+        detail.append(motion)
+    data = np.concatenate(detail).astype('<f4')
+    for vertices,_ in meshes:
+        assert vertices[:,8:12].max() < data.shape[1] and vertices[:,8:12].min() >= 0
+    (out / f'{name}_close.sanim').write_bytes(b'SANM' + struct.pack('<III', data.shape[1], len(headers), len(data))
+                                               + b''.join(headers) + data.tobytes())
+
+
+def main(only=None):
     out = ROOT / 'Content/StrandData'; out.mkdir(parents=True, exist_ok=True)
     for model in json.loads((ROOT / 'Art/manifest.json').read_text())['models']:
-        name = Path(model['file']).stem; g = Glb(ROOT / 'Art' / model['file']); skin = g.j.get('skins', [None])[0]
+        name = Path(model['file']).stem
+        if only and name not in only: continue
+        kit = None
+        g = Glb(ROOT / 'Art' / model['file']); skin = g.j.get('skins', [None])[0]
         for node in g.j['nodes']:
             if 'mesh' not in node: continue
             verts, faces, base = [], [], 0
@@ -75,13 +111,37 @@ def main():
                 verts.append(np.hstack([v, g.get(a['NORMAL']), g.get(a['TEXCOORD_0']), j, w, c]).astype('<f4')); faces.append(g.get(p['indices'])[:, 0].astype('<u4') + base); base += n
             verts, faces = np.vstack(verts), np.concatenate(faces); assert np.isfinite(verts).all() and faces.max() < len(verts)
             (out / f"{name}_{node['name']}.smesh").write_bytes(b'SMSH' + struct.pack('<II', len(verts), len(faces)) + verts.tobytes() + faces.tobytes())
+            if model['type'] == 'soldier' and node['name'] == 'lod0':
+                # The army keeps the original rig. First-person meshes get an
+                # expanded rig with exactly the same clip rows as the crowd.
+                parts = ('armB', 'hand')
+                arms = [i for i, j in enumerate(skin['joints']) if g.j['nodes'][j]['name'].startswith(parts)]
+                weight = (np.isin(verts[:, 8:12], arms) * verts[:, 12:16]).sum(axis=1)
+                triangles = faces.reshape(-1, 3)
+                used, remap = np.unique(triangles[weight[triangles].mean(axis=1) > .5], return_inverse=True)
+                assert len(used) > 0
+                module = {'archer':'close_archer','spearman':'close_spear','swordsman':'close_weapons'}
+                kit = detail_module(module[name.rsplit('_',1)[1]])
+                gloves, weapon, metadata = kit.build(g, skin, name, verts[used], remap)
+                mesh_file(out / f'{name}_weapon.smesh', weapon)
+                mesh_file(out / f'{name}_arms.smesh', gloves)
         if not skin or not g.j.get('animations') or '_lod' in name: continue      # lighter copies of a dragon move with the full one's clips
+        if model['type'] == 'dragon':
+            names = [g.j['nodes'][n].get('name') for n in skin['joints']]
+            if 'Saddle' in names:
+                saddle_tack = detail_module('saddle_tack')
+                saddle_tack.build(out / f'{name}_tack.smesh',name.split('_')[-1],names.index('Saddle'))
         joints = skin['joints']; inverse = g.get(skin['inverseBindMatrices']).reshape(-1, 4, 4).transpose(0, 2, 1); head, rows, first = [], [], 0
+        fps = 60 if model['type'] == 'dragon' else FPS
         for anim in g.j['animations']:
-            length = max(float(g.get(s['input']).max()) for s in anim['samplers']); count = max(2, round(length * FPS) + 1); world = pose(g, anim, np.linspace(0, length, count))
+            length = max(float(g.get(s['input']).max()) for s in anim['samplers'])
+            count = max(2, round(length * fps) + 1)
+            world = pose(g, anim, np.linspace(0, length, count))
             rows.append(np.stack([world[n] @ inverse[i] for i, n in enumerate(joints)], 1)[:, :, :3, :].astype('<f4')); head.append(struct.pack('<16sIIf', anim['name'].encode()[:15], first, first + count - 1, length)); first += count
         data = np.concatenate(rows); assert np.isfinite(data).all()
         (out / f'{name}.sanim').write_bytes(b'SANM' + struct.pack('<III', len(joints), len(head), first) + b''.join(head) + data.tobytes())
+        if kit:
+            close_animation(out, name, kit, metadata, (gloves, weapon), g.j['animations'], rows, head)
         note = ''
         if model['type'] == 'dragon':      # where the mouth and saddle are in flight, for StrandHeroes.cpp and StrandBattle.cpp
             names = [g.j['nodes'][n].get('name') for n in joints]
