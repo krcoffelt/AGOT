@@ -109,8 +109,8 @@ const FTown& All() { static const FTown T; return T; }
 
 const FPortal Portal[Portals]{
 	{"the town gate", 0.f, GateZ, 0.f, 3.4f, 5200.f},
-	{"the west wall", -64.f, 635.72f, 0.f, 5.6f, 9000.f},
-	{"the east wall", 64.f, 635.72f, 0.f, 5.6f, 9000.f},
+	{"the west wall", -64.f, 635.72f, 0.f, 5.6f, 7000.f},
+	{"the east wall", 64.f, 635.72f, 0.f, 5.6f, 7000.f},
 	{"the castle gate", 88.18f, 730.24f, 0.f, 3.f, 4200.f},
 };
 const std::vector<FPiece>& Pieces() { return All().Pieces; }
@@ -227,7 +227,7 @@ const FWays::FMap* FWays::Get(float ToX, float ToZ, unsigned Open)
 	for (FMap& M : Maps) if (M.Key == Key) { M.Used = Clock; return &M; }
 	if (Budget <= 0) return nullptr;
 	--Budget;
-	if (Maps.size() < 40) Maps.emplace_back();
+	if (Maps.size() < 64) Maps.emplace_back();
 	FMap& M = Maps.back().Key < 0 ? Maps.back() : *std::min_element(Maps.begin(), Maps.end(), [](const FMap& A, const FMap& B) { return A.Used < B.Used; });
 	M.Key = Key; M.Used = Clock; M.Far.assign(size_t(NX) * NZ, 1e9f);
 	const auto& F = Ground(Open);

@@ -207,10 +207,10 @@ void FBattle::Muster()
 			FCompany U; U.Side = S; U.Arm = bBows ? Bow : K % 5 < SpearsInFive ? Spear : Blade; U.Yaw = A.Dir > 0.f ? 0.f : Pi;
 			if (S == Holder)
 			{
-				// About half go out to meet them at the bridge. The rest already stand where the others will fall back to.
+				// Rather less than half go out to meet them at the bridge. The rest already stand where the others will fall back to.
 				const float Part = bBows ? (K - Foot + .5f) / Bows : (K + .5f) / Foot;
-				Post(U, bBows ? (Part < .28f ? AtBridge : Part < .86f ? AtWalls : InCastle) : Part < .46f ? AtBridge : Part < .67f ? AtFord : Part < .88f ? InMarket : InCastle);
-				U.GoalX = U.X = U.PostX; U.GoalZ = U.Z = U.PostZ; U.Yaw = U.PostYaw; U.Delay = Rand.Next() * 3.f;
+				Post(U, bBows ? (Part < .28f ? AtBridge : Part < .86f ? AtWalls : InCastle) : Part < .42f ? AtBridge : Part < .62f ? AtFord : Part < .86f ? InMarket : InCastle);
+				U.DestX = U.GoalX = U.X = U.PostX; U.DestZ = U.GoalZ = U.Z = U.PostZ; U.Yaw = U.PostYaw; U.Delay = Rand.Next() * 3.f;
 			}
 			else
 			{
@@ -491,7 +491,7 @@ bool FBattle::Path(float AtX, float AtZ, float ToX, float ToZ, float& DX, float&
 {
 	// The river can only be crossed on the shingle in front of the gate.
 	constexpr float Bank = 235.f, Half = Town::FordHalf - 8.f;
-	if ((AtZ < Bank && ToZ > Bank + 40.f) || (AtZ > Town::NearZ - 2.f && AtZ < Town::FordZ1 && ToZ < Town::NearZ)) { ToX = std::clamp(AtX * .6f, -Half, Half); ToZ = AtZ < Bank ? Bank + 12.f : Town::NearZ - 10.f; }
+	if ((AtZ < Bank && ToZ > Bank + 40.f) || (AtZ > Town::NearZ - 2.f && AtZ < Town::FordZ1 && ToZ < Town::NearZ)) { ToX = AtZ < Bank ? std::clamp(AtX * .6f, -Half, Half) : AtX < -40.f ? -32.f : AtX > 40.f ? 32.f : 0.f; ToZ = AtZ < Bank ? Bank + 12.f : Town::NearZ - 10.f; }
 	else if (AtZ >= Bank && AtZ <= Town::NearZ) { ToX = std::clamp(AtX, -Half, Half); ToZ = ToZ > AtZ ? std::min(ToZ, Town::NearZ + 12.f) : std::max(ToZ, Bank - 12.f); }
 	else if (AtZ > Town::NearZ - 2.f) { const auto A = Ways.Find(AtX, AtZ, ToX, ToZ, OpenNow, DX, DZ); if (A == Town::FWays::EAnswer::Go) return true; if (A == Town::FWays::EAnswer::Closed) return false; }
 	DX = ToX - AtX; DZ = ToZ - AtZ; const float L = std::hypot(DX, DZ); if (L < .01f) { DX = DZ = 0; return true; } DX /= L; DZ /= L; return true;
@@ -507,7 +507,7 @@ void FBattle::Shape(FCompany& U, int Foe, float Dt)
 }
 void FBattle::March(FCompany& U, float TX, float TZ, float Speed, float Dt)
 {
-	U.Speed = Speed; const float Left = std::hypot(TX - U.GoalX, TZ - U.GoalZ); if (Left < .5f) { U.Speed = 0.f; return; }
+	U.DestX = TX; U.DestZ = TZ; U.Speed = Speed; const float Left = std::hypot(TX - U.GoalX, TZ - U.GoalZ); if (Left < .5f) { U.Speed = 0.f; return; }
 	const bool bStreet = U.Z > 540.f || U.GoalZ > 575.f; float DX = 0, DZ = 0;
 	if (bStreet)      // in the streets the men find their own way, so the goal can be the place itself
 	{
@@ -521,7 +521,7 @@ void FBattle::Guard(int Id, float Dt)
 {
 	FCompany& U = Companies[Id];
 	if (U.Line < Front || (U.Line == AtBridge && U.Morale < .32f) || (U.Line == AtFord && (U.Morale < .55f || U.Alive < 85) && OpenNow & 1u)) { int To = U.Line + 1;
-		if (U.Line == AtBridge) To = U.Arm == Bow ? int(AtWalls) : Posted[AtFord] < 17 && Front <= AtFord ? int(AtFord) : int(InMarket);      // the gate is too narrow for them all, so many turn again at the ford
+		if (U.Line == AtBridge) To = U.Arm == Bow ? int(AtWalls) : Posted[AtFord] < 12 && Front <= AtFord ? int(AtFord) : int(InMarket);      // the gate is too narrow for them all, so many turn again at the ford
 		else if (U.Line == AtFord) To = InMarket;
 		Post(U, std::min(int(InCastle), std::max(To, U.Arm == Bow && Front <= AtWalls ? int(AtWalls) : Front))); U.bFalling = true; U.Order = EOrder::None; }
 	if (Front >= AtFord && U.Z > 540.f && U.Line >= AtWalls && !(OpenNow & 7u) && !Town::Within(U.X, U.Z))
@@ -569,7 +569,10 @@ void FBattle::Assault(int Id, float Dt)
 		else
 		{
 			if (U.Line < 100) { int P = 0; float Least = 1e9f; for (int K = 0; K < 3; ++K) { const float D = Sent[K] * 60.f + std::fabs(Town::Portal[K].X - U.X); if (D < Least) { Least = D; P = K; } } U.Line = 100 + P * 100 + Sent[P]++; }
-			const int P = U.Line / 100 - 1, N = U.Line % 100; const Town::FPortal& G = Town::Portal[P]; TX = G.X + float(N % 3 - 1) * (P ? 7.f : 3.f); TZ = G.Z - (P ? 9.f : 17.f) - std::min(4, N / 2) * 13.f; Speed = U.Z > 560.f ? 3.2f : 2.4f;
+			const int P = U.Line / 100 - 1, N = U.Line % 100; const Town::FPortal& G = Town::Portal[P];
+			// Six companies at a time go up to the wall. The others wait out on the shingle, well apart because of the dragon.
+			if (N < 6) { TX = G.X + float(N % 2 * 2 - 1) * (P ? 4.f : 1.5f); TZ = G.Z - 9.f - float(N / 2) * 14.f; Speed = 3.2f; }
+			else { TX = float(P == 0 ? 0 : P == 1 ? -1 : 1) * 36.f + float(N % 3 - 1) * 14.f; TZ = 540.f - float((N - 6) / 3) * 27.f; }
 		}
 	}
 	if (U.Order == EOrder::Follow) { TX = X[Player]; TZ = Z[Player]; Speed = std::hypot(TX - U.X, TZ - U.Z) < 12.f ? 0.f : 4.f; } else if (U.Order == EOrder::Hold) Speed = 0.f; else if (U.Order == EOrder::Charge) Speed = 3.7f;
@@ -601,10 +604,16 @@ void FBattle::Siege(float Dt)
 	else if (Front == AtWalls && (Portal[0] <= 0.f || Portal[1] <= 0.f || Portal[2] <= 0.f)) Front = InMarket;
 	else if (Front == InMarket && Points[3].Owner == Attacker) Front = InCastle;
 	if (Front != Was) { Emit(EEvent::LineFalls, 0, 0, 0, Holder, Front); for (FCompany& U : Companies) if (U.Side == Attacker) U.Morale = std::min(1.f, U.Morale + .15f); }
+	// Whoever stands nearest takes the next place at each wall, so that gaps are filled.
+	if (Front == AtWalls) for (int P = 0; P < Town::CastleGate; ++P)
+	{
+		std::vector<std::pair<float, int>> Line; for (int I = 0; I < int(Companies.size()); ++I) { const FCompany& U = Companies[I]; if (U.Side == Attacker && U.State < EState::Rout && U.Line / 100 == P + 1) Line.push_back({std::hypot(U.X - Town::Portal[P].X, U.Z - Town::Portal[P].Z) - (U.Line % 100 < 6 ? 15.f : 0.f), I}); }
+		std::sort(Line.begin(), Line.end()); for (int N = 0; N < int(Line.size()); ++N) Companies[Line[N].second].Line = 100 * (P + 1) + N; Sent[P] = int(Line.size());
+	}
 	for (int P = 0; P < Town::Portals; ++P)
 	{
 		if (Portal[P] <= 0.f || OpenNow >> P & 1u) continue;
-		const Town::FPortal& G = Town::Portal[P]; int Hands = 0; Near(G.X, G.Z - 3.f, G.Half + 3.f, [&](int K, float) { if (Side[K] == Attacker && K != Player && Arm[K] != Bow && Z[K] < G.Z && Act[K] == EAct::Ready && Target[K] < 0) ++Hands; });
+		const Town::FPortal& G = Town::Portal[P]; int Hands = 0; Near(G.X, G.Z - 3.f, G.Half + 3.f, [&](int K, float) { if (Side[K] == Attacker && K != Player && Arm[K] != Bow && Z[K] < G.Z && Act[K] == EAct::Ready && (Target[K] < 0 || Z[Target[K]] > G.Z)) ++Hands; });
 		if (Hands) Batter(G.X, G.Z - 2.f, 1.f, std::min(Hands, 46) * Dt);
 	}
 }
@@ -769,7 +778,11 @@ void FBattle::Think(int I, float Dt)
 		}
 		else
 		{
-			float SX, SZ; SlotOf(U, Slot[I], SX, SZ); float A = SX - PX, B = SZ - PZ; const float L = std::hypot(A, B); if (PZ > Town::NearZ && L > 5.f) { float WX, WZ; if (Path(PX, PZ, L > 24.f ? U.GoalX : SX, L > 24.f ? U.GoalZ : SZ, WX, WZ)) { A = WX * L; B = WZ * L; } }
+			float SX, SZ; SlotOf(U, Slot[I], SX, SZ); float A = SX - PX, B = SZ - PZ; const float L = std::hypot(A, B); if (PZ > Town::NearZ && L > 5.f)
+			{
+				// Close to the rank a man walks straight to his place. Otherwise he goes where the company is bound, round the houses and through the gate.
+				float WX, WZ, Enter; if ((L > 18.f || Town::Blocks(PX, Y[I] + 1.f, PZ, A, 0.f, B, OpenNow, Enter)) && Path(PX, PZ, std::hypot(U.DestX - PX, U.DestZ - PZ) > 20.f ? U.DestX : SX, std::hypot(U.DestX - PX, U.DestZ - PZ) > 20.f ? U.DestZ : SZ, WX, WZ)) { A = WX * L; B = WZ * L; }
+			}
 			if (L > 0.35f) { const float V = std::min(L * 1.3f, U.Speed + 1.6f); DX = A / L * V; DZ = B / L * V; }
 			Face(I, L > 2.5f ? std::atan2(A, B) : U.Yaw, Dt * 4.f); if (T == Bow && U.Foe >= 0 && U.Distance < 165.f && U.Distance > 13.f && Cooldown[I] <= 0.f && Act[I] == EAct::Ready && Time >= U.Delay) Loose(I, U);
 		}

@@ -138,9 +138,9 @@ void FStrandEffects::Touches(FCombatant* Actors, int32 Count)
 					if (Other.Side==Actor.Side || Other.Impact<.015f || Other.Role==Bow) continue;
 					const FVec ToOther = Other.Pos-Actor.Pos;
 					if (ToOther.Dot(ToOther)>12.f || (Hit.Index>=0 && ToOther.Dot(Out)<.12f)) continue;
-					FContact::FBody Attacker{};
-					Attacker.Init(Actors[J],nullptr,0.f);
-					const auto& BladePart = Attacker.Rod;
+					FContact::FBody Striker{};
+					Striker.Init(Actors[J],nullptr,0.f);
+					const auto& BladePart = Striker.Rod;
 					const FVec Along = BladePart.B-BladePart.A;
 					const float Den = Along.Dot(Board.N);
 					const float Param = FMath::Abs(Den)>.005f ?
