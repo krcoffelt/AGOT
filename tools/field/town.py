@@ -144,7 +144,10 @@ class Town(Mesh):
     def keep(self):
         # Enclosed bailey, four drum towers and a roofed great hall.
         for s in (-1,1):
-            self.box(0,s*20,-11,52,2.8,21,STONE)
+            if s > 0:
+                self.box(0,20,-11,52,2.8,21,STONE)
+            else:
+                self.gateway(-20,2.9,4.12,2.8,23.1)
             self.box(s*26,0,-11,2.8,40,21,STONE)
             for k in range(-10,11):
                 self.box(k*2.47,s*20,10,1.35,2.8,1.4,STONE)
@@ -160,10 +163,10 @@ class Town(Mesh):
                 self.box(j*3.7,s*14,16,1.35,.17,4,DARK)
                 self.box(s*12.5,j*4,16,.17,1.35,4,DARK)
             self.tower(s*12,12,0,4.9,31,True)
-            self.tower(s*12,-13,0,4,27,False)
-            self.banner(s*12,-13,27,RED)
+            # Clear decks for the engines on the front towers. Banners stand on the outer rim.
+            self.tower(s*12,-10,0,4,27,False)
+            self.banner(s*15.6,-10,27,RED)
             self.box(s*8,-21.51,2,2,.3,7,RED)
-        self.box(0,-21.5,-3,6,.35,10,DARK)
         self.arch(0,-22,4.15,2.86,1)
         for s in (-1,1):
             self.box(3.17*s,-21.6,-4,.71,.92,8.2,STONE)
@@ -171,6 +174,69 @@ class Town(Mesh):
                 self.box(j*3.7,s*14.16,16,.13,.22,4,STONE)
                 self.box(j*3.7,s*14.16,15.68,2.22,.54,.35,STONE)
                 self.box(j*3.7,s*14.16,20,2.22,.54,.35,STONE)
+
+    def gateway(self, y, half, spring, depth, side):
+        # A curtain wall with an arched passage at ground level.
+        for s in (-1,1):
+            self.box(s*(half+side/2),y,-11,side,depth,21,STONE)
+        self.box(0,y,-11,2*half,depth,10.97,STONE)
+        crown = spring+half
+        self.box(0,y,crown,2*half,depth,10-crown,STONE)
+        steps = 18
+        for i in range(steps):
+            a,b = -half+2*half*i/steps, -half+2*half*(i+1)/steps
+            low = [spring+(half*half-x*x)**.5 if abs(x)<half else spring for x in (a,b)]
+            for t in (y-depth/2,y+depth/2):
+                if crown-min(low) > .01:
+                    self.face(STONE,(a,t,low[0]),(b,t,low[1]),(b,t,crown+.01),(a,t,crown+.01))
+            self.face(STONE,(a,y-depth/2,low[0]),(b,y-depth/2,low[1]),
+                      (b,y+depth/2,low[1]),(a,y+depth/2,low[0]),tone=.62)
+
+    def leaf(self, width, height):
+        # One door leaf, hung at the origin and reaching along +x.
+        planks = 7
+        for i in range(planks):
+            w = width/planks
+            self.box((i+.5)*w,0,0,w-.02,.17,height-.05*(i%3),WOOD,tone=.7+.09*((i*5)%4))
+        for z in (.42,height*.36,height*.68,height-.62):
+            for s in (-1,1):
+                self.box(width*.49,s*.12,z,width*.94,.09,.3,OAK)
+                self.box(width*.45,s*.18,z+.07,width*.86,.05,.15,DARK)
+                for k in range(5):
+                    self.box(width*(.1+.18*k),s*.21,z+.10,.09,.06,.09,DARK)
+        self.box(0,0,0,.24,.3,height,OAK)
+        self.box(width-.21,.27,height*.3,.12,.16,.52,DARK)
+
+    def rubble(self, count, wide, deep, seed, wood=False):
+        r = Random(seed)
+        for i in range(count):
+            x,y = r.uniform(-wide,wide),r.gauss(0,deep)
+            edge = min(1,abs(x)/wide)**3
+            size = r.uniform(.22,.55)*(1+1.5*edge)
+            tone,spin = r.uniform(.62,1),r.uniform(0,pi)
+            first = len(self.verts)
+            if wood and i%3:
+                self.box(0,0,-.05,r.uniform(1.1,3.1),r.uniform(.17,.42),.17,WOOD if i%2 else OAK,tone)
+            else:
+                self.box(0,0,-.2,size,size*r.uniform(.6,1.2),.2+size*(.34+.8*edge),STONE,tone)
+            lean = r.uniform(-.2,.2)
+            for k in range(first,len(self.verts)):
+                v = list(self.verts[k])
+                for j in (0,3):       # stored as x, up, -y
+                    a,h,b = v[j:j+3]
+                    a,h = a*cos(lean)-h*sin(lean),a*sin(lean)+h*cos(lean)
+                    v[j],v[j+1],v[j+2] = a*cos(spin)-b*sin(spin),h,a*sin(spin)+b*cos(spin)
+                v[0] += x
+                v[2] -= y
+                self.verts[k] = tuple(v)
+
+    def breach(self):
+        # What is left of a wall length: torn stubs at both ends and stones men can climb over.
+        for s in (-1,1):
+            for k in range(6):
+                self.box(s*(5.96-.11*k),0,-7+1.4*k if k else -7,.28+.05*(k%2)+.22*(5-k)/2,
+                         2.1-.13*k,8.4 if not k else 1.42,STONE,tone=.72+.05*k)
+        self.rubble(120,5.7,1.9,71)
 
     def gate(self):
         for s in (-1,1):
@@ -228,10 +294,16 @@ if __name__ == '__main__':
         m = Town(0)
         m.home(i)
         print('house',i,m.save('home'+str(i)))
-    for name in ['keep','gate','wall','tower','redstall','bluestall']:
+    for name in ['keep','gate','wall','tower','redstall','bluestall','gateleaf','keepleaf','breach','wreck']:
         m = Town(0)
         if name == 'tower':
             m.tower(0,0,0,4,11,True)
+        elif name == 'gateleaf':
+            m.leaf(3.12,7.25)
+        elif name == 'keepleaf':
+            m.leaf(2.88,7.0)
+        elif name == 'wreck':
+            m.rubble(46,2.9,1.7,19,wood=True)
         elif name.endswith('stall'):
             m.stall(RED if name == 'redstall' else TEAL)
         else:

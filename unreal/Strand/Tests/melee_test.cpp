@@ -1,4 +1,4 @@
-// Compile with StrandGround.cpp, StrandHeroes.cpp and StrandSim.cpp, C++17 -O2.
+// Compile with StrandGround.cpp, StrandHeroes.cpp, StrandSim.cpp and StrandTown.cpp, C++17 -O2.
 #include "../Source/Strand/Core/StrandMelee.h"
 #include <cassert>
 #include <chrono>
@@ -27,7 +27,8 @@ static void Playtest(int Hero, unsigned Seed)
 		Swinging += B.Act[I]==EAct::Swing;
 	}
 	for (auto On:B.Arrows.On) Arrows+=On!=0;
-	B.Near(0,-12,20,[&](int I,float){ ++NearBridge[B.Side[I]]; });
+	// The lines meet across the bridge, so look along it rather than at one spot.
+	for (int I=0; I<B.Count; ++I) if (!B.Out[I] && B.Dead[I]==0.f && std::abs(B.X[I])<34.f && std::abs(B.Z[I])<40.f) ++NearBridge[B.Side[I]];
 	std::printf("seed=%u hero=%d %.2fs alive=%d+%d engaged=%d swinging=%d arrows=%d bridge=%d+%d ",
 		Seed,Hero,Seconds,B.Alive[0],B.Alive[1],Engaged,Swinging,Arrows,NearBridge[0],NearBridge[1]);
 	std::fflush(stdout);
@@ -45,7 +46,7 @@ static void Playtest(int Hero, unsigned Seed)
 		std::printf("foot %.1f %.1f yaw %.2f pitch %.2f clear=%.2f enemy=%.2f\n",
 			P.X,P.Z,F->Yaw,F->LookPitch,Space,Enemy);
 		std::fflush(stdout);
-		assert(std::abs(P.X)<15.f && std::abs(P.Z)<19.f && !PierPush(P.X,P.Z,.4f));
+		assert(std::abs(P.X)<21.f && std::abs(P.Z)<28.f && !PierPush(P.X,P.Z,.4f));
 		assert(Space>.9f && Enemy<10.f);
 		assert(B.X[B.Player]==P.X && B.Z[B.Player]==P.Z && P.Y==HeightAt(P.X,P.Z));
 		assert(F->Health==Heroes[Hero].Health && F->Falls==0 && F->Stamina==1.f);

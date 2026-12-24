@@ -59,7 +59,7 @@ float RangeHeight(float X, float Z, float FromEdge)
 	}
 	H += Erosion * (13.f + H*.128f) + 5*Noise(X*.024f,Z*.019f);
 	H = FMath::Lerp(H, -45.f, FMath::SmoothStep(3930.f, 5200.f, FromEdge));
-	return FMath::Lerp(HeightAt(X*1000.f/(1000.f+FromEdge), Z*1000.f/(1000.f+FromEdge)), H, Reach);
+	return FMath::Lerp(EarthAt(X*1000.f/(1000.f+FromEdge), Z*1000.f/(1000.f+FromEdge)), H, Reach);
 }
 
 void Canopy(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, UStaticMesh* Mesh,
