@@ -108,9 +108,9 @@ const FTown& All() { static const FTown T; return T; }
 }
 
 const FPortal Portal[Portals]{
-	{"the town gate", 0.f, GateZ, 0.f, 3.4f, 5200.f},
-	{"the west wall", -64.f, 635.72f, 0.f, 5.6f, 7000.f},
-	{"the east wall", 64.f, 635.72f, 0.f, 5.6f, 7000.f},
+	{"the town gate", 0.f, GateZ, 0.f, 3.4f, 4400.f},
+	{"the west wall", -64.f, 635.72f, 0.f, 5.6f, 5900.f},
+	{"the east wall", 64.f, 635.72f, 0.f, 5.6f, 5900.f},
 	{"the castle gate", 88.18f, 730.24f, 0.f, 3.f, 4200.f},
 };
 const std::vector<FPiece>& Pieces() { return All().Pieces; }
@@ -216,6 +216,7 @@ const std::vector<unsigned char>& FWays::Ground(unsigned Open)
 		float X = (I + .5f) * Cell - ReachX, Z = NearZ + (J + .5f) * Cell; const float X0 = X, Z0 = Z;
 		if (HeightAt(X, Z) < -.2f) F[J * NX + I] = 0;
 		else if (Push(X, Z, .5f, Open) && std::hypot(X - X0, Z - Z0) > .55f) F[J * NX + I] = 0;
+		else if (X = X0, Z = Z0, Push(X, Z, .05f, Open)) F[J * NX + I] = 0;      // just inside a face, or where two lengths of wall push different ways
 		else if (std::abs(X0) > 167.f && Z0 > 640.f) F[J * NX + I] = 0;
 	}
 	return F;
