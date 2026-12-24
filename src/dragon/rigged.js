@@ -2,6 +2,7 @@
 // It exposes the same surface as the procedural Dragon class (group, bones.saddle, pose, phase, update, getMouth, standHeight …)
 // so flight, camera, fire and rider code do not care which kind they are driving.
 import * as THREE from 'three';
+import { stroke, strokeAngle, recovery, trailTurn, foldWings } from './flightMotion.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { patchAtmosphere } from '../core/glsl.js';
@@ -47,7 +48,7 @@ const _q = new THREE.Quaternion(), _pq = new THREE.Quaternion(), _wq = new THREE
 const _m1 = new THREE.Matrix4(), _p1 = new THREE.Vector3(), _p2 = new THREE.Vector3(), _s1 = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 // turn a bone about an axis given in world space, whatever its parents are doing
 function turnWorld(bone, axis, angle) {
-  if (Math.abs(angle) < 1e-5) return;
+  if (angle === 0) return;
   bone.parent.getWorldQuaternion(_pq); bone.getWorldQuaternion(_wq);
   _q.setFromAxisAngle(axis, angle).multiply(_wq);
   bone.quaternion.copy(_pq.invert().multiply(_q));
@@ -71,6 +72,49 @@ function aimBone(bone, child, dir, w) {
   rotWorld(bone, _gq.setFromUnitVectors(_a2.normalize(), dir), w);
 }
 
+// Each long finger carries a shorter, separately skinned chain between
+// struts. Measure them in the spread pose, after rotating out of hover.
+// The claw (finger 5) stays rigid. Bind-local hinges follow a rolling
+// hand without requiring any world matrix updates during flexion.
+function membraneHinges(wing, fix) {
+  const hinges = [];
+  function chain(bones, index, web, parent) {
+    let previous = parent;
+    let root;
+    for (let j = 0; j < bones.length; ++j) {
+      const b = bones[j];
+      const orientation = b.getWorldQuaternion(new THREE.Quaternion()).premultiply(fix);
+      const ray = bones[j+1]?.position.clone().applyQuaternion(orientation).normalize();
+      // The terminal joints have zero-length end markers. Continue the
+      // preceding tangent there and let the weighted tips curl freely.
+      const axis = ray ? new THREE.Vector3(-ray.z, 0, ray.x).normalize() : previous.axis;
+      const tilt = ray ? Math.asin(THREE.MathUtils.clamp(ray.y,-1,1)) : 0;
+      const slope = j === 0 ? .015 - .025 * index + (web ? .025 : 0) : -.105 - .012 * index;
+      const correction = ray ? slope - tilt : previous.correction;
+      const projection = previous ? previous.axis.dot(axis) : 0;
+      const h = {
+        b, axis, correction, index, j, web, previous, projection, bend: 0,
+        hinge: axis.clone().applyQuaternion(orientation.invert()),
+      };
+      hinges.push(h);
+      if (!j) root = h;
+      previous = h;
+    }
+    return root;
+  }
+  wing.fingers.slice(0,5).forEach((bones, i) => {
+    const root = chain(bones, i, false, null);
+    const panel = [];
+    let b = bones[0].children.find(child => child.isBone && child !== bones[1]);
+    while (b && panel.length < 3) {
+      panel.push(b);
+      b = b.children.find(child => child.isBone);
+    }
+    chain(panel, i+.5, true, root);
+  });
+  return hinges;
+}
+
 export class RiggedDragon {
   constructor(def, asset) {
     this.def = def; this.rigged = true;
@@ -78,6 +122,9 @@ export class RiggedDragon {
     this.t = 0; this.phase = 0;
     this.pose = { flap: 0, tuck: 0, brake: 0, landed: 1, mouth: 0, lookYaw: 0, lookPitch: 0, bank: 0, yawRate: 0, pitchRate: 0, walk: 0 };
     const model = SkeletonUtils.clone(asset.scene); this.model = model;
+    // Cache the source skeleton before a separately posed rider is attached.
+    this._bones = [];
+    model.traverse(o => { if (o.isBone) this._bones.push(o); });
     model.traverse((o) => { if (o.isSkinnedMesh) { o.frustumCulled = false; o.castShadow = true; o.receiveShadow = true; } });
     // the model is ~42 units nose to tail, standing with its hips ~7.3 up; the game's dragons are 26.3 long about their own centre
     this.length = 26.3; const s = this.length / 42.07; this.s = s;
@@ -92,6 +139,7 @@ export class RiggedDragon {
     this.legs = ['L', 'R'].map(k => ({ thigh: B(`Bip002-${k}-Thigh`), calf: B(`Bip002-${k}-Calf`), foot: B(`Bip002-${k}-Foot`),
       // each toe a chain of bones (Toe0 → Toe01 → Toe02 → end): the talons
       toes: [0, 1, 2, 3].map(t => { const c = []; let b = B(`Bip002-${k}-Toe${t}`); while (b) { c.push(b); b = b.children.find(x => x.isBone); } return c; }).filter(c => c.length > 1) })).filter(l => l.thigh && l.calf);
+    this.tailTurn = [];
     this.tail = ['', '1', '2', '3', '4', '5', '6', '7', '8'].map(k => B('Bip002-Tail' + k)).filter(Boolean);
     this.wings = [['L', 1], ['R', -1]].map(([k, sx]) => ({ sx, clav: B(`Bip002-${k}-Clavicle`), upper: B(`Bip002-${k}-UpperArm`), fore: B(`Bip002-${k}-Forearm`), hand: B(`Bip002-${k}-Hand`),
       // the six membrane struts, three joints each
@@ -172,7 +220,9 @@ export class RiggedDragon {
       const np = n.addScaledVector(D, -n.dot(D)).normalize(), yp = Y.addScaledVector(D, -Y.dot(D)).normalize();
       let ang = Math.atan2(np.clone().cross(yp).dot(D), np.dot(yp));
       if (Math.abs(ang) > Math.PI / 2) ang -= Math.sign(ang) * Math.PI;                  // flat either way up: take the smaller turn
-      return new THREE.Quaternion().setFromAxisAngle(D, ang).multiply(q1);
+      const fix = new THREE.Quaternion().setFromAxisAngle(D, ang).multiply(q1);
+      w.hinges = membraneHinges(w, fix);
+      return fix;
     });
     const seat = new THREE.Object3D(); this.group.add(seat);
     const sp = this.group.worldToLocal(spine3.getWorldPosition(_v));
@@ -186,8 +236,8 @@ export class RiggedDragon {
     const cq = spine3.getWorldQuaternion(new THREE.Quaternion()).invert();
     this.fold = this.wings.map(w => {
       const rel = (b) => b ? cq.clone().multiply(b.getWorldQuaternion(new THREE.Quaternion())) : null;
-      const local = []; w.hand.traverse(b => { if (b.isBone && b !== w.hand) local.push([b, b.quaternion.clone()]); });
-      local.unshift([w.fore, w.fore.quaternion.clone()], [w.hand, w.hand.quaternion.clone()]);
+      const local = []; w.hand.traverse(b => { if (b.isBone && b !== w.hand) local.push([b, b.quaternion.clone().normalize()]); });
+      local.unshift([w.fore, w.fore.quaternion.clone().normalize()], [w.hand, w.hand.quaternion.clone().normalize()]);
       return { relC: rel(w.clav), relU: rel(w.upper), local };
     });
   }
@@ -227,7 +277,8 @@ export class RiggedDragon {
   // a: { flap 0..1.4, rate (Hz), tuck, brake, landed, mouth, lookYaw, lookPitch, bank, yawRate, pitchRate, walk 0..1, walkSpeed m/s }
   update(dt, a) {
     const P = this.pose, M = THREE.MathUtils; const k6 = 1 - Math.exp(-dt * 6), k3 = 1 - Math.exp(-dt * 3), k10 = 1 - Math.exp(-dt * 10);
-    P.flap += (a.flap - P.flap) * k6; P.tuck += (a.tuck - P.tuck) * k3; P.brake += (a.brake - P.brake) * k3;
+    P.flap += (a.flap - P.flap) * k6; P.brake += (a.brake - P.brake) * k3;
+    foldWings(P, a.tuck, dt);
     P.landed += (a.landed - P.landed) * (1 - Math.exp(-dt * 2.2)); P.mouth += (a.mouth - P.mouth) * k10;
     P.lookYaw += (a.lookYaw - P.lookYaw) * k3; P.lookPitch += (a.lookPitch - P.lookPitch) * k3;
     P.bank += (a.bank - P.bank) * k6; P.yawRate += (a.yawRate - P.yawRate) * k3; P.pitchRate += (a.pitchRate - P.pitchRate) * k3;
@@ -239,22 +290,24 @@ export class RiggedDragon {
     if (grounded !== this._grounded) {
       // (the take-off clip only for a real launch from the ground: fast travel or a respawn aloft goes straight to flight)
       this._grounded = grounded; const clip = grounded ? A.land : (a.launch ? A.takeoff : null);
-      if (clip) { clip.reset(); clip.play(); this.seq = { kind: grounded ? 'land' : 'takeoff', t: 0, len: clip.getClip().duration / clip.timeScale }; } else this.seq = null;
+      if (clip) {
+        const landing = A.land?.getEffectiveWeight() ?? 0;
+        clip.reset(); clip.play();
+        this.seq = { kind: grounded ? 'land' : 'takeoff', t: 0, len: clip.getClip().duration / clip.timeScale,
+          landing, glide: A.glide.getEffectiveWeight(), air: this.air };
+      } else this.seq = null;
     }
-    // the wing-beat eases in and out rather than switching: its strength and its tempo are both smoothed, and a glide always
-    // parks the cycle on the spread-wing frame so the next stroke grows out of the glide instead of cutting in mid-beat
-    // Strokes are whole or not at all: flapping starts from the spread-wing frame and only stops when the cycle is back on it,
-    // so the wings never flutter at half depth or cut out mid-beat. How hard the dragon is working sets the tempo, not the depth.
+    // Keep phase running in a glide. Resume from the current loading of
+    // the membrane and finish the last recovery before easing off.
     const want = a.flap * (1 - 0.7 * M.clamp(a.tuck || 0, 0, 1));
-    this.wph = this.wph || 0;
-    if (!this.flapping && want > 0.24) { this.flapping = true; if (this.beatS < 0.05) this.wph = 0; }
-    else if (this.flapping && want < 0.13 && this.wph % 1 > 0.8) this.flapping = false;      // stop at the top of a stroke, never mid-beat
+    this.wph ??= 0;
+    if (want > .24) this.flapping = true;
+    else if (want < .13 && this.wph % 1 > .7) this.flapping = false;
     const beatT = this.flapping ? 1 : 0;
     // eased on an S-curve over ~0.6 s (an exponential ease jumped hardest on its first frame: a pop at the wing tips)
     this.beatL = this.beatL === undefined ? beatT : M.clamp(this.beatL + Math.sign(beatT - this.beatL) * dt / (beatT ? 0.55 : 0.7), 0, 1);
     this.beatS = this.beatL * this.beatL * (3 - 2 * this.beatL);
     this.rateS = this.rateS === undefined ? a.rate : this.rateS + (a.rate - this.rateS) * (1 - Math.exp(-dt * 2.5));
-    const beat = this.beatS;
     const wk = A.walk ? M.smoothstep(P.walk, 0.02, 0.35) : 0;           // how much of the ground pose is the walk cycle
     // the hover clip's stroke runs from just above level to ~80° below: in forward flight only part of it is used (blended
     // with the level glide frame), deeper the harder the dragon works, and the stroke is lifted to swing about the horizontal
@@ -266,6 +319,13 @@ export class RiggedDragon {
         // eased in over the stand (no snap), and handed over to the flight posture over its last fifth (no pop at the end)
         wTo = M.smoothstep(q.t, 0, 0.25) * (1 - M.smoothstep(u, 0.8, 1.0)); wFly = 0;
         wGround = u < 0.5 ? 1 - wTo : 0; wGlide = u < 0.5 ? 0 : 1 - wTo; air = M.smoothstep(u, 0.15, 1.0);
+        // The player can launch while the landing flourish is still playing.
+        if (u < .5) {
+          wLand = wGround * q.landing;
+          wGlide = wGround * q.glide;
+          wGround = Math.max(0, wGround - wLand - wGlide);
+          air = M.lerp(q.air, air, wTo);
+        }
         if (u >= 1) { this.seq = null; A.fly.time = 0; wTo = 0; wFly = 0; wGlide = 1; air = 1; }
       } else if (q.kind === 'land') {
         const fin = M.smoothstep(q.t, 0, 0.4), out = M.smoothstep(u, 0.88, 1.0);      // fold out of flight into the clip, then settle into the idle
@@ -285,12 +345,28 @@ export class RiggedDragon {
     // stand) then never overwrote the turns applied on top of it below, and they piled up frame after frame: the wings spun
     // and shook. So every bone is put back to what the clips gave it last frame before the mixer runs, and the posing below
     // always starts from the clean animated pose.
-    if (!this._bones) { this._bones = []; this.model.traverse(o => { if (o.isBone) this._bones.push(o); }); }
     const bs = this._bones;
     if (this._snapQ) for (let i = 0; i < bs.length; i++) { bs[i].quaternion.copy(this._snapQ[i]); bs[i].position.copy(this._snapP[i]); }
     this.mixer.update(dt);
     if (!this._snapQ) { this._snapQ = bs.map(() => new THREE.Quaternion()); this._snapP = bs.map(() => new THREE.Vector3()); }
     for (let i = 0; i < bs.length; i++) { this._snapQ[i].copy(bs[i].quaternion); this._snapP[i].copy(bs[i].position); }
+    // Some 24 Hz ground keys turn individual bones by more than a radian
+    // in one frame. Follow the authored pose with a short, rate-limited
+    // filter. Keep the mixer's raw cache separate from the displayed pose.
+    if (air < 1 || this._groundPose) {
+      if (!this._groundPose) this._groundPose = bs.map(b => ({q:b.quaternion.clone(), p:b.position.clone()}));
+      const ease = 1 - Math.exp(-dt * 19);
+      let settled = true;
+      for (let i = 0; i < bs.length; i++) {
+        const b = bs[i], state = this._groundPose[i];
+        const angle = state.q.angleTo(b.quaternion.normalize());
+        if (angle > .001 || state.p.distanceToSquared(b.position) > 1e-6) settled = false;
+        state.q.slerp(b.quaternion, Math.min(ease, dt * 11 / Math.max(.001, angle))).normalize();
+        b.quaternion.copy(state.q);
+        b.position.copy(state.p.lerp(b.position, ease));
+      }
+      if (air === 1 && settled) this._groundPose = null;
+    }
     this.air = air;
     // braking rears the body back up toward the hover it was animated in; a dive tips it a little further over
     // quiet the head, tail, legs and spine first; the chest anchor below is then measured on the pose that will be drawn
@@ -316,33 +392,49 @@ export class RiggedDragon {
     const G = (x, y, z) => _a3.set(x, y, z).normalize().applyQuaternion(gq);       // a direction in the dragon's frame (+Z ahead, +X left, +Y up) → world
     // wings out level at the shoulder (the clip's stroke then sweeps above and below the body instead of below it)
     const fwdW = G(0, 0, 1).clone();
-    // ---- the wing-beat, from the spread glide pose: a quick, powerful downstroke from a high V to below level (45% of the
-    // cycle), then a slower upstroke with the forearm folding in and the hand trailing so the wing lifts edge-on; the tip lags
-    // the arm, and the body rides up a little on each downstroke. How hard he works sets the depth and the tempo.
-    this.wph += dt * Math.max(0.35, this.rateS) * (this.beatS > 0.01 ? 1 : 0);
-    const amp = this.beatS * (0.5 + 0.22 * M.clamp(P.flap, 0, 1.3)) * fp;
-    // (cosine half-waves dwell at the ends; c·(0.6 + 0.4c²) shortens the hang at the top and bottom of the stroke and stays
-    // smooth through mid-stroke, where a power curve had an infinitely steep point)
-    const strokeE = (u) => { u = ((u % 1) + 1) % 1; const c = u < 0.45 ? Math.cos(Math.PI * u / 0.45) : -Math.cos(Math.PI * (u - 0.45) / 0.55); return c * (0.6 + 0.4 * c * c); };
-    const ph = this.wph % 1, e = strokeE(ph), eLag = strokeE(ph - 0.1), upS = ph > 0.45 ? Math.sin(Math.PI * (ph - 0.45) / 0.55) : 0;
-    const upW = G(0, 1, 0).clone();
+    this.wph += dt * M.lerp(.32, Math.max(.35, this.rateS), this.beatS);
+    const amp = this.beatS * (.5 + .22 * M.clamp(P.flap, 0, 1.3)) * fp;
+    const drift = (1 - this.beatS) * fp * (1 - .6 * P.tuck);
+    const ph = this.wph % 1, angle = strokeAngle(ph), e = Math.cos(angle);
+    const fore = stroke(ph - .065), wrist = stroke(ph - .135);
+    const fold = recovery(ph - .01), foldHand = recovery(ph - .045);
+    const upW = G(0, 1, 0).clone(), span = G(1, 0, 0).clone();
     this.wings.forEach((w, i) => {
       rotWorld(w.upper, _q.copy(gq).multiply(this.wingFix[i]).multiply(gqi), fp);
-      // raise / lower at the shoulder; in a bank the wings stay partly level while the body rolls under them (as a bird's do),
-      // and the high (outer) wing is never thrown past ~55° from the horizon, whatever the stroke is doing
-      const bankW = M.clamp(P.bank, -1.2, 1.2) * fp, outerW = M.clamp(bankW * w.sx, 0, 1.2);
-      let el = 0.1 * amp / 0.72 + amp * e - 0.3 * bankW * w.sx;
-      el -= Math.max(0, outerW * 0.7 + 0.14 + el - 0.95);
-      if (w.clav) { turnWorld(w.clav, fwdW, w.sx * 0.22 * el); el *= 0.78; }      // the shoulder rides up and down with the stroke
-      turnWorld(w.upper, fwdW, w.sx * el);
-      turnWorld(w.upper, upW, -w.sx * 0.16 * amp * Math.sin(2 * Math.PI * ph));             // forward on the downstroke, back on the upstroke
-      turnWorld(w.fore, upW, -w.sx * 0.75 * upS * amp / 0.72);                               // forearm folds in on the upstroke
-      turnWorld(w.hand, upW, w.sx * 0.9 * upS * amp / 0.72);                                 // the hand trails
-      turnWorld(w.hand, fwdW, w.sx * 0.22 * amp * (eLag - e));                              // and the tip lags the arm
-      // the membrane struts flex behind the arm (cupping the air on the way down) and draw together on the way up
-      w.fingers.forEach((c, fi) => c.forEach((b, j) => { turnWorld(b, fwdW, w.sx * 0.06 * amp * (eLag - e) * (j + 1) / c.length); turnWorld(b, upW, w.sx * 0.1 * upS * amp * (fi / 5) * (j === 0 ? 1 : 0.4)); }));
+      // Roll the body under the wing. Ease toward the elevation limit in
+      // a bank so the tip never stops abruptly in the middle of a stroke.
+      const side = w.sx, bank = M.clamp(P.bank, -1.2, 1.2) * fp * side;
+      const limit = .81 - .7 * Math.max(0, bank);
+      const lift = (.12 + e) * amp - .3 * bank + .026 * drift * stroke(ph + side * .028);
+      const el = .5 * (lift + limit - Math.hypot(lift - limit, .095 * fp));
+      if (w.clav) turnWorld(w.clav, fwdW, side * .22 * el);
+      turnWorld(w.upper, fwdW, side * (w.clav ? .78 : 1) * el);
+      turnWorld(w.upper, upW, -side * .16 * amp * Math.sin(angle));
+      // A flexible elbow leads the wrist. Let the forearm unload first
+      // and feather the hand around its span as the air changes sides.
+      const force = amp + .048 * drift;
+      turnWorld(w.fore, fwdW, side * .62 * force * (fore - e));
+      turnWorld(w.fore, upW, -side * .91 * fold * amp);
+      turnWorld(w.hand, upW, side * 1.27 * foldHand * amp);
+      turnWorld(w.hand, fwdW, side * .72 * force * (wrist - fore));
+      const pressure = Math.sin(strokeAngle(ph - .065));
+      turnWorld(w.hand, span, .16 * force * pressure);
+      for (const h of w.hinges) {
+        const {index, j, web, previous, projection} = h;
+        const lag = stroke(ph - .16 - .038*j - .006*index);
+        const flex = (.79 - .135*index) * (lag - wrist);
+        // Loose panels inflate between the struts under load, then
+        // release from wrist to trailing edge on the return stroke.
+        const wave = Math.sin(strokeAngle(ph - .085 - .044*j - .012*index));
+        const bow = web ? (.06 - .065*j) * wave : 0;
+        h.bend = h.correction * fp + force * (flex + bow - .053*j*pressure);
+        h.b.rotateOnAxis(h.hinge, h.bend - (previous ? projection*previous.bend : 0));
+      }
     });
-    this.rig.position.y += -0.35 * amp * strokeE(ph - 0.22) / this.group.scale.x;          // the body rides up on each downstroke
+    // Rise behind the downstroke, pitch through the thorax and let the
+    // neck compensate for most of the resulting head movement.
+    this.rig.position.y -= (.29 * amp + .032 * drift) * stroke(ph - .17) / this.group.scale.x;
+    this.spine.forEach((b, i) => turnWorld(b, span, (.012 * amp + .002 * drift) * stroke(ph - .09 - .028 * i)));
     this.group.updateMatrixWorld(true);
     // (the shoulders hang off the base of the neck in this rig: whatever the neck does below, the wings are held where they are now)
     const clavHold = this.wings.map(w => w.clav ? w.clav.getWorldQuaternion(new THREE.Quaternion()) : null);
@@ -374,24 +466,29 @@ export class RiggedDragon {
       for (const b of this.spine) turnWorld(b, right, -0.018 * br * iw);
     }
     this.wings.forEach((w, i) => { if (!clavHold[i]) return; const cur = w.clav.getWorldQuaternion(new THREE.Quaternion()).invert(); rotWorld(w.clav, clavHold[i].clone().multiply(cur), 1); });
-    // in level flight the hind legs trail back under the tail instead of hanging as they do in the hover
-    const cruiseT = air * (1 - 0.85 * M.clamp(P.brake, 0, 1)) * (1 - 0.6 * toK);
-    this.cruiseS = (this.cruiseS || 0) + (cruiseT - (this.cruiseS || 0)) * (1 - Math.exp(-dt * 2.2)); const cruise = this.cruiseS;
     // In flight the hind legs lie back along the tail, feet folded back and talons curled shut; braking to land they swing
     // down and forward with the talons opening, ready to take the ground. They swing a little with each wing-beat.
-    const brkL = M.clamp(P.brake, 0, 1) * air, reach = brkL * brkL * (3 - 2 * brkL), sw = 0.08 * amp * Math.sin(2 * Math.PI * (ph - 0.15));
+    const brkL = M.clamp(P.brake, 0, 1) * air, reach = brkL * brkL * (3 - 2 * brkL), sw = (.08 * amp + .012 * drift) * Math.sin(2 * Math.PI * (ph - .15));
     const legW = air * (1 - 0.7 * toK) * 0.95;
-    for (const l of this.legs) {
+    for (const [index, l] of this.legs.entries()) {
+      const side = index ? -1 : 1;
+      const cycle = 2*Math.PI*ph + .13*side;
+      const load = (.018+.085*amp)*(1-reach);
+      const bank = side*M.clamp(P.bank,-1,1);
       // folded up under the belly in a Z: thigh down and back, shin folded back up toward the tail, foot laid back. Reaching
       // to land: thigh forward and down, shin down, foot forward, talons open.
       const mx = (a_, b_) => a_ + (b_ - a_) * reach;
-      aimBone(l.thigh, l.calf, G(0, mx(-0.8, -1) + sw, mx(-0.6, 0.45)).clone(), legW);
-      if (l.foot) aimBone(l.calf, l.foot, G(0, mx(0.35, -1), mx(-1, -0.35)).clone(), legW);
-      if (l.foot && l.toes.length) aimBone(l.foot, l.toes[0][0], G(0, mx(0.15, -0.3), mx(-1, 1)).clone(), legW);
-      for (const c of l.toes) for (let j = 0; j < c.length - 1; j++) {
+      aimBone(l.thigh, l.calf, G(side*(.09+.07*reach), mx(-.8,-1)+sw+.06*bank, mx(-.6,.45)).clone(), legW);
+      if (l.foot) aimBone(l.calf, l.foot, G(side*.055, mx(.35,-1)+load*Math.sin(cycle-1.45), mx(-1,-.35)).clone(), legW);
+      if (l.foot && l.toes.length) {
+        const pitch = M.lerp(.15,-Math.PI+.3,reach) + load*Math.sin(cycle-2.1);
+        aimBone(l.foot, l.toes[0][0], G(0,Math.sin(pitch),-Math.cos(pitch)).clone(), legW);
+      }
+      for (const [digit,c] of l.toes.entries()) for (let j = 0; j < c.length - 1; j++) {
         // curled: each joint bends further down and in; opened: the toes splay forward and down
-        const curl = (j + 1) * 0.55 * (1 - reach);
-        aimBone(c[j], c[j + 1], G(0, -Math.sin(curl) - 0.6 * reach, -Math.cos(curl) * (1 - reach) + 0.8 * reach).clone(), legW * 0.9);
+        const curl = (j+1)*(.55+.55*load*Math.sin(cycle-2.4-.24*j-.12*digit))*(1-reach);
+        const spread = (digit-(l.toes.length-1)*.5)*(.055+.15*reach);
+        aimBone(c[j], c[j + 1], G(side*spread, -Math.sin(curl)-.6*reach, -Math.cos(curl)*(1-reach)+.8*reach).clone(), legW*.9);
       }
     }
     // ---- wings: shaped into a turn, folded in a dive
@@ -408,7 +505,7 @@ export class RiggedDragon {
       const F = this.fold[i];
       const toward = (bone, rel) => { if (!bone || !rel) return; const tgt = s3q.clone().multiply(rel); bone.getWorldQuaternion(_cur); rotWorld(bone, tgt.multiply(_cur.invert()), fk); };
       toward(w.clav, F.relC); toward(w.upper, F.relU);
-      for (const [bn, q] of F.local) bn.quaternion.slerp(q, fk);
+      for (const [bn, q] of F.local) bn.quaternion.normalize().slerp(q, fk);
       (w.clav || w.upper).updateMatrixWorld(true);
       // the standing fold holds the elbows out; diving, the folded wing is swept back tight along the flanks (a stoop)
       aimBone(w.upper, w.fore, G(w.sx * 0.42, -0.08, -1).clone(), fk * 0.85);
@@ -420,13 +517,14 @@ export class RiggedDragon {
     // the tail hands between its flight line, the clips and the ground on its own, slower blend: it is ~13 m long and a quick
     // handover (landing) whipped the tip
     this.tA = this.tA === undefined ? air : this.tA + (air * (1 - toK) - this.tA) * (1 - Math.exp(-dt * 2.2)); const tailW = this.tA * this.tA;
-    const nt = this.tail.length, brk = M.clamp(P.brake, 0, 1);
+    const nt = this.tail.length;
     for (let i = 0; i < nt - 1; i++) {
       const f = (i + 1) / nt;
-      const phi = P.yawRate * 0.35 * f + (0.09 * Math.sin(this.t * 1.3 - i * 0.75) + 0.04 * Math.sin(this.t * 2.9 - i * 1.1)) * f;
-      let th = 0.05 + 0.1 * f + 0.45 * brk * f + P.pitchRate * 0.1 * f + 0.04 * Math.sin(this.t * 1.0 - i * 0.55) * f
-             + 0.12 * amp * Math.sin(2 * Math.PI * (ph - 0.1) - i * 0.55) * f;      // each wing-beat sends a ripple down the tail
-      th = Math.max(th, -0.06);      // never curls up over the body line
+      const trail = trailTurn(this.tailTurn, i, dt, P);
+      const wave = 2 * Math.PI * ph - .62 * i;
+      const phi = f * (.35 * trail.yawRate + .058 * Math.sin(wave) + .014 * Math.sin(2 * wave + .4));
+      const th = .05 + f * (.1 + .45 * trail.brake + .1 * trail.pitchRate
+        + (.036 + .105 * amp) * Math.sin(wave - .72));
       aimBone(this.tail[i], this.tail[i + 1], G(Math.sin(phi) * Math.cos(th), -Math.sin(th), -Math.cos(phi) * Math.cos(th)), tailW * 0.92);
     }
     // ---- on the ground: settle the lowest toe or wing-hand onto the terrain under it (the authored stance stood ~1.5 m

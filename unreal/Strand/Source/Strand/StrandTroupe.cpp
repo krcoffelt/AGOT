@@ -33,7 +33,7 @@ void FStrandTroupe::Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& Keep)
 		for (const TSoftObjectPtr<USkeletalMesh>& P : D.Parts) if (USkeletalMesh* Part = P.LoadSynchronous()) { Hold(Part); L.Parts.Add(Part); }
 		for (const FStrandHeld& H : D.Held) if (UStaticMesh* Thing = H.Mesh.LoadSynchronous()) { Hold(Thing); L.Held.Emplace(Thing, H); }
 		L.Idle = Load(M->Idle); L.Walk = Load(M->Walk); L.Run = Load(M->Run); L.Block = Load(M->Block); L.Dodge = Load(M->Dodge); L.Ride = Load(M->Ride); L.Fly = Load(M->Fly); L.Glide = Load(M->Glide); L.Dive = Load(M->Dive); L.Breathe = Load(M->Breathe); L.Finish = Load(M->Finish); L.Ready = Load(M->Ready); L.Back = Load(M->Back); L.StrafeL = Load(M->StrafeL); L.StrafeR = Load(M->StrafeR);
-		LoadAll(M->Attacks, L.Attacks); LoadAll(M->Deaths, L.Deaths); LoadAll(M->Hits, L.Hits); LoadAll(M->Parries, L.Parries); LoadAll(M->Downs, L.Downs); LoadAll(M->Rises, L.Rises); L.WalkStride = FMath::Max(0.2f, M->WalkStride); L.RunStride = FMath::Max(0.2f, M->RunStride); L.BackStride = M->BackStride > 0.f ? M->BackStride : L.WalkStride; L.SideStride = M->SideStride > 0.f ? M->SideStride : L.WalkStride; L.Waist = M->Waist; L.Chest = M->Chest; L.Head = M->Head;
+		LoadAll(M->Attacks, L.Attacks); LoadAll(M->Deaths, L.Deaths); LoadAll(M->Hits, L.Hits); LoadAll(M->Parries, L.Parries); LoadAll(M->Downs, L.Downs); LoadAll(M->Rises, L.Rises); L.WalkStride = FMath::Max(0.2f, M->WalkStride); L.RunStride = FMath::Max(0.2f, M->RunStride); L.Waist = M->Waist; L.Chest = M->Chest; L.Head = M->Head;
 		if (!L.Run.Clip) { L.Run = L.Walk; L.RunStride = L.WalkStride; } if (!L.Walk.Clip) { L.Walk = L.Run; L.WalkStride = L.RunStride; } if (!L.Glide.Clip) L.Glide = L.Fly; if (!L.Fly.Clip) L.Fly = L.Glide; if (!L.Dive.Clip) L.Dive = L.Glide;
 		const int32 Id = Looks.Add(MoveTemp(L)); for (const FName Role : D.Roles) ByRole.FindOrAdd(Role).AddUnique(Id);
 	}
@@ -135,9 +135,7 @@ void FStrandTroupe::Play(FStrandBody& B, const FStrandMoment& M, float Dt, float
 	{
 		// feet follow the ground actually covered, backwards when there is no clip for backing away
 		const FVector Now = Moved / Dt, Surge = (Now - B.Velocity) / Dt; B.Velocity = FMath::VInterpTo(B.Velocity, Now, Dt, 12.f); const float Ways = FVector::DotProduct(Moved, Ahead) < -0.3 * Moved.Size2D() && !L.Back.Clip ? -1.f : 1.f;
-		B.Speed = FMath::FInterpTo(B.Speed, Jump / Dt, Dt, 10.f); const float Pace = 1.f / FMath::Max(1.f, float(B.Velocity.Size2D())), On = float(FVector::DotProduct(B.Velocity, Ahead)) * Pace, Off = FMath::Abs(float(FVector::DotProduct(B.Velocity, Left))) * Pace;
-		float Stride = FMath::Lerp(L.WalkStride, L.RunStride, Smooth(2.2f, 3.8f, B.Speed) * Smooth(0.2f, 0.7f, On)); if (L.Back.Clip) Stride = FMath::Lerp(Stride, L.BackStride, Smooth(0.3f, 0.8f, -On)); if (L.StrafeL.Clip && L.StrafeR.Clip) Stride = FMath::Lerp(Stride, L.SideStride, Smooth(0.45f, 0.85f, Off));      // weighed as the clips are below
-		B.Cycle = FMath::Frac(B.Cycle + Ways * Jump / Stride + 1.f);
+		B.Speed = FMath::FInterpTo(B.Speed, Jump / Dt, Dt, 10.f); B.Cycle = FMath::Frac(B.Cycle + Ways * Jump / FMath::Lerp(L.WalkStride, L.RunStride, Smooth(2.2f, 3.8f, B.Speed)) + 1.f);
 		// the torso hangs on a spring: it lags when the feet start or stop, and a blow snaps it the way the force went
 		FVector Want = FVector(Surge.X, Surge.Y, 0).GetClampedToMaxSize(900.f) * 0.00022 + FVector(B.Velocity.X, B.Velocity.Y, 0) * 0.00022;
 		if (Knock > 0.f && Knock < B.WasKnock - 0.2f) B.WasKnock = 0.f; if (Knock > 0.f && B.WasKnock <= 0.f) B.LeanSpeed += Thrown * 4.2; B.WasKnock = Knock; if (M.Parry > 0.42f && M.Parry < 0.42f + Dt * 1.5f) B.LeanSpeed -= Ahead * 1.6;
