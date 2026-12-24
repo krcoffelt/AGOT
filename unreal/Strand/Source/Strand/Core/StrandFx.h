@@ -60,6 +60,6 @@ private:
 	FVec Ball(float R);
 	FRandom Rand{4021};
 	std::vector<FBed> Burning; std::vector<float> WasPhase; std::vector<uint8_t> WasDead;
-	float OwedHaze = 0; std::array<float, 2> Owed{}, OwedSmoke{}, OwedWind{}, Heat{}, WasFlap{}, NextBed{}; std::array<FVec, 2> WasMouth{}, WasAim{}, Sweep{};
+	float OwedHaze = 0; std::array<float, 2> Owed{}, OwedSmoke{}, OwedWind{}, Heat{}, WasFlap{}, NextBed{}; std::array<FVec, 2> WasMouth{};
 };
 }

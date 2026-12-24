@@ -1,0 +1,258 @@
+diff --git a/unreal/Strand/Source/Strand/Strand.Build.cs b/unreal/Strand/Source/Strand/Strand.Build.cs
+index c1d0eae..fb5938f 100644
+--- a/unreal/Strand/Source/Strand/Strand.Build.cs
++++ b/unreal/Strand/Source/Strand/Strand.Build.cs
+@@ -9,6 +9,8 @@ public class Strand : ModuleRules
+ 		bUseUnity = false;      // Core/ is plain C++ with its own helpers; keep each file on its own
+ 		PublicIncludePaths.Add(ModuleDirectory);
+ 		PublicIncludePaths.Add(Path.Combine(ModuleDirectory, "Core"));
+-		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "DeveloperSettings", "InputCore", "MeshDescription", "StaticMeshDescription", "RHI", "RenderCore" });
++		PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "DeveloperSettings", "InputCore", "MeshDescription", "StaticMeshDescription", "RHI", "RenderCore", "Slate", "SlateCore" });
++		PrivateDependencyModuleNames.Add("ApplicationCore");
++		if (Target.Platform == UnrealTargetPlatform.Win64) PublicSystemLibraries.AddRange(new[] { "hid.lib", "user32.lib" });      // the PlayStation controller
+ 	}
+ }
+diff --git a/unreal/Strand/Source/Strand/StrandBattle.cpp b/unreal/Strand/Source/Strand/StrandBattle.cpp
+index b9a7c34..e6af3ff 100644
+--- a/unreal/Strand/Source/Strand/StrandBattle.cpp
++++ b/unreal/Strand/Source/Strand/StrandBattle.cpp
+@@ -142,14 +142,19 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
+ {
+ 	FHeroInput In; if (Story.Director.HasCamera()) { if (Hero().Kind == EHeroKind::Rider) In.LookYaw = Dt * UE_TWO_PI / FDirector::OpeningEnds; return In; }      // a dragon flies one wide ring while the scene plays
+ 	APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0); if (!PC) return In; auto Down = [PC](const FKey& K) { return PC->IsInputKeyDown(K); }; float DX = 0, DY = 0; PC->GetInputMouseDelta(DX, DY);
+-	const bool bAim = Hero().Kind == EHeroKind::Bow && Down(EKeys::RightMouseButton); const float Fine = bAim ? 0.02f : 0.04f;
+-	In.LookYaw = -DX * Fine - PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX) * 0.04f; In.LookPitch = DY * Fine + PC->GetInputAnalogKeyState(EKeys::Gamepad_RightY) * 0.03f;
+-	auto Dead = [](float V) { return FMath::Abs(V) < 0.2f ? 0.f : V; };
+-	In.Forward = float(Down(EKeys::W)) - float(Down(EKeys::S)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY)); In.Right = float(Down(EKeys::D)) - float(Down(EKeys::A)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX));
+-	In.bAttack = Down(EKeys::LeftMouseButton) || Down(EKeys::Gamepad_RightTrigger); In.bGuard = Down(EKeys::RightMouseButton) || Down(EKeys::Gamepad_LeftTrigger); In.bRun = Down(EKeys::LeftShift) || Down(EKeys::Gamepad_LeftThumbstick); In.bDodge = PC->WasInputKeyJustPressed(EKeys::SpaceBar) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right); In.bSlow = Down(EKeys::S);
++	// Controller: left stick moves, right stick looks, right trigger strikes, left trigger blocks or aims, B dodges, a click of the left stick runs until
++	// he stops, the directional pad gives orders. On a dragon the left trigger or right bumper surges and the left stick changes speed and turns.
++	auto Stick = [PC](const FKey& K) { const float V = PC->GetInputAnalogKeyState(K), Size = FMath::Clamp((FMath::Abs(V) - 0.2f) / 0.75f, 0.f, 1.f); return FMath::Sign(V) * Size; }; auto Curve = [](float V) { return FMath::Sign(V) * FMath::Pow(FMath::Abs(V), 1.7f); };
++	const bool bRider = Hero().Kind == EHeroKind::Rider, bAim = Hero().Kind == EHeroKind::Bow && (Down(EKeys::RightMouseButton) || Down(EKeys::Gamepad_LeftTrigger)); const float Fine = (bAim ? 0.02f : 0.04f), Turn = (bAim ? 1.1f : bRider ? 1.7f : 3.1f) * Dt, PadX = Stick(EKeys::Gamepad_LeftX), PadY = Stick(EKeys::Gamepad_LeftY);
++	In.LookYaw = -DX * Fine - Curve(Stick(EKeys::Gamepad_RightX)) * Turn; In.LookPitch = (DY * Fine + Curve(Stick(EKeys::Gamepad_RightY)) * Turn * 0.65f);
++	In.Forward = float(Down(EKeys::W)) - float(Down(EKeys::S)) + PadY; In.Right = float(Down(EKeys::D)) - float(Down(EKeys::A)) + PadX;
++	if (PadX == 0.f && PadY == 0.f) bPadRun = false; else if (PC->WasInputKeyJustPressed(EKeys::Gamepad_LeftThumbstick)) bPadRun = !bPadRun;
++	In.bAttack = Down(EKeys::LeftMouseButton) || Down(EKeys::Gamepad_RightTrigger); In.bGuard = Down(EKeys::RightMouseButton) || Down(EKeys::Gamepad_LeftTrigger); In.bRun = Down(EKeys::LeftShift) || (bRider ? Down(EKeys::Gamepad_LeftTrigger) || Down(EKeys::Gamepad_RightShoulder) : bPadRun);
++	In.bDodge = PC->WasInputKeyJustPressed(EKeys::SpaceBar) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right); In.bSlow = Down(EKeys::S) || PadY < -0.4f;
+ 	auto Order = [&](const FKey& Key, EOrder O, const TCHAR* Text) { if (Fighter && !Fighter->IsDown() && PC->WasInputKeyJustPressed(Key)) { const int32 N = Fighter->Command(O); Say(N ? FString::Printf(TEXT("%s: %d %s"), Text, N, N == 1 ? TEXT("company answers") : TEXT("companies answer")) : FString(TEXT("No company close enough to hear you"))); } };
+ 	if (bDemo) { DriveDemo(In, Dt); return In; }
+-	Order(EKeys::Q, EOrder::Charge, TEXT("Charge")); Order(EKeys::F, EOrder::Follow, TEXT("Form on me")); Order(EKeys::E, EOrder::Hold, TEXT("Hold the line")); return In;
++	Order(EKeys::Q, EOrder::Charge, TEXT("Charge")); Order(EKeys::F, EOrder::Follow, TEXT("Form on me")); Order(EKeys::E, EOrder::Hold, TEXT("Hold the line"));
++	Order(EKeys::Gamepad_DPad_Up, EOrder::Charge, TEXT("Charge")); Order(EKeys::Gamepad_DPad_Right, EOrder::Follow, TEXT("Form on me")); Order(EKeys::Gamepad_DPad_Left, EOrder::Follow, TEXT("Form on me")); Order(EKeys::Gamepad_DPad_Down, EOrder::Hold, TEXT("Hold the line")); return In;
+ }
+ void AStrandBattle::PlayRider(float Dt, const FHeroInput& In)
+ {
+diff --git a/unreal/Strand/Source/Strand/StrandBattle.h b/unreal/Strand/Source/Strand/StrandBattle.h
+index 9a2ee7c..7578ab5 100644
+--- a/unreal/Strand/Source/Strand/StrandBattle.h
++++ b/unreal/Strand/Source/Strand/StrandBattle.h
+@@ -76,7 +76,7 @@ private:
+ 	TArray<FStrandCrowd> Crowds; TArray<int32> KindCrowds[6], KindLooks[6]; FStrandTroupe Troupe; TArray<FStrandNear> Near; TArray<uint8> CrowdOf; TArray<int8> LookOf;
+ 	FStrandRig DragonRigs[2]; FStrandPool DragonPools[2][2], FlagPool;
+ 	FStrandEffects Effects;      // fire, sparks, blood, arrows, mud and dust
+-	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[2] = {0, 0}, DragonBlend[2] = {0, 0}; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false;
++	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[2] = {0, 0}, DragonBlend[2] = {0, 0}; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false, bPadRun = false;
+ 	FVector Eye = FVector::ZeroVector; Strand::FView PlayView;
+ 	void Demo(float Dt); bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames; double DemoCost[8] = {}; bool bDemoProfiled = false;      // unattended runs, see Demo()
+ };
+diff --git a/unreal/Strand/Source/Strand/StrandField.cpp b/unreal/Strand/Source/Strand/StrandField.cpp
+index e438920..89edd82 100644
+--- a/unreal/Strand/Source/Strand/StrandField.cpp
++++ b/unreal/Strand/Source/Strand/StrandField.cpp
+@@ -93,7 +93,7 @@ void FStrandField::Light()
+ 	Fog->SetVolumetricFog(true); Fog->SetVolumetricFogScatteringDistribution(0.55f); Fog->SetVolumetricFogExtinctionScale(1.5f); Fog->SetVolumetricFogDistance(14000.f); Fog->RegisterComponent();
+ 
+ 	UPostProcessComponent* Post = Make<UPostProcessComponent>(); Post->bUnbound = true; FPostProcessSettings& P = Post->Settings;
+-	P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.55f; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = 0.42f; P.bOverride_FilmGrainIntensity = true; P.FilmGrainIntensity = 0.1f; P.bOverride_MotionBlurAmount = true; P.MotionBlurAmount = 0.25f;
++	P.bOverride_BloomIntensity = true; P.BloomIntensity = 0.55f; P.bOverride_VignetteIntensity = true; P.VignetteIntensity = 0.42f; P.bOverride_FilmGrainIntensity = true; P.FilmGrainIntensity = 0.1f; P.bOverride_MotionBlurAmount = true; P.MotionBlurAmount = 0.07f;
+ 	P.bOverride_AutoExposureMinBrightness = true; P.AutoExposureMinBrightness = -1.f; P.bOverride_AutoExposureMaxBrightness = true; P.AutoExposureMaxBrightness = 3.f; P.bOverride_AutoExposureBias = true; P.AutoExposureBias = 0.25f;      // in EV100, to suit a sun of 9 lux
+ 	P.bOverride_AmbientOcclusionIntensity = true; P.AmbientOcclusionIntensity = 0.55f; P.bOverride_ColorContrastShadows = true; P.ColorContrastShadows = FVector4(1.f, 1.f, 1.f, 1.06f); P.bOverride_ColorSaturation = true; P.ColorSaturation = FVector4(1.f, 1.f, 1.f, 0.94f);
+ 	P.bOverride_ColorGainShadows = true; P.ColorGainShadows = FVector4(0.95f, 1.f, 1.07f, 1.f); P.bOverride_ColorGainHighlights = true; P.ColorGainHighlights = FVector4(1.05f, 1.f, 0.94f, 1.f); Post->RegisterComponent();
+diff --git a/unreal/Strand/Source/Strand/StrandGameMode.cpp b/unreal/Strand/Source/Strand/StrandGameMode.cpp
+index 638200e..8fe36b2 100644
+--- a/unreal/Strand/Source/Strand/StrandGameMode.cpp
++++ b/unreal/Strand/Source/Strand/StrandGameMode.cpp
+@@ -44,13 +44,19 @@ bool AStrandHUD::Button(const FString& S, float X, float Y, float W, float H, co
+ void AStrandHUD::DrawHUD()
+ {
+ 	Super::DrawHUD(); AStrandGameMode* Mode = GetWorld()->GetAuthGameMode<AStrandGameMode>(); APlayerController* PC = GetOwningPlayerController(); if (!Mode || !Mode->Battle || !Mode->Battle->Sim || !PC || !Canvas) return; AStrandBattle& B = *Mode->Battle; U = Canvas->ClipY / 1080.f;
+-	if (!B.IsDemo() && (PC->WasInputKeyJustPressed(EKeys::Escape) || PC->WasInputKeyJustPressed(EKeys::P))) B.SetPaused(B.Phase == EStrandPhase::Playing);
++	if (!B.IsDemo() && (PC->WasInputKeyJustPressed(EKeys::Escape) || PC->WasInputKeyJustPressed(EKeys::P) || PC->WasInputKeyJustPressed(EKeys::Gamepad_Special_Right))) B.SetPaused(B.Phase == EStrandPhase::Playing);
++	auto Hit = [&](const FKey& A, const FKey& C) { return !B.IsDemo() && (PC->WasInputKeyJustPressed(A) || PC->WasInputKeyJustPressed(C)); };      // the controller moves a choice about the menus; the mouse takes over again when it moves
++	StepX = int32(Hit(EKeys::Gamepad_DPad_Right, EKeys::Gamepad_LeftStick_Right)) - int32(Hit(EKeys::Gamepad_DPad_Left, EKeys::Gamepad_LeftStick_Left)); StepY = int32(Hit(EKeys::Gamepad_DPad_Down, EKeys::Gamepad_LeftStick_Down)) - int32(Hit(EKeys::Gamepad_DPad_Up, EKeys::Gamepad_LeftStick_Up));
++	bConfirm = Hit(EKeys::Gamepad_FaceButton_Bottom, EKeys::Gamepad_FaceButton_Bottom); float DX = 0, DY = 0; PC->GetInputMouseDelta(DX, DY); if (DX != 0.f || DY != 0.f || PC->IsInputKeyDown(EKeys::W)) bPad = false;
++	for (const FKey& K : {EKeys::Gamepad_LeftX, EKeys::Gamepad_LeftY, EKeys::Gamepad_RightX, EKeys::Gamepad_RightY}) if (FMath::Abs(PC->GetInputAnalogKeyState(K)) > 0.4f) bPad = true; if (StepX || StepY || bConfirm || PC->IsInputKeyDown(EKeys::Gamepad_RightTrigger)) bPad = true;
++	const bool bDialog = B.Phase == EStrandPhase::Paused || B.Phase == EStrandPhase::Over; if (!bDialog) { DialogAge = 0; bSecond = false; } else DialogAge += GetWorld()->GetDeltaSeconds();
+ 	const bool bCursor = B.Phase != EStrandPhase::Playing; if (PC->bShowMouseCursor != bCursor) { PC->SetShowMouseCursor(bCursor); if (bCursor) PC->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false)); else PC->SetInputMode(FInputModeGameOnly()); }
+ 	float MX = -1, MY = -1; if (bCursor) PC->GetMousePosition(MX, MY); Mouse = FVector2D(MX, MY); bClicked = bCursor && !B.IsDemo() && PC->WasInputKeyJustPressed(EKeys::LeftMouseButton);
+ 	if (B.Phase == EStrandPhase::Menu) Menu(B); else if (B.Story.Draw(Canvas, B.Phase == EStrandPhase::Paused)) { if (B.Phase == EStrandPhase::Paused) Dialog(B); } else { Display(B); if (B.Phase != EStrandPhase::Playing) Dialog(B); }
+ }
+ void AStrandHUD::Menu(AStrandBattle& B)
+ {
++	if (StepY) { Side = 1 - Side; Pick = Side * 4 + Pick % 4; } if (StepX) Pick = Side * 4 + (Pick % 4 + StepX + 4) % 4;
+ 	const float W = Canvas->ClipX, H = Canvas->ClipY, X = 90 * U, Col = FMath::Min(1500 * U, W - 2 * X), Gap = 18 * U; for (int32 I = 0; I < 24; ++I) { const float Y0 = FMath::RoundToFloat(H * (0.25f + 0.75f * I / 24.f)), Y1 = FMath::RoundToFloat(H * (0.25f + 0.75f * (I + 1) / 24.f)); DrawRect(Fade(Ink, 0.9f * I / 24.f), 0, Y0, W, Y1 - Y0); }
+ 	Text(TEXT("The Battle of Gullmarch Strand"), X, H - 700 * U, Bone, 78); Wrapped(Stories[Side], X, H - 600 * U, 900 * U, Bone, 26);
+ 	for (int32 S = 0; S < 2; ++S)
+@@ -63,7 +69,7 @@ void AStrandHUD::Menu(AStrandBattle& B)
+ 		const FHero& Q = Heroes[Side * 4 + I]; const float BW = (Col - 3 * Gap) / 4, BX = X + I * (BW + Gap), BY = H - 408 * U; if (Button(FString(), BX, BY, BW, 190 * U, Side * 4 + I == Pick ? Fade(Colours(Side) * 0.28f, 0.92f) : Fade(Ink, 0.66f), Bone, 1)) Pick = Side * 4 + I;
+ 		Text(ANSI_TO_TCHAR(Q.Name), BX + 18 * U, BY + 14 * U, Bone, 30); Text(ANSI_TO_TCHAR(Q.Role), BX + 18 * U, BY + 52 * U, Colours(Side) * 1.3f, 21); Wrapped(ANSI_TO_TCHAR(Q.Text), BX + 18 * U, BY + 86 * U, BW - 36 * U, Bone, 20);
+ 	}
+-	if (Button(TEXT("Join the battle"), X, H - 180 * U, 280 * U, 68 * U, Bone, Ink, 28)) B.Begin(Pick);
++	if (Button(TEXT("Join the battle"), X, H - 180 * U, 280 * U, 68 * U, Bone, Ink, 28) || bConfirm) B.Begin(Pick); else if (bPad) Text(FStrandPad::IsPlayStation() ? TEXT("Cross: join the battle    Left, right: fighter    Up, down: army") : TEXT("A: join the battle    Left, right: fighter    Up, down: army"), X + 310 * U, H - 158 * U, Bone, 22);
+ }
+ void AStrandHUD::Display(AStrandBattle& B)
+ {
+@@ -72,7 +78,7 @@ void AStrandHUD::Display(AStrandBattle& B)
+ 	Text(FString::Printf(TEXT("%d:%02d"), int32(S.Time) / 60, int32(S.Time) % 60), Mid, 20 * U, Bone, 34, 0.5f); Text(S.Tide > 0.9f ? TEXT("High water") : S.Tide > -1.2f ? TEXT("Tide rising") : TEXT("Low water"), Mid, 56 * U, Bone, 19, 0.5f);
+ 	for (int32 I = 0; I < 3; ++I) { const FHoldPoint& P = S.Points[I]; const float X = Mid + (I - 1) * 220 * U; DrawRect(P.Owner < 0 ? Dim : Colours(P.Owner), X - 90 * U, 96 * U, 12 * U, 12 * U); Text(FString(ANSI_TO_TCHAR(P.Name)) + (P.bFlooded ? TEXT(" (flooded)") : TEXT("")), X - 70 * U, 91 * U, Bone, 20); }
+ 	const FHero& Q = B.Hero(); const FDragon& D = *B.Dragons[Q.Side]; const bool bRider = Q.Kind == EHeroKind::Rider; Text(ANSI_TO_TCHAR(Q.Name), 40 * U, H - 136 * U, Bone, 30); Text(FString::Printf(TEXT("%d felled"), S.PlayerKills), 40 * U, H - 98 * U, Bone, 21); Bar(40 * U, H - 66 * U, 400 * U, 16 * U, bRider ? D.Health / D.MaxHealth : B.Fighter ? B.Fighter->Health / Q.Health : 0.f, FLinearColor(0.58f, 0.07f, 0.035f)); Bar(40 * U, H - 42 * U, 400 * U, 7 * U, bRider ? D.Fuel : B.Fighter ? B.Fighter->Stamina : 0.f, FLinearColor(0.68f, 0.55f, 0.26f));
+-	const TCHAR* Foot[] = {TEXT("Left mouse: strike, or hold to draw a bow"), TEXT("Right mouse: block or aim"), TEXT("Shift: run    Space: dodge"), TEXT("Q: charge    F: form on me    E: hold"), TEXT("Esc: pause")}; const TCHAR* Air[] = {TEXT("Mouse: steer"), TEXT("Left mouse: dragonfire"), TEXT("W: faster    S: slower"), TEXT("Shift: surge"), TEXT("Esc: pause")}; if (S.Time < 40.f) for (int32 I = 0; I < 5; ++I) Text(bRider ? Air[I] : Foot[I], W - 40 * U, (24 + I * 28) * U, Bone, 19, 1.f);
++	const TCHAR* Foot[] = {TEXT("Left mouse: strike, or hold to draw a bow"), TEXT("Right mouse: block or aim"), TEXT("Shift: run    Space: dodge"), TEXT("Q: charge    F: form on me    E: hold"), TEXT("Esc: pause")}; const TCHAR* Air[] = {TEXT("Mouse: steer"), TEXT("Left mouse: dragonfire"), TEXT("W: faster    S: slower"), TEXT("Shift: surge"), TEXT("Esc: pause")}; const bool bPS = FStrandPad::IsPlayStation(); const TCHAR* PadFoot[] = {bPS ? TEXT("R2: strike, or hold to draw a bow") : TEXT("RT: strike, or hold to draw a bow"), bPS ? TEXT("L2: block or aim") : TEXT("LT: block or aim"), bPS ? TEXT("Click left stick: run    Circle: dodge") : TEXT("Click left stick: run    B: dodge"), TEXT("Pad up: charge    Side: form on me    Down: hold"), bPS ? TEXT("Options: pause") : TEXT("Menu: pause")}; const TCHAR* PadAir[] = {TEXT("Right stick: steer"), bPS ? TEXT("R2: dragonfire") : TEXT("RT: dragonfire"), TEXT("Left stick: faster, slower, turn"), bPS ? TEXT("L2: surge") : TEXT("LT: surge"), bPS ? TEXT("Options: pause") : TEXT("Menu: pause")}; if (S.Time < 40.f) for (int32 I = 0; I < 5; ++I) Text(bPad ? (bRider ? PadAir[I] : PadFoot[I]) : bRider ? Air[I] : Foot[I], W - 40 * U, (24 + I * 28) * U, Bone, 19, 1.f);
+ 	if (B.MarkLeft > 0.f) { const FLinearColor C = B.MarkKind ? FLinearColor(1.f, 0.2f, 0.08f) : FLinearColor::White; const float R = 13 * U; for (int32 I = 0; I < 4; ++I) { const float A = I & 1 ? 1.f : -1.f, G = I & 2 ? 1.f : -1.f; DrawLine(Mid + A * R * 0.5f, H / 2 + G * R * 0.5f, Mid + A * R, H / 2 + G * R, C, 3 * U); } } DrawRect(FLinearColor::White, Mid - 2 * U, H / 2 - 2 * U, 4 * U, 4 * U);
+ 	if (B.MessageLeft > 0.f) Text(B.Message, Mid, H * 0.24f, Fade(Bone, FMath::Min(1.f, B.MessageLeft * 2.f)), 36, 0.5f);
+ 	const float MW = 330 * U, MH = 220 * U, MX = W - MW - 36 * U, MY = H - MH - 36 * U; auto Dot = [&](float X, float Z, float R, const FLinearColor& C) { const float PX = MX + (X / 1150.f + 0.5f) * MW, PY = MY + (Z / 770.f + 0.5f) * MH; if (PX > MX && PX < MX + MW && PY > MY && PY < MY + MH) DrawRect(C, PX - R * U, PY - R * U, 2 * R * U, 2 * R * U); };
+@@ -84,5 +90,7 @@ void AStrandHUD::Dialog(AStrandBattle& B)
+ 	const float W = Canvas->ClipX, H = Canvas->ClipY, Mid = W / 2; const FBattle& S = *B.Sim; const bool bOver = B.Phase == EStrandPhase::Over; DrawRect(Fade(Ink, 0.66f), 0, 0, W, H); const FHero& Q = B.Hero();
+ 	Text(!bOver ? TEXT("Paused") : S.Winner == Q.Side ? TEXT("The strand is yours") : TEXT("The strand is lost"), Mid, H * 0.36f, Bone, 74, 0.5f);
+ 	if (bOver) { Text(FString::Printf(TEXT("%s hold Gullmarch. The Wardens lost %s and the Levy %s."), ANSI_TO_TCHAR(Armies[S.Winner].Name), *FString::FormatAsNumber(S.Initial[0] - S.Alive[0]), *FString::FormatAsNumber(S.Initial[1] - S.Alive[1])), Mid, H * 0.36f + 100 * U, Bone, 27, 0.5f); Text(FString::Printf(TEXT("%s felled %d and fell %d times."), ANSI_TO_TCHAR(Q.Name), S.PlayerKills, B.Falls()), Mid, H * 0.36f + 138 * U, Bone, 27, 0.5f); }
+-	const float Y = H * 0.36f + 210 * U; if (Button(bOver ? TEXT("Fight again") : TEXT("Return to the battle"), Mid - 330 * U, Y, 320 * U, 68 * U, Bone, Ink, 26)) { if (bOver) B.Begin(B.HeroIndex); else B.SetPaused(false); } else if (Button(bOver ? TEXT("Choose another fighter") : TEXT("Leave the field"), Mid + 10 * U, Y, 320 * U, 68 * U, Fade(Dim * 0.4f, 0.95f), Bone, 26)) B.ToMenu();
++	if (StepX) bSecond = StepX > 0; const bool bGo = bConfirm && DialogAge > 0.5f;      // not the press that ended the last scene
++	const float Y = H * 0.36f + 210 * U; if (bPad) { DrawRect(Bone, Mid + (bSecond ? 10.f : -330.f) * U, Y + 76 * U, 320 * U, 5 * U); Text(FStrandPad::IsPlayStation() ? TEXT("Cross: choose    Left, right: move") : TEXT("A: choose    Left, right: move"), Mid, Y + 100 * U, Bone, 22, 0.5f); }
++	if (Button(bOver ? TEXT("Fight again") : TEXT("Return to the battle"), Mid - 330 * U, Y, 320 * U, 68 * U, Bone, Ink, 26) || (bGo && !bSecond)) { if (bOver) B.Begin(B.HeroIndex); else B.SetPaused(false); } else if (Button(bOver ? TEXT("Choose another fighter") : TEXT("Leave the field"), Mid + 10 * U, Y, 320 * U, 68 * U, Fade(Dim * 0.4f, 0.95f), Bone, 26) || (bGo && bSecond)) B.ToMenu();
+ }
+diff --git a/unreal/Strand/Source/Strand/StrandGameMode.h b/unreal/Strand/Source/Strand/StrandGameMode.h
+index 0c3f808..e9b81bd 100644
+--- a/unreal/Strand/Source/Strand/StrandGameMode.h
++++ b/unreal/Strand/Source/Strand/StrandGameMode.h
+@@ -3,6 +3,7 @@
+ #include "GameFramework/GameModeBase.h"
+ #include "GameFramework/HUD.h"
+ #include "GameFramework/PlayerController.h"
++#include "StrandPad.h"
+ #include "StrandGameMode.generated.h"
+ 
+ class AStrandBattle;
+@@ -24,6 +25,9 @@ class AStrandController : public APlayerController
+ public:
+ 	AStrandController();
+ 	virtual void BeginPlay() override;
++	virtual void PlayerTick(float Dt) override { Pad.Tick(Dt); Super::PlayerTick(Dt); }
++private:
++	FStrandPad Pad;
+ };
+ 
+ // The menu, the battle display and the pause and result screens, drawn on the canvas so that no interface assets are needed.
+@@ -39,5 +43,5 @@ private:
+ 	void Text(const FString& S, float X, float Y, const FLinearColor& Colour, float Size, float Align = 0.f);
+ 	void Wrapped(const FString& S, float X, float Y, float W, const FLinearColor& Colour, float Size);
+ 	void Bar(float X, float Y, float W, float H, float Fill, const FLinearColor& Colour, bool bFromRight = false);
+-	int32 Side = 0, Pick = 0; float U = 1; bool bClicked = false; FVector2D Mouse = FVector2D(-1, -1);
++	int32 Side = 0, Pick = 0; float U = 1; bool bClicked = false, bPad = false, bConfirm = false, bSecond = false; float DialogAge = 0; int32 StepX = 0, StepY = 0; FVector2D Mouse = FVector2D(-1, -1);
+ };
+diff --git a/unreal/Strand/Source/Strand/StrandPad.cpp b/unreal/Strand/Source/Strand/StrandPad.cpp
+new file mode 100644
+index 0000000..32936bb
+--- /dev/null
++++ b/unreal/Strand/Source/Strand/StrandPad.cpp
+@@ -0,0 +1,78 @@
++#include "StrandPad.h"
++#include "Framework/Application/SlateApplication.h"
++#include "GenericPlatform/GenericApplicationMessageHandler.h"
++#include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
++#include "Misc/App.h"
++
++bool FStrandPad::bOpen = false;
++
++#if PLATFORM_WINDOWS
++#include "Windows/AllowWindowsPlatformTypes.h"
++#include <windows.h>
++extern "C" {
++#include <hidsdi.h>
++}
++#include "Windows/HideWindowsPlatformTypes.h"
++
++void FStrandPad::Find()
++{
++	UINT Count = 0; if (::GetRawInputDeviceList(nullptr, &Count, sizeof(RAWINPUTDEVICELIST)) != 0 || !Count) return;
++	TArray<RAWINPUTDEVICELIST> List; List.SetNumZeroed(Count); const UINT Got = ::GetRawInputDeviceList(List.GetData(), &Count, sizeof(RAWINPUTDEVICELIST)); if (Got == UINT(-1)) return;
++	for (UINT I = 0; I < Got; ++I)
++	{
++		RID_DEVICE_INFO Info = {}; Info.cbSize = sizeof(Info); UINT Bytes = sizeof(Info); if (List[I].dwType != RIM_TYPEHID || ::GetRawInputDeviceInfoW(List[I].hDevice, RIDI_DEVICEINFO, &Info, &Bytes) == UINT(-1)) continue;
++		if (Info.hid.dwVendorId != 0x054C || (Info.hid.dwProductId != 0x0CE6 && Info.hid.dwProductId != 0x0DF2) || Info.hid.usUsagePage != 1 || Info.hid.usUsage != 5) continue;
++		WCHAR Path[512] = {}; UINT Letters = 511; if (::GetRawInputDeviceInfoW(List[I].hDevice, RIDI_DEVICENAME, Path, &Letters) == UINT(-1)) continue;
++		HANDLE File = ::CreateFileW(Path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr); if (File == INVALID_HANDLE_VALUE) continue;
++		PHIDP_PREPARSED_DATA Parsed = nullptr; HIDP_CAPS Caps = {}; if (::HidD_GetPreparsedData(File, &Parsed)) { ::HidP_GetCaps(Parsed, &Caps); ::HidD_FreePreparsedData(Parsed); }
++		Size = Caps.InputReportByteLength; if (Size < 10 || Size > int32(sizeof(Report))) { ::CloseHandle(File); continue; }
++		::HidD_SetNumInputBuffers(File, 2);      // only the newest state matters
++		OVERLAPPED* Over = new OVERLAPPED(); Over->hEvent = ::CreateEventW(nullptr, 1, 0, nullptr); Device = File; Pending = Over; bReading = false; bOpen = true; UE_LOG(LogTemp, Display, TEXT("Strand: reading a DualSense, %d bytes a report"), Size); return;
++	}
++}
++void FStrandPad::Close()
++{
++	if (!Device) return; OVERLAPPED* Over = static_cast<OVERLAPPED*>(Pending); DWORD Got = 0; if (bReading) { ::CancelIoEx(Device, Over); ::GetOverlappedResult(Device, Over, &Got, 1); }
++	::CloseHandle(Over->hEvent); delete Over; ::CloseHandle(Device); Device = Pending = nullptr; bReading = bOpen = false; Now = 0; FMemory::Memzero(Axis);
++}
++void FStrandPad::Tick(float Dt)
++{
++	if (!Device) { Wait -= Dt; if (Wait > 0.f) return; Wait = 2.f; Find(); if (!Device) return; }
++	OVERLAPPED* Over = static_cast<OVERLAPPED*>(Pending);
++	for (int32 Turn = 0; Turn < 8; ++Turn)
++	{
++		if (!bReading) { ::ResetEvent(Over->hEvent); if (!::ReadFile(Device, Report, Size, nullptr, Over) && ::GetLastError() != ERROR_IO_PENDING) { Close(); break; } bReading = true; }
++		DWORD Got = 0; if (!::GetOverlappedResult(Device, Over, &Got, 0)) { if (::GetLastError() == ERROR_IO_INCOMPLETE) break; bReading = false; Close(); break; }
++		bReading = false; if (Report[0] == 0x31) Take(Report, 2, false); else if (Report[0] == 0x01) Take(Report, 1, Size > 64);      // over Bluetooth it sends a shorter layout until something asks for the long one
++	}
++	Send();
++}
++#else
++void FStrandPad::Find() {}
++void FStrandPad::Close() {}
++void FStrandPad::Tick(float Dt) {}
++#endif
++
++namespace
++{
++// the order of the bits in Now
++const FGamepadKeyNames::Type* const Names[] = {&FGamepadKeyNames::FaceButtonLeft, &FGamepadKeyNames::FaceButtonBottom, &FGamepadKeyNames::FaceButtonRight, &FGamepadKeyNames::FaceButtonTop, &FGamepadKeyNames::LeftShoulder, &FGamepadKeyNames::RightShoulder,
++	&FGamepadKeyNames::LeftTriggerThreshold, &FGamepadKeyNames::RightTriggerThreshold, &FGamepadKeyNames::SpecialLeft, &FGamepadKeyNames::SpecialRight, &FGamepadKeyNames::LeftThumb, &FGamepadKeyNames::RightThumb,
++	&FGamepadKeyNames::DPadUp, &FGamepadKeyNames::DPadRight, &FGamepadKeyNames::DPadDown, &FGamepadKeyNames::DPadLeft, &FGamepadKeyNames::LeftStickUp, &FGamepadKeyNames::LeftStickRight, &FGamepadKeyNames::LeftStickDown, &FGamepadKeyNames::LeftStickLeft};
++const FGamepadKeyNames::Type* const Axes[] = {&FGamepadKeyNames::LeftAnalogX, &FGamepadKeyNames::LeftAnalogY, &FGamepadKeyNames::RightAnalogX, &FGamepadKeyNames::RightAnalogY, &FGamepadKeyNames::LeftTriggerAnalog, &FGamepadKeyNames::RightTriggerAnalog};
++}
++void FStrandPad::Take(const uint8* Data, int32 Offset, bool bShort)
++{
++	const uint8* D = Data + Offset; const uint8 Face = D[bShort ? 4 : 7], Rest = D[bShort ? 5 : 8], Left = D[bShort ? 7 : 4], Right = D[bShort ? 8 : 5]; auto Centre = [](uint8 V) { return FMath::Clamp((float(V) - 127.5f) / 127.5f, -1.f, 1.f); };
++	Axis[0] = Centre(D[0]); Axis[1] = -Centre(D[1]); Axis[2] = Centre(D[2]); Axis[3] = -Centre(D[3]); Axis[4] = Left / 255.f; Axis[5] = Right / 255.f;
++	Now = uint32(Face >> 4) | uint32(Rest & 0x03) << 4 | uint32(Left > 40) << 6 | uint32(Right > 40) << 7 | uint32(Rest & 0x30) << 4 | uint32(Rest & 0xC0) << 4;
++	const uint8 Hat = Face & 0x0F; if (Hat < 8) { if (Hat == 7 || Hat <= 1) Now |= 1u << 12; if (Hat >= 1 && Hat <= 3) Now |= 1u << 13; if (Hat >= 3 && Hat <= 5) Now |= 1u << 14; if (Hat >= 5) Now |= 1u << 15; }
++	Now |= uint32(Axis[1] > 0.5f) << 16 | uint32(Axis[0] > 0.5f) << 17 | uint32(Axis[1] < -0.5f) << 18 | uint32(Axis[0] < -0.5f) << 19;
++}
++void FStrandPad::Send()
++{
++	if (!FSlateApplication::IsInitialized()) return; FSlateApplication& App = FSlateApplication::Get(); const IPlatformInputDeviceMapper& Map = IPlatformInputDeviceMapper::Get(); const FPlatformUserId User = Map.GetPrimaryPlatformUser(); const FInputDeviceId Id = Map.GetDefaultInputDevice();
++	const bool bMine = FApp::HasFocus(); const uint32 State = bMine ? Now : 0, Changed = State ^ Was; Was = State;      // nothing reaches the game from behind another window
++	for (int32 I = 0; I < 6; ++I) App.OnControllerAnalog(*Axes[I], User, Id, bMine ? Axis[I] : 0.f);
++	for (int32 I = 0; I < int32(UE_ARRAY_COUNT(Names)); ++I) if (Changed >> I & 1u) { if (State >> I & 1u) App.OnControllerButtonPressed(*Names[I], User, Id, false); else App.OnControllerButtonReleased(*Names[I], User, Id, false); }
++}
+diff --git a/unreal/Strand/Source/Strand/StrandPad.h b/unreal/Strand/Source/Strand/StrandPad.h
+new file mode 100644
+index 0000000..a96fa7e
+--- /dev/null
++++ b/unreal/Strand/Source/Strand/StrandPad.h
+@@ -0,0 +1,17 @@
++#pragma once
++#include "CoreMinimal.h"
++
++// Reads a PlayStation DualSense directly, by cable or Bluetooth, and passes it to the game as an ordinary gamepad. Unreal on Windows only
++// reads controllers that speak Xbox's interface, which a DualSense does not.
++class FStrandPad
++{
++public:
++	~FStrandPad() { Close(); }
++	void Tick(float Dt);
++	static bool IsPlayStation() { return bOpen; }      // for the button names on the screen
++private:
++	void Find(); void Close(); void Take(const uint8* Data, int32 Offset, bool bShort); void Send();
++	void* Device = nullptr; void* Pending = nullptr; bool bReading = false; int32 Size = 0; float Wait = 0; uint8 Report[256] = {};
++	uint32 Now = 0, Was = 0; float Axis[6] = {};      // left x, left y, right x, right y, left trigger, right trigger
++	static bool bOpen;
++};

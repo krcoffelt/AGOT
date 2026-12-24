@@ -1,4 +1,5 @@
 #include "StrandAssets.h"
+#include "StrandSkinning.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Materials/Material.h"
@@ -54,14 +55,19 @@ UStaticMesh* StrandAssets::BuildMesh(UObject* Outer, const TArray<TArray<FStrand
 		}
 		Pointers.Add(&D);
 	}
-	UStaticMesh* Mesh = NewObject<UStaticMesh>(Outer); Mesh->GetStaticMaterials().Add(FStaticMaterial(Material, TEXT("Main"), TEXT("Main")));
+	UStaticMesh* Mesh = NewObject<UStaticMesh>(Outer);
+	FStaticMaterial Slot(Material, TEXT("Main"));
+#if WITH_EDITORONLY_DATA
+	Slot.ImportedMaterialSlotName = TEXT("Main");
+#endif
+	Mesh->GetStaticMaterials().Add(Slot);
 	UStaticMesh::FBuildMeshDescriptionsParams Params; Params.bFastBuild = true; Params.bBuildSimpleCollision = false; Params.bCommitMeshDescription = false; Params.bMarkPackageDirty = false; Params.bAllowCpuAccess = false;
 	Mesh->BuildFromMeshDescriptions(Pointers, Params);
 	if (FStaticMeshRenderData* Data = Mesh->GetRenderData()) for (int32 L = 0; L < Verts.Num(); ++L) Data->ScreenSize[L].Default = L == 0 ? 1.f : 0.36f / FMath::Pow(3.f, float(L - 1));
 	return Mesh;
 }
 
-UStaticMesh* StrandAssets::LoadMesh(UObject* Outer, const TArray<FString>& LodFiles, UMaterialInterface* Material)
+UStaticMesh* StrandAssets::LoadMesh(UObject* Outer, const TArray<FString>& LodFiles, UMaterialInterface* Material, FStrandNeck* Neck)
 {
 	TArray<TArray<FStrandVertex>> Verts; TArray<TArray<uint32>> Indices;
 	for (const FString& File : LodFiles)
@@ -71,8 +77,18 @@ UStaticMesh* StrandAssets::LoadMesh(UObject* Outer, const TArray<FString>& LodFi
 		TArray<FStrandVertex>& V = Verts.AddDefaulted_GetRef(); V.SetNum(NumV); static_assert(sizeof(float) == 4);
 		for (FStrandVertex& X : V) { float F[17]; FMemory::Memcpy(F, At, sizeof(F)); At += sizeof(F); X.P = {F[0], F[1], F[2]}; X.N = {F[3], F[4], F[5]}; X.UV = {F[6], F[7]}; X.Joint = FVector4f(F[8], F[9], F[10], F[11]); X.Weight = FVector4f(F[12], F[13], F[14], F[15]); X.Shade = F[16]; }
 		TArray<uint32>& I = Indices.AddDefaulted_GetRef(); I.SetNumUninitialized(NumI); FMemory::Memcpy(I.GetData(), At, SIZE_T(NumI) * 4);
+		if (Neck && Verts.Num()==1) Neck->Collect(V,I);
 	}
 	return Verts.Num() ? BuildMesh(Outer, Verts, Indices, Material) : nullptr;
+}
+
+FTransform FStrandRig::SeatAt(float Row) const
+{
+	if (!Saddle.Num()) return FTransform::Identity;
+	const int32 I = FMath::Clamp(FMath::FloorToInt(Row), 0, Saddle.Num() - 1);
+	FTransform Pose;
+	Pose.Blend(Saddle[I], Saddle[FMath::Min(I + 1, Saddle.Num() - 1)], FMath::Clamp(Row - I, 0.f, 1.f));
+	return Pose;
 }
 
 bool StrandAssets::LoadRig(UObject* Outer, const FString& File, FStrandRig& Out)
@@ -81,13 +97,39 @@ bool StrandAssets::LoadRig(UObject* Outer, const FString& File, FStrandRig& Out)
 	const uint8* At = Raw.GetData() + 4; Out.Joints = Take<uint32>(At); const int32 NumClips = Take<uint32>(At); Out.Rows = Take<uint32>(At);
 	for (int32 I = 0; I < NumClips; ++I) { ANSICHAR Name[17] = {}; FMemory::Memcpy(Name, At, 16); At += 16; FStrandClip& C = Out.Clips.AddDefaulted_GetRef(); C.Name = ANSI_TO_TCHAR(Name); C.First = float(Take<uint32>(At)); C.Last = float(Take<uint32>(At)); C.Seconds = Take<float>(At); }
 	const int64 Bytes = int64(Out.Joints) * 3 * Out.Rows * 16; if (Raw.GetData() + Raw.Num() - At < Bytes) return false;
-	UTexture2D* T = UTexture2D::CreateTransient(Out.Joints * 3, Out.Rows, PF_A32B32G32R32F); T->SRGB = false; T->Filter = TF_Bilinear; T->AddressX = T->AddressY = TA_Clamp; T->NeverStream = true; T->CompressionSettings = TC_HDR_F32;
-	void* Data = T->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE); FMemory::Memcpy(Data, At, Bytes); T->GetPlatformData()->Mips[0].BulkData.Unlock(); T->UpdateResource(); T->Rename(nullptr, Outer); Out.Bones = T; return true;
+	// The original saddle socket stays at joint 291 in both rider layouts.
+	// Rigid attachments need their bounds at the animated socket even in first person.
+	Out.Saddle.Reset();
+	if ((Out.Joints == 297 || Out.Joints == 310) && File.StartsWith(TEXT("dragon_")))
+	{
+		for (int32 Frame = 0; Frame < Out.Rows; ++Frame)
+		{
+			float M[12];
+			FMemory::Memcpy(M, At + (Frame * Out.Joints + 291) * sizeof(M), sizeof(M));
+			const FQuat Rotation = FRotationMatrix::MakeFromXY(FVector(M[0], M[8], M[4]), FVector(M[2], M[10], M[6])).ToQuat();
+			Out.Saddle.Emplace(Rotation, ToUnreal(M[3], M[7], M[11]));
+		}
+	}
+	// Contact banks remain on the CPU. The hands and their equipment share
+	// one small dynamic texture containing only the current interpolated pose.
+	const bool Contact = Out.Joints==FStrandGrip::Count+FStrandGrip::Fingers && File.EndsWith(TEXT("_close.sanim"));
+	if (Contact || !Out.Saddle.IsEmpty() || File.EndsWith(TEXT("_combat.sanim")))
+	{
+		Out.Poses.SetNumUninitialized(Bytes/sizeof(float));
+		FMemory::Memcpy(Out.Poses.GetData(),At,Bytes);
+	}
+	const int32 Width=(Contact ? FStrandGrip::Count : Out.Joints)*3, Height=Contact ? 1 : Out.Rows;
+	UTexture2D* T = UTexture2D::CreateTransient(Width, Height, PF_A32B32G32R32F); T->SRGB = false; T->Filter = TF_Bilinear; T->AddressX = T->AddressY = TA_Clamp; T->NeverStream = true; T->CompressionSettings = TC_HDR_F32;
+	void* Data = T->GetPlatformData()->Mips[0].BulkData.Lock(LOCK_READ_WRITE); FMemory::Memcpy(Data, At, int64(Width)*Height*16); T->GetPlatformData()->Mips[0].BulkData.Unlock(); T->UpdateResource(); T->Rename(nullptr, Outer); Out.Bones = T; return true;
 }
 
 UMaterialInterface* StrandAssets::Material(const TCHAR* Name)
 {
-	const FString Path = FString::Printf(TEXT("/Game/Strand/%s.%s"), Name, Name);
+	// Match the generated surface library in Content/Python/init_unreal.py.
+	const FString Key(Name);
+	const bool bSurface = Key.StartsWith(TEXT("M_Field")) || Key == TEXT("M_FirstPersonSteel")
+		|| Key == TEXT("M_SaddleScales") || Key == TEXT("M_StrandCloth") || Key == TEXT("M_StrandPortrait");
+	const FString Path = FString::Printf(TEXT("/Game/Strand/%s%s.%s"), bSurface ? TEXT("Surfaces/Materials/") : TEXT(""), Name, Name);
 	if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *Path)) return M;
 	UE_LOG(LogStrandAssets, Error, TEXT("%s is missing. Open the project in the editor once: Content/Python/init_unreal.py makes it."), *Path);
 	return UMaterial::GetDefaultMaterial(MD_Surface);

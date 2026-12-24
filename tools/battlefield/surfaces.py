@@ -1,4 +1,4 @@
-"""Makes the battlefield's surfaces from nothing: soil, mud, meadow, stubble, shingle, stone, timber, limewash and thatch, and the water.
+"""Makes the strand's ground surfaces from nothing: rippled sand, trampled mud, shingle, salt turf, sea rock and timber, and the water.
 
   python surfaces.py <out dir> [name ...]          needs numpy, scipy and pillow; about 10 seconds each
 
@@ -40,7 +40,7 @@ def pebbles(t, H, C, R, count, small, big, tones, sink=.35, where=None):
 
 def strands(t, H, C, R, count, length, width, tones, lift, rough=.8, bend=.6, where=None, lean=None):
     """Blades, straw or weed: thin curved strips laid over one another."""
-    r = t.r; LOW.clear()
+    r = t.r
     for k in range(count):
         x, y = r.random(2) * t.size
         if where is not None and where[int(y / t.px) % N, int(x / t.px) % N] < r.random(): continue
@@ -49,7 +49,7 @@ def strands(t, H, C, R, count, length, width, tones, lift, rough=.8, bend=.6, wh
         z = lift * r.uniform(.3, 1) * (np.sin(s * 2.4 + .3) * .8 + .2)[:, None] + (1 - (off / np.maximum(W[:, None], t.px)) ** 2) * w * .3; z = np.broadcast_to(z, m.shape)[m] + base_at(H, i, j, k); up = z > H[i, j]; i, j = i[up], j[up]; H[i, j] = z[up]; tone = tones[r.integers(len(tones))] * r.uniform(.6, 1.3); shade = np.broadcast_to((.55 + .6 * s)[:, None], m.shape)[m][up]; C[i, j] = tone * shade[:, None]; R[i, j] = rough
 LOW = {}
 def base_at(H, i, j, k):
-    if LOW.get('k') != k // 4000: LOW['h'], LOW['k'] = blur(H, 12), k // 4000
+    if k % 4000 == 0: LOW['h'] = blur(H, 12)
     return LOW['h'][i, j]
 
 def boot(t, H, x, y, turn, left, deep, K):
@@ -107,41 +107,6 @@ def wood():
         x, y = t.r.random(2) * t.size; at, dx, dy = t.stamp(x, y, .06); d = np.hypot(dx * .6, dy) / t.r.uniform(.008, .017); k = np.exp(-d ** 2); C[at] = mix(C[at], A(.055, .036, .022), k * .9); H[at] += k * .0015 * np.sin(d * 9)
     return t, H, C, .84 - .06 * step(0, 1, a)
 
-def crumbs(t, H, low, high, big=.05):
-    """Broken soil: lumps of every size, with sharp hollows between them."""
-    a, b, c = t.noise(big * 2.2, 1.6), t.noise(big, 1.3), t.noise(big * .4, 1.1); lump = np.maximum(0, a + .35) ** .8 * .55 + np.maximum(0, b + .2) ** .8 * .35 + np.maximum(0, c) * .16; return H + lump * (low + (high - low) * step(-.6, 1.1, t.noise(.8, 2))), lump
-def soil():
-    """Ploughland after rain: crumbled brown earth, a few flints, old straw turned in."""
-    t = Tile(3.0, 81); H, lump = crumbs(t, t.noise(1.1, 2.2) * .009, .006, .02); H += t.noise(.02, 1.2) * .0007; cav = sat((blur(H, 9) - H) / .006); damp = .25 + .5 * step(-1.4, 1.6, t.noise(.7, 1.6) - lump * .5)
-    C = mix(np.broadcast_to(A(.118, .079, .05), (N, N, 3)), A(.062, .041, .027), damp) * (1 + .16 * t.noise(.04, 1.1) + .1 * lump)[..., None]; C = mix(C, C * .45, cav); R = mix(.9, .68, damp)
-    pebbles(t, H, C, R, 520, .004, .024, [A(.23, .2, .165), A(.13, .12, .11), A(.3, .275, .24), A(.17, .115, .08)], .5); strands(t, H, C, R, 900, .1, .0034, [A(.36, .27, .13), A(.24, .175, .085), A(.15, .11, .055)], .005, .8); strands(t, H, C, R, 700, .06, .003, [A(.1, .125, .035), A(.13, .14, .045)], .01, .7); return t, H, C, R
-def meadow():
-    """Wet late-summer grass seen from above, thick enough to hide the ground, with clover and dead stalks in it."""
-    t = Tile(3.0, 83); H = t.noise(.45, 2) * .02; C = np.broadcast_to(A(.045, .042, .02), (N, N, 3)).copy() * (1 + .2 * t.noise(.03, 1))[..., None]; R = np.full((N, N), .88, np.float32); live = [A(.075, .115, .022), A(.1, .14, .03), A(.055, .09, .02), A(.13, .155, .04), A(.085, .12, .035)]; dead = [A(.24, .19, .09), A(.18, .14, .065)]; thin = step(1.9, 1., t.noise(.5, 1.9))
-    strands(t, H, C, R, 9000, .13, .004, dead + live[:2], .008, .8, 1.1, thin); strands(t, H, C, R, 24000, .13, .0044, live, .026, .62, .7, thin); strands(t, H, C, R, 9000, .1, .004, live[1:] + dead[:1], .04, .58, .8, thin)
-    r = t.r; clover = step(.9, 1.5, t.noise(.6, 1.8))
-    for _ in range(5200):
-        x, y = r.random(2) * t.size
-        if clover[int(y / t.px) % N, int(x / t.px) % N] < r.random(): continue
-        q = r.uniform(.006, .011); at, dx, dy = t.stamp(x, y, q * 2.4); a = np.arctan2(dy, dx) + r.random() * 6.28; d = np.hypot(dx, dy) / (q * (.75 + .95 * np.abs(np.cos(a * 1.5)) ** .7)); m = d < 1; top = np.median(H[at]) + .006 * (1 - d); m &= top > H[at] - .004; g = A(.06, .115, .03) * r.uniform(.7, 1.35); H[at] = np.where(m, top, H[at]); C[at] = np.where(m[..., None], g * (1 + .55 * np.exp(-((d - .55) / .1) ** 2))[..., None], C[at]); R[at] = np.where(m, .55, R[at])
-    C = C * (1 + .15 * t.noise(.7, 1.8))[..., None]; return t, H, C, R
-def stubble():
-    """A reaped field: cut stalks in rows, chaff and dropped straw over pale earth."""
-    t = Tile(3.0, 85); H, lump = crumbs(t, t.noise(.9, 2.1) * .006, .003, .009, .035); cav = sat((blur(H, 9) - H) / .005); C = mix(np.broadcast_to(A(.17, .122, .076), (N, N, 3)), A(.09, .063, .04), step(-.8, 1., t.noise(.6, 1.9))) * (1 + .14 * t.noise(.03, 1.))[..., None]; C = mix(C, C * .5, cav); R = np.full((N, N), .88, np.float32); straw = [A(.44, .335, .155), A(.36, .265, .12), A(.52, .41, .21), A(.27, .2, .1), A(.2, .155, .085)]
-    strands(t, H, C, R, 9500, .035, .0032, straw[1:], .003, .82, .4); strands(t, H, C, R, 8000, .19, .0038, straw, .008, .72, .25); r = t.r
-    for k in range(18):      # what the sickle left, standing in rows
-        for x in np.arange(0, t.size, .028):
-            for _ in range(2): at, dx, dy = t.stamp((x + r.normal(0, .008)) % t.size, (k / 18 * t.size + r.normal(0, .014)) % t.size, .006); d = np.hypot(dx, dy) / r.uniform(.0022, .0036); m = d < 1; H[at] = np.where(m, H[at] + .012, H[at]); C[at] = np.where(m[..., None], straw[r.integers(4)] * (.45 + .8 * (d > .5))[..., None], C[at])
-    strands(t, H, C, R, 1100, .07, .003, [A(.1, .13, .035), A(.13, .15, .05)], .012, .65); return t, H, C * (1 + .12 * t.noise(.8, 1.8))[..., None], R
-def plaster():
-    """Limewash over daub: brushed, crazed, stained by rain, with the straw showing where it has flaked. Near white, so that each house can be tinted."""
-    t = Tile(2.5, 87); H = t.noise(.7, 2.1) * .0032 + t.noise(.09, 1.6) * .0007 + t.noise(.012, .8) * .00016; brush = t.shape(lambda f: np.exp(-((np.hypot(t.fx * .25, t.fy) - 90) / 60) ** 2)); H += brush * .00018; flake = step(1.75, 1.85, t.noise(.42, 1.7) + .12 * t.noise(.03, 1)); crack = np.exp(-(np.abs(t.noise(.45, 2.2)) / .011) ** 1.2) * step(.1, 1.2, t.noise(.8, 2)); H -= flake * .0055 + crack * .0016
-    run = t.shape(lambda f: np.exp(-((np.abs(t.fx) - 5) / 6) ** 2) * np.exp(-(t.fy / .7) ** 2)); C = np.broadcast_to(A(.66, .62, .54), (N, N, 3)) * (1 + .055 * t.noise(.5, 1.7) + .03 * brush)[..., None]; C = mix(C, A(.4, .345, .26), sat(step(.3, 2.6, run) * .42 + step(.8, 2., t.noise(.8, 1.9)) * .4)); C = mix(C, A(.3, .32, .2), step(1.4, 2.4, t.noise(.3, 1.7) + run * .3) * .35); daub = A(.27, .195, .125) * (1 + .18 * t.noise(.03, 1.1))[..., None]; C = mix(C, daub, flake); C = mix(C, C * .42, crack); R = .9 + .02 * brush; straw = flake.copy(); strands(t, H, C, R, 6000, .05, .0022, [A(.42, .32, .17), A(.3, .22, .12)], .0012, .85, .5, straw); return t, H, C, R
-def thatch():
-    """Combed straw running down the roof (along y), weathered grey-brown, with moss in it."""
-    t = Tile(2.0, 89); r = t.r; H = t.noise(.5, 2) * .008; C = np.broadcast_to(A(.07, .052, .03), (N, N, 3)).copy(); R = np.full((N, N), .9, np.float32); tones = [A(.27, .205, .115), A(.21, .165, .1), A(.34, .265, .155), A(.165, .135, .09), A(.24, .205, .145)]; strands(t, H, C, R, 9000, .3, .0052, tones, .006, .85, .1, None, (np.pi / 2, .1)); strands(t, H, C, R, 21000, .24, .0048, tones, .013, .8, .1, None, (np.pi / 2, .07)); strands(t, H, C, R, 1800, .1, .004, tones[2:3], .019, .8, .3, None, (np.pi / 2, .4))
-    y = np.arange(N)[:, None] * t.px; course = ((y + t.noise(.6, 2) * .018) % .5) / .5; H = H + (course * .012).astype(np.float32); C = C * (.55 + .5 * step(.0, .13, course) - .08 * course)[..., None]; moss = step(.75, 1.5, t.noise(.35, 1.7) + .2 * t.noise(.02, .8)); C = mix(C, A(.075, .092, .028) * (1 + .3 * t.noise(.012, .7))[..., None], moss * .8); H += moss * .006 * (1 + .2 * t.noise(.012, .7)); return t, H, C, R
-
 def water(out):
     """The sea's own surface: small wind waves as a normal map, and a sheet of torn foam."""
     t = Tile(6.0, 70); wave = lambda k0, wide, turn: t.shape(lambda f: np.exp(-(np.log(f / k0) / wide) ** 2) * (.25 + np.maximum(0, np.cos(np.arctan2(t.fy, t.fx) - turn)) ** 3 + np.maximum(0, -np.cos(np.arctan2(t.fy, t.fx) - turn)) ** 3)); H = wave(1.1, .55, 1.4) * .022 + wave(3.2, .5, 1.1) * .0065 + wave(9, .5, 1.7) * .0018; H = H + np.maximum(0, H) ** 2 * 6; gx, gy = (np.roll(H, -1, 1) - np.roll(H, 1, 1)) / (2 * t.px), (np.roll(H, -1, 0) - np.roll(H, 1, 0)) / (2 * t.px); n = np.dstack([-gx, -gy, np.ones_like(H)]); n /= np.linalg.norm(n, axis=2, keepdims=True)
@@ -155,7 +120,7 @@ def save(out, name, t, H, C, R):
     put = lambda a, kind, q: Image.fromarray((sat(a) * 255 + .5).astype(np.uint8)).save(os.path.join(out, f'T_Ground_{name}_{kind}.jpg'), quality=q, subsampling=0)
     put(srgb(sat(C) * (.45 + .55 * sat(ao))[..., None]), 'BaseColor', 90); put(n * .5 + .5, 'Normal', 91); put(np.dstack([sat(ao), sat(R), height]), 'ORH', 88); print(f'{name}: {t.size} m a tile, {(hi - lo) * 100:.1f} cm deep')
 
-MAKE = dict(Sand=sand, Mud=mud, Shingle=shingle, Turf=turf, Rock=rock, Stone=stone, Wood=wood, Soil=soil, Meadow=meadow, Stubble=stubble, Plaster=plaster, Thatch=thatch)
+MAKE = dict(Sand=sand, Mud=mud, Shingle=shingle, Turf=turf, Rock=rock, Stone=stone, Wood=wood)
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     if len(sys.argv) < 3 or 'Water' in sys.argv: water(out)

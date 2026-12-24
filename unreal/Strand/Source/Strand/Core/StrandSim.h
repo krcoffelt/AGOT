@@ -2,7 +2,6 @@
 // Units are metres and seconds; x runs between the armies, z runs from the dunes (-) to the sea (+), y is up.
 // Unreal draws it (see StrandBattle.cpp) and Tests/sim_test.cpp runs it on its own.
 #pragma once
-#include "StrandGround.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -21,14 +20,16 @@ enum class EOrder : uint8_t { None, Follow, Charge, Hold };
 //   Loose       an archer shoots. Index is the archer
 //   ArrowHit    an arrow in a man. Index is the man, Side the archer's
 //   ArrowStuck  an arrow in the ground;   PlayerArrow: the player's own arrow hit someone
-//   Charge, Rout, PointTaken: a company runs in, a company breaks (Side), a hold point changes hands (Index, Side)
+//   Charge, Rout, PointTaken: a company runs in (Index is the company), a company breaks (Side), a hold point changes hands (Index, Side)
 // Blow, Fall, Loose and ArrowHit are only sent within EarR of EarX, EarZ, which the renderer keeps at the camera.
 enum class EEvent : uint8_t { Blow, Fall, Loose, ArrowHit, ArrowStuck, PlayerArrow, Charge, Rout, PointTaken };
 enum class EMet : uint8_t { Air, Weapon, Shield, Armour, Flesh };
 // what a man's body is busy with. Only Ready men choose; the rest are carried through by what was done to them.
 enum class EAct : uint8_t { Ready, Swing, Loose, Parry, Dodge, Stagger, Down, Rise };
 
-constexpr float TimeLimit = 840.f, Gravity = 9.8f;
+constexpr float FieldW = 2400.f, FieldD = 1600.f, HalfW = 1200.f, HalfD = 800.f;
+constexpr float BridgeZ0 = -456.f, BridgeZ1 = 624.f, BridgeStep = 24.f, BridgeDeck = 11.f;
+constexpr float TideLow = -1.5f, TideHigh = 1.35f, TideStart = 60.f, TideFull = 780.f, Gravity = 9.8f;
 
 class FRandom
 {
@@ -38,6 +39,17 @@ public:
 private:
 	uint32_t A;
 };
+
+float RawHeight(float X, float Z);
+float HeightAt(float X, float Z);      // sampled from a 4 m grid
+float TideAt(float Time);
+float ShoreZ(float Tide);              // the furthest seaward line on which men can stand and fight
+bool PierExists(int K);
+bool PierPush(float& X, float& Z, float Radius);      // true when the point was inside a pier and has been moved out
+void MoveOnGround(float& X, float& Y, float& Z, float& VX, float& VZ, float Dt, float Radius,
+                  float MaxX, float MinZ, float MaxZ);
+void AdvanceGait(float& Phase, float& Amp, float Distance, float Dt, float Response, float ShortStep=0.f);
+float SlopeSpeed(float Rise);
 
 struct FArmy { const char* Name; int Men; float Dir; float Grit; std::array<float, 3> Mix; };
 extern const std::array<FArmy, 2> Armies;      // 0: the Merrow Wardens, 1: the Harrow Levy
@@ -50,8 +62,8 @@ struct FCompany
 };
 struct FHoldPoint { const char* Name; float X, Z, R; float Y = 0, Hold = 0; int Owner = -1; bool bFlooded = false; };
 struct FBattleEvent { EEvent Type; float X, Y, Z, VX, VY, VZ; int Side; bool bKilled; int Index; EMet Met = EMet::Air; float Strength = 0; };
-enum class EBlow : uint8_t { Landed, Blocked, Turned };      // Turned: parried at the last moment, which throws the attacker open
-struct FHits { int Struck = 0, Killed = 0; };
+enum class EBlow : uint8_t { Landed, Blocked, Turned, Evaded };      // Turned: parried at the last moment, which throws the attacker open
+struct FHits { int Struck = 0, Killed = 0; bool Caught = false; };
 
 class FBattle
 {
@@ -61,6 +73,7 @@ public:
 	void Step(float Dt);
 
 	// what the player and dragons can do to the field
+	void Telegraph(float Facing, float Range, float HalfAngle, int Combo, float UntilImpact);
 	FHits Arc(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push);
 	int Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer);
 	void Shoot(float FromX, float FromY, float FromZ, float VelX, float VelY, float VelZ, int BySide, float Damage, bool bMine);
@@ -71,12 +84,12 @@ public:
 	int NearestFoe(float AtX, float AtZ, int ForSide, float Radius) const;
 	template <typename F> void Near(float AtX, float AtZ, float Radius, F&& Fn) const;
 
-	int Count = 0, Player = 0, Winner = -1, PlayerKills = 0; float WonAt = 0;      // soldiers are 0..Count-1; Player is the extra body at Count
+	int Count = 0, Player = 0, Winner = -1, PlayerKills = 0;      // soldiers are 0..Count-1; Player is the extra body at Count
 	float Time = 0, Tide = TideLow;
 	std::vector<float> X, Y, Z, VX, VZ, WantX, WantZ, Yaw, Health, Cooldown, Dead, Phase, Amp, Ready, Seed;
 	std::vector<float> ActT, ActRate, Poise, Breath, Fall;      // ActT runs 0 to 1 through the current act; Poise is balance, Breath is wind; Fall is the way he was thrown, measured from his own heading
 	std::vector<EAct> Act;
-	std::vector<uint8_t> Side, Arm, Out, Move;                  // Move: which blow or parry, 0 to 3; 3 is the blow at a man on the ground
+	std::vector<uint8_t> Side, Arm, Out, Move;                  // Move stores the attack (0..6), parry or stagger variant, or target company for a bow draw
 	std::vector<int> Company, Slot, Target;
 	std::vector<FCompany> Companies;
 	std::array<FHoldPoint, 3> Points;
@@ -86,6 +99,7 @@ public:
 	float EarX = 0, EarZ = 0, EarR = 90;
 	std::vector<FBattleEvent> Events;                     // the renderer reads these after each step, then clears them
 	std::function<EBlow(float Damage, float DirX, float DirZ)> OnPlayerHit;      // what the player did about a blow, and the way it came
+	bool WasChecked(int I) const { return Struck[I]==2; }
 	bool Busy(int I) const { return Act[I] != EAct::Ready; }
 
 private:
@@ -99,7 +113,9 @@ private:
 	void Think(int I, float Dt);
 	void Face(int I, float To, float K);
 	void Loose(int I, const FCompany& U);
+	void ReleaseArrow(int I);
 	void Strike(int I);
+	float Obstruction(int I, int Foe, float L, float DX, float DZ) const;
 	void Swing(int I, int Foe);
 	void Begin(int I, EAct What, float Seconds, int Which = 0);
 	void Throw(int I, float DirX, float DirZ, float Force, float Balance);      // knocks a man about: he staggers, or goes down when his balance is spent
@@ -112,6 +128,8 @@ private:
 	void Tell(EEvent Type, int Who, float High, float DirX, float DirZ, int BySide, EMet Met, float Strength, bool bKilled = false);      // an event on a man's body, if anyone is near enough to notice
 	int CellOf(float AtX, float AtZ) const;
 	std::vector<int> Head, NextIn;
+	std::vector<float> TurnRate;
+	std::vector<uint8_t> LastSwing;
 	std::vector<uint8_t> Struck, Pressed, Swinging;      // Pressed: how many have chosen this man; Swinging: how many blows are on their way to him
 	int Frame = 0;
 	mutable FRandom Rand;
