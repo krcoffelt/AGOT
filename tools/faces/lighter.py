@@ -15,8 +15,9 @@ import scipy.sparse as sp
 from scipy.spatial import cKDTree
 from smesh import KINDS, DATA, JOINT, N, P, UV, WEIGHT, read, write
 
-SMALLEST = .011      # metres; rivets and ring links below this are left to the texture
-TRIANGLES = dict(tunic=1700, coat=1900, kit=2600, armour0=4600, armour1=4600, armour2=4600, board0=420, board1=420, board2=420, board3=420)
+SMALLEST = .014      # metres; rivets and nail heads below this are left out
+LINKS = .036         # rings of a mail curtain and the like: eight triangles each, on top of the budget
+TRIANGLES = dict(tunic=1700, coat=1900, kit=2600, armour0=4000, armour1=4000, armour2=4000, board0=420, board1=420, board2=420, board3=420)
 
 
 def thin(p, g, uv, target):
@@ -43,6 +44,24 @@ def thin(p, g, uv, target):
     return q, t, out.reshape(-1, 2)[loops]
 
 
+def ring(p, g, uv, middle):
+    """A ring of mail as a flat square frame facing away from the body, or None when the piece is no ring."""
+    used, i = np.unique(g, return_inverse=True)
+    if len(used) != len(g) / 2: return None      # only a closed ring has twice as many triangles as points
+    q, mean = p[used], uv.reshape(-1, 2).mean(0)
+    c = q.mean(0)
+    along, across, normal = np.linalg.svd(q - c, full_matrices=False)[2]
+    if normal @ (c - middle) < 0: normal = -normal
+    across = np.cross(normal, along)
+    x, y = (q - c) @ along, (q - c) @ across
+    turn = np.array([[1, 0], [0, 1], [-1, 0], [0, -1]])
+    outer = c + 1.15 * (turn[:, :1] * np.abs(x).max() * along + turn[:, 1:] * np.abs(y).max() * across)
+    points = np.concatenate([outer, c + (outer - c) * .62])
+    a, b = np.arange(4), (np.arange(4) + 1) % 4
+    t = np.concatenate([np.c_[a, b, b + 4], np.c_[a, b + 4, a + 4]])
+    return points, t, np.tile(mean, (8, 3, 1))
+
+
 def lighter(v, f, target):
     same, back = np.unique(np.round(v[:, P], 5), axis=0, return_inverse=True)
     g = back.ravel()[f]
@@ -55,13 +74,17 @@ def lighter(v, f, target):
     parts = []
     for i in np.unique(piece):
         q = piece == i
-        if np.linalg.norm(np.ptp(same[g[q]].reshape(-1, 3), 0)) > SMALLEST: parts.append((np.where(q)[0], area[q].sum() ** .6))
+        size = np.linalg.norm(np.ptp(same[g[q]].reshape(-1, 3), 0))
+        if size > SMALLEST: parts.append((np.where(q)[0], area[q].sum() ** .6, size < LINKS))
     # share the triangles by size; what a small piece cannot use goes to the others
-    count, share = np.array([len(q) for q, _ in parts]), np.array([a for _, a in parts])
+    count, share, link = (np.array(x) for x in zip(*((len(q), a, small) for q, a, small in parts)))
+    wanted = np.minimum(count, 6.)
+    count, share = count[~link], share[~link]
     scale = target / share.sum()
     for _ in range(30): scale *= target / np.clip(share * scale, 8, count).sum() if target < count.sum() else 1
-    wanted = np.clip(share * scale, 8, count)
-    done = [thin(same, g[q], v[f[q]][:, :, UV], int(round(w))) for (q, _), w in zip(parts, wanted)]
+    wanted[~link] = np.clip(share * scale, 8, count)
+    middle = np.array([0, 1.25, 0])
+    done = [small and ring(same, g[q], v[f[q]][:, :, UV], middle) or thin(same, g[q], v[f[q]][:, :, UV], int(round(w))) for (q, _, small), w in zip(parts, wanted)]
     start = np.cumsum([0] + [len(x[0]) for x in done])
     p, t, uv = np.concatenate([x[0] for x in done]), np.concatenate([x[1] + s for x, s in zip(done, start)]), np.concatenate([x[2] for x in done])
     facing = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
@@ -86,5 +109,6 @@ if __name__ == '__main__':
             if not os.path.isfile(os.path.join(DATA, f'{kind}_{part}.smesh')): continue
             v, f = lighter(*read(f'{kind}_{part}'), target)
             write(f'{kind}_{part}_mid', v, f)
+            if len(f) > 1.5 * target: print('  ', part, len(f), 'triangles, many small links')
             total += len(f) if part in ('tunic', 'kit', 'armour0', 'board0') or part == 'coat' and not os.path.isfile(os.path.join(DATA, f'{kind}_tunic.smesh')) else 0
         print(kind, 'one soldier without his head:', total, 'triangles', flush=True)

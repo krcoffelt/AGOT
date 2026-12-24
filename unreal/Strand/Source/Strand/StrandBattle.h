@@ -4,6 +4,7 @@
 #include "Core/StrandHeroes.h"
 #include "Core/StrandResponse.h"
 #include "Core/StrandDialogue.h"
+#include "Core/StrandFaces.h"
 #include "GameFramework/Actor.h"
 #include "StrandAssets.h"
 #include "StrandReinSkin.h"
@@ -36,9 +37,13 @@ struct FStrandCrowd
 	FStrandPool Pools[4], Arms, Weapon;
 	// Near soldiers keep one look throughout a fight. Their four material
 	// groups share the animation texture and all six instance parameters.
-	FStrandPool Coat, Kit, Armour[3], Portrait[3], Shadow, Boards[4];
+	FStrandPool Coat, Kit, Armour[3], Shadow, Boards[4];
 	bool HasBoards=false;
 	bool Detailed=false;
+	// Lighter copies of the same parts for the middle distance, solid and fading in.
+	struct FMiddle { FStrandPool Coat, Kit, Armour[3], Boards[4]; } Middle[2];
+	FStrandPool MiddleShadow;
+	bool HasMiddle=false;
 };
 
 UCLASS()
@@ -82,7 +87,7 @@ private:
 	void BuildArmies();
 	UInstancedStaticMeshComponent* MakePool(FStrandPool& Pool, UStaticMesh* Mesh, UMaterialInterface* Material, int32 Count, bool bShadow, int32 Floats = 6);
 	UStaticMeshComponent* Place(UStaticMesh* Mesh, const FTransform& At);
-	UMaterialInstanceDynamic* Skinned(const FString& Set, const FStrandRig& Rig, bool bTwoSided, bool bMount = false, bool bClose = false);
+	UMaterialInstanceDynamic* Skinned(const FString& Set, const FStrandRig& Rig, bool bTwoSided, bool bMount = false, bool bClose = false, bool bFade = false);
 	Strand::FHeroInput ReadInput(float Dt);
 	void PlayRider(float Dt, const Strand::FHeroInput& In);
 	void ReadEvents();
@@ -96,6 +101,7 @@ private:
 	float BlockLoad=0.f, StrikeLoad=0.f;
 	int32 EntryFrames=0;
 	bool AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share);
+	void BuildHeads();
 	void ShowSoldier(int32 Crowd, int32 Lod, const FVector& At, float Yaw, float RowA, float RowB, float Blend, float Seed, float Hurt);
 
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
@@ -110,6 +116,10 @@ private:
 	FStrandPool Tack[2], Reins[2], Hands[2];
 	FStrandReinSkin HarnessSkin[2];
 	FStrandCloseCombat CloseCombat;
+	// One mesh a face, shared by every kind of soldier in both armies.
+	FStrandPool Heads[Strand::FaceCount], MiddleHeads[Strand::FaceCount];
+	bool HasHeads=false;
+	float MiddleEdge=0.f;      // metres; how far out the middle distance reaches just now
 	float BowRecovery = 0.f, BowZoom = 0.f, LastDraw = 0.f;
 	FStrandEffects Effects;      // fire, sparks, blood, arrows, mud and dust
 	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[2] = {0, 0}, DragonBlend[2] = {0, 0}, Jaw[2] = {0, 0}; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false;

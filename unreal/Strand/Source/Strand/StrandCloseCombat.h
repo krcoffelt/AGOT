@@ -18,6 +18,10 @@ struct FStrandCloseCombat
 	static constexpr int32 Capacity=36;
 	static constexpr int32 Bones=64;
 	static constexpr int32 Stride=Bones*12;
+	// Soldiers of the middle distance only need the joints of the ordinary clips.
+	static constexpr int32 MiddleCapacity=200;
+	static constexpr int32 MiddleBones=19;
+	static constexpr int32 MiddleStride=MiddleBones*12;
 	struct FReaction
 	{
 		Strand::FExpression Face;
@@ -30,7 +34,9 @@ struct FStrandCloseCombat
 		float LastSeen=-1.f, Pressure=0.f;
 	};
 
-	FStrandRig Palette;
+	FStrandRig Palette, MiddlePalette;
+	TArray<float> MiddleMatrices;
+	int32 MiddleCount=0;
 	TArray<float> Matrices;
 	TMap<int32,FReaction> Reactions;
 	TMap<int32,float> Blows;
@@ -47,17 +53,23 @@ struct FStrandCloseCombat
 
 	void Open()
 	{
-		Palette.Rows=Capacity+1; // reserve the last available row for the player's hands
-		Palette.Joints=Bones;
-		auto* T=UTexture2D::CreateTransient(Bones*3,Palette.Rows,PF_A32B32G32R32F);
-		T->SRGB=false;
-		T->NeverStream=true;
-		T->Filter=TF_Nearest;
-		T->AddressX=T->AddressY=TA_Clamp;
-		T->CompressionSettings=TC_HDR_F32;
-		T->UpdateResource();
-		Palette.Bones=T;
+		auto Make=[](FStrandRig& Rig,int32 Joints,int32 Rows)
+		{
+			Rig.Rows=Rows;
+			Rig.Joints=Joints;
+			auto* T=UTexture2D::CreateTransient(Joints*3,Rows,PF_A32B32G32R32F);
+			T->SRGB=false;
+			T->NeverStream=true;
+			T->Filter=TF_Nearest;
+			T->AddressX=T->AddressY=TA_Clamp;
+			T->CompressionSettings=TC_HDR_F32;
+			T->UpdateResource();
+			Rig.Bones=T;
+		};
+		Make(Palette,Bones,Capacity+1); // reserve the last available row for the player's hands
+		Make(MiddlePalette,MiddleBones,MiddleCapacity);
 		Matrices.SetNumZeroed(Palette.Rows*Stride);
+		MiddleMatrices.SetNumZeroed(MiddleCapacity*MiddleStride);
 		Actors.Reserve(Palette.Rows);
 	}
 	void Reset()
@@ -69,7 +81,7 @@ struct FStrandCloseCombat
 		Contact=Strand::FContact{};
 		HasViewHands=false;
 		PlayerFeet={};
-		Count=0;
+		Count=MiddleCount=0;
 	}
 	void Event(const Strand::FBattleEvent& E)
 	{
@@ -159,6 +171,26 @@ struct FStrandCloseCombat
 		int32 Kept=0;
 		for (auto It=Fallen.CreateIterator(); It; ++It)
 			if (++Kept>MostFallen*3/4 && It.Value().LastSeen<Time) It.RemoveCurrent();
+	}
+	// A row for a soldier of the middle distance: the crowd's own pose, so
+	// that he does not move when the crowd's mesh takes over behind him.
+	int32 MiddleSoldier(const FStrandRig& Rig,float A,float C,float Mix)
+	{
+		check(MiddleCount<MiddleCapacity && Rig.Joints<=MiddleBones);
+		float* M=MiddleMatrices.GetData()+MiddleCount*MiddleStride;
+		const FStrandSample First(Rig,A), Second(Rig,C);
+		for (int32 K=0; K<12*Rig.Joints; ++K) M[K]=FMath::Lerp(First[K],Second[K],Mix);
+		return MiddleCount++;
+	}
+	static void Send(UTexture2D* To,const float* From,int32 Joints,int32 Rows)
+	{
+		if (!Rows) return;
+		const uint32 Pitch=Joints*12*sizeof(float);
+		const FUpdateTextureRegion2D* Region=new FUpdateTextureRegion2D(0,0,0,0,Joints*3,Rows);
+		uint8* Upload=static_cast<uint8*>(FMemory::Malloc(Rows*Pitch));
+		FMemory::Memcpy(Upload,From,Rows*Pitch);
+		To->UpdateTextureRegions(0,1,Region,Pitch,16,Upload,
+			[](uint8* Data,const FUpdateTextureRegion2D* Area){FMemory::Free(Data); delete Area;});
 	}
 	// The near rig and ordinary crowd sample exactly the same base clips.
 	int32 Soldier(const Strand::FBattle& B,int32 I,const FStrandRig& Rig,float A,float C,float Mix,
@@ -262,18 +294,11 @@ struct FStrandCloseCombat
 		}
 		for (auto It=Reactions.CreateIterator(); It; ++It)
 			if (Time-It.Value().LastSeen>.25f) It.RemoveCurrent();
-		if (Count)
-		{
-			constexpr uint32 Pitch=Stride*sizeof(float);
-			const FUpdateTextureRegion2D* Region=new FUpdateTextureRegion2D(0,0,0,0,Bones*3,Count);
-			uint8* Upload=static_cast<uint8*>(FMemory::Malloc(Count*Pitch));
-			FMemory::Memcpy(Upload,Matrices.GetData(),Count*Pitch);
-			Palette.Bones->UpdateTextureRegions(0,1,Region,Pitch,16,Upload,
-				[](uint8* Data,const FUpdateTextureRegion2D* Area){FMemory::Free(Data); delete Area;});
-		}
+		Send(Palette.Bones,Matrices.GetData(),Bones,Count);
+		Send(MiddlePalette.Bones,MiddleMatrices.GetData(),MiddleBones,MiddleCount);
 		Actors.Reset();
 		HasViewHands=false;
 		Blows.Reset();
-		Count=0;
+		Count=MiddleCount=0;
 	}
 };

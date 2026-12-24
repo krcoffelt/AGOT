@@ -176,7 +176,7 @@ def out(source, prop, pin=''):
 
 SURFACES = ROOT + '/Surfaces/Materials'
 FIELD_MAPS = ROOT + '/Surfaces/Field'
-NEAR = ('M_SaddleScales', 'M_FirstPersonSteel', 'M_StrandPortrait', 'M_StrandCloth')
+NEAR = ('M_SaddleScales', 'M_FirstPersonSteel', 'M_StrandPortrait', 'M_StrandCloth', 'M_FirstPersonSteelFade', 'M_StrandClothFade')
 
 
 def material(name, **props):
@@ -207,7 +207,7 @@ def import_textures(refresh_dragons=False):
         def stale(f):
             asset = os.path.join(dest, os.path.splitext(f)[0] + '.uasset')
             return not os.path.isfile(asset) or os.path.getmtime(asset) < os.path.getmtime(os.path.join(folder, f))
-        files = [f for f in files if f.startswith(('T_Pale_', 'T_Rust_', 'T_Close_', 'T_Portrait_', 'T_SurfaceDetail')) and stale(f)]
+        files = [f for f in files if f.startswith(('T_Pale_', 'T_Rust_', 'T_Close_', 'T_Face', 'T_SurfaceDetail')) and stale(f)]
         if not files: return {}
         unreal.log(f'Refreshing {len(files)} mount and close-up textures')
     for f in files:
@@ -221,7 +221,7 @@ def import_textures(refresh_dragons=False):
         if name == 'T_SurfaceDetail':
             t.set_editor_property('srgb', False)
             t.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_BC7)
-        if name.startswith(('T_Close_', 'T_Portrait_', 'T_SurfaceDetail')) or '_Scutes_' in name:
+        if name.startswith(('T_Close_', 'T_Face', 'T_SurfaceDetail')) or '_Scutes_' in name:
             t.set_editor_property('never_stream', True)
         ASSETS.save_loaded_asset(t); found[name] = t
     return found
@@ -249,12 +249,23 @@ def near_surface(m, name, extra, where, normal, channels):
                    'C':uv(m,3,640), 'Depth':node(m,unreal.MaterialExpressionPixelDepth,-1050,800)}, x=-760)
     view = node(m, unreal.MaterialExpressionCameraVectorWS, -900, 1100)
     inputs = {**channels, 'ST':st, 'G':grain, 'A':a, 'B':b, 'N':normal, 'View':view}
+    # the seventh per-soldier number: how far he has faded in, from 0 to 1
+    fade = node(m, unreal.MaterialExpressionPerInstanceCustomData, -900, 1750, data_index=6)
     if name == 'M_StrandPortrait':
+        # The red channel of light travels furthest through skin, so the edge of a shadow on it turns warm.
         out(custom(m,detail.PORTRAIT,inputs),P.MP_BASE_COLOR)
         out(custom(m,detail.PORTRAIT_ROUGH,inputs,FLOAT1,y=730),P.MP_ROUGHNESS)
+        out(custom(m,detail.PORTRAIT_SPECULAR,inputs,FLOAT1,y=790),P.MP_SPECULAR)
         out(custom(m,detail.PORTRAIT_WRAP,inputs,y=850),P.MP_EMISSIVE_COLOR)
-        out(normal,P.MP_NORMAL)
+        out(custom(m,detail.PORTRAIT_SCATTER,inputs,y=1000),P.MP_SUBSURFACE_COLOR)
+        out(custom(m,detail.PORTRAIT_THICKNESS,inputs,FLOAT1,y=1060),P.MP_OPACITY)
+        pores = custom(m,detail.PORTRAIT_HEIGHT,inputs,FLOAT1,y=470)
+        out(custom(m,detail.RELIEF,{'Pos':where,'N':normal,'Height':pores},y=560),P.MP_NORMAL)
+        out(custom(m,detail.DITHER+'return Pack.b > lerp(.22,.70,dither) && Fade > dither ? 1 : 0;',{'Pack':channels['Pack'],'Fade':fade},FLOAT1,y=1120),P.MP_OPACITY_MASK)
         return
+    if name.endswith('Fade'):
+        out(custom(m,detail.DITHER+'return Fade > dither ? 1 : 0;',{'Fade':fade},FLOAT1,y=1120),P.MP_OPACITY_MASK)
+        name = name[:-4]
     if name == 'M_StrandCloth':
         weave = custom(m,detail.WEAVE,{'A':a,'B':b},FLOAT1,x=-720,y=530)
         fabric = {**inputs,'Weave':weave}
@@ -279,7 +290,7 @@ def close_surface(m, tex, smooth, extra, mount):
     where = node(m, unreal.MaterialExpressionWorldPosition, -900, 520)
     normal = custom(m,BUMP,{'Smooth':smooth,'WorldPos':where,'UV':uv(m,0,620),'Map':(bump,'RGB')},y=300)
     out(pack,P.MP_AMBIENT_OCCLUSION,'R')
-    out(pack,P.MP_METALLIC,'B')
+    if m.get_name() != 'M_StrandPortrait': out(pack,P.MP_METALLIC,'B')      # heads keep the shape of their hair cards there
     channels = {'Base':(base,'RGB'),'Pack':(pack,'RGB'),'Extra':extra}
     if not mount:
         near_surface(m, m.get_name(), extra, where, normal, channels)
@@ -362,6 +373,10 @@ def close_surface(m, tex, smooth, extra, mount):
 def skinned(name, tex, wing, mount=False, close=False):
     m = material(name, tangent_space_normal=False, two_sided=wing or mount)
     if wing: m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    if name.endswith('Fade') or name == 'M_StrandPortrait': m.set_editor_property('blend_mode', unreal.BlendMode.BLEND_MASKED)
+    if name == 'M_StrandPortrait':
+        m.set_editor_property('two_sided', True)
+        m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_PREINTEGRATED_SKIN)
     bones = node(m, unreal.MaterialExpressionTextureObjectParameter, -900, 1300, parameter_name='Bones', texture=tex['T_Wardens_ORM'], sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
     clip, extra = per_instance(m, 0, 1500), per_instance(m, 3, 1650)
     feed = {'Bones': bones, 'Clip': clip, 'Extra': extra, 'BoneColumns': node(m, unreal.MaterialExpressionScalarParameter, -900, 1800, parameter_name='BoneColumns', default_value=51.0), 'BoneRows': node(m, unreal.MaterialExpressionScalarParameter, -900, 1900, parameter_name='BoneRows', default_value=300.0)}
