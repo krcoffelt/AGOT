@@ -58,6 +58,6 @@ put(BOW,'Walk',1.,gait(1.,1.40,.60,0,.075,BM,.016),loop=True,vel=(0,0,1.2)); put
 for n,d in(('StrafeL',90),('StrafeR',-90)): put(BOW,n,.9,gait(.9,.66,.60,d,.07,BG,.014,width=.20,stag=(.11,-.13)),loop=True)
 SETS=dict(sword=LIB,spear=SPEAR,bow=BOW)
 def make2(lib,n):
-    import moves; c=dict(lib[n]); moves.BOW_HAND=lib is BOW
+    import moves; c=dict(lib[n]); moves.BOW_HAND=lib is BOW; moves.WEAPON=None if lib is BOW else (-.95,1.55) if lib is SPEAR else (0,.76)
     try: return clip(c.pop('keys'),c.pop('sec'),c.pop('loop'),**c)
-    finally: moves.BOW_HAND=False
+    finally: moves.BOW_HAND=False; moves.WEAPON=(0,.76)

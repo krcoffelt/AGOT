@@ -1,10 +1,10 @@
 """contact sheet of a clip on the game model: pv.py out.jpg clip t0,t1,.. [cam angle deg]"""
-from moves2 import *; SET=os.environ.get('SET','sword')
+from moves3 import *; SET=os.environ.get('SET','sword')
 import glob
-COL=dict(eyes=(.7,.7,.7,1),head=(.6,.36,.25,1),helm=(.45,.45,.45,1),coif=(.3,.3,.32,1),coat=(.24,.12,.06,1),arms=(.35,.2,.1,1),mail=(.34,.35,.37,1),legs=(.2,.13,.08,1),cloth=(.05,.28,.27,1),arm2=(.6,.55,.42,1))
+COL=dict(eyes=(.7,.7,.7,1),head=(.6,.36,.25,1),helm=(.45,.45,.45,1),coif=(.3,.3,.32,1),gamb=(.3,.25,.17,1),coat=(.24,.12,.06,1),arms=(.35,.2,.1,1),mail=(.34,.35,.37,1),legs=(.2,.13,.08,1),cloth=(.05,.28,.27,1),arm2=(.6,.55,.42,1))
 def load():
     M=[]
-    for f in sorted([x for x in glob.glob('/tmp/w/at/low/*.npz') if not os.path.basename(x).startswith('l_')]): g=os.path.basename(f)[:-4]; d=dict(np.load(f)); v=G(d['v']); M.append((g,v,d['f'],d['n'],d['uv'],weights(g,v,d['names'][d['part']])))
+    for f in sorted([x for x in glob.glob('/tmp/w/at/low/*.npz') if os.path.basename(x)[:-4] in COL]): g=os.path.basename(f)[:-4]; d=dict(np.load(f)); v=G(d['v']); M.append((g,v,d['f'],d['n'],d['uv'],weights(g,v,d['names'][d['part']])))
     return M
 def skin(v,W,R,P): return np.einsum('ij,jkl,il->ik',W,R,v)+W@(P-np.einsum('ijk,ik->ij',R,POS)) if 0 else np.einsum('ik->ik',sum((W[:,j:j+1]*((v-POS[j])@R[j].T+P[j])) for j in range(len(B_)) if W[:,j].any()))
 if __name__=='__main__':
