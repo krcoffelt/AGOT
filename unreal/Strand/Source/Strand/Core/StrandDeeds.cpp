@@ -9,7 +9,7 @@ const std::array<FGift, 8> Gifts{{
 	{"Set Spears", "Companies near you close up and hold their ground, and no charge moves them.", 80.f, 0.028f, 0.014f, 0.35f, 0.f, 0.f, 55.f, 16.f, 90.f},
 	{"Mark the Target", "Every bowman in range shoots at the company you are aiming at.", 120.f, 0.012f, 0.022f, 0.15f, 0.f, 0.8f, 45.f, 14.f, 260.f},
 	{"Roar", "Your dragon's roar shakes every enemy company below you.", 130.f, 0.008f, 0.034f, 0.f, 0.f, 0.f, 80.f, 5.f, 150.f},
-	{"Rally to Me", "Broken companies turn back to you, and those near you take new heart.", 110.f, 0.030f, 0.014f, 0.30f, 0.f, 0.15f, 75.f, 12.f, 170.f},
+	{"Rally to Me", "Broken companies turn back to you, and those near you take new heart and fight harder.", 110.f, 0.034f, 0.022f, 0.50f, 0.f, 0.15f, 75.f, 12.f, 170.f},
 	{"Into the Breach", "Companies near you follow you in at a run and hit harder.", 65.f, 0.016f, 0.034f, 0.50f, 0.20f, 0.f, 55.f, 11.f, 80.f},
 	{"Loose Together", "Bowmen near you shoot far faster, at the company you are aiming at.", 130.f, 0.014f, 0.018f, 0.15f, 0.f, 1.2f, 50.f, 10.f, 150.f},
 	{"Follow the Wings", "The host cheers as you pass over, and companies below you press forward.", 130.f, 0.020f, 0.012f, 0.12f, 0.12f, 0.f, 60.f, 12.f, 190.f},
@@ -46,7 +46,7 @@ FTouch FDeeds::Touch(const FTouched& Who) const
 	case 0: if (Who.bOwn) { T.bCharge = true; T.Floor = 0.25f; T.Skill += 0.35f * Rage; } else T.Heart += 0.02f; break;
 	case 1: if (!Who.bBow) { T.bBrace = true; T.Floor = 0.2f; T.Skill += 0.3f; } break;
 	case 2: if (Who.bBow) { T.Quarry = Quarry; T.Volley += 0.35f; } break;
-	case 4: T.Heart += 0.05f; T.Floor = 0.12f; break;
+	case 4: T.Heart += 0.05f; T.Floor = 0.12f; T.Skill += 0.4f; break;
 	case 5: if (!Who.bBow) { T.bCharge = true; T.Haste += 0.15f; T.Skill += 0.45f; } break;
 	case 6: if (Who.bBow) { T.Quarry = Quarry; T.Volley += 1.1f; } break;
 	case 7: T.Heart += 0.02f; if (!Who.bBow) { T.bCharge = true; T.Skill += 0.2f; } break;
