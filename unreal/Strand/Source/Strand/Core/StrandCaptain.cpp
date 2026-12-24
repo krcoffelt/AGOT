@@ -116,7 +116,7 @@ FWill Decide(int Me, const std::vector<FSighting>& All, const std::vector<FDange
 	const FSighting& E = All[size_t(M.Foe)]; const float D = Apart(U, E);
 	if (M.Plan == EPlan::Advance) { W = Give(E.X, E.Z, D < 55.f + 25.f * M.Temper.Bold ? 3.7f : 1.8f + 0.5f * M.Temper.Bold, 1.f); W.Yaw = Toward(E.X, E.Z); return W; }
 	const float RX = std::cos(E.Yaw), RZ = -std::sin(E.Yaw), Off = E.HalfWide + 12.f, X = E.X + RX * Off * M.Way, Z = E.Z + RZ * Off * M.Way, Left = std::hypot(X - U.X, Z - U.Z);      // first beside them, then in
-	if (Left < 14.f || (U.X - E.X) * RX * M.Way + (U.Z - E.Z) * RZ * M.Way > E.HalfWide + 6.f && (U.X - E.X) * std::sin(E.Yaw) + (U.Z - E.Z) * std::cos(E.Yaw) < 10.f) M.bTurned = true;
+	if (Left < 14.f || ((U.X - E.X) * RX * M.Way + (U.Z - E.Z) * RZ * M.Way > E.HalfWide + 6.f && (U.X - E.X) * std::sin(E.Yaw) + (U.Z - E.Z) * std::cos(E.Yaw) < 10.f)) M.bTurned = true;
 	W = Give(M.bTurned ? E.X : X, M.bTurned ? E.Z : Z, 3.6f, 1.f); W.Yaw = Toward(W.X, W.Z); return W;
 }
 }
