@@ -47,11 +47,11 @@ def fall(skin, p, way, length, steps, gap, weight, r, wave):
 
 
 def mane(skin, keep, seed=4):
-    r = np.random.default_rng(seed); c = Cards(); n = int(300 * keep); fat = keep ** -.62; steps = 8 if keep == 1 else 5 if keep > .3 else 3
+    r = np.random.default_rng(seed); c = Cards(); n = int(340 * keep); fat = keep ** -.62; steps = 8 if keep == 1 else 5 if keep > .3 else 3
     for i in range(n):
-        u = (i + r.random()) / n; z = .40 + .52 * u; right = r.random() < .80; s = -1 if right else 1; layer = r.random(); long = (.33 + .20 * np.sin(np.pi * min(1, u * 1.15 + .1))) * r.uniform(.72, 1.12) * (1 if right else .8)
-        p = skin.top(z) + [s * r.uniform(-.006, .012), -.006, 0]; line, out = fall(skin, p, [s * (.85 + .3 * r.random()), .34 - .24 * layer, r.normal(-.05, .20)], long, steps, .005 + .020 * layer, .70, r, .07)
-        c.add(line, out, r.uniform(.034, .066) * fat, r.integers(COLUMNS), r.normal(0, .35))
+        u = (i + r.random()) / n; z = .40 + .52 * u; right = r.random() < .80; s = -1 if right else 1; layer = r.random(); long = (.31 + .20 * np.sin(np.pi * min(1, u * 1.15 + .1))) * r.uniform(.55, 1.28) * (1 if right else .8)
+        p = skin.top(z) + [s * r.uniform(-.006, .012), -.006, 0]; line, out = fall(skin, p, [s * (.85 + .3 * r.random()), .34 - .24 * layer, r.normal(-.05, .20)], long, steps, .005 + .020 * layer, .58, r, .13)
+        c.add(line, out, r.uniform(.026, .060) * fat, r.integers(COLUMNS), r.normal(0, .45), .30)
     m = int(34 * max(keep, .3)); fat = max(1, .8 * fat)
     for i in range(m):      # the forelock falls between the ears, down the forehead
         a = r.uniform(-1, 1); p = skin.top(.925 + .055 * r.random()) + [a * .026, -.004, 0]; line, out = fall(skin, p, [a * .30 + r.normal(0, .08), .16, 1.], r.uniform(.20, .36), steps, .005 + .016 * r.random(), .42, r, .08); c.add(line, out, r.uniform(.030, .05) * fat, r.integers(COLUMNS), r.normal(0, .3))

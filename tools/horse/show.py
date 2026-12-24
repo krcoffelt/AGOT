@@ -26,12 +26,12 @@ class Stage:
         if raw: i.image.colorspace_settings.name = 'Non-Color'
         return i
 
-    def tack(s): return bpy.data.materials.get('tack') or s.textured('tack', 'T_HorseTack_BaseColor.png', 'T_HorseTack_Normal.png', 'T_HorseTack_ORM.png')
+    def tack(s): return bpy.data.materials.get('tack') or s.textured('tack', *(f'T_Horse{os.environ.get("SET", "Blacks")}_{k}.jpg' for k in ('BaseColor', 'Normal', 'ORM')))
     def coat(s): return s.textured('coat', 'T_Horse%s_BaseColor.jpg' % os.environ.get('COAT', 'Bay'), 'T_Horse_Normal.jpg', 'T_Horse_ORM.png')
     def hair(s):
         if m := bpy.data.materials.get('hair'): return m
         m = s.textured('hair', 'T_HorseHair.png', None, None, True); t = m.node_tree; b = t.nodes['Principled BSDF']; i = next(n for n in t.nodes if n.type == 'TEX_IMAGE'); mix = t.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'; mix.inputs[0].default_value = 1
-        mix.inputs[7].default_value = (*dict(Grey=(.30, .29, .28), White=(.62, .58, .51), Chestnut=(.34, .15, .06)).get(os.environ.get('COAT', 'Bay'), (.022, .017, .015)), 1); t.links.new(i.outputs[0], mix.inputs[6]); t.links.new(mix.outputs[2], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .52; b.inputs['Specular IOR Level'].default_value = .25; return m
+        mix.inputs[7].default_value = (*dict(Grey=(.30, .29, .28), White=(.62, .58, .51), Chestnut=(.20, .085, .036)).get(os.environ.get('COAT', 'Bay'), (.022, .017, .015)), 1); t.links.new(i.outputs[0], mix.inputs[6]); t.links.new(mix.outputs[2], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .52; b.inputs['Specular IOR Level'].default_value = .25; return m
 
     def textured(s, n, col, nor=None, orm=None, alpha=False, rough=.48):
         m = bpy.data.materials.new(n); m.use_nodes = True; t = m.node_tree; b = t.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = rough; i = s.image(m, col); t.links.new(i.outputs[0], b.inputs['Base Color'])

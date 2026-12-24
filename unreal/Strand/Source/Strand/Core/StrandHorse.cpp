@@ -14,7 +14,7 @@ bool Wet(float X, float Z, float Tide) { return HeightAt(X, Z) < Tide - 1.1f; } 
 }
 
 const std::array<FHorseClip, size_t(EHorseMove::Count)> HorseClips{{
-	{"Idle", 6.f, 0.f, true}, {"Walk", 1.10f, 1.55f, true}, {"Trot", .70f, 3.8f, true}, {"Canter", .60f, 6.4f, true}, {"Gallop", .455f, 12.f, true}, {"Back", 1.15f, -.75f, true},
+	{"Idle", 6.f, 0.f, true}, {"Walk", 1.10f, 1.55f, true}, {"Trot", .70f, 3.8f, true}, {"Canter", .60f, 6.4f, true}, {"Gallop", .45f, 12.f, true}, {"Back", 1.15f, -.75f, true},
 	{"TurnL", 1.2f, 0.f, true}, {"TurnR", 1.2f, 0.f, true}, {"Rear", 2.5f, 0.f, false}, {"Jump", 1.f, 0.f, false}, {"Stop", 1.1f, 0.f, false}, {"Hit", .7f, 0.f, false}, {"Death", 2.2f, 0.f, false}, {"Fall", 2.3f, 0.f, false}}};
 
 float FHorse::VX() const { return std::sin(Yaw) * Speed; }

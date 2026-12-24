@@ -118,8 +118,8 @@ def saddle(b):
     for i, r in ((1, .012), (nz - 2, .011)): q = P[i]; k = len(q); s.strap(q + [0, .002, 0], np.repeat([[0, 1., 0]], k, 0), .020, r, STEEL, at=.4)
     ring = [around(b, .19, a, 1.2, .007) for a in np.linspace(1.70, 2 * np.pi - 1.70, 26)]; s.strap([p for p, _ in ring], [n for _, n in ring], .075, .006, at=.55)
     for k in (1, -1):      # leathers and irons hang where the rider's feet will be
-        hip = around(b, .01, k * 1.12, gap=.034); line = curve([hip[0], [k * .352, 1.24, .02], [k * .362, 1.10, .035], [k * .366, .995, .04]], 9); s.strap(line, np.repeat([[k, .05, 0]], 9, 0), .030, .005, at=.7)
-        c = np.array([k * .366, .915, .04]); w = s.weights(line[:1])[0]; u = np.linspace(-.12, np.pi + .12, 11); arch = c + np.stack([np.cos(u) * .062, np.sin(u) * .078, 0 * u], -1) + [0, -.028, 0]; s.strap(arch, np.stack([np.cos(u), np.sin(u), 0 * u], -1), .020, .006, STEEL, np.repeat(w[None], 11, 0), .3); s.strap([c + [-.064, -.036, 0], c + [0, -.038, 0], c + [.064, -.036, 0]], [[0, 1, 0]] * 3, .055, .008, STEEL, np.repeat(w[None], 3, 0), .2)
+        hip = around(b, .01, k * 1.12, gap=.034); line = curve([hip[0], [k * .352, 1.22, .035], [k * .362, 1.04, .075], [k * .366, .930, .098]], 9); s.strap(line, np.repeat([[k, .05, 0]], 9, 0), .030, .005, at=.7)
+        c = np.array([k * .366, .850, .100]); w = s.weights(line[:1])[0]; u = np.linspace(-.12, np.pi + .12, 11); arch = c + np.stack([np.cos(u) * .062, np.sin(u) * .078, 0 * u], -1) + [0, -.028, 0]; s.strap(arch, np.stack([np.cos(u), np.sin(u), 0 * u], -1), .020, .006, STEEL, np.repeat(w[None], 11, 0), .3); s.strap([c + [-.064, -.036, 0], c + [0, -.038, 0], c + [.064, -.036, 0]], [[0, 1, 0]] * 3, .055, .008, STEEL, np.repeat(w[None], 3, 0), .2)
     s2 = Piece(b, {'chest': 1., 'withers': 1., 'scapula': .7, 'humerus': .35, 'neck1': .5}); s2.v, s2.n, s2.uv, s2.t, s2.w = s.v, s.n, s.uv, s.t, s.w; s2.count = s.count
     band = [b.inward([0, 1.235 - .065 * np.sin(a) ** 2, .30], [np.cos(a), 0, np.sin(a) * 1.]) for a in np.linspace(-.42, np.pi + .42, 33)]; s2.strap([p + n * .008 for p, n in band], [n for _, n in band], .040, .006, at=.8)
     return s2.done()
@@ -162,21 +162,21 @@ def reins(b):
     return s.done()
 
 
-def chamfron(b):
+def chamfron(b, lord=False):
     """Scales over the face, round grates over the eyes and a comb of spikes, as in the pictures."""
     s = Piece(b, HEAD); eyes = np.array([sculpt.EYE, sculpt.EYE * [-1, 1, 1]]); x = np.array([1., 0, 0]); y = np.cross(FACE, x); y = y if y[2] > 0 else -y; top, low = at_head(0, .045, .085), at_head(0, .455, .085)
     def face(u, v):
         c = top + (low - top) * v; a = (u - .5) * 2 * np.interp(v, [0, .35, .7, 1], [1.45, 1.75, 1.55, 1.25]); p, n = b.inward(c, np.sin(a) * x + np.cos(a) * y, .25); p2, n2 = p, unit(n * .4 + .6 * (np.sin(a) * x + np.cos(a) * y)); return p2 + n2 * (.014 + .006 * np.cos(a) ** 2), n2
-    P = np.array([[face(u, v)[0] for u in np.linspace(0, 1, 17)] for v in np.linspace(0, 1, 14)]); s.plate(P, .005, LEATHER, .9)
+    P = np.array([[face(u, v)[0] for u in np.linspace(0, 1, 17)] for v in np.linspace(0, 1, 14)]); s.plate(P, .005, SCALE if lord else LEATHER, .9, whole=lord)
     far = lambda p: min(np.linalg.norm(p - e) for e in eyes)
-    s.scales(face, 15, .034, .046, inside=lambda u, v: far(face(u, v + .03)[0]) > .056 and v < .97)
+    if not lord: s.scales(face, 15, .034, .046, inside=lambda u, v: far(face(u, v + .03)[0]) > .056 and v < .97)
     rim = [face(u, 1.) for u in np.linspace(0, 1, 15)]; s.strap([p + n * .004 for p, n in rim], [n for _, n in rim], .020, .007, STEEL, at=.3)
     for k in (0, 1): rim = [face(k, v) for v in np.linspace(0, 1, 13)]; s.strap([p + n * .003 for p, n in rim], [n for _, n in rim], .016, .007, STEEL, at=.35)
     for e in eyes:
         o = unit(np.array([np.sign(e[0]) * .88, .14, .44])); a = unit(np.cross([0, 1., 0], o)); c = np.cross(o, a); at = e + o * .046
         for r, h, t in ((.050, -.012, .007), (.034, .008, .0035), (.017, .017, .003)): s.ring(at + o * h, a, c, r, t, sides=18)
         for q in np.arange(8) * np.pi / 4: d = np.cos(q) * a + np.sin(q) * c; s.strap([at + d * .050 - o * .012, at + d * .034 + o * .008, at + d * .016 + o * .017, at + d * .002 + o * .019], [o] * 4, .006, .004, STEEL)
-    for i, v in enumerate(np.linspace(.02, .30, 5)):      # the comb
+    for i, v in enumerate(() if lord else np.linspace(.02, .30, 5)):      # the comb
         p, n = face(.5, v); tall = .085 - .010 * i; n = unit(n + [0, .5, 0]); base = .009; d = unit(low - top); q = [p + n * .012 + base * (np.cos(a) * x + np.sin(a) * d) for a in np.linspace(0, 2 * np.pi, 7)]; tip = p + n * tall + d * -.02; G = np.stack([np.array(q), np.array([(g * .45 + tip * .55) for g in q]), np.repeat(tip[None], 7, 0)], 0); G[1] = (p + n * .012) * .45 + tip * .55 + (np.array(q) - p - n * .012) * .55
         uv = np.broadcast_to(np.array([.1, .7]), (3, 7, 2)) + np.stack(np.meshgrid(np.linspace(0, .03, 7), np.linspace(0, .06, 3)), -1); C = np.repeat(((p + n * .012)[None] + np.linspace(0, 1, 3)[:, None] * (tip - p))[:, None], 7, 1); nn = np.cross(np.gradient(G, axis=1), np.gradient(G, axis=0)); s.grid(G, uv, flip=bool((nn[:2] * (G - C)[:2]).sum() < 0))
     return s.done()
@@ -185,7 +185,7 @@ def chamfron(b):
 NECK = {'neck1': 1., 'neck2': 1., 'neck3': 1., 'withers': 1., 'head': .3}
 
 
-def crinet(b):
+def crinet(b, lord=False):
     """Steel lames down the crest, each lapping the next."""
     s = Piece(b, NECK); count = 9; line = np.array([b.top(z) for z in np.linspace(.40, .885, count + 1)])
     for i in range(count):
@@ -194,7 +194,7 @@ def crinet(b):
             m = a + (c - a) * f - up * .13
             for j, q in enumerate(np.linspace(-1, 1, 15)):
                 g = q * reach; p, n = b.inward(m, np.sin(g) * np.array([1., 0, 0]) + np.cos(g) * up, .4); G[r, j] = p + unit(p - m) * (.026 + .014 * (1 - f) - .006 * r / 3 + .012 * np.exp(-(q / .10) ** 2))
-        W = np.repeat(s.weights(((a + c) / 2)[None]), 60, 0); s.plate(G, .004, STEEL, .9, W)
+        W = np.repeat(s.weights(((a + c) / 2)[None]), 60, 0); s.plate(G, .004, SCALE if lord else STEEL, .9, W, whole=lord)
         e = G[0]; s.strap(e, e - (a - up * .13), .012, .006, STEEL, np.repeat(W[:1], 15, 0), .5)
         for q in (2, 7, 12): p = G[1, q]; o = unit(p - a + up * .13); t = unit(np.cross(o, along)); s.ring(p + o * .001, t, along, .005, .004, sides=6, tube=5, w=W[0])
     return s.done()
@@ -212,10 +212,18 @@ def skirt(b, y0, y1, a0, a1, centre, flare, point=0.):
     return f
 
 
-def peytral(b):
+def panels(s, P, count, thick):
+    """One broad sheet cut into upright plates with steel edges, each carrying the whole pattern."""
+    k = np.linspace(0, P.shape[1] - 1, count + 1).round().astype(int)
+    for a, c in zip(k[:-1], k[1:]): s.plate(P[:, a:c + 1], thick, SCALE, whole=True)
+    for a in k[1:-1]: e = P[:, a]; n = np.array([s.b.on(p)[1] for p in e]); s.strap(e + n * .002, n, .014, .006, STEEL, at=.4)
+
+
+def peytral(b, lord=False):
     s = Piece(b, CHEST); f = skirt(b, 1.40, 1.02, -.50, np.pi + .50, .30, .075, .10)
-    P = np.array([[f(u, v)[0] for u in np.linspace(0, 1, 41)] for v in np.linspace(0, 1, 11)]); s.plate(P, .006, LEATHER, .55)
-    s.scales(f, 9, .062, .072, inside=lambda u, v: .02 < u < .98)
+    P = np.array([[f(u, v)[0] for u in np.linspace(0, 1, 41)] for v in np.linspace(0, 1, 11)])
+    if lord: panels(s, P, 6, .006)
+    else: s.plate(P, .006, LEATHER, .55); s.scales(f, 9, .062, .072, inside=lambda u, v: .02 < u < .98)
     for v, wide in ((0., .034), (1., .040)): e = [f(u, v) for u in np.linspace(0, 1, 41)]; s.strap([p + n * .003 for p, n in e], [n for _, n in e], wide, .010, STEEL, at=.3)
     for u in (0, 1): e = [f(u, v) for v in np.linspace(0, 1, 9)]; s.strap([p + n * .003 for p, n in e], [n for _, n in e], .030, .010, STEEL, at=.4)
     return s.done()
@@ -224,7 +232,7 @@ def peytral(b):
 RUMP = {'pelvis': 1., 'loin': .6, 'femur': .45}
 
 
-def crupper(b):
+def crupper(b, lord=False):
     """Three broad boiled-leather lames with steel edges over the hindquarters."""
     s = Piece(b, RUMP); Z = [-.335, -.50, -.65, -.80]
     for i in range(3):
@@ -234,15 +242,28 @@ def crupper(b):
             for j, q in enumerate(np.linspace(-1, 1, 31)):
                 a = q * (1.98 - .10 * i * (1 - abs(q))); p, n = b.inward([0, c, max(z, -.82)], [np.sin(a), np.cos(a), -.75 * max(0, (-.74 - z)) / .12]); G[r, j] = p + unit(n + [0, 0, 0]) * (.018 + .008 * (2 - i) + .035 * max(0, abs(q) - .6))
         for _ in range(2): G[:, 1:-1] = (G[:, :-2] + 2 * G[:, 1:-1] + G[:, 2:]) / 4
-        s.plate(G, .006, LEATHER, .6)
+        if lord: panels(s, G, 6, .006)
+        else: s.plate(G, .006, LEATHER, .6)
         for e, wide in ((G[-1], .024), (G[:, 0], .024), (G[:, -1], .024)): s.strap(e, e - [0, 1.25, float(np.mean(e[:, 2])) + .1], wide, .007, STEEL, at=.3)
         for q in range(3, 28, 4): p = G[3, q]; o = b.on(p)[1]; t = unit(np.cross(o, [0, 0, 1.])); s.ring(p + o * .001, t, np.cross(o, t), .009, .006, sides=8, tube=5)
     return s.done()
 
 
-def paint(folder, size=2048):
+def interlace(H):
+    """Our own knotwork: round links threaded by two crossing ribbons, cut through so that the cloth beneath shows. Returns cover and height."""
+    y, x = (np.mgrid[0:H, 0:H].astype(np.float32) + .5) / H; q = 3; a, b = x * q, y * q; ribbon = lambda d, w: np.clip(1 - (np.abs(d) / w) ** 2, 0, 1) ** .5
+    u, v = (a + b) % 1 - .5, (a - b) % 1 - .5; wave = .10 * np.sin(2 * np.pi * (a - b)), .10 * np.sin(2 * np.pi * (a + b)); d1, d2 = u + wave[0], v + wave[1]; over = np.where(((np.floor(a + b) + np.floor(a - b)) % 2) == 0, 1., .55)
+    r = np.hypot((a % 1) - .5, (b % 1) - .5); h1, h2, h3 = ribbon(d1, .150) * over, ribbon(d2, .150) * (1.55 - over), ribbon(r - .33, .075) * (.55 + .45 * (np.sin(4 * np.arctan2((b % 1) - .5, (a % 1) - .5)) > 0)); boss = ribbon(r, .085) * 1.1
+    edge = np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)); frame = ribbon(edge - .022, .026) * 1.2; h = np.maximum.reduce([h1, h2, h3, boss, frame]); return np.clip(h / .22, 0, 1), h
+
+
+SETS = {'Blacks': ((.150, .012, .010), (.018, .016, .017), False), 'Greens': ((.016, .062, .027), (.30, .20, .07), True)}      # cloth, its border, and whether the armor is pierced silver
+
+
+def paint(folder, name, size=2048):
     import cv2
-    r = np.random.default_rng(7); H = size // 2; Y, X = np.mgrid[0:H, 0:H].astype(np.float32) / H
+    dye, border, pierced = SETS[name]
+    Q = [cv2.IMWRITE_JPEG_QUALITY, 93]; r = np.random.default_rng(7); H = size // 2; Y, X = np.mgrid[0:H, 0:H].astype(np.float32) / H
     def fog(s, n=H): k = np.fft.fftfreq(n); a = np.fft.ifft2(np.fft.fft2(r.normal(size=(n, n))) * np.exp(-2 * (np.pi * s) ** 2 * (k[:, None] ** 2 + k[None] ** 2))).real.astype(np.float32); return (a - a.mean()) / a.std()
     big, mid, small, grit = fog(60), fog(14), fog(3), fog(.9)
     def lines(n, bright, long):
@@ -255,18 +276,34 @@ def paint(folder, size=2048):
     cell = np.abs(small) ** .6; leather = part(np.array([.030, .017, .011]) * (1 + .22 * big + .18 * mid + .10 * grit)[..., None] + (np.array([.06, .035, .02]) * np.clip(mid + big - 1.6, 0, 1)[..., None]), .54 + .06 * mid - .05 * cell, 0, .30 * cell + .10 * grit + .3 * mid)
     q = 9; d1, d2 = np.abs(((X + Y) * q) % 1 - .5), np.abs(((X - Y) * q) % 1 - .5); quilt = np.minimum(.5 - d1, .5 - d2) * 2; seam = np.exp(-(np.minimum(.5 - d1, .5 - d2) / .018) ** 2); weave = np.sin(X * H * np.pi / 2) * np.sin(Y * H * np.pi / 2)
     edge = np.minimum(np.minimum(X, 1 - X), np.minimum(Y, 1 - Y)); trim = (edge < .055); line = np.exp(-((edge - .068) / .004) ** 2) + np.exp(-((edge - .082) / .003) ** 2)
-    c = np.array([.42, .42, .42]) * (1 + .10 * big + .10 * mid + .08 * weave + .06 * grit)[..., None]; c = c * (1 - .45 * seam[..., None]); c = np.where(trim[..., None], np.array([.16, .16, .16]) * (1 + .1 * mid + .08 * weave)[..., None], c); c = c * (1 - .6 * np.clip(line, 0, 1))[..., None]; cloth = part(c, .82 + .05 * mid, 0, np.where(trim, .5, 1.5 * np.sqrt(np.clip(quilt, 0, 1))) + .08 * weave + .1 * mid)
+    c = np.array(dye) * (1 + .10 * big + .10 * mid + .08 * weave + .06 * grit)[..., None]; c = c * (1 - .45 * seam[..., None]); c = np.where(trim[..., None], np.array(border) * (1 + .1 * mid + .08 * weave)[..., None], c); c = c * (1 - .6 * np.clip(line, 0, 1))[..., None]; cloth = part(c, .82 + .05 * mid, 0, np.where(trim, .5, 1.5 * np.sqrt(np.clip(quilt, 0, 1))) + .08 * weave + .1 * mid)
     y, x = Y * 2 % 1, X * 2 % 1; ed = np.minimum(np.minimum(x, 1 - x) * 1.1, np.minimum(y, 1 - y)); wear = np.exp(-(np.maximum(ed - .04, 0) / .035) ** 2) * np.clip(.65 + .25 * mid, 0, 1); shade = .45 + .55 * np.clip((y - .0) * 1.5, 0, 1)
     scale = part((np.array([.070, .072, .080]) * (1 + .22 * big + .16 * mid + .06 * small)[..., None] * shade[..., None] + wear[..., None] * np.array([.17, .17, .17]) + scr[..., None] * .06), .40 + .07 * mid - .10 * wear, .95, .4 * dent + .06 * small - .1 * scr)
+    if pierced:      # silver knotwork over the green
+        cover, hi = interlace(H); k = cover[..., None]; gild = np.clip(hi - 1.05, 0, .1)[..., None] * 10; silver = np.array([.50, .49, .46]) * (1 - gild) + np.array([.60, .40, .14]) * gild; grime = np.clip(.35 + .75 * hi, .3, 1)[..., None]
+        scale = part(silver * grime * (1 + .10 * big + .06 * mid)[..., None] * k + np.array(dye) * .55 * (1 + .1 * weave)[..., None] * (1 - k), .30 * cover + .85 * (1 - cover) + .05 * mid, cover * .96, 9 * hi + .1 * mid); steel = (np.clip(steel[0] * 2.3, 0, 1), *steel[1:])
     top, low = [np.concatenate([steel[i], leather[i]], 1) for i in range(4)], [np.concatenate([cloth[i], scale[i]], 1) for i in range(4)]; col, rough, metal, h = [np.concatenate([a, b], 0) for a, b in zip(top, low)]
-    lin = np.where(col < .0031308, col * 12.92, 1.055 * np.maximum(col, 1e-6) ** (1 / 2.4) - .055); cv2.imwrite(folder + '/T_HorseTack_BaseColor.png', (lin * 255).round().astype(np.uint8)[..., ::-1])
-    h = h.astype(np.float32); gx, gy = cv2.Sobel(h, cv2.CV_32F, 1, 0) / 8, cv2.Sobel(h, cv2.CV_32F, 0, 1) / 8; n = np.stack([-gx * 1.6, -gy * 1.6, np.ones_like(h)], -1); n = unit(n); cv2.imwrite(folder + '/T_HorseTack_Normal.png', ((n + 1) * 127.5).round().astype(np.uint8)[..., ::-1]); cv2.imwrite(folder + '/T_HorseTack_ORM.png', np.stack([metal * 255, rough * 255, np.full_like(h, 255)], -1).astype(np.uint8))
+    lin = np.where(col < .0031308, col * 12.92, 1.055 * np.maximum(col, 1e-6) ** (1 / 2.4) - .055); cv2.imwrite(f'{folder}/T_Horse{name}_BaseColor.jpg', (lin * 255).round().astype(np.uint8)[..., ::-1], Q)
+    h = h.astype(np.float32); gx, gy = cv2.Sobel(h, cv2.CV_32F, 1, 0) / 8, cv2.Sobel(h, cv2.CV_32F, 0, 1) / 8; n = np.stack([-gx * 1.6, -gy * 1.6, np.ones_like(h)], -1); n = unit(n); cv2.imwrite(f'{folder}/T_Horse{name}_Normal.jpg', ((n + 1) * 127.5).round().astype(np.uint8)[..., ::-1], Q); cv2.imwrite(f'{folder}/T_Horse{name}_ORM.jpg', np.stack([metal * 255, rough * 255, np.full_like(h, 255)], -1).astype(np.uint8), Q)
+
+
+OUTFITS = {'harness': ((saddle, False), (bridle, False), (reins, False)), 'scales': ((chamfron, False), (crinet, False), (peytral, False), (crupper, False)), 'silver': ((chamfron, True), (crinet, True), (peytral, True), (crupper, True))}
+
+
+def thin(o, ratio):
+    """The same tack with fewer triangles, for horses further off."""
+    from scipy.spatial import cKDTree
+    m = bpy.data.meshes.new('t'); m.from_pydata(o['v'].tolist(), [], o['t'].tolist()); q = m.uv_layers.new(); q.data.foreach_set('uv', o['uv'][o['t'].ravel()].astype(np.float32).ravel()); x = bpy.data.objects.new('t', m); bpy.context.scene.collection.objects.link(x)
+    x.modifiers.new('d', 'DECIMATE').ratio = ratio; m = x.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); m.calc_loop_triangles(); v = np.array([p.co for p in m.vertices]); loops = np.array([t.loops for t in m.loop_triangles]); vi = np.array([l.vertex_index for l in m.loops]); uv = np.array([p.uv for p in m.uv_layers[0].data])
+    key = np.c_[vi, np.round(uv * 8192)]; _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); vi, t = vi[first], inv.ravel()[loops]; p = v[vi]; near = cKDTree(o['v']).query(p)[1]
+    f = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]); n = np.zeros_like(p); [np.add.at(n, t[:, k], f) for k in range(3)]; return dict(v=p, n=unit(n + 1e-12), uv=uv[first], t=t.astype(np.uint32), w=o['w'][near])
 
 
 if __name__ == '__main__':
-    d = dict(np.load(sys.argv[1])); b = Body(d)
-    for make in (saddle, bridle, reins, chamfron, crinet, peytral, crupper):
-        o = make(b); k = make.__name__
-        for a, v in o.items(): d[k + '0_' + a] = v
-        print(k, len(o['v']), 'vertices', len(o['t']), 'triangles')
-    np.savez_compressed(sys.argv[1], **d); paint(sys.argv[2])
+    d = dict(np.load(sys.argv[1])); b = Body(d); bpy.ops.wm.read_factory_settings(use_empty=True)
+    for name, pieces in OUTFITS.items():
+        parts = [make(b, True) if lord else make(b) for make, lord in pieces]; at = np.cumsum([0] + [len(p['v']) for p in parts]); full = {k: np.concatenate([p[k] + (at[i] if k == 't' else 0) for i, p in enumerate(parts)]) for k in 'v n uv t w'.split()}; full['t'] = full['t'].astype(np.uint32)
+        for lod, o in enumerate((full, thin(full, .30), thin(full, .08))):
+            for a, v in o.items(): d[f'{name}{lod}_{a}'] = v
+            print(name, lod, len(o['v']), 'vertices', len(o['t']), 'triangles')
+    np.savez_compressed(sys.argv[1], **d); [paint(sys.argv[2], k) for k in SETS]

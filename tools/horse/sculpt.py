@@ -111,7 +111,7 @@ def H(x, s, t): return tuple(head(x, s, t))
 def HR(*rows): return [(*head(x, s, t), r) for x, s, t, r in rows]
 FRAME = np.stack([A([1., 0, 0]), S, T])      # head axes: x, along the face, towards the throat
 def tilt(a, M=FRAME): c, s = np.cos(a), np.sin(a); return A([[1, 0, 0], [0, c, s], [0, -s, c]]) @ M
-EYE = head(.0745, .200, .038); EYE_R = .0265
+EYE = head(.0750, .200, .038); EYE_R = .0280
 
 MUSCLES = [
     # hindquarters: gluteals, hamstrings, thigh, stifle, gaskin
@@ -160,8 +160,8 @@ VEINS += [on(bow(p), .0034, .0012) for p in ([(.285, .068), (.34, .085), (.375, 
 FACE_MARKS = [on([(.245, .086), (.32, .092), (.390, .094)], .009, .006), on([(.245, .115), (.300, .155), (.300, .215), (.245, .272)], .014, -.006), on([(.29, .045), (.42, .052), (.50, .058)], .018, -.006), on([(.110, .046), (.135, .046)], .020, -.011), on([(.33, .150), (.45, .130)], .016, -.006),
     on([(.675, .112), (.62, .110), (.575, .113), (.528, .120)], .0035, -.0050), on([(.526, .110), (.517, .121), (.527, .131)], .005, .002), on([(.245, .062), (.33, .073), (.395, .108), (.43, .155)], .0045, .0022), on([(.33, .073), (.42, .070), (.50, .078)], .004, .0018)]
 EARS = Blob(H(.047, .010, .050), (.036, .046, .040), .04)      # the mound an ear grows from
-LIDS = [Blob(EYE + A([.003, 0, 0]), (.030, .037, .031), .018, turn=tilt(.25)), Rope(HR((.0860, .160, .034, .006), (.0945, .180, .0185, .0095), (.0955, .207, .0175, .0085), (.0880, .236, .034, .004)), .012)]
-SLIT = Blob(EYE + A([.022, .001, .005]), (.036, .0275, .0138), .006, -1, turn=tilt(.42))
+LIDS = [Blob(EYE + A([.003, 0, 0]), (.031, .040, .032), .018, turn=tilt(-.42)), Rope(HR((.0850, .160, .046, .006), (.0940, .176, .0255, .0095), (.0960, .203, .0140, .0085), (.0880, .236, .0175, .004)), .012)]
+SLIT = Blob(EYE + A([.022, .001, .005]), (.036, .0300, .0168), .006, -1, turn=tilt(-.45))
 NOSTRIL = [Blob(H(.0480, .578, .052), (.018, .034, .026), .014, turn=tilt(-.5)), Blob(H(.058, .583, .054), (.032, .0235, .0110), .010, -1, turn=tilt(-.62)), Blob(H(.052, .562, .064), (.020, .012, .009), .008, -1, turn=tilt(-1.2))]
 # ears
 EAR0 = head(.047, .004, .042); EARD = A([.20, .955, .10]); EARD /= np.linalg.norm(EARD); FACING = A([.58, 0, .80]); FACING -= EARD * (FACING @ EARD); FACING /= np.linalg.norm(FACING); EARM = np.stack([np.cross(EARD, FACING), EARD, FACING])
@@ -171,9 +171,9 @@ def ear(rows=16, back=13, inner=10):
     """The left ear as its own shell: a tube at the root that opens into a curved leaf, its hollow forward and out."""
     P, long = [], .168
     for i in range(rows):
-        u = -.20 + 1.20 * i / (rows - 1); v = max(u, 0); w = np.interp(v, np.linspace(0, 1, 9), [.0270, .0275, .0305, .0325, .0315, .0275, .0205, .0120, .0015]); w += .010 * np.exp(-(v / .05) ** 2); reach = np.interp(v, [0, .10, .30, .7, 1], [2.95, 2.6, 2.05, 1.75, 1.5]); thick = np.interp(v, [0, .5, .9, 1], [.0050, .0036, .0020, .0004])
+        u = -.20 + 1.20 * i / (rows - 1); v = max(u, 0); w = np.interp(v, np.linspace(0, 1, 9), [.0270, .0280, .0318, .0350, .0352, .0322, .0262, .0172, .0040]); w += .010 * np.exp(-(v / .05) ** 2); reach = np.interp(v, [0, .10, .30, .7, 1], [2.95, 2.6, 2.05, 1.75, 1.5]); thick = np.interp(v, [0, .5, .9, 1], [.0050, .0036, .0020, .0004])
         o, q = np.linspace(-reach, reach, back), np.linspace(reach * .96, -reach * .96, inner); flat = np.interp(v, [0, .3, 1], [.95, .86, .80]); A2 = np.r_[w * np.sin(o), (w - thick) * np.sin(q)]; F2 = np.r_[-w * flat * np.cos(o), -(w - thick) * flat * np.cos(q) + thick * .2]
-        P.append(EAR0 + np.outer(A2 - .016 * v ** 3, EARM[0]) + EARD * (u * long) + np.outer(F2 + .036 * v ** 2 - .010 * np.sin(np.pi * v), FACING))
+        P.append(EAR0 + np.outer(A2 - .010 * v ** 3, EARM[0]) + EARD * (u * long) + np.outer(F2 + .014 * v ** 2 - .008 * np.sin(np.pi * v), FACING))
     P = np.array(P); k = back + inner; F = [[i * k + j, (i + 1) * k + j, (i + 1) * k + (j + 1) % k, i * k + (j + 1) % k] for i in range(rows - 1) for j in range(k)]; return P.reshape(-1, 3), F, np.array([(f[0] % k) >= back - 1 and (f[0] % k) < k - 1 for f in F])
 
 
