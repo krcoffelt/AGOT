@@ -15,6 +15,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -30,10 +31,17 @@
 #include "ShaderCompiler.h"
 #endif
 
+#if __has_include("Core/StrandCloud.h")
+#include "Core/StrandCloud.h"
+#else      // until the clouds are merged: nothing to rise above
+namespace Strand { static float CloudAbove(float) { return 0.f; } }
+#endif
+
 using namespace Strand;
 
 namespace
 {
+constexpr float FogDeep=.0175f, FogLow=.030f;      // the ground fog: the deep layer over the valley, and the mist on the river
 FQuat MountRotation(const FDragon& D)
 {
 	const FVec F = Heading(D.Yaw, D.Pitch);
@@ -150,6 +158,15 @@ void FStrandPool::Flush()
 	const int32 Touch = FMath::Max(Used, LastUsed); for (int32 I = Used; I < Touch; ++I) Where[I] = FTransform(FQuat::Identity, FVector(0, 0, -1e5), FVector::ZeroVector);
 	LastUsed = Used; Mesh->SetVisibility(Used > 0); if (!Touch) return;
 	if (Used>0) Mesh->SetCustomData(0,Used-1,MakeArrayView(Data.GetData(),Used*Floats),false);
+	if (bCarried && Used==1)
+	{
+		// The whole component moves and its one instance stays where it is. Unreal remembers where a component was a frame ago, but not where
+		// an instance was, and would smear everything that travels with the camera as if it stood still in the world.
+		Mesh->SetWorldTransform(Where[0]);
+		Mesh->UpdateInstanceTransform(0,FTransform::Identity,false,true,true);
+		Used=0;
+		return;
+	}
 	Mesh->BatchUpdateInstancesTransforms(0, MakeArrayView(Where.GetData(), Touch), true, true, true); Used = 0;
 }
 
@@ -325,13 +342,14 @@ void AStrandBattle::BuildField()
 	Bounce->RegisterComponent();
 
 	auto* Fog = Add(NewObject<UExponentialHeightFogComponent>(this));
+	GroundFog = Fog;
 	// A shallow layer of mist sits just above the water. The more gradual
 	// layer keeps the treeline and higher ridges distinct from the town.
-	Fog->SetFogDensity(.013f);
+	Fog->SetFogDensity(FogDeep);
 	Fog->SetFogHeightFalloff(.145f);
 	Fog->SetSecondFogHeightOffset(280.f);
-	Fog->SetSecondFogHeightFalloff(1.34f);
-	Fog->SetSecondFogDensity(.022f);
+	Fog->SetSecondFogHeightFalloff(1.05f);
+	Fog->SetSecondFogDensity(FogLow);
 	Fog->SetFogInscatteringColor(FLinearColor(.046f,.063f,.082f));
 	Fog->SetStartDistance(650.f);
 	Fog->SetVolumetricFog(true);
@@ -498,6 +516,7 @@ bool AStrandBattle::AddCrowd(const FString& Files, UMaterialInstanceDynamic* Mat
 			Arms->CalculateExtendedBounds();
 			Keep.Add(Arms);
 			MakePool(C.Arms, Arms, Material, 1, false)->SetBoundsScale(3.f);
+			C.Arms.bCarried=C.Weapon.bCarried=true;
 		}
 	}
 	const FString WeaponFile = Files + TEXT("_weapon.smesh");
@@ -558,6 +577,7 @@ void AStrandBattle::BuildArmies()
 			UStaticMesh* Mesh = StrandAssets::LoadMesh(this, {Stem + Part, Stem + TEXT("_lod1") + Part, Stem + TEXT("_lod2") + Part}, M, Q<2 ? &HarnessSkin[S].Neck : nullptr);
 			Keep.Add(Mesh);
 			MakePool(DragonPools[S][Q], Mesh, M, 1, true)->SetBoundsScale(Q == 2 ? 14.f : 3.f);
+			DragonPools[S][Q].bCarried=true;
 		}
 		const FString TackFile = FString(DragonFiles[S]) + TEXT("_tack.smesh");
 		UMaterialInstanceDynamic* Leather = UMaterialInstanceDynamic::Create(StrandAssets::Material(TEXT("M_StrandProp")), this);
@@ -568,6 +588,7 @@ void AStrandBattle::BuildArmies()
 		{
 			Keep.Add(Harness);
 			MakePool(Tack[S], Harness, Leather, 1, false);
+			Tack[S].bCarried=Reins[S].bCarried=Hands[S].bCarried=true;
 		}
 		FStrandRig LineRig = HarnessSkin[S].Open();
 		Keep.Add(LineRig.Bones);
@@ -819,8 +840,14 @@ void AStrandBattle::ReadEvents()
 		case EEvent::Rout: if (Far < 90.f) Say(E.Side == Mine ? TEXT("One of your companies is breaking") : TEXT("They are breaking")); break;
 		case EEvent::Blow: case EEvent::ArrowStuck: case EEvent::Fall: case EEvent::Loose: case EEvent::ArrowHit: break;      // for the effects and the sound
 		case EEvent::GateShut: Say(FString::Printf(TEXT("%s is shut"), *Capital(Town::Portal[E.Index].Name))); break;
-		case EEvent::GateFalls: Say(FString::Printf(TEXT("%s has fallen"), *Capital(Town::Portal[E.Index].Name)), 4.f); Shake = FMath::Max(Shake, .35f * FMath::Clamp(1.f - Far / 120.f, 0.f, 1.f)); break;
+		case EEvent::GateFalls: if (E.Index < Town::CastleGate) Effects.TownBurns(FVec{Town::Portal[E.Index].X, E.Y, Town::Portal[E.Index].Z + 20.f}, 14); Say(FString::Printf(TEXT("%s has fallen"), *Capital(Town::Portal[E.Index].Name)), 4.f); Shake = FMath::Max(Shake, .35f * FMath::Clamp(1.f - Far / 120.f, 0.f, 1.f)); break;
 		case EEvent::LineFalls:
+			// Fire follows the attackers in: a few roofs by the gate, then the market, then the lanes below the castle.
+			if (E.Index == AtWalls || E.Index == InMarket || E.Index == InCastle)
+			{
+				const Town::FPortal& G = Town::Portal[E.Index == InCastle ? Town::CastleGate : Town::MainGate];
+				Effects.TownBurns(FVec{G.X, HeightAt(G.X, G.Z), E.Index == InMarket ? G.Z + 30.f : G.Z}, E.Index == AtWalls ? 5 : E.Index == InMarket ? 18 : 28);
+			}
 		{
 			const TCHAR* const Orders[2][5] = {
 				{TEXT(""), TEXT("The bridge is ours. On to the ford"), TEXT("The ford is ours. Break down the gate"), TEXT("Into the town. Take the market square"), TEXT("The square is ours. Take the castle")},
@@ -1290,12 +1317,57 @@ void AStrandBattle::DrawDragons(float Dt)
 	}
 	for (auto& Hand : Hands) Hand.Flush();
 }
+// The ground fog thins away as the eye climbs out of the top of the cloud.
+void AStrandBattle::ClearFog()
+{
+	const float Above=CloudAbove(float(Eye.Z)*.01f);
+	if (!GroundFog || FMath::Abs(Above-FogClear)<(Above<=0.f || Above>=1.f ? 1e-4f : .01f)) return;
+	FogClear=Above;
+	GroundFog->SetFogDensity(FogDeep*(1.f-Above));
+	GroundFog->SetSecondFogDensity(FogLow*(1.f-Above));
+}
+// Blur rises in a sprint, a blow taken and a fast flight, and is held back
+// while the view turns. See Core/StrandBlur.h.
+static TAutoConsoleVariable<float> CVarBlur(TEXT("Strand.Blur"),1.f,TEXT("Motion blur, on top of the player's own setting. 0 none, 1 as made, 2 twice as strong."));
+void AStrandBattle::BlurFrame(float Dt)
+{
+	FBlurSense S;
+	S.Yaw=Yaw;
+	S.Pitch=Pitch;
+	FVec Spot;
+	if (Phase==EStrandPhase::Menu || bSnap || bAwaitControl || InspectingMount()) Blur.Reset();
+	else
+	{
+		if (Fighter)
+		{
+			Spot=Fighter->Pos;
+			S.Walk=Hero().Speed*.95f;
+			S.Run=Hero().Speed*1.4f;
+			S.Hurt=FMath::Max(Fighter->Hurt,Fighter->Shake);
+			S.bStriking=Fighter->Attack>0.f;
+		}
+		else
+		{
+			const FDragon& D=*Dragons[Hero().Side];
+			Spot=D.Pos;
+			S.bFlying=true;
+			S.Walk=13.f;
+			S.Run=46.f;
+			S.Hurt=FMath::Max(Shake,DragonHurt);
+		}
+		S.X=Spot.X; S.Y=Spot.Y; S.Z=Spot.Z;
+		Blur.Step(S,Dt);
+	}
+	FPostProcessSettings& Post=Camera->PostProcessSettings;
+	Post.bOverride_MotionBlurAmount=Post.bOverride_MotionBlurMax=true;
+	Post.MotionBlurMax=Fighter ? 4.f : 8.f;      // no smear longer than this share of the picture's width, in percent
+	Post.MotionBlurAmount=FMath::Clamp(Blur.Amount*FStrandSettings::Get().BlurScale()*CVarBlur.GetValueOnGameThread(),0.f,1.f);
+}
 void AStrandBattle::MoveCamera(float Dt)
 {
 	const bool bAtEyes = bFirstPerson && !InspectingMount() && Phase != EStrandPhase::Menu;
 	FPostProcessSettings& Post = Camera->PostProcessSettings;
-	Post.bOverride_MotionBlurAmount = true;
-	Post.MotionBlurAmount = 0.f;
+	BlurFrame(Dt);
 	Post.bOverride_DepthOfFieldFocalDistance = bAtEyes;
 	Post.DepthOfFieldFocalDistance = 0.f;
 	FVec Want, Look; float Fov = 62.f, Follow = 22.f; const float Jolt = (Fighter ? Fighter->Shake * 0.32f : Shake * 1.4f);
@@ -1379,5 +1451,6 @@ void AStrandBattle::MoveCamera(float Dt)
 	if (bAtEyes) Eye+=Recoil;
 	Camera->SetWorldLocationAndRotation(bAtEyes ? Eye : Eye+Recoil,Dir.Rotation());
 	Camera->SetFieldOfView(Lens.Follow(Fov+10.f,17.f,Dt));
+	ClearFog();
 	const float Red = Fighter ? FMath::Max(Fighter->Hurt, 0.35f - Fighter->Health / Hero().Health) : DragonHurt; Camera->PostProcessSettings.bOverride_SceneColorTint = true; Camera->PostProcessSettings.SceneColorTint = FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.45f, 0.4f), Phase == EStrandPhase::Menu ? 0.f : FMath::Clamp(Red, 0.f, 0.8f));
 }

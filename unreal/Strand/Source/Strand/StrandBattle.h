@@ -1,6 +1,7 @@
 // The one actor that runs the battle: steps the simulation, draws both armies, the dragons, the tide and the field, and moves the camera.
 #pragma once
 #include "CoreMinimal.h"
+#include "Core/StrandBlur.h"
 #include "Core/StrandHeroes.h"
 #include "Core/StrandResponse.h"
 #include "Core/StrandDialogue.h"
@@ -16,6 +17,7 @@
 #include "StrandBattle.generated.h"
 
 class UCameraComponent;
+class UExponentialHeightFogComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
@@ -26,7 +28,7 @@ enum class EStrandPhase : uint8 { Menu, Playing, Paused, Over };
 // a pool of instances drawn with one mesh. Spare instances are parked at zero size, so nothing is added or removed mid-battle.
 struct FStrandPool
 {
-	UInstancedStaticMeshComponent* Mesh = nullptr; TArray<FTransform> Where; TArray<float> Data; int32 Used = 0, LastUsed = 0, Floats = 6;
+	UInstancedStaticMeshComponent* Mesh = nullptr; TArray<FTransform> Where; TArray<float> Data; int32 Used = 0, LastUsed = 0, Floats = 6; bool bCarried = false;      // bCarried: one thing that travels with the camera or fast through the air
 	bool Add(const FVector& At, const float* Values, const FQuat& Turn = FQuat::Identity, const FVector& Size = FVector::OneVector);
 	void Flush();
 };
@@ -92,6 +94,11 @@ private:
 	void AdvanceFlight(float Dt);
 	void DrawDragons(float Dt);
 	void MoveCamera(float Dt);
+	void BlurFrame(float Dt);
+	Strand::FBlur Blur;
+	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> GroundFog;
+	float FogClear=0.f;
+	void ClearFog();
 	bool bFirstPerson = false, bMelee = false, bAwaitControl = false;
 	FString MotionFolder;
 	int32 MotionFrame=0;

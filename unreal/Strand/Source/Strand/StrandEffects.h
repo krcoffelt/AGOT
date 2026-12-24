@@ -18,6 +18,8 @@ public:
 	void Reset();
 	void Event(const Strand::FBattle& Battle, const Strand::FBattleEvent& E);
 	void Guard(const Strand::FFighter& Fighter);
+	// the attack has reached this spot of the town: roofs near it catch one by one until this many burn in all
+	void TownBurns(const Strand::FVec& At, int32 Roofs) { Fx.Town.Reach(At, Roofs); }
 	void Touches(Strand::FCombatant* Actors, int32 Count);
 	bool bBowView = false;
 	void Frame(const Strand::FBattle& Battle, const Strand::FDragon& Pale, const Strand::FDragon& Rust, const FVector& InEye, const FVector& Look, float Dt);
@@ -36,7 +38,7 @@ private:
 	Strand::FVec GuardSpot;
 
 	AActor* Owner = nullptr; Strand::FFx Fx; FVector Eye = FVector::ZeroVector;
-	UInstancedStaticMeshComponent *Cards[Sheets] = {}, *Flying = nullptr, *Stuck = nullptr; UMaterialInstanceDynamic* Skins[Sheets] = {}; int32 NextCard[Sheets] = {}, NextStuck = 0, WereFlying = 0, NextMark[2] = {}; bool bStuckMoved = false;
+	UInstancedStaticMeshComponent *Cards[Sheets] = {}, *Flying = nullptr, *Stuck = nullptr; UMaterialInstanceDynamic* Skins[Sheets] = {}; int32 NextStuck = 0, WereFlying = 0, NextMark[2] = {}; bool bStuckMoved = false;
 	TArray<UPointLightComponent*> Lights; TArray<FMark> Marks[2];      // 0 scorched, 1 blood
 	TArray<FTransform> Shafts;
 };
