@@ -1015,7 +1015,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		float A,C,Mix;
 		FStrandStride Base;
 		Pose(Sets[Id],I,A,C,Mix,Base);
-		const float Stamp=StampOf(I,B.Seed[I]);      // his height, build and shade in one number
+		const float Stamp=B.Stamp[I];
 		const float Hurt=B.Act[I]==EAct::Stagger ? .18f*FMath::Max(0.f,1.f-4.f*B.ActT[I]) : 0.f;
 		if (Detailed)
 		{

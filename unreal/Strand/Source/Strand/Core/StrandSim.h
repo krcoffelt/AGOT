@@ -94,7 +94,7 @@ public:
 
 	int Count = 0, Player = 0, Winner = -1, PlayerKills = 0;      // soldiers are 0..Count-1; Player is the extra body at Count
 	float Time = 0, Tide = TideLow;
-	std::vector<float> X, Y, Z, VX, VZ, WantX, WantZ, Yaw, Health, Cooldown, Dead, Phase, Amp, Ready, Seed, Legs;      // Legs is the length of his step against other men's
+	std::vector<float> X, Y, Z, VX, VZ, WantX, WantZ, Yaw, Health, Cooldown, Dead, Phase, Amp, Ready, Seed, Legs, Stamp;      // Legs is the length of his step against other men's. Stamp is his height, build and shade in one number for the graphics card
 	std::vector<float> ActT, ActRate, Poise, Breath, Fall;      // ActT runs 0 to 1 through the current act; Poise is balance, Breath is wind; Fall is the way he was thrown, measured from his own heading
 	std::vector<EAct> Act;
 	std::vector<FTaken> Taken;

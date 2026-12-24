@@ -191,7 +191,8 @@ FBattle::FBattle(uint32_t InSeed, float Scale) : Points{{{"Sept Hill", -10.f, -2
 	Legs.assign(N, 1.f); for (int I = 0; I < Count; ++I) Legs[I] = FigureOf(I).Stride;
 	Company.assign(N, -1); Slot.assign(N, 0); Target.assign(N, -1); NextIn.assign(N, -1); Head.assign(size_t(GX) * GZ, -1);
 	for (FHoldPoint& P : Points) P.Y = HeightAt(P.X, P.Z);
-	Muster(); Out[Player] = 1; Health[Player] = 1.f; BuildGrid(); Census();
+	Muster(); Stamp.assign(N, 0.f); for (int I = 0; I < Count; ++I) Stamp[I] = StampOf(I, Seed[I]);
+	Out[Player] = 1; Health[Player] = 1.f; BuildGrid(); Census();
 }
 void FBattle::Muster()
 {
