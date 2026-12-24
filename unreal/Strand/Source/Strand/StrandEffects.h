@@ -19,6 +19,7 @@ public:
 	void Event(const Strand::FBattle& Battle, const Strand::FBattleEvent& E);
 	void Guard(const Strand::FFighter& Fighter);
 	void Claw(const Strand::FBattle& Battle, const Strand::FClawNote& Note, float Length) { Fx.Claw(Battle, Note, Length); }
+	Strand::FFx& Cardmaker() { return Fx; }      // for whoever has an effect of its own to ask for
 	void Touches(Strand::FCombatant* Actors, int32 Count);
 	bool bBowView = false;
 	void Frame(const Strand::FBattle& Battle, const Strand::FDragon& Pale, const Strand::FDragon& Rust, const FVector& InEye, const FVector& Look, float Dt);

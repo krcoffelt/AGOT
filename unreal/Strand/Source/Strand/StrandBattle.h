@@ -69,6 +69,7 @@ public:
 	bool IsMelee() const { return bMelee; }
 	bool AwaitingControl() const { return bAwaitControl; }
 	bool FirstPerson() const { return bFirstPerson; }
+	const UCameraComponent* View() const { return Camera; }
 	bool InspectingMount() const { return bOrbit && Phase == EStrandPhase::Playing; }
 	void ToggleView() { bFirstPerson = !bFirstPerson; bSnap = true; }
 	bool Grounded() const { return bBeasts && Dragons[Hero().Side] && Dragons[Hero().Side]->bGrounded; }
@@ -76,6 +77,7 @@ public:
 	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }
 
 private:
+	friend class FStrandScorpions; TSharedPtr<class FStrandScorpions> Scorpions;      // on the castle, StrandScorpions.cpp
 	bool bMenuShot=false;
 	bool bOrbit = false;
 	float OrbitAzimuth = 0.f, OrbitElevation = .19f, OrbitDistance = 6.5f;

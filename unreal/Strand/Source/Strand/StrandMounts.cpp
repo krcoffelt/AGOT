@@ -4,6 +4,7 @@
 #include "StrandBattle.h"
 #include "Core/StrandCloud.h"
 #include "Core/StrandGround.h"
+#include "Core/StrandScorpion.h"
 #include "Engine/Texture2D.h"
 #include "InputCoreTypes.h"
 #include "GameFramework/PlayerController.h"
@@ -60,7 +61,7 @@ void AStrandBattle::StepBeast(int32 S, float Dt, bool bRider)
 	if (bMine) { In = Ask; In.bPlayer = In.bOwn = true; Ask.bBite = Ask.bLand = false; }
 	else In = Claws[S].Think(Dt, BeastField, AllClaws, [&](FVec& Where) {
 		// the nearest company worth landing among
-		float Best = 300.f; for (const FCompany& U : Sim->Companies) if (U.Side != S && U.State < EState::Rout && U.Alive > 30) { const float L = std::hypot(U.X - D.Pos.X, U.Z - D.Pos.Z); if (L < Best) { Best = L; Where = {U.X, HeightAt(U.X, U.Z), U.Z}; } }
+		float Best = 300.f; for (const FCompany& U : Sim->Companies) if (U.Side != S && U.State < EState::Rout && U.Alive > 30 && !(Sim->Engines && Sim->Engines->Danger({U.X, HeightAt(U.X, U.Z) + 25.f, U.Z}, S) > 0.3f)) { const float L = std::hypot(U.X - D.Pos.X, U.Z - D.Pos.Z); if (L < Best) { Best = L; Where = {U.X, HeightAt(U.X, U.Z), U.Z}; } }
 		return Best < 300.f; }, D.Fighting() || Sim->Time < 60.f);
 	Claws[S].Step(Dt, In, BeastField, AllClaws, [&](const FClawInput& How) {
 		if (How.bOwn) D.Fly(*Sim, Dt, How.WantYaw, How.WantPitch, How.Throttle, How.bFire, bMine); else D.Pilot(*Sim, Dt, Foe, bRider); },

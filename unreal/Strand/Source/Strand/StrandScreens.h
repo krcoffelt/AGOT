@@ -31,6 +31,7 @@ private:
 	void Diamond(float X,float Y,float Radius,const FLinearColor& Colour,float Thickness=1.6f);
 	void Insignia(int RoleIndex,float X,float Y,const FLinearColor& Tint);
 	void TacticalMap(const AStrandBattle& B);
+	void Scorpions(const AStrandBattle& B);      // what a rider needs to know of the bows that can reach them
 	void CaptureInterface(AStrandBattle& B);
 	int32 InterfaceFrame=0;
 	bool bChoosing=false, bUsingPad=false;

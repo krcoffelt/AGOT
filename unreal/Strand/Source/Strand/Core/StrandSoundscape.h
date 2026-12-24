@@ -6,7 +6,8 @@
 namespace Strand
 {
 // single sounds. The names of their files are in SoundInfo.
-enum class ESound : uint8_t { Clash, ClashHeavy, Shield, Armor, Flesh, Swing, SwingHeavy, Fall, Mail, Bow, ArrowBy, ArrowSand, ArrowWood, StepSand, StepMud, StepWater, Shout, HornWardens, HornLevy, RoarPale, RoarRust, FlapPale, FlapRust, FireStartPale, FireStartRust, Won, Lost, Count };
+enum class ESound : uint8_t { Clash, ClashHeavy, Shield, Armor, Flesh, Swing, SwingHeavy, Fall, Mail, Bow, ArrowBy, ArrowSand, ArrowWood, StepSand, StepMud, StepWater, Shout, HornWardens, HornLevy, RoarPale, RoarRust, FlapPale, FlapRust, FireStartPale, FireStartRust, Won, Lost,
+	Pawl, ScorpionAim, ScorpionLock, ScorpionLoose, BoltBy, BoltStrike, BoltEarth, ScorpionRuin, Count };
 // sounds that never stop: only their loudness and place change
 enum class EBed : uint8_t { Wind, Surf, Lapping, CrowdFar, Fight1, Fight2, Fight3, March, BreathPale, BreathRust, Burn1, Burn2, Burn3, Calm, Battle, Peak, Count };
 enum class EBus : uint8_t { Effects, Voices, Music, Count };

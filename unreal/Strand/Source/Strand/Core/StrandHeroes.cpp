@@ -1,6 +1,7 @@
 #include "StrandHeroes.h"
 #include "StrandCloud.h"
 #include "StrandGround.h"
+#include "StrandScorpion.h"
 
 namespace Strand
 {
@@ -190,7 +191,9 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 	if (bAway) { const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -600.f, 600.f), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, -420.f, 420.f)}; Mode = EMode::Climb; Clock = 8.f; }
 	const FVec To = Goal - Pos; const float D = std::max(0.01f, To.Length()), Ahead = Heading(Yaw, Pitch).Dot(To) / D; bool bFire = false; Aim = Heading(Yaw, Pitch);
 	if (Mode == EMode::Dive) { bFire = D < 88.f && Ahead > 0.72f; Aim = (FVec{Goal.X, Goal.Y - 15.f, Goal.Z} - Mouth()).Unit(); } else if (Mode == EMode::Duel) { bFire = bSees && D < 75.f && Ahead > 0.9f; Aim = (Foe.Pos - Mouth()).Unit(); }
-	Fly(Battle, Dt, std::atan2(To.X, To.Z), std::atan2(To.Y, std::hypot(To.X, To.Z)), Mode == EMode::Dive ? 0.75f : Mode == EMode::Hide ? 1.1f : 0.55f, bFire, false); Scald(Foe, Dt);
+	float WantYaw = std::atan2(To.X, To.Z), WantPitch = std::atan2(To.Y, std::hypot(To.X, To.Z)), Throttle = Mode == EMode::Dive ? 0.75f : Mode == EMode::Hide ? 1.1f : 0.55f;
+	if (Battle.Engines && Battle.Engines->Evade(*this, WantYaw, WantPitch)) Throttle = std::max(Throttle, 1.f);      // a bolt is coming
+	Fly(Battle, Dt, WantYaw, WantPitch, Throttle, bFire, false); Scald(Foe, Dt);
 }
 
 // ---------------------------------------------------------------- on foot

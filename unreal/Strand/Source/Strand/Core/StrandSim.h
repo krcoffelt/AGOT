@@ -99,6 +99,7 @@ public:
 	struct FArrows { std::array<float, MaxArrows> X{}, Y{}, Z{}, VX{}, VY{}, VZ{}, Damage{}; std::array<uint8_t, MaxArrows> On{}, Side{}, Mine{}; int Next = 0; } Arrows;
 	float EarX = 0, EarZ = 0, EarR = 90;
 	std::vector<FBattleEvent> Events;                     // the renderer reads these after each step, then clears them
+	class FScorpions* Engines = nullptr;                  // the scorpions on the castle, if there are any; see StrandScorpion.h
 	std::function<EBlow(float Damage, float DirX, float DirZ)> OnPlayerHit;      // what the player did about a blow, and the way it came
 	bool WasChecked(int I) const { return Struck[I]==2; }
 	bool Busy(int I) const { return Act[I] != EAct::Ready; }

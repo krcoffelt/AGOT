@@ -1,4 +1,5 @@
 #include "StrandFx.h"
+#include "StrandScorpion.h"
 #include "StrandClaws.h"
 #include <algorithm>
 #include <cmath>
@@ -121,6 +122,44 @@ void FFx::Claw(const FBattle& B, const FClawNote& Note, float Length)
 	case EClawEvent::Bite: case EClawEvent::Pierced: for (int I = 0; I < 12; ++I) { FCard C; C.Look = ELook::Blood; C.Birth = Now; C.At = Note.At + Ball(0.5f); C.Vel = Ball(7.f) + FVec{0, 1.5f, 0}; C.Drag = 1.1f; C.Lift = -9.f; C.Life = Roll(0.6f, 1.2f); C.Size0 = Roll(0.3f, 0.6f); C.Size1 = Roll(1.2f, 2.6f); C.Floor = HeightAt(C.At.X, C.At.Z); C.Seed = Rand.Next(); C.Strength = 0.9f; Add(C); } break;
 	default: break;
 	}
+}
+// ---------------------------------------------------------------- the scorpions on the castle
+void FFx::Shot(const FBattle& B, const FShotEvent& E)
+{
+	auto Puff = [&](const FVec& At, const FVec& Vel, float Size, float Life, float Strength) { FCard C; C.Look = ELook::Dust; C.Birth = Now; C.At = At; C.Vel = Vel; C.Drag = 2.2f; C.Life = Life; C.Size0 = Size * 0.25f; C.Size1 = Size; C.Seed = Rand.Next(); C.Strength = Strength; Add(C); };
+	auto Splinters = [&](const FVec& At, const FVec& Way, int N, float Speed) { for (int I = 0; I < N; ++I) { FCard C; C.Look = ELook::Mud; C.Birth = Now; C.At = At; C.Vel = Way * (Speed * Roll(0.2f, 1.f)) + Ball(Speed * 0.6f); C.Drag = 0.9f; C.Lift = -9.8f; C.Life = Roll(0.5f, 1.1f); C.Size0 = Roll(0.05f, 0.12f); C.Size1 = Roll(0.15f, 0.4f); C.Seed = Rand.Next(); C.Strength = 0.8f; Add(C); } };
+	switch (E.Type)
+	{
+	case EShot::Loose:
+		// Dust jumps from the frame and off the stones as the bow comes round, and a little hangs where the string stopped.
+		for (int I = 0; I < 5; ++I) Puff(E.At - E.Way * Roll(0.3f, 2.4f) + Ball(0.3f), E.Way * Roll(1.f, 6.f) + Ball(0.8f), Roll(0.7f, 1.5f), Roll(0.7f, 1.4f), 0.3f);
+		for (int I = 0; I < 8; ++I) { const float A = (I + Rand.Next()) * 0.785f; const FVec Way{std::sin(A), 0, std::cos(A)}; Puff(E.At - E.Way * 2.9f + FVec{0, -1.9f, 0} + Way * 0.9f, Way * Roll(1.5f, 3.f) + FVec{0, 0.4f, 0}, Roll(1.f, 1.8f), Roll(0.9f, 1.8f), 0.22f); }
+		break;
+	case EShot::Hit:
+		for (int I = 0; I < (E.bWing ? 7 : 16); ++I) { FCard C; C.Look = ELook::Blood; C.Birth = Now; C.At = E.At + Ball(0.3f); C.Vel = E.Way * (E.bWing ? Roll(4.f, 16.f) : Roll(-9.f, 3.f)) + Ball(4.f) + FVec{0, 1.f, 0}; C.Drag = 1.1f; C.Lift = -9.f; C.Life = Roll(0.5f, 1.1f); C.Size0 = Roll(0.2f, 0.5f); C.Size1 = Roll(0.9f, 2.4f); C.Floor = HeightAt(E.At.X, E.At.Z); C.Seed = Rand.Next(); C.Strength = 0.9f; Add(C); }
+		if (!E.bWing) { Sparks(E.At, E.Way * -1.f, 16, 12.f); Splinters(E.At, E.Way * -1.f, 6, 9.f); } Puff(E.At, E.Way * -3.f, 3.f, 0.8f, 0.4f);
+		break;
+	case EShot::Miss:
+	{
+		const FVec Back = FVec{-E.Way.X, 0, -E.Way.Z}; for (int I = 0; I < 5; ++I) Splash(B, E.At + Ball(0.3f), Back * Roll(0.f, 0.8f) + Ball(0.3f), Roll(1.6f, 3.6f)); if (!Afloat(B, E.At.X, E.At.Z, 0.05f)) Splinters(E.At, (Back + FVec{0, 1.2f, 0}).Unit(), 9, 7.f);
+		break;
+	}
+	case EShot::Wreck:
+		for (int I = 0; I < 16; ++I) { FCard C; C.Look = ELook::Burst; C.Birth = Now; C.At = E.At + Ball(1.3f); C.Vel = Ball(4.f) + FVec{0, Roll(1.f, 5.f), 0}; C.Drag = 1.8f; C.Lift = 3.f; C.Life = Roll(0.6f, 1.3f); C.Size0 = Roll(1.f, 2.f); C.Size1 = Roll(3.f, 6.f); C.Seed = Rand.Next(); C.Tint = float(1 - B.Engines->Holder); Add(C); }
+		Splinters(E.At, {0, 1, 0}, 22, 9.f); Sparks(E.At, {0, 1, 0}, 40, 9.f);
+		for (int I = 0; I < 5; ++I) { FBed Q; Q.At = E.At + FVec{Roll(-1.6f, 1.6f), I < 3 ? -2.05f : -0.6f, Roll(-1.6f, 1.6f)}; Q.Size = Roll(1.7f, 3.2f); Q.Birth = Now; Q.Life = Roll(16.f, 34.f); Q.Tint = float(1 - B.Engines->Holder); Q.NextFlame = Now; Q.NextSmoke = Now + Roll(0.2f, 1.f); if (Burning.size() >= MaxBeds) Burning.erase(Burning.begin()); Burning.push_back(Q); }
+		break;
+	default: break;
+	}
+}
+void FFx::Wake(const FVec& From, const FVec& To)
+{
+	const FVec Way = To - From; const float Far = Way.Length();
+	for (float Q = Rand.Next() * 2.2f; Q < Far; Q += 2.2f) { FCard C; C.Look = ELook::Steam; C.Birth = Now; C.At = From + Way * (Q / Far); C.Vel = Way * (1.5f / Far) + Ball(0.25f); C.Drag = 1.f; C.Life = Roll(0.45f, 0.8f); C.Size0 = 0.22f; C.Size1 = Roll(0.7f, 1.1f); C.Seed = Rand.Next(); C.Strength = 0.16f; Add(C); }
+}
+void FFx::Smoulder(const FVec& At, float Vigour)
+{
+	FCard C; C.Look = ELook::Smoke; C.Birth = Now; C.At = At + Ball(0.7f); C.Vel = {Roll(0.6f, 1.5f), Roll(1.2f, 2.6f), Roll(-0.4f, 0.4f)}; C.Drag = 0.12f; C.Life = Roll(4.f, 8.f); C.Size0 = 0.8f; C.Size1 = Roll(4.f, 8.f); C.Seed = Rand.Next(); C.Strength = 0.4f * Vigour; Add(C);
 }
 void FFx::Guard(const FVec& At, const FVec& Facing) { Sparks(At, Facing * -1.f, 14, 5.f); }
 void FFx::Event(const FBattle& B, const FBattleEvent& E, const FVec& Eye)

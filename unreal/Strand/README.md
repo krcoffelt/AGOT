@@ -28,6 +28,16 @@ You can land from 90 m or lower, where there is room, on ground that is not too 
 
 The dragon's body is worked out every frame in `Core/StrandBeast.cpp`: clips give the wingbeat, and on top of them the tail is a hanging chain, the neck and wings follow with weight, and each foot stays where it was put. `Core/StrandClaws.cpp` decides landing, walking and biting, for the enemy's dragon too. All numbers to tune are in `FClawTuning` at the top of `Core/StrandClaws.h`. Both read the skeleton from `Content/StrandData/dragon_*.sbone`. After changing the dragons' models run `python3 tools/dragonkit/beast_rig.py` from the repository root; `rebuild_mounts.py` does it by itself. Without a fitting `.sbone` the log says so and the dragons only fly. `Tests/beast_test.cpp` checks it all without Unreal.
 
+### The castle's scorpions
+
+Six great mounted crossbows stand on the gate towers, the keep's front corners and its hall towers. The Greens hold the castle, so they shoot only at the Blacks' dragon. **Fly as Gaemon Waters** and come within 260 m of the towers to meet them.
+
+- Four corners close on a scorpion while its crew aims, for about two seconds. When they turn red and you hear two knocks of iron, it is about to loose. Turn hard, climb or dive: the bolt goes to where you would have been. An arrow at the edge of the view points to one you cannot see.
+- The first bolt after you come into reach passes in front of you as a warning. A bolt in the body takes 34 of Ashwing's 100 health, one through a wing 20. Never more than two aim at once, and they never loose together.
+- The crew needs eight seconds to wind and load again, and cannot shoot at a dragon that is steeply above. About a second of dragonfire burns a scorpion down for good.
+
+`Core/StrandScorpion.cpp` holds the rules and every number, and `FScorpions::Mounts` the places: change it with the castle. `StrandScorpions.cpp` draws them. The models, the winding and the crew's moves are made by `tools/battle/scorpion.py` and `scorpion_crew.py`, the sounds by `tools/sound/scorpions.py`, and `Tests/scorpion_test.cpp` checks that straight flight is punished and a turn at the warning always saves you.
+
 ## PS5 controller and settings
 
 Connect a DualSense or DualSense Edge to Windows via USB or Bluetooth and focus the game window. For a virtual controller through a remapper, pass `-NoDualSense` to disable the game's direct Windows input. Controller support covers input only. Adaptive trigger effects and haptics are not implemented.
