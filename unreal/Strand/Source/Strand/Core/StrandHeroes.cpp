@@ -28,7 +28,7 @@ FVec Heading(float Yaw, float Pitch) { return {std::sin(Yaw) * std::cos(Pitch), 
 void FDragon::Reset()
 {
 	const bool bHome = Side == Holder;      // over the town, or behind the attack
-	 Pos = bHome ? FVec{-90.f, 135.f, 640.f} : FVec{90.f, 105.f, -520.f}; Vel = {}; Goal = Pos; Yaw = bHome ? 2.f * HalfPi : 0.f;
+	Pos = bHome ? FVec{-90.f, 135.f, 640.f} : FVec{90.f, 105.f, -520.f}; Vel = {}; Goal = Pos; Yaw = bHome ? 2.f * HalfPi : 0.f;
 	Pitch = Roll = YawRate = 0; Speed = 30; Health = MaxHealth = Heroes[Side * 4 + 3].Health;
 	FireKills = 0; Fuel = 1; Down = Clock = FireTick = 0; bBreathing = bScorching = false; Mode = EMode::Wait; Prey = -1; Aim = Heading(Yaw, 0);
 }

@@ -33,7 +33,7 @@ enum class EMet : uint8_t { Air, Weapon, Shield, Armour, Flesh };
 enum class EAct : uint8_t { Ready, Swing, Loose, Parry, Dodge, Stagger, Down, Rise };
 
 constexpr float FieldW = 2400.f, FieldD = 1600.f, HalfW = 1200.f, HalfD = 800.f;
-constexpr float BridgeZ0 = -456.f, BridgeZ1 = 624.f, BridgeStep = 24.f, BridgeDeck = 11.f;
+constexpr float BridgeZ0 = -456.f, BridgeZ1 = 576.f, BridgeStep = 24.f, BridgeDeck = 11.f;      // the last arches before the gate are gone: a causeway climbs there instead
 constexpr float TideLow = -1.5f, TideHigh = 1.35f, TideStart = 60.f, TideFull = 780.f, Gravity = 9.8f;
 constexpr float Nightfall = 1080.f;      // the defenders win if the castle is still theirs
 // The army that holds Tumbleton. Everything about attack and defence follows from this one number.
@@ -71,11 +71,11 @@ struct FCompany
 	EArm Arm = Blade; EState State = EState::Form; EOrder Order = EOrder::None; bool bRallied = false;
 	float GoalX = 0, GoalZ = 0, X = 0, Z = 0, Yaw = 0, Distance = 999, Morale = 1, Delay = 0, Speed = 0, OrderUntil = 0;
 	int First = 0, Men = 150, NearId = -1;               // First: its first man. Men: how many it mustered. NearId: the enemy company nearest to it
-	float Drill = 0.3f, HalfWide = 10, Open = 1, SinYaw = 0, CosYaw = 1, VX = 0, VZ = 0, NearFoe = 999;      // Open: how far apart the men stand now, 1 as mustered
+	float Drill = 0.3f, HalfWide = 10, Front = 7, Open = 1, SinYaw = 0, CosYaw = 1, VX = 0, VZ = 0, NearFoe = 999;      // Front: from its middle to its foremost man. Open: how far apart the men stand now, 1 as mustered
 	float Grit = 1, Volley = 1; EPlan Plan = EPlan::Wait; FMind Mind; FTouch Hand;      // Grit: the army's, and whatever a hero nearby adds. Volley: how much faster its bowmen shoot. Hand: all that hero does to it
 	int Zone = 0;                                        // 0 in the field, 1 in the town, 2 in the castle yard
 	// The defenders' place: which line, where on it, and how far they will go from it to meet an enemy. Attackers use Line for the breach they were sent to.
-	int Line = AtBridge; float PostX = 0, PostZ = 0, PostYaw = 0, Leash = 60; bool bFalling = false; bool bPost = false;      // bPost: these must stand exactly on their post (archers on the wall, the castle gate)
+	int Line = AtBridge; float DestX = 0, DestZ = 0; /* where the company is bound; the goal moves toward it */ float PostX = 0, PostZ = 0, PostYaw = 0, Leash = 60; bool bFalling = false; bool bPost = false;      // bPost: these must stand exactly on their post (archers on the wall, the castle gate)
 
 };
 struct FHoldPoint { const char* Name; float X, Z, R; float Y = 0, Hold = 0; int Owner = -1; bool bFlooded = false; };
