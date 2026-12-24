@@ -2,7 +2,6 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/PlayerController.h"
-#include "StrandPad.h"
 #include "StrandGameMode.generated.h"
 
 class AStrandBattle;
@@ -24,7 +23,8 @@ class AStrandController : public APlayerController
 public:
 	AStrandController();
 	virtual void BeginPlay() override;
-	virtual void PlayerTick(float Dt) override { Pad.Tick(Dt); Super::PlayerTick(Dt); }
+	virtual void ProcessPlayerInput(float DeltaTime, bool bGamePaused) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
-	FStrandPad Pad;
+	TSharedPtr<class FStrandPad> Pad;
 };

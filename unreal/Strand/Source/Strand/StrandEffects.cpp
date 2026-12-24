@@ -1,4 +1,5 @@
 #include "StrandEffects.h"
+#include "Core/StrandContact.h"
 #include "Components/DecalComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -13,11 +14,11 @@ using namespace Strand;
 namespace
 {
 const TCHAR* SheetMaterials[] = {TEXT("M_FxSmoke"), TEXT("M_FxFire"), TEXT("M_FxDrop"), TEXT("M_FxSpark")};      // in the order of ESheet
+const FLinearColor LightColour[2] = {FLinearColor(1.f, .54f, .16f), FLinearColor(1.f, 0.42f, 0.12f)};
 constexpr float LightCandela = 900.f, ArrowHalf = 0.0045f;      // half the thickness of a shaft
 const FTransform Parked(FQuat::Identity, FVector(0, 0, -1e5), FVector::ZeroVector);
 
 FVector Way(const FVec& V) { return FVector(V.X, V.Z, V.Y); }      // the battle's axes to Unreal's, still in metres
-FLinearColor LightOf(float Tint) { const FVec& C = FireColours[FMath::Clamp(FMath::RoundToInt32(Tint), 0, int32(EFire::Count) - 1)].Light; return FLinearColor(C.X, C.Y, C.Z); }
 FVector At(const FVec& V) { return ToUnreal(V.X, V.Y, V.Z); }
 
 UStaticMesh* CardMesh(UObject* Outer, UMaterialInterface* Material)
@@ -46,7 +47,7 @@ UInstancedStaticMeshComponent* FStrandEffects::Pool(UStaticMesh* Mesh, UMaterial
 }
 void FStrandEffects::Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& Keep)
 {
-	Owner = InOwner; FVector Sun(0.463, 0.871, 0.165); if (const UDirectionalLightComponent* L = Owner->FindComponentByClass<UDirectionalLightComponent>()) Sun = -L->GetForwardVector();
+	Owner = InOwner; FVector Sun(-0.63, 0.74, 0.22); if (const UDirectionalLightComponent* L = Owner->FindComponentByClass<UDirectionalLightComponent>()) Sun = -L->GetForwardVector();
 	for (int32 S = 0; S < Sheets; ++S)
 	{
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(SheetMaterials[S]), Owner); M->SetVectorParameterValue(TEXT("Sun"), FLinearColor(Sun)); UStaticMesh* Mesh = CardMesh(Owner, M); Keep.Add(M); Keep.Add(Mesh); Skins[S] = M;
@@ -61,15 +62,202 @@ void FStrandEffects::Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& Keep)
 }
 void FStrandEffects::Reset()
 {
+	Impacts.Reset(); bGuarded = false; Scatter = Strand::FRandom{51731};
 	Fx.Reset(); Fx.Now += 60.f;      // everything still in the air is long over in the new battle
 	if (!Owner) return; for (TArray<FMark>& Kind : Marks) for (FMark& M : Kind) { M.Until = 0; M.Decal->SetVisibility(false); }
 	NextStuck = 0; TArray<FTransform> None; None.Init(Parked, MaxStuck); Stuck->BatchUpdateInstancesTransforms(0, None, true, true, true);
 }
-void FStrandEffects::Guard(const FFighter& F) { const FVec Face = Heading(F.LookYaw, 0); Fx.Guard(F.Pos + Face * 0.7f + FVec{0, 1.35f, 0}, Face * -1.f); }
+void FStrandEffects::Guard(const FFighter& F)
+{
+	// A block is also reported as a blow. Leave one burst for both events.
+	bGuarded = true;
+	GuardSpot = F.Pos + Heading(F.LookYaw, F.LookPitch) * .68f + FVec{0, 1.42f, 0};
+}
 void FStrandEffects::Event(const FBattle& Battle, const FBattleEvent& E)
 {
+	const bool bClash = E.Type == EEvent::Blow && (E.Met == EMet::Shield || E.Met == EMet::Weapon);
+	const bool bPlate = (E.Type == EEvent::Blow || E.Type == EEvent::ArrowHit) && E.Met == EMet::Armour;
+	if ((bClash || bPlate) && FVector::DistSquared(ToUnreal(E.X,E.Y,E.Z), Eye) < 1200. * 1200.)
+	{
+		if (Impacts.Num()<16)
+		{
+			auto& Queued = Impacts.Add_GetRef(E);
+			if (E.Index==Battle.Player && bGuarded)
+			{
+				if (E.Type==EEvent::ArrowHit) Queued.Met=EMet::Shield;
+				bGuarded=false;
+			}
+		}
+		return;
+	}
 	Fx.Event(Battle, E, FVec{float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}); if (E.Type != EEvent::ArrowStuck || !Stuck) return;
 	const FVector Dir = Way({E.VX, E.VY, E.VZ}).GetSafeNormal(); Stuck->UpdateInstanceTransform(NextStuck, FTransform(FRotationMatrix::MakeFromZ(Dir).ToQuat(), ToUnreal(E.X, E.Y, E.Z) - Dir * 26.f), true, false, true); NextStuck = (NextStuck + 1) % MaxStuck; bStuckMoved = true;
+}
+// Only a confirmed blow emits particles. Resting against another soldier in
+// the press also activates the contact solver, but shouldn't strike sparks.
+void FStrandEffects::Touches(FCombatant* Actors, int32 Count)
+{
+	if (bGuarded)
+	{
+		// A deflected arrow can produce a block with no companion melee event.
+		Impacts.Add(FBattleEvent{EEvent::Blow, GuardSpot.X, GuardSpot.Y, GuardSpot.Z,
+			0,0,0,0,false,-1,EMet::Shield,.45f});
+		bGuarded = false;
+	}
+	if (Impacts.IsEmpty()) return;
+	auto Roll = [this](float L,float H) { return L+(H-L)*Scatter.Next(); };
+	auto& Sparks = Fx.New[size_t(ESheet::Spark)];
+	auto& Dust = Fx.New[size_t(ESheet::Smoke)];
+	auto& Flecks = Fx.New[size_t(ESheet::Drop)];
+	for (const FBattleEvent& Hit : Impacts)
+	{
+		FVec P{Hit.X,Hit.Y,Hit.Z};
+		FVec Out = FVec{-Hit.VX,0,-Hit.VZ}.Unit();
+		FVec Tangent{Out.Z,0,-Out.X};
+		bool bWood = Hit.Met == EMet::Shield;
+		bool bMetal = !bWood;
+		const bool bPlate = Hit.Met == EMet::Armour;
+		// The simulation reports the upper chest. Follow the displaced
+		// equipment surface in the final pose, including first-person pitch.
+		if (!bPlate) for (int32 I=0; I<Count; ++I)
+		{
+			FCombatant& Actor = Actors[I];
+			if (Hit.Index < 0 ? !Actor.Player : Actor.Id != Hit.Index) continue;
+			FContact::FBody Body{};
+			Body.Init(Actor, nullptr, 0.f);
+			const auto& Board = Body.Guard;
+			if (Board.Board && (bWood || (Actor.Player && Actor.Role == Blade)))
+			{
+				// The sim identifies the defender. Find a contacting weapon
+				// along the incoming line and project its end onto the board.
+				FVec OnGuard = P;
+				float Best = .30f*.30f;
+				for (int32 J=0; J<Count; ++J)
+				{
+					const FCombatant& Other = Actors[J];
+					if (Other.Side==Actor.Side || Other.Impact<.015f || Other.Role==Bow) continue;
+					const FVec ToOther = Other.Pos-Actor.Pos;
+					if (ToOther.Dot(ToOther)>12.f || (Hit.Index>=0 && ToOther.Dot(Out)<.12f)) continue;
+					FContact::FBody Attacker{};
+					Attacker.Init(Actors[J],nullptr,0.f);
+					const auto& BladePart = Attacker.Rod;
+					const FVec Along = BladePart.B-BladePart.A;
+					const float Den = Along.Dot(Board.N);
+					const float Param = FMath::Abs(Den)>.005f ?
+						(Board.A-BladePart.A).Dot(Board.N)/Den :
+						(Board.A-BladePart.A).Dot(Along)/FMath::Max(.001f,Along.Dot(Along));
+					const FVec Q = BladePart.A + Along*FMath::Clamp(Param,0.f,1.f);
+					const FVec Gap = Q-Board.A;
+					const float Depth = Gap.Dot(Board.N);
+					const float Cost = Depth*Depth + .25f*Gap.Dot(Gap);
+					if (Cost<Best) { Best=Cost; OnGuard=Q; }
+				}
+				const FVec D = OnGuard-Board.A;
+				const float X = D.Dot(Board.X)/Board.Width, Y = D.Dot(Board.Y)/Board.Height;
+				const float R = FMath::Sqrt(X*X+Y*Y);
+				const float K = .965f/FMath::Max(.965f,R);
+				Out = Board.N*(Out.Dot(Board.N)<0.f && Hit.Index>=0 ? -1.f : 1.f);
+				Tangent = Board.X;
+				P = Board.A + Board.X*(X*K*Board.Width) + Board.Y*(Y*K*Board.Height)
+					+ Out*(Board.Radius*(1.f-.45f*K*K*R*R));
+				bWood = true;
+				bMetal = R>.87f || R<.21f; // reinforced edge or boss
+			}
+			else
+			{
+				const auto& Rod = Body.Rod;
+				const FVec V = Rod.B-Rod.A;
+				const float T = FMath::Clamp((P-Rod.A).Dot(V)/FMath::Max(.001f,V.Dot(V)),.04f,.985f);
+				P = Rod.A + V*T + Out*Rod.Radius;
+				Tangent = V.Unit();
+				bMetal = Actor.Role == Blade || (Actor.Role == Spear && T>.915f);
+				bWood = !bMetal;
+			}
+			break;
+		}
+		const float Energy = FMath::Clamp(Hit.Strength,.3f,1.f);
+		const float Shear = Roll(0.f,1.f)<.5f ? -1.f : 1.f;
+		if (bWood)
+		{
+			FCard C;
+			C.Look=ELook::Dust; C.Birth=Fx.Now; C.At=P; C.Seed=Scatter.Next();
+			C.Size0=.047f; C.Size1=.27f+.22f*Energy; C.Strength=.28f;
+			C.Life=.39f; C.Drag=3.8f; C.Vel=Out*.79f + Tangent*(Shear*.55f);
+			Dust.push_back(C);
+			// Small dark fragments separate underneath the powder cloud.
+			C.Look=ELook::Mud; C.Size0=.04f; C.Size1=.21f; C.Strength=.82f;
+			C.Lift=-Gravity; C.Life=.32f; C.Drag=1.8f;
+			C.Vel=Out*1.34f + Tangent*Shear + FVec{0,.68f,0};
+			Flecks.push_back(C);
+		}
+		if (!bMetal) continue;
+		const int32 N = 2+int32(Energy*(bWood ? 3.f : bPlate ? 5.f : 10.f));
+		for (int32 I=0; I<N; ++I)
+		{
+			FCard S;
+			S.At=P; S.Seed=Scatter.Next(); S.Birth=Fx.Now + Roll(.006f,.024f);
+			S.Vel=(Out*Roll(.42f,2.3f) + Tangent*(Shear*Roll(-.9f,3.6f))
+				+ FVec{0,Roll(-1.7f,2.5f),0})*(.5f+.66f*Energy);
+			S.Size0=Roll(.004f,.011f); S.Size1=.0015f;
+			S.Drag=Roll(2.5f,5.f); S.Lift=-Gravity; S.Tint=Roll(.06f,.93f);
+			S.Life=Roll(.105f,.295f);
+			Sparks.push_back(S);
+		}
+	}
+	Impacts.Reset();
+}
+
+// Dense fragments leave the boot quickly. The lighter powder rolls away
+// underneath them and catches the crosswind. Keep the original sheet pools.
+void FStrandEffects::GroundDetail(const FVec& Camera)
+{
+	auto& Smoke = Fx.New[size_t(ESheet::Smoke)];
+	auto& Drops = Fx.New[size_t(ESheet::Drop)];
+	int32 Left = 8;
+	for (size_t I=0, N=Smoke.size(); I<N; ++I)
+	{
+		FCard C = Smoke[I];
+		const bool Haze = C.Life>=4.f && C.Size0==2.f && (C.Look==ELook::Dust || C.Look==ELook::Steam);
+		if (!Haze && (Left<=0 || C.Look!=ELook::Dust || C.Size0>=.5f || C.Life<.85f)) continue;
+		const FVec D = C.At-Camera;
+		if (!Haze && D.Dot(D)>12.f*12.f) continue;
+		const float Phase = .096f*C.At.X+.031f*C.At.Z;
+		const float Gust = FMath::Sin(WindTime*2.8f+Phase)+.36f*FMath::Sin(WindTime*5.7f+Phase*2.3f);
+		const FVec Wind{1.6f+.93f*Gust,0,-.75f+.61f*FMath::Sin(WindTime*2.f+Phase)};
+		if (Haze)
+		{
+			Smoke[I].Vel = C.Vel*.62f+Wind*.55f;
+			Smoke[I].Lift = .035f*C.Seed;
+			continue;
+		}
+		--Left;
+		Smoke[I].Vel = C.Vel+Wind*.24f;
+		Smoke[I].Strength *= .85f;
+
+		C.Size0 *= .6f; C.Size1 *= .56f;
+		C.Strength=.24f; C.Life=.47f+.24f*C.Seed; C.Drag=3.9f;
+		C.Vel=C.Vel*1.4f+FVec{-.3f,.07f,.12f-.24f*C.Seed};
+		C.At.Y-=.045f; C.Seed=Scatter.Next();
+		Smoke.push_back(C);
+
+		if (D.Dot(D)>36.f) continue;
+		C.Look=ELook::Mud; C.Life=.24f; C.Lift=-Gravity; C.Drag=1.5f;
+		C.Size0=.045f; C.Size1=.26f; C.Strength=.58f;
+		C.Vel=C.Vel*1.8f+FVec{0,.66f,0};
+		Drops.push_back(C);
+	}
+	// Close spray needs finer droplets. The distant silhouettes keep the
+	// larger cards so they remain legible across the formations.
+	for (FCard& C : Drops)
+	{
+		if (C.Size1<.40f || C.Size1>1.4f) continue;
+		const FVec D = C.At-Camera;
+		const float Nearness = FMath::Clamp((12.f-D.Length())*.11f,0.f,1.f);
+		if (Nearness<=0.f) continue;
+		C.Size0 *= 1.f-.5f*Nearness;
+		C.Size1 *= 1.f-.38f*Nearness;
+		C.Lift = -Gravity;
+	}
 }
 void FStrandEffects::Leave(const FScorch& Mark)
 {
@@ -82,15 +270,20 @@ void FStrandEffects::Arrows(const FBattle& Battle, const FVector& Look)
 	for (int32 I = 0; I < FBattle::MaxArrows; ++I)
 	{
 		if (!A.On[I]) continue; const FVector Spot = ToUnreal(A.X[I], A.Y[I], A.Z[I]), To = Spot - Eye; const double Far = To.Size(); if (Far > 45000.0 || (Far > 600.0 && FVector::DotProduct(To, Look) < Far * 0.3)) continue;
+		// The nocked first-person arrow owns the first few milliseconds of flight.
+		// Avoid a second full-size fletching appearing directly in front of the eye.
+		if (bBowView && A.Mine[I] && Far < 460.0 && FVector::DotProduct(To, Look) > 0.) continue;
 		const float Thick = FMath::Clamp(float(Far) * 0.01f * 0.0004f / ArrowHalf, 1.f, 7.f);      // far arrows are drawn thicker, or a volley would shimmer away between pixels
 		Shafts[Used++] = FTransform(FRotationMatrix::MakeFromZ(Way({A.VX[I], A.VY[I], A.VZ[I]})).ToQuat(), Spot, FVector(Thick, Thick, 1.f));
 	}
 	const int32 Touch = FMath::Max(Used, WereFlying); for (int32 I = Used; I < Touch; ++I) Shafts[I] = Parked; WereFlying = Used; if (Touch) Flying->BatchUpdateInstancesTransforms(0, MakeArrayView(Shafts.GetData(), Touch), true, true, true);
 	if (bStuckMoved) { Stuck->MarkRenderInstancesDirty(); bStuckMoved = false; }
 }
-void FStrandEffects::Frame(const FBattle& Battle, TConstArrayView<FBreather> Dragons, const FVector& InEye, const FVector& Look, float Dt)
+void FStrandEffects::Frame(const FBattle& Battle, const FDragon& Pale, const FDragon& Rust, const FVector& InEye, const FVector& Look, float Dt)
 {
-	if (!Owner) return; Eye = InEye; Fx.Step(Battle, Dragons.GetData(), Dragons.Num(), FVec{float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}, FVec{float(Look.X), float(Look.Z), float(Look.Y)}, Dt);
+	if (!Owner) return; Eye = InEye; const FDragon* Both[2] = {&Pale, &Rust}; Fx.Step(Battle, Both, FVec{float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}, FVec{float(Look.X), float(Look.Z), float(Look.Y)}, Dt);
+	WindTime += Dt;
+	GroundDetail({float(Eye.X)*.01f,float(Eye.Z)*.01f,float(Eye.Y)*.01f});
 	for (int32 S = 0; S < Sheets; ++S)
 	{
 		Skins[S]->SetScalarParameterValue(TEXT("Now"), Fx.Now); std::vector<FCard>& New = Fx.New[S]; if (New.empty()) continue;
@@ -106,7 +299,7 @@ void FStrandEffects::Frame(const FBattle& Battle, TConstArrayView<FBreather> Dra
 	for (int32 I = 0; I < Lights.Num(); ++I)
 	{
 		const bool bOn = I < int32(Fx.Glows.size()); if (Lights[I]->IsVisible() != bOn) Lights[I]->SetVisibility(bOn); if (!bOn) continue; const FGlow& G = Fx.Glows[I];
-		Lights[I]->SetWorldLocation(At(G.At)); Lights[I]->SetIntensity(LightCandela * G.Power); Lights[I]->SetAttenuationRadius(G.Reach * 100.f); Lights[I]->SetLightColor(LightOf(G.Tint));
+		Lights[I]->SetWorldLocation(At(G.At)); Lights[I]->SetIntensity(LightCandela * G.Power); Lights[I]->SetAttenuationRadius(G.Reach * 100.f); Lights[I]->SetLightColor(LightColour[G.Tint > 0.5f]);
 	}
 	Arrows(Battle, Look);
 }
