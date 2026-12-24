@@ -28,7 +28,7 @@ float FCard::Size(float T) const { return Size0 + (Size1 - Size0) * std::sqrt(st
 
 void FFx::Reset()
 {
-	for (auto& N : New) N.clear(); Marks.clear(); Glows.clear(); Burning.clear(); WasPhase.clear(); WasDead.clear(); OwedHaze = OwedMist = 0; bFirstMist = bFirstTown = true; OwedPall = 0; OwedTown.clear(); Town.Reset(); Owed = OwedSmoke = OwedWind = Heat = WasFlap = NextBed = {}; WasMouth = {};
+	for (auto& N : New) N.clear(); Marks.clear(); Glows.clear(); Burning.clear(); WasPhase.clear(); WasDead.clear(); OwedHaze = OwedMist = 0; bFirstMist = true; OwedPall = 0; OwedTown.clear(); Town.Reset(); Owed = OwedSmoke = OwedWind = Heat = WasFlap = NextBed = {}; WasMouth = {};
 }
 int FFx::Place(size_t Sheet, const FCard& C)
 {
@@ -98,7 +98,6 @@ void FFx::TownFires(const FVec& Eye, float Dt)
 	if (Town.Houses.empty()) return; Town.Step(Dt); OwedTown.resize(Town.Houses.size()); if (!Town.Alight) return;
 	constexpr float FlameLife = 2.2f, SmokeLife = 26.f, PallLife = 28.f; const FVec Wind{2.3f, 0, -1.1f}; auto& Hang = New[size_t(ESheet::Pall)];
 	const float Few = std::min(1.f, float(FTownFire::Later) / float(Town.Alight)), Big = 1.f / std::sqrt(Few);      // when a whole quarter burns, each house gets fewer and larger cards, so that the cost stays level
-	const float Past = bFirstTown ? SmokeLife : 0.f;      // the battle opens with the smoke already standing over the roofs
 	for (size_t I = 0; I < Town.Houses.size(); ++I)
 	{
 		const FHouse& H = Town.Houses[I]; const float F = Town.Fire[I]; if (F <= 0.f) continue; std::array<float, 3>& Due = OwedTown[I]; const float Far = (H.At - Eye).Length();
@@ -109,20 +108,19 @@ void FFx::TownFires(const FVec& Eye, float Dt)
 			FCard U; U.Look = ELook::Burst; U.Birth = Now + Roll(0.f, 0.9f) * C.Life; U.At = C.At + FVec{0, 1.f, 0}; U.Vel = Wind * Roll(0.4f, 1.f) + FVec{0, Roll(2.f, 4.5f), 0}; U.Drag = 0.3f; U.Lift = 2.f; U.Life = Roll(0.8f, 1.5f); U.Size0 = Roll(1.8f, 3.f) * Big; U.Size1 = Roll(4.f, 7.f) * (0.5f + 0.5f * F) * Big; U.Floor = H.At.Y; U.Seed = Rand.Next(); U.Tint = 1.f; U.Strength = 0.55f + 0.4f * F; Add(U);
 		}
 		// a column that leans with the wind, widens and joins its neighbours
-		for (Due[1] += (Dt + Past) * (6.f + 10.f * F) * Few / SmokeLife; Due[1] >= 1.f; Due[1] -= 1.f)
+		for (Due[1] += Dt * (6.f + 10.f * F) * Few / SmokeLife; Due[1] >= 1.f; Due[1] -= 1.f)
 		{
 			FCard C; C.Look = ELook::Smoke; C.Life = SmokeLife * Roll(0.8f, 1.2f); C.Vel = Wind * Roll(0.8f, 1.5f) + FVec{0, Roll(3.f, 5.5f) * (0.5f + 0.5f * F), 0} + Ball(0.5f); C.Drag = 0.05f; C.Size0 = 8.f * Big; C.Size1 = Roll(40.f, 64.f) * (0.6f + 0.4f * F) * Big; C.Seed = Rand.Next(); C.Strength = 0.65f + 0.3f * F;
-			C.Birth = Now - C.Life * 0.08f - Past * Rand.Next() * 0.7f; C.At = H.Out(Roll(-0.6f, 0.6f) * H.HalfX, H.Ridge - 1.f, 0) - C.Vel * (C.Life * 0.08f); Hang.push_back(C);      // born a little while ago and lower down, so that it is already thick where it leaves the roof
+			C.Birth = Now - C.Life * 0.08f; C.At = H.Out(Roll(-0.6f, 0.6f) * H.HalfX, H.Ridge - 1.f, 0) - C.Vel * (C.Life * 0.08f); Hang.push_back(C);      // born a little while ago and lower down, so that it is already thick where it leaves the roof
 		}
 		if (Far < 140.f) for (Due[2] += Dt * 7.f * F; Due[2] >= 1.f; Due[2] -= 1.f) { FCard C; C.Birth = Now; C.At = H.Out(Roll(-1.f, 1.f) * H.HalfX, H.Eaves + 1.f, Roll(-1.f, 1.f) * H.HalfZ); C.Vel = Wind * Roll(0.6f, 1.6f) + Ball(1.6f) + FVec{0, Roll(3.f, 7.f), 0}; C.Drag = 0.5f; C.Lift = Roll(-1.f, 0.8f); C.Life = Roll(1.6f, 4.f); C.Size0 = Roll(0.05f, 0.11f); C.Size1 = 0.02f; C.Floor = H.At.Y; C.Seed = Rand.Next(); C.Tint = 1.f; New[size_t(ESheet::Spark)].push_back(C); }
 	}
 	// and a pall that lies among the roofs and drifts down to the river, so that streets come and go in it
-	if (Thick > 0.f) for (OwedPall += (Dt + Past) * (30.f + 1.8f * float(std::min(Town.Alight, 28))) / PallLife; OwedPall >= 1.f; OwedPall -= 1.f)
+	if (Thick > 0.f) for (OwedPall += Dt * 3.f * float(std::min(Town.Alight, 27)) / PallLife; OwedPall >= 1.f; OwedPall -= 1.f)
 	{
-		const FHouse& H = Town.Houses[std::min(Town.Houses.size() - 1, size_t(Rand.Next() * float(Town.Houses.size())))]; FCard C; C.Look = ELook::Smoke; C.Life = PallLife * Roll(0.8f, 1.1f); C.Birth = Now - Past * Rand.Next() * 0.7f; C.Vel = Wind * Roll(0.5f, 1.1f) + FVec{0, Roll(0.1f, 0.5f), 0};
+		const size_t Near = std::min(Town.Houses.size() - 1, size_t(Rand.Next() * float(Town.Houses.size()))); size_t Lit = Near; while (Town.Fire[Lit] <= 0.f) Lit = (Lit + 1) % Town.Houses.size(); const FHouse& H = Town.Houses[Rand.Next() < std::min(0.6f, 0.03f * float(Town.Alight)) ? Near : Lit]; FCard C; C.Look = ELook::Smoke; C.Life = PallLife * Roll(0.8f, 1.1f); C.Birth = Now; C.Vel = Wind * Roll(0.5f, 1.1f) + FVec{0, Roll(0.1f, 0.5f), 0};
 		C.Size0 = Roll(34.f, 50.f); C.Size1 = C.Size0 * Roll(1.4f, 1.9f); C.At = H.At + FVec{Roll(-6.f, 6.f), Roll(6.f, 16.f), Roll(-6.f, 6.f)}; C.Seed = Rand.Next(); C.Strength = std::min(0.5f, 0.3f * Thick); if ((C.At - Eye).Length() > 40.f) Hang.push_back(C);
 	}
-	bFirstTown = false;
 }
 // the three nearest groups of burning houses light the streets around them
 void FFx::TownGlows(const FVec& Eye)

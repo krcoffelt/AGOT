@@ -7,13 +7,14 @@ static int Bad = 0; static void Check(bool b, const char* What, double V) { std:
 int main()
 {
 	std::vector<FHouse> Hs; for (int I = 0; I < 130; ++I) Hs.push_back({{float(I % 13) * 22.f - 140.f, 11, 648.f + float(I / 13) * 16.f}});
-	FTownFire T; T.Step(1.f); Check(T.Alight == 0, "no town: nothing burns", T.Alight); T.Build(Hs); Check(T.Alight >= 8 && T.Alight <= FTownFire::First, "a few roofs burn from the start", T.Alight);
+	FTownFire T; T.Step(1.f); Check(T.Alight == 0, "no town: nothing burns", T.Alight); T.Build(Hs); for (int I = 0; I < 600 * 60; ++I) T.Step(1 / 60.f); Check(T.Alight == 0, "a quiet town stands unharmed, even after ten minutes", T.Alight);
+	const auto Run = [&](float Seconds) { for (int I = 0; I < int(Seconds * 60); ++I) T.Step(1 / 60.f); }; const FVec Gate{0, 11, 640}; T.Reach(Gate, 5); Run(60); Check(T.Alight == 5, "the walls are attacked: a few roofs", T.Alight); float Far = 0; for (size_t I = 0; I < Hs.size(); ++I) if (T.Fire[I] > 0.f) Far = std::max(Far, (Hs[I].At - Gate).Length()); Check(Far < 90.f, "and they stand near the gate, farthest in metres", Far); T.Reach(Gate, 3); Run(30); Check(T.Alight == 5, "a smaller number changes nothing", T.Alight); T.Reach(Gate, 99);
 	for (int I = 0; I < 240 * 60; ++I) T.Step(1 / 60.f); Check(T.Alight == FTownFire::Later, "more after four minutes, and no more than meant", T.Alight);
 	size_t Cold = 0; while (T.Fire[Cold] > 0.f) ++Cold; T.Scorch(Hs[Cold].At, 5.f); Check(T.Fire[Cold] > 0.f, "a roof that a dragon breathes on catches", T.Fire[Cold]); T.Scorch(Hs[0].At, 900.f); Check(T.Alight == FTownFire::Most, "never more than the most", T.Alight);
-	T.Reset(); Check(T.Alight <= FTownFire::First, "a new battle starts again", T.Alight);
+	T.Reset(); Check(T.Alight == 0, "a new battle starts again", T.Alight);
 
 	// the whole battle with the town: does every card get to live out its life before its place is needed again?
-	FBattle B(3); FDragon D[2]{FDragon(0), FDragon(1)}; const FDragon* P[2] = {&D[0], &D[1]}; FFx F; F.Town.Build(Hs); std::array<std::vector<float>, size_t(ESheet::Count)> Ends; std::array<size_t, size_t(ESheet::Count)> Cut{}, Total{}; double Sum = 0, Worst = 0; int N = 0; size_t Lights = 0;
+	FBattle B(3); FDragon D[2]{FDragon(0), FDragon(1)}; const FDragon* P[2] = {&D[0], &D[1]}; FFx F; F.Town.Build(Hs); F.Town.Reach({0, 11, 640}, FTownFire::Later); std::array<std::vector<float>, size_t(ESheet::Count)> Ends; std::array<size_t, size_t(ESheet::Count)> Cut{}, Total{}; double Sum = 0, Worst = 0; int N = 0; size_t Lights = 0;
 	for (int I = 0; I < 30 * 200; ++I)
 	{
 		B.EarX = -20; B.EarZ = 0; B.Step(1 / 30.f); for (int S = 0; S < 2; ++S) D[S].Pilot(B, 1 / 30.f, D[1 - S], false); const FVec Eye{-20, HeightAt(-20, 0) + 2, 0};

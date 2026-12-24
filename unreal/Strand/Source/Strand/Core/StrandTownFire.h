@@ -1,5 +1,5 @@
-// Which houses of the town are on fire, as plain C++17 with no engine types. A few burn from the start, stray fire takes more as the battle goes on,
-// and a dragon that breathes on the roofs lights them at once. StrandFx draws the flames and the smoke. A house keeps burning until the battle ends.
+// Which houses of the town are on fire, as plain C++17 with no engine types. The town stands unharmed at first. Each line the defenders lose
+// sets more of it alight, nearest first, and a dragon that breathes on the roofs lights them at once. StrandFx draws the flames and the smoke. A house keeps burning until the battle ends.
 #pragma once
 #include "StrandHeroes.h"
 #include <algorithm>
@@ -18,28 +18,30 @@ struct FHouse
 class FTownFire
 {
 public:
-	static constexpr int First = 12, Later = 28, Most = 40;      // alight at the start, after three minutes, and at the very most
+	static constexpr int Later = 28, Most = 40;      // the most that catch from the battle alone, and with dragonfire
 	std::vector<FHouse> Houses; std::vector<float> Fire;         // for each house: 0 not alight, up to 1 fully ablaze
 	int Alight = 0;
 
 	void Build(std::vector<FHouse> In) { Houses = std::move(In); Reset(); }
-	void Reset() { Fire.assign(Houses.size(), 0.f); Alight = 0; Clock = 0; Rand = FRandom{733}; for (int I = 0; I < First; ++I) if (const int H = Next(); H >= 0) { Light(H); Fire[size_t(H)] = 0.6f + 0.4f * Rand.Next(); } }
+	void Reset() { Fire.assign(Houses.size(), 0.f); Alight = Goal = 0; Clock = 0; Rand = FRandom{733}; }
+	// the fighting has reached this spot: roofs near it catch one after another until this many burn in all. A smaller number than before changes nothing.
+	void Reach(const FVec& At, int Roofs) { if (Roofs <= Goal) return; Goal = std::min(Roofs, Later); Front = At; Clock = 0; }
 	// dragonfire is washing over this spot
 	void Scorch(const FVec& At, float Radius) { for (size_t I = 0; I < Houses.size(); ++I) if (std::hypot(Houses[I].At.X - At.X, Houses[I].At.Z - At.Z) < Radius + Houses[I].HalfZ && At.Y < Houses[I].At.Y + Houses[I].Ridge + Radius) Light(int(I)); }
 	void Step(float Dt)
 	{
-		Clock += Dt; if (Alight < Later && Clock > float(Alight - First + 1) * (180.f / float(Later - First))) if (const int H = Next(); H >= 0) Light(H);
+		Clock -= Dt; if (Alight < Goal && Clock <= 0.f) { Clock = 2.f + 5.f * Rand.Next(); if (const int H = Next(); H >= 0) Light(H); }
 		for (float& F : Fire) if (F > 0.f) F = std::min(1.f, F + Dt / 14.f);
 	}
 private:
 	void Light(int I) { if (Fire[size_t(I)] > 0.f || Alight >= Most) return; Fire[size_t(I)] = 0.05f; ++Alight; }
-	// the next to catch: half the time a neighbour of one that burns, otherwise a roof anywhere, so that the fires stand in groups
+	// the next to catch: near the fighting, but not strictly in order, so that the fires stand in loose groups
 	int Next()
 	{
-		if (Houses.empty()) return -1; const int N = int(Houses.size()), Try = std::min(N - 1, int(Rand.Next() * float(N))); if (Alight == 0 || Rand.Next() < 0.5f) return Fire[size_t(Try)] > 0.f ? -1 : Try;
-		int From = Try; while (Fire[size_t(From)] <= 0.f) From = (From + 1) % N;
-		int Best = -1; float Near = 35.f; for (int I = 0; I < N; ++I) if (Fire[size_t(I)] <= 0.f) if (const float D = (Houses[size_t(I)].At - Houses[size_t(From)].At).Length(); D < Near) { Near = D; Best = I; } return Best;
+		int Best = -1; float Least = 1e9f;
+		for (size_t I = 0; I < Houses.size(); ++I) { const float Far = std::hypot(Houses[I].At.X - Front.X, Houses[I].At.Z - Front.Z) + 45.f * Rand.Next(); if (Fire[I] <= 0.f && Far < Least) { Least = Far; Best = int(I); } }
+		return Best;
 	}
-	float Clock = 0; FRandom Rand{733};
+	int Goal = 0; FVec Front; float Clock = 0; FRandom Rand{733};
 };
 }

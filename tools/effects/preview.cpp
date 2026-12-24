@@ -35,7 +35,7 @@ int main(int Argc, char** Argv)
 			const int Kind = int(Next01() * 6); const float Turn = ((Row % 2 ? 180.f : 0.f) - 11.f + 22.f * Next01()) * .0174533f, Scale = .83f + .31f * Next01(); const float Eaves[] = {6.4f, 3.5f, 6.4f, 9.4f, 6.4f, 3.5f}, Ridge[] = {10.9f, 8.6f, 10.f, 14.4f, 9.9f, 8.3f};
 			Hs.push_back({{X, HeightAt(X, P), P}, 5.6f * Scale, 3.8f * Scale, std::atan2(-std::cos(Turn), -std::sin(Turn)), Eaves[Kind] * Scale, Ridge[Kind] * Scale});
 		}
-		std::printf("%zu houses\n", Hs.size()); Fx.Town.Build(Hs);
+		std::printf("%zu houses\n", Hs.size()); Fx.Town.Build(Hs); Fx.Town.Reach({0, 11, 640}, FTownFire::Later);
 	}
 	// a loose block of men in the fire's way
 	for (int I = 0; I < B.Count; ++I) { B.X[I] = CX - 45 + float(I % 30) * 1.9f; B.Z[I] = CZ - 22 + float(I / 30) * 2.f; B.Y[I] = HeightAt(B.X[I], B.Z[I]); B.Side[I] = bPale ? 1 : 0; }
