@@ -226,6 +226,8 @@ void BridgeStone(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	PlacePiers(TEXT("M_FieldIvy"),5400);
 }
 
+std::vector<FHouse> Town;      // what Homes gives
+
 // The far end of the crossing is scenery beyond the foot player's boundary.
 // Keep the bridge approach, market square and hill spur clear of housing.
 void MarketTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
@@ -237,7 +239,13 @@ void MarketTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	auto Put = [&](int Kind, float X, float Z, float Yaw, float Scale, float Lift = 0)
 	{
 		Layout[Kind].Emplace(FRotator(0,Yaw,0), ToUnreal(X,HeightAt(X,Z)+Lift,Z), FVector(Scale));
+		if (Kind > 5) return;
+		// Eaves and ridge of home0 to home5. The ridge runs along the model's z.
+		constexpr float Eaves[] = {6.4f,3.5f,6.4f,9.4f,6.4f,3.5f}, Ridge[] = {10.9f,8.6f,10.f,14.4f,9.9f,8.3f};
+		const float Turn = FMath::DegreesToRadians(Yaw);
+		Town.push_back({FVec{X,HeightAt(X,Z)+Lift,Z}, 5.6f*Scale, 3.8f*Scale, FMath::Atan2(-FMath::Cos(Turn),-FMath::Sin(Turn)), Eaves[Kind]*Scale, Ridge[Kind]*Scale});
 	};
+	Town.clear();
 	FRandomStream R(1347);
 	Put(6,83,751,166,1.07f);
 	Put(7,0,633,180,1.14f,11.f-HeightAt(0,633));
@@ -291,6 +299,8 @@ void MarketTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	}
 }
 }
+
+const std::vector<FHouse>& Homes() { return Town; }
 
 void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 {

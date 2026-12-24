@@ -3,13 +3,15 @@
 // that a card costs the processor nothing after the frame it is born. StrandEffects.cpp draws them and tools/effects/preview.cpp shows them without Unreal.
 #pragma once
 #include "StrandHeroes.h"
+#include "StrandTownFire.h"
 #include <array>
 #include <vector>
 
 namespace Strand
 {
-// one drawing order for each sheet: the later ones are drawn over the earlier ones
-enum class ESheet : uint8_t { Smoke, Fire, Drop, Spark, Count };
+// one drawing order for each sheet: the later ones are drawn over the earlier ones. Pall is smoke and mist that hangs for a long time, behind the
+// quick puffs of the fighting.
+enum class ESheet : uint8_t { Pall, Smoke, Fire, Drop, Spark, Count };
 enum class ELook : uint8_t
 {
 	Smoke, Dust, Steam,         // on the smoke sheet
@@ -31,14 +33,16 @@ struct FGlow { FVec At; float Reach = 0, Power = 0, Tint = 0; };      // a light
 class FFx
 {
 public:
-	static constexpr std::array<int, size_t(ESheet::Count)> Room{1600, 900, 1400, 700};      // the most cards alive on each sheet
+	static constexpr std::array<int, size_t(ESheet::Count)> Room{700, 1700, 1200, 1400, 700};      // the most cards alive on each sheet
 	static constexpr int MaxGlows = 8;
 	void Reset();
 	void Event(const FBattle& B, const FBattleEvent& E, const FVec& Eye);
 	void Step(const FBattle& B, const FDragon* const Dragons[2], const FVec& Eye, const FVec& Look, float Dt);
 	void Guard(const FVec& At, const FVec& Facing);      // the player's own guard takes a blow
 
+	int Place(size_t Sheet, const FCard& C);             // the slot to draw a new card in: one whose card is over, or if there is none, the next in turn
 	float Thick = 1;                                     // how much haze and mist: 0 none, 1 as made, 2 twice as dense
+	FTownFire Town;                                      // the houses across the river and which of them burn
 	float Now = 0;                                       // never goes back, even when a new battle starts
 	std::array<std::vector<FCard>, size_t(ESheet::Count)> New;      // born this step; whoever draws them clears these
 	std::vector<FScorch> Marks;                                     // marks to leave on the ground, likewise
@@ -46,6 +50,7 @@ public:
 	static ESheet SheetOf(ELook L) { return L <= ELook::Steam ? ESheet::Smoke : L <= ELook::Flame ? ESheet::Fire : ESheet::Drop; }
 
 private:
+	std::array<std::vector<float>, size_t(ESheet::Count)> Ends; std::array<int, size_t(ESheet::Count)> NextSlot{};      // when each slot is free again. Kept over a reset, because Now goes on.
 	struct FBed { FVec At; float Size, Birth, Life, Tint, NextFlame, NextSmoke; };
 	void Breath(const FBattle& B, const FDragon& D, int S, float Dt);
 	void Wind(const FBattle& B, const FDragon& D, int S, float Dt);
@@ -53,6 +58,8 @@ private:
 	void Haze(const FBattle& B, const FVec& Eye, float Dt);
 	void Mist(const FBattle& B, const FVec& Eye, const FVec& Look, float Dt);
 	void Beds(const FBattle& B, const FVec& Eye);
+	void TownFires(const FVec& Eye, float Dt);
+	void TownGlows(const FVec& Eye);
 	void Sparks(const FVec& At, const FVec& Way, int N, float Speed);
 	void Blood(const FVec& At, const FVec& Way, bool bKilled, float Far);
 	void Chips(const FVec& At, const FVec& Way);
@@ -62,6 +69,6 @@ private:
 	FVec Ball(float R);
 	FRandom Rand{4021};
 	std::vector<FBed> Burning; std::vector<float> WasPhase; std::vector<uint8_t> WasDead;
-	float OwedHaze = 0, OwedMist = 0; bool bFirstMist = true; std::array<float, 2> Owed{}, OwedSmoke{}, OwedWind{}, Heat{}, WasFlap{}, NextBed{}; std::array<FVec, 2> WasMouth{};
+	float OwedHaze = 0, OwedMist = 0; bool bFirstMist = true, bFirstTown = true; float OwedPall = 0; std::vector<std::array<float, 3>> OwedTown; std::array<float, 2> Owed{}, OwedSmoke{}, OwedWind{}, Heat{}, WasFlap{}, NextBed{}; std::array<FVec, 2> WasMouth{};
 };
 }

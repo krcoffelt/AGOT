@@ -158,6 +158,15 @@ void FStrandPool::Flush()
 	const int32 Touch = FMath::Max(Used, LastUsed); for (int32 I = Used; I < Touch; ++I) Where[I] = FTransform(FQuat::Identity, FVector(0, 0, -1e5), FVector::ZeroVector);
 	LastUsed = Used; Mesh->SetVisibility(Used > 0); if (!Touch) return;
 	if (Used>0) Mesh->SetCustomData(0,Used-1,MakeArrayView(Data.GetData(),Used*Floats),false);
+	if (bCarried && Used==1)
+	{
+		// The whole component moves and its one instance stays where it is. Unreal remembers where a component was a frame ago, but not where
+		// an instance was, and would smear everything that travels with the camera as if it stood still in the world.
+		Mesh->SetWorldTransform(Where[0]);
+		Mesh->UpdateInstanceTransform(0,FTransform::Identity,false,true,true);
+		Used=0;
+		return;
+	}
 	Mesh->BatchUpdateInstancesTransforms(0, MakeArrayView(Where.GetData(), Touch), true, true, true); Used = 0;
 }
 
@@ -506,6 +515,7 @@ bool AStrandBattle::AddCrowd(const FString& Files, UMaterialInstanceDynamic* Mat
 			Arms->CalculateExtendedBounds();
 			Keep.Add(Arms);
 			MakePool(C.Arms, Arms, Material, 1, false)->SetBoundsScale(3.f);
+			C.Arms.bCarried=C.Weapon.bCarried=true;
 		}
 	}
 	const FString WeaponFile = Files + TEXT("_weapon.smesh");
@@ -566,6 +576,7 @@ void AStrandBattle::BuildArmies()
 			UStaticMesh* Mesh = StrandAssets::LoadMesh(this, {Stem + Part, Stem + TEXT("_lod1") + Part, Stem + TEXT("_lod2") + Part}, M, Q<2 ? &HarnessSkin[S].Neck : nullptr);
 			Keep.Add(Mesh);
 			MakePool(DragonPools[S][Q], Mesh, M, 1, true)->SetBoundsScale(Q == 2 ? 14.f : 3.f);
+			DragonPools[S][Q].bCarried=true;
 		}
 		const FString TackFile = FString(DragonFiles[S]) + TEXT("_tack.smesh");
 		UMaterialInstanceDynamic* Leather = UMaterialInstanceDynamic::Create(StrandAssets::Material(TEXT("M_StrandProp")), this);
@@ -576,6 +587,7 @@ void AStrandBattle::BuildArmies()
 		{
 			Keep.Add(Harness);
 			MakePool(Tack[S], Harness, Leather, 1, false);
+			Tack[S].bCarried=Reins[S].bCarried=Hands[S].bCarried=true;
 		}
 		FStrandRig LineRig = HarnessSkin[S].Open();
 		Keep.Add(LineRig.Bones);
@@ -1320,8 +1332,8 @@ void AStrandBattle::BlurFrame(float Dt)
 			const FDragon& D=*Dragons[Hero().Side];
 			Spot=D.Pos;
 			S.bFlying=true;
-			S.Walk=26.f;
-			S.Run=54.f;
+			S.Walk=13.f;
+			S.Run=46.f;
 			S.Hurt=FMath::Max(Shake,DragonHurt);
 		}
 		S.X=Spot.X; S.Y=Spot.Y; S.Z=Spot.Z;
@@ -1329,7 +1341,7 @@ void AStrandBattle::BlurFrame(float Dt)
 	}
 	FPostProcessSettings& Post=Camera->PostProcessSettings;
 	Post.bOverride_MotionBlurAmount=Post.bOverride_MotionBlurMax=true;
-	Post.MotionBlurMax=4.f;      // no smear longer than this share of the picture's width, in percent
+	Post.MotionBlurMax=Fighter ? 4.f : 8.f;      // no smear longer than this share of the picture's width, in percent
 	Post.MotionBlurAmount=FMath::Clamp(Blur.Amount*FStrandSettings::Get().BlurScale()*CVarBlur.GetValueOnGameThread(),0.f,1.f);
 }
 void AStrandBattle::MoveCamera(float Dt)

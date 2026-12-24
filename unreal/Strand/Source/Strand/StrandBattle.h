@@ -26,7 +26,7 @@ enum class EStrandPhase : uint8 { Menu, Playing, Paused, Over };
 // a pool of instances drawn with one mesh. Spare instances are parked at zero size, so nothing is added or removed mid-battle.
 struct FStrandPool
 {
-	UInstancedStaticMeshComponent* Mesh = nullptr; TArray<FTransform> Where; TArray<float> Data; int32 Used = 0, LastUsed = 0, Floats = 6;
+	UInstancedStaticMeshComponent* Mesh = nullptr; TArray<FTransform> Where; TArray<float> Data; int32 Used = 0, LastUsed = 0, Floats = 6; bool bCarried = false;      // bCarried: one thing that travels with the camera or fast through the air
 	bool Add(const FVector& At, const float* Values, const FQuat& Turn = FQuat::Identity, const FVector& Size = FVector::OneVector);
 	void Flush();
 };

@@ -36,7 +36,7 @@ private:
 	Strand::FVec GuardSpot;
 
 	AActor* Owner = nullptr; Strand::FFx Fx; FVector Eye = FVector::ZeroVector;
-	UInstancedStaticMeshComponent *Cards[Sheets] = {}, *Flying = nullptr, *Stuck = nullptr; UMaterialInstanceDynamic* Skins[Sheets] = {}; int32 NextCard[Sheets] = {}, NextStuck = 0, WereFlying = 0, NextMark[2] = {}; bool bStuckMoved = false;
+	UInstancedStaticMeshComponent *Cards[Sheets] = {}, *Flying = nullptr, *Stuck = nullptr; UMaterialInstanceDynamic* Skins[Sheets] = {}; int32 NextStuck = 0, WereFlying = 0, NextMark[2] = {}; bool bStuckMoved = false;
 	TArray<UPointLightComponent*> Lights; TArray<FMark> Marks[2];      // 0 scorched, 1 blood
 	TArray<FTransform> Shafts;
 };

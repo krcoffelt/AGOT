@@ -9,6 +9,7 @@
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "StrandAssets.h"
+#include "StrandField.h"
 
 #if __has_include("Core/StrandCloud.h")
 #include "Core/StrandCloud.h"
@@ -22,7 +23,7 @@ static TAutoConsoleVariable<float> CVarHaze(TEXT("Strand.Haze"), 1.f, TEXT("How 
 
 namespace
 {
-const TCHAR* SheetMaterials[] = {TEXT("M_FxSmoke"), TEXT("M_FxFire"), TEXT("M_FxDrop"), TEXT("M_FxSpark")};      // in the order of ESheet
+const TCHAR* SheetMaterials[] = {TEXT("M_FxSmoke"), TEXT("M_FxSmoke"), TEXT("M_FxFire"), TEXT("M_FxDrop"), TEXT("M_FxSpark")};      // in the order of ESheet
 const FLinearColor LightColour[2] = {FLinearColor(1.f, .54f, .16f), FLinearColor(1.f, 0.42f, 0.12f)};
 constexpr float LightCandela = 900.f, ArrowHalf = 0.0045f;      // half the thickness of a shaft
 const FTransform Parked(FQuat::Identity, FVector(0, 0, -1e5), FVector::ZeroVector);
@@ -56,6 +57,7 @@ UInstancedStaticMeshComponent* FStrandEffects::Pool(UStaticMesh* Mesh, UMaterial
 }
 void FStrandEffects::Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& Keep)
 {
+	Fx.Town.Build(StrandField::Homes());
 	Owner = InOwner; FVector Sun(-0.63, 0.74, 0.22); if (const UDirectionalLightComponent* L = Owner->FindComponentByClass<UDirectionalLightComponent>()) Sun = -L->GetForwardVector();
 	for (int32 S = 0; S < Sheets; ++S)
 	{
@@ -302,7 +304,7 @@ void FStrandEffects::Frame(const FBattle& Battle, const FDragon& Pale, const FDr
 		{
 			const float Clear = Seen.Y > CloudFloor || C.At.Y > CloudFloor ? FMath::Exp(-CloudBetween(Seen, C.At, Battle.Time)) : 1.f;
 			const FVector3f P(Way(C.At)), V(Way(C.Vel)); const float D[Floats] = {P.X, P.Y, P.Z, V.X, V.Y, V.Z, C.Birth, C.Life, C.Seed, C.Size0, C.Size1, C.Floor, C.Lift, C.Drag, C.Strength * Clear, C.Tint, float(C.Look), 0.f};
-			Cards[S]->SetCustomData(NextCard[S], MakeArrayView(D, Floats), false); NextCard[S] = (NextCard[S] + 1) % FFx::Room[S];
+			Cards[S]->SetCustomData(Fx.Place(S, C), MakeArrayView(D, Floats), false);
 		}
 		Cards[S]->MarkRenderInstancesDirty(); New.clear();
 	}
