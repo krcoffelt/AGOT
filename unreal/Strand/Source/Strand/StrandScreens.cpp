@@ -600,6 +600,15 @@ void AStrandHUD::Display(AStrandBattle& B)
 	Bar(Left,H-79*U,Width,6*U,F ? F->Stamina : D.Fuel,Gold);
 	for (int I=1;I<4;++I)
 		DrawRect(Fade(Ink,.66f),Left+Width*I*.25f,H-95*U,2*U,10*U);
+	if (S.Deeds.Hero>=0)
+	{
+		// His power fills as he fights, and drains while it works.
+		const FGift& Gift=Gifts[S.Deeds.Hero];
+		const bool bNow=S.Deeds.Working(), bCan=S.Deeds.CanUse();
+		Bar(Left,H-69*U,Width,4*U,bNow ? S.Deeds.Left/Gift.Lasts : S.Deeds.Ready,bNow ? Crimson : bCan ? Bone : Fade(Bone,.42f));
+		if (bNow || bCan)
+			Text(bNow ? FString(ANSI_TO_TCHAR(Gift.Name)) : FString::Printf(TEXT("%s   %s"),bUsingPad ? TEXT("Triangle") : TEXT("R"),ANSI_TO_TCHAR(Gift.Name)),Left,H-36*U,bNow ? Gold : Bone,18);
+	}
 	if (Rider)
 	{
 		const float AGL=Me.Y-FMath::Max(S.Tide,HeightAt(Me.X,Me.Z));
@@ -648,14 +657,14 @@ void AStrandHUD::Display(AStrandBattle& B)
 		{
 			Hint(0,TEXT("LMB   Dragonfire     RMB   Orbit"),TEXT("R2   Dragonfire     L2   Orbit"));
 			Hint(1,TEXT("W / S   Speed     Shift   Surge"),TEXT("Left stick   Speed     L3   Surge"));
-			Hint(2,TEXT("Scroll   Zoom"),TEXT("L1 / R1   Zoom while orbiting"));
+			Hint(2,TEXT("R   Power     Scroll   Zoom"),TEXT("Triangle   Power     L1 / R1   Zoom"));
 		}
 		else
 		{
 			Hint(0,Bow ? TEXT("Hold LMB   Draw     RMB   Aim") : TEXT("LMB   Strike     RMB   Guard"),
 				Bow ? TEXT("Hold R2   Draw     L2   Aim") : TEXT("R2   Strike     L2   Guard"));
 			Hint(1,TEXT("Shift   Run     Space   Dodge"),TEXT("L3   Run     Circle   Dodge"));
-			Hint(2,TEXT("Q   Charge     F   Follow     E   Hold"),TEXT("D-pad   Orders"));
+			Hint(2,TEXT("R   Power     Q   Charge     F   Follow     E   Hold"),TEXT("Triangle   Power     D-pad   Orders"));
 		}
 		Hint(3,TEXT("V   View     Esc   Pause"),TEXT("R3   View     Options   Pause"));
 	}
