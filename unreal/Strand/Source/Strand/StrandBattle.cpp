@@ -15,6 +15,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/IConsoleManager.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -30,10 +31,17 @@
 #include "ShaderCompiler.h"
 #endif
 
+#if __has_include("Core/StrandCloud.h")
+#include "Core/StrandCloud.h"
+#else      // until the clouds are merged: nothing to rise above
+namespace Strand { static float CloudAbove(float) { return 0.f; } }
+#endif
+
 using namespace Strand;
 
 namespace
 {
+constexpr float FogDeep=.0175f, FogLow=.030f;      // the ground fog: the deep layer over the valley, and the mist on the river
 FQuat MountRotation(const FDragon& D)
 {
 	const FVec F = Heading(D.Yaw, D.Pitch);
@@ -324,13 +332,14 @@ void AStrandBattle::BuildField()
 	Bounce->RegisterComponent();
 
 	auto* Fog = Add(NewObject<UExponentialHeightFogComponent>(this));
+	GroundFog = Fog;
 	// A shallow layer of mist sits just above the water. The more gradual
 	// layer keeps the treeline and higher ridges distinct from the town.
-	Fog->SetFogDensity(.013f);
+	Fog->SetFogDensity(FogDeep);
 	Fog->SetFogHeightFalloff(.145f);
 	Fog->SetSecondFogHeightOffset(280.f);
-	Fog->SetSecondFogHeightFalloff(1.34f);
-	Fog->SetSecondFogDensity(.022f);
+	Fog->SetSecondFogHeightFalloff(1.05f);
+	Fog->SetSecondFogDensity(FogLow);
 	Fog->SetFogInscatteringColor(FLinearColor(.046f,.063f,.082f));
 	Fog->SetStartDistance(650.f);
 	Fog->SetVolumetricFog(true);
@@ -1277,12 +1286,57 @@ void AStrandBattle::DrawDragons(float Dt)
 	}
 	for (auto& Hand : Hands) Hand.Flush();
 }
+// The ground fog thins away as the eye climbs out of the top of the cloud.
+void AStrandBattle::ClearFog()
+{
+	const float Above=CloudAbove(float(Eye.Z)*.01f);
+	if (!GroundFog || FMath::Abs(Above-FogClear)<(Above<=0.f || Above>=1.f ? 1e-4f : .01f)) return;
+	FogClear=Above;
+	GroundFog->SetFogDensity(FogDeep*(1.f-Above));
+	GroundFog->SetSecondFogDensity(FogLow*(1.f-Above));
+}
+// Blur rises in a sprint, a blow taken and a fast flight, and is held back
+// while the view turns. See Core/StrandBlur.h.
+static TAutoConsoleVariable<float> CVarBlur(TEXT("Strand.Blur"),1.f,TEXT("Motion blur, on top of the player's own setting. 0 none, 1 as made, 2 twice as strong."));
+void AStrandBattle::BlurFrame(float Dt)
+{
+	FBlurSense S;
+	S.Yaw=Yaw;
+	S.Pitch=Pitch;
+	FVec Spot;
+	if (Phase==EStrandPhase::Menu || bSnap || bAwaitControl || InspectingMount()) Blur.Reset();
+	else
+	{
+		if (Fighter)
+		{
+			Spot=Fighter->Pos;
+			S.Walk=Hero().Speed*.95f;
+			S.Run=Hero().Speed*1.4f;
+			S.Hurt=FMath::Max(Fighter->Hurt,Fighter->Shake);
+			S.bStriking=Fighter->Attack>0.f;
+		}
+		else
+		{
+			const FDragon& D=*Dragons[Hero().Side];
+			Spot=D.Pos;
+			S.bFlying=true;
+			S.Walk=26.f;
+			S.Run=54.f;
+			S.Hurt=FMath::Max(Shake,DragonHurt);
+		}
+		S.X=Spot.X; S.Y=Spot.Y; S.Z=Spot.Z;
+		Blur.Step(S,Dt);
+	}
+	FPostProcessSettings& Post=Camera->PostProcessSettings;
+	Post.bOverride_MotionBlurAmount=Post.bOverride_MotionBlurMax=true;
+	Post.MotionBlurMax=4.f;      // no smear longer than this share of the picture's width, in percent
+	Post.MotionBlurAmount=FMath::Clamp(Blur.Amount*FStrandSettings::Get().BlurScale()*CVarBlur.GetValueOnGameThread(),0.f,1.f);
+}
 void AStrandBattle::MoveCamera(float Dt)
 {
 	const bool bAtEyes = bFirstPerson && !InspectingMount() && Phase != EStrandPhase::Menu;
 	FPostProcessSettings& Post = Camera->PostProcessSettings;
-	Post.bOverride_MotionBlurAmount = true;
-	Post.MotionBlurAmount = 0.f;
+	BlurFrame(Dt);
 	Post.bOverride_DepthOfFieldFocalDistance = bAtEyes;
 	Post.DepthOfFieldFocalDistance = 0.f;
 	FVec Want, Look; float Fov = 62.f, Follow = 22.f; const float Jolt = (Fighter ? Fighter->Shake * 0.32f : Shake * 1.4f);
@@ -1366,5 +1420,6 @@ void AStrandBattle::MoveCamera(float Dt)
 	if (bAtEyes) Eye+=Recoil;
 	Camera->SetWorldLocationAndRotation(bAtEyes ? Eye : Eye+Recoil,Dir.Rotation());
 	Camera->SetFieldOfView(Lens.Follow(Fov+10.f,17.f,Dt));
+	ClearFog();
 	const float Red = Fighter ? FMath::Max(Fighter->Hurt, 0.35f - Fighter->Health / Hero().Health) : DragonHurt; Camera->PostProcessSettings.bOverride_SceneColorTint = true; Camera->PostProcessSettings.SceneColorTint = FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.45f, 0.4f), Phase == EStrandPhase::Menu ? 0.f : FMath::Clamp(Red, 0.f, 0.8f));
 }

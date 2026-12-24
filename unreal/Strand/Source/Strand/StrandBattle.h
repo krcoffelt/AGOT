@@ -1,6 +1,7 @@
 // The one actor that runs the battle: steps the simulation, draws both armies, the dragons, the tide and the field, and moves the camera.
 #pragma once
 #include "CoreMinimal.h"
+#include "Core/StrandBlur.h"
 #include "Core/StrandHeroes.h"
 #include "Core/StrandResponse.h"
 #include "Core/StrandDialogue.h"
@@ -14,6 +15,7 @@
 #include "StrandBattle.generated.h"
 
 class UCameraComponent;
+class UExponentialHeightFogComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UStaticMeshComponent;
@@ -90,6 +92,11 @@ private:
 	void AdvanceFlight(float Dt);
 	void DrawDragons(float Dt);
 	void MoveCamera(float Dt);
+	void BlurFrame(float Dt);
+	Strand::FBlur Blur;
+	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> GroundFog;
+	float FogClear=0.f;
+	void ClearFog();
 	bool bFirstPerson = false, bMelee = false, bAwaitControl = false;
 	FString MotionFolder;
 	int32 MotionFrame=0;

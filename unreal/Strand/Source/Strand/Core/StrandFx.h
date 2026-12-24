@@ -31,13 +31,14 @@ struct FGlow { FVec At; float Reach = 0, Power = 0, Tint = 0; };      // a light
 class FFx
 {
 public:
-	static constexpr std::array<int, size_t(ESheet::Count)> Room{1100, 900, 1400, 700};      // the most cards alive on each sheet
+	static constexpr std::array<int, size_t(ESheet::Count)> Room{1600, 900, 1400, 700};      // the most cards alive on each sheet
 	static constexpr int MaxGlows = 8;
 	void Reset();
 	void Event(const FBattle& B, const FBattleEvent& E, const FVec& Eye);
 	void Step(const FBattle& B, const FDragon* const Dragons[2], const FVec& Eye, const FVec& Look, float Dt);
 	void Guard(const FVec& At, const FVec& Facing);      // the player's own guard takes a blow
 
+	float Thick = 1;                                     // how much haze and mist: 0 none, 1 as made, 2 twice as dense
 	float Now = 0;                                       // never goes back, even when a new battle starts
 	std::array<std::vector<FCard>, size_t(ESheet::Count)> New;      // born this step; whoever draws them clears these
 	std::vector<FScorch> Marks;                                     // marks to leave on the ground, likewise
@@ -50,6 +51,7 @@ private:
 	void Wind(const FBattle& B, const FDragon& D, int S, float Dt);
 	void Feet(const FBattle& B, const FVec& Eye, const FVec& Look);
 	void Haze(const FBattle& B, const FVec& Eye, float Dt);
+	void Mist(const FBattle& B, const FVec& Eye, const FVec& Look, float Dt);
 	void Beds(const FBattle& B, const FVec& Eye);
 	void Sparks(const FVec& At, const FVec& Way, int N, float Speed);
 	void Blood(const FVec& At, const FVec& Way, bool bKilled, float Far);
@@ -60,6 +62,6 @@ private:
 	FVec Ball(float R);
 	FRandom Rand{4021};
 	std::vector<FBed> Burning; std::vector<float> WasPhase; std::vector<uint8_t> WasDead;
-	float OwedHaze = 0; std::array<float, 2> Owed{}, OwedSmoke{}, OwedWind{}, Heat{}, WasFlap{}, NextBed{}; std::array<FVec, 2> WasMouth{};
+	float OwedHaze = 0, OwedMist = 0; bool bFirstMist = true; std::array<float, 2> Owed{}, OwedSmoke{}, OwedWind{}, Heat{}, WasFlap{}, NextBed{}; std::array<FVec, 2> WasMouth{};
 };
 }
