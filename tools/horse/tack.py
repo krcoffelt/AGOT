@@ -4,7 +4,8 @@ Adds saddle, bridle, reins, chamfron, crinet, peytral and crupper to SKIN.npz, a
 The texture has four quarters: steel, leather, cloth and scales. +X is the horse's left.
 """
 import sys
-import numpy as np
+import bpy, numpy as np
+import sculpt
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 from rig import *
@@ -104,10 +105,10 @@ def saddle(b):
             for j, a in enumerate(np.linspace(-1, 1, na)): P[i, j] = around(b, z, a * low, gap=gap + lift * (1 - abs(a)))[0]
         for _ in range(2): P[1:-1] = (P[:-2] + 2 * P[1:-1] + P[2:]) / 4      # cloth bridges the hollows of the back
         return P
-    s.plate(sheet(-.46, .20, 1.98, .012, 14, 27), .006, CLOTH, whole=True)
-    s.plate(sheet(-.30, .13, 1.80, .024, 9, 21), .007, LEATHER, .9)
+    s.plate(sheet(-.39, .25, 1.98, .012, 14, 27), .006, CLOTH, whole=True)
+    s.plate(sheet(-.23, .19, 1.80, .024, 9, 21), .007, LEATHER, .9)
     # the war saddle: a deep seat between a tall cantle and a pommel
-    nz, na = 19, 15; Z = np.linspace(-.375, .135, nz); P = np.zeros((nz, na, 3)); f = np.linspace(0, 1, nz)
+    nz, na = 19, 15; Z = np.linspace(-.305, .205, nz); P = np.zeros((nz, na, 3)); f = np.linspace(0, 1, nz)
     h = np.interp(f, [0, .05, .16, .32, .55, .74, .88, .96, 1], [.10, .200, .150, .075, .052, .075, .150, .165, .08]); wide = np.interp(f, [0, .2, .5, .8, 1], [.21, .195, .150, .125, .10])
     for i, z in enumerate(Z):
         top = around(b, z, 0)[0][1]
@@ -115,16 +116,16 @@ def saddle(b):
             x = a * wide[i]; under = b.ray([x, 2.6, z], [0, -1, 0])[0]; y = max(top + h[i] - (.030 + h[i] * .72) * abs(a) ** 2.6, under[1] + .022); P[i, j] = [x, y, z - .035 * (1 - a * a) * (f[i] < .2) * (1 - f[i] * 5) + .03 * (1 - a * a) * (f[i] > .85)]
     s.plate(P, .035, LEATHER, .9)
     for i, r in ((1, .012), (nz - 2, .011)): q = P[i]; k = len(q); s.strap(q + [0, .002, 0], np.repeat([[0, 1., 0]], k, 0), .020, r, STEEL, at=.4)
-    ring = [around(b, .10, a, 1.2, .007) for a in np.linspace(1.70, 2 * np.pi - 1.70, 26)]; s.strap([p for p, _ in ring], [n for _, n in ring], .075, .006, at=.55)
+    ring = [around(b, .19, a, 1.2, .007) for a in np.linspace(1.70, 2 * np.pi - 1.70, 26)]; s.strap([p for p, _ in ring], [n for _, n in ring], .075, .006, at=.55)
     for k in (1, -1):      # leathers and irons hang where the rider's feet will be
-        hip = around(b, -.06, k * 1.12, gap=.034); line = curve([hip[0], [k * .352, 1.24, -.05], [k * .362, 1.10, -.035], [k * .366, .985, -.03]], 9); s.strap(line, np.repeat([[k, .05, 0]], 9, 0), .030, .005, at=.7)
-        c = np.array([k * .366, .905, -.03]); w = s.weights(line[:1])[0]; u = np.linspace(-.12, np.pi + .12, 11); arch = c + np.stack([np.cos(u) * .062, np.sin(u) * .078, 0 * u], -1) + [0, -.028, 0]; s.strap(arch, np.stack([np.cos(u), np.sin(u), 0 * u], -1), .020, .006, STEEL, np.repeat(w[None], 11, 0), .3); s.strap([c + [-.064, -.036, 0], c + [0, -.038, 0], c + [.064, -.036, 0]], [[0, 1, 0]] * 3, .055, .008, STEEL, np.repeat(w[None], 3, 0), .2)
+        hip = around(b, .01, k * 1.12, gap=.034); line = curve([hip[0], [k * .352, 1.24, .02], [k * .362, 1.10, .035], [k * .366, .995, .04]], 9); s.strap(line, np.repeat([[k, .05, 0]], 9, 0), .030, .005, at=.7)
+        c = np.array([k * .366, .915, .04]); w = s.weights(line[:1])[0]; u = np.linspace(-.12, np.pi + .12, 11); arch = c + np.stack([np.cos(u) * .062, np.sin(u) * .078, 0 * u], -1) + [0, -.028, 0]; s.strap(arch, np.stack([np.cos(u), np.sin(u), 0 * u], -1), .020, .006, STEEL, np.repeat(w[None], 11, 0), .3); s.strap([c + [-.064, -.036, 0], c + [0, -.038, 0], c + [.064, -.036, 0]], [[0, 1, 0]] * 3, .055, .008, STEEL, np.repeat(w[None], 3, 0), .2)
     s2 = Piece(b, {'chest': 1., 'withers': 1., 'scapula': .7, 'humerus': .35, 'neck1': .5}); s2.v, s2.n, s2.uv, s2.t, s2.w = s.v, s.n, s.uv, s.t, s.w; s2.count = s.count
     band = [b.inward([0, 1.235 - .065 * np.sin(a) ** 2, .30], [np.cos(a), 0, np.sin(a) * 1.]) for a in np.linspace(-.42, np.pi + .42, 33)]; s2.strap([p + n * .008 for p, n in band], [n for _, n in band], .040, .006, at=.8)
     return s2.done()
 
 
-FACE = unit(np.array([0, -.53, .245]))      # poll to muzzle
+FACE, at_head = sculpt.S, sculpt.head      # poll to muzzle
 
 
 def halter(b, s, c, wide, steps=25, gap=.005, part=LEATHER, tip=FACE, start=0., stop=2 * np.pi, at=.1):
@@ -132,28 +133,29 @@ def halter(b, s, c, wide, steps=25, gap=.005, part=LEATHER, tip=FACE, start=0., 
 
 
 HEAD = {'head': 1., 'jaw': 0., 'neck3': 0.}
-MOUTH = np.array([.050, 1.300, 1.262])
+MOUTH = at_head(.050, .525, .118)
+SIDE = at_head(.100, .115, .070)      # where browband, cheek and throat straps meet
 
 
 def bridle(b):
-    s = Piece(b, HEAD); halter(b, s, np.array([0, 1.42, 1.20]), .026)
-    poll = curve([b.on([.090, 1.63, 1.135])[0], b.on([.075, 1.735, 1.085])[0], b.top(1.07) + [0, 0, 0], b.on([-.075, 1.735, 1.085])[0], b.on([-.090, 1.63, 1.135])[0]], 15); N_ = [b.on(p)[1] for p in poll]; s.strap([b.on(p)[0] + b.on(p)[1] * .006 for p in poll], N_, .024, .004, at=.2)
-    halter(b, s, np.array([0, 1.655, 1.115]), .024, 15, tip=unit(np.array([0, -.75, .66])), start=np.pi - 1.75, stop=np.pi + 1.75, at=.3)
+    s = Piece(b, HEAD); halter(b, s, at_head(0, .43, .10), .026)
+    other = SIDE * [-1, 1, 1]; behind = np.array([.062, 1.985, .905]); poll = curve([b.on(SIDE)[0], b.on(behind)[0], b.on([0, 2.05, .900])[0], b.on(behind * [-1, 1, 1])[0], b.on(other)[0]], 15); N_ = [b.on(p)[1] for p in poll]; s.strap([b.on(p)[0] + b.on(p)[1] * .006 for p in poll], N_, .024, .004, at=.2)
+    halter(b, s, at_head(0, .115, .085), .024, 17, start=np.pi - 1.62, stop=np.pi + 1.62, at=.3)
     for k in (1, -1):
-        bit = b.on(MOUTH * [k, 1, 1]); line = curve([b.on([k * .090, 1.63, 1.135])[0], b.on([k * .088, 1.52, 1.165])[0], b.on([k * .07, 1.42, 1.215])[0], bit[0]], 12); q = [b.on(p) for p in line]; s.strap([p + n * .006 for p, n in q], [n for _, n in q], .020, .004, at=.4)
+        bit = b.on(MOUTH * [k, 1, 1]); line = curve([b.on(SIDE * [k, 1, 1])[0], b.on(at_head(k * .100, .26, .115))[0], b.on(at_head(k * .07, .41, .115))[0], bit[0]], 12); q = [b.on(p) for p in line]; s.strap([p + n * .006 for p, n in q], [n for _, n in q], .020, .004, at=.4)
         o = bit[1]; side = unit(np.cross(o, [0, 1, 0])); s.ring(bit[0] + o * .012, side, np.cross(side, o), .030, .0045)
         for p in (line[0], line[8]): q, n = b.on(p); a = unit(np.cross(n, [0, 1, 0])); s.ring(q + n * .010, a, np.cross(a, n), .010, .004, sides=8)
-        throat = [b.on([k * .095, 1.60, 1.09])[0], b.on([k * .08, 1.48, 1.05])[0], b.on([k * .02, 1.42, 1.04])[0]]; q = [b.on(p) for p in curve(throat, 7)]; s.strap([p + n * .008 for p, n in q], [n for _, n in q], .016, .004, at=.5)
+        throat = [b.on(SIDE * [k, 1, 1])[0], b.on(at_head(k * .095, .13, .17))[0], b.on(at_head(k * .06, .175, .27))[0], b.on(at_head(k * .01, .185, .30))[0]]; q = [b.on(p) for p in curve(throat, 7)]; s.strap([p + n * .008 for p, n in q], [n for _, n in q], .016, .004, at=.5)
     return s.done()
 
 
-HAND = np.array([.055, 1.80, .335])
+HAND = np.array([.055, 1.855, .400])
 
 
 def reins(b):
     s = Piece(b, HEAD)
     for k in (1, -1):
-        a = b.on(MOUTH * [k, 1, 1]); a = a[0] + a[1] * .02 + [0, -.02, -.02]; line = curve([a, [k * .150, 1.36, 1.02], [k * .185, 1.49, .72], [k * .135, 1.68, .47], HAND * [k, 1, 1]], 22); f = np.linspace(0, 1, 22)
+        a = b.on(MOUTH * [k, 1, 1]); a = a[0] + a[1] * .02 + [0, -.02, -.02]; line = curve([a, [k * .145, 1.545, 1.00], [k * .165, 1.660, .75], [k * .115, 1.775, .54], HAND * [k, 1, 1]], 22); f = np.linspace(0, 1, 22)
         W = np.zeros((22, N))
         for n, c in (('head', 0), ('neck3', .30), ('neck2', .52), ('neck1', .74), ('chest', 1.)): W[:, ID[n]] = np.exp(-((f - c) / .13) ** 2)
         W[0] = 0; W[0, ID['head']] = 1; W[-2:] = 0; W[-2:, ID['chest']] = 1; W /= W.sum(1, keepdims=True); s.strap(line, np.stack([np.full(22, k), 0 * f, 0 * f], -1), .018, .004, w=W, at=.6)
@@ -162,7 +164,7 @@ def reins(b):
 
 def chamfron(b):
     """Scales over the face, round grates over the eyes and a comb of spikes, as in the pictures."""
-    s = Piece(b, HEAD); eyes = np.array([[.0804, 1.61, 1.182], [-.0802, 1.61, 1.182]]); x = np.array([1., 0, 0]); y = np.cross(FACE, x); y = y if y[2] > 0 else -y; top, low = np.array([0, 1.735, 1.075]), np.array([0, 1.375, 1.215])
+    s = Piece(b, HEAD); eyes = np.array([sculpt.EYE, sculpt.EYE * [-1, 1, 1]]); x = np.array([1., 0, 0]); y = np.cross(FACE, x); y = y if y[2] > 0 else -y; top, low = at_head(0, .045, .085), at_head(0, .455, .085)
     def face(u, v):
         c = top + (low - top) * v; a = (u - .5) * 2 * np.interp(v, [0, .35, .7, 1], [1.45, 1.75, 1.55, 1.25]); p, n = b.inward(c, np.sin(a) * x + np.cos(a) * y, .25); p2, n2 = p, unit(n * .4 + .6 * (np.sin(a) * x + np.cos(a) * y)); return p2 + n2 * (.014 + .006 * np.cos(a) ** 2), n2
     P = np.array([[face(u, v)[0] for u in np.linspace(0, 1, 17)] for v in np.linspace(0, 1, 14)]); s.plate(P, .005, LEATHER, .9)
@@ -171,7 +173,7 @@ def chamfron(b):
     rim = [face(u, 1.) for u in np.linspace(0, 1, 15)]; s.strap([p + n * .004 for p, n in rim], [n for _, n in rim], .020, .007, STEEL, at=.3)
     for k in (0, 1): rim = [face(k, v) for v in np.linspace(0, 1, 13)]; s.strap([p + n * .003 for p, n in rim], [n for _, n in rim], .016, .007, STEEL, at=.35)
     for e in eyes:
-        o = unit(np.array([np.sign(e[0]) * .86, .10, .50])); a = unit(np.cross([0, 1., 0], o)); c = np.cross(o, a); at = e + o * .046
+        o = unit(np.array([np.sign(e[0]) * .88, .14, .44])); a = unit(np.cross([0, 1., 0], o)); c = np.cross(o, a); at = e + o * .046
         for r, h, t in ((.050, -.012, .007), (.034, .008, .0035), (.017, .017, .003)): s.ring(at + o * h, a, c, r, t, sides=18)
         for q in np.arange(8) * np.pi / 4: d = np.cos(q) * a + np.sin(q) * c; s.strap([at + d * .050 - o * .012, at + d * .034 + o * .008, at + d * .016 + o * .017, at + d * .002 + o * .019], [o] * 4, .006, .004, STEEL)
     for i, v in enumerate(np.linspace(.02, .30, 5)):      # the comb
@@ -185,7 +187,7 @@ NECK = {'neck1': 1., 'neck2': 1., 'neck3': 1., 'withers': 1., 'head': .3}
 
 def crinet(b):
     """Steel lames down the crest, each lapping the next."""
-    s = Piece(b, NECK); count = 9; line = np.array([b.top(z) for z in np.linspace(.44, 1.045, count + 1)])
+    s = Piece(b, NECK); count = 9; line = np.array([b.top(z) for z in np.linspace(.40, .885, count + 1)])
     for i in range(count):
         a, c = line[i], line[i + 1]; along = unit(c - a); up = unit(np.cross(along, [1., 0, 0])); up = up if up[1] > 0 else -up; reach = np.interp(i / count, [0, .5, 1], [1.95, 1.75, 1.45]); G = np.zeros((4, 15, 3))
         for r, f in enumerate((-.14, .25, .70, 1.10)):
@@ -211,7 +213,7 @@ def skirt(b, y0, y1, a0, a1, centre, flare, point=0.):
 
 
 def peytral(b):
-    s = Piece(b, CHEST); f = skirt(b, 1.36, 1.02, -.50, np.pi + .50, .30, .075, .10)
+    s = Piece(b, CHEST); f = skirt(b, 1.40, 1.02, -.50, np.pi + .50, .30, .075, .10)
     P = np.array([[f(u, v)[0] for u in np.linspace(0, 1, 41)] for v in np.linspace(0, 1, 11)]); s.plate(P, .006, LEATHER, .55)
     s.scales(f, 9, .062, .072, inside=lambda u, v: .02 < u < .98)
     for v, wide in ((0., .034), (1., .040)): e = [f(u, v) for u in np.linspace(0, 1, 41)]; s.strap([p + n * .003 for p, n in e], [n for _, n in e], wide, .010, STEEL, at=.3)
@@ -224,13 +226,13 @@ RUMP = {'pelvis': 1., 'loin': .6, 'femur': .45}
 
 def crupper(b):
     """Three broad boiled-leather lames with steel edges over the hindquarters."""
-    s = Piece(b, RUMP); Z = [-.40, -.60, -.79, -.965]
+    s = Piece(b, RUMP); Z = [-.335, -.50, -.65, -.80]
     for i in range(3):
         G = np.zeros((6, 31, 3))
         for r, f in enumerate(np.linspace(-.12 if i else 0, 1, 6)):
             z = Z[i] + (Z[i + 1] - Z[i]) * f; c = 1.30
             for j, q in enumerate(np.linspace(-1, 1, 31)):
-                a = q * (1.98 - .10 * i * (1 - abs(q))); p, n = b.inward([0, c, max(z, -.90)], [np.sin(a), np.cos(a), -.75 * max(0, (-.80 - z)) / .17]); G[r, j] = p + unit(n + [0, 0, 0]) * (.018 + .008 * (2 - i) + .035 * max(0, abs(q) - .6))
+                a = q * (1.98 - .10 * i * (1 - abs(q))); p, n = b.inward([0, c, max(z, -.82)], [np.sin(a), np.cos(a), -.75 * max(0, (-.74 - z)) / .12]); G[r, j] = p + unit(n + [0, 0, 0]) * (.018 + .008 * (2 - i) + .035 * max(0, abs(q) - .6))
         for _ in range(2): G[:, 1:-1] = (G[:, :-2] + 2 * G[:, 1:-1] + G[:, 2:]) / 4
         s.plate(G, .006, LEATHER, .6)
         for e, wide in ((G[-1], .024), (G[:, 0], .024), (G[:, -1], .024)): s.strap(e, e - [0, 1.25, float(np.mean(e[:, 2])) + .1], wide, .007, STEEL, at=.3)
@@ -241,7 +243,7 @@ def crupper(b):
 def paint(folder, size=2048):
     import cv2
     r = np.random.default_rng(7); H = size // 2; Y, X = np.mgrid[0:H, 0:H].astype(np.float32) / H
-    def fog(s, n=H): a = cv2.GaussianBlur(r.random((n, n)).astype(np.float32), (0, 0), s, borderType=cv2.BORDER_WRAP); return (a - a.mean()) / a.std()
+    def fog(s, n=H): k = np.fft.fftfreq(n); a = np.fft.ifft2(np.fft.fft2(r.normal(size=(n, n))) * np.exp(-2 * (np.pi * s) ** 2 * (k[:, None] ** 2 + k[None] ** 2))).real.astype(np.float32); return (a - a.mean()) / a.std()
     big, mid, small, grit = fog(60), fog(14), fog(3), fog(.9)
     def lines(n, bright, long):
         a = np.zeros((H, H), np.float32)

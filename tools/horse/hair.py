@@ -54,7 +54,7 @@ def mane(skin, keep, seed=4):
         c.add(line, out, r.uniform(.034, .066) * fat, r.integers(COLUMNS), r.normal(0, .35))
     m = int(34 * max(keep, .3)); fat = max(1, .8 * fat)
     for i in range(m):      # the forelock falls between the ears, down the forehead
-        a = r.uniform(-1, 1); p = skin.top(.925 + .055 * r.random()) + [a * .026, -.004, 0]; line, out = fall(skin, p, [a * .55 + r.normal(0, .1), .16, 1.], r.uniform(.20, .36), steps, .005 + .016 * r.random(), .42, r, .08); c.add(line, out, r.uniform(.030, .05) * fat, r.integers(COLUMNS), r.normal(0, .3))
+        a = r.uniform(-1, 1); p = skin.top(.925 + .055 * r.random()) + [a * .026, -.004, 0]; line, out = fall(skin, p, [a * .30 + r.normal(0, .08), .16, 1.], r.uniform(.20, .36), steps, .005 + .016 * r.random(), .42, r, .08); c.add(line, out, r.uniform(.030, .05) * fat, r.integers(COLUMNS), r.normal(0, .3))
     return c.done()
 
 
@@ -92,7 +92,7 @@ def paint(path, size=1024, over=3):
         locks = r.uniform(.22, .78, 2 + c % 3); T = np.zeros((S, col), np.float32); A = np.zeros((S, col), np.uint8)
         for i in range(230 - 14 * c):
             a = r.uniform(.07, .93); b = locks[r.integers(len(locks))] + r.normal(0, .07 + .012 * c); pull = r.uniform(.6, 1.) * y ** 1.4; x = a * (1 - pull) + b * pull + .012 * np.sin(y * r.uniform(5, 16) + r.uniform(0, 6)); x = np.clip(x, .03, .97); end = 1 - .62 * r.random() ** 2.3 if i > 25 else 1.
-            q = np.stack([x * col, y * end * S], -1); g = float(np.clip(r.normal(.62, .20), .18, 1.)); wide = int(r.integers(2, 6))
+            q = np.stack([x * col, y * end * S], -1); g = float(np.clip(r.normal(.80, .13), .42, 1.)); wide = int(r.integers(2, 6))
             for m in range(39):
                 k = max(1, round(wide * (1 - .65 * m / 39))); p0, p1 = tuple(map(int, q[m])), tuple(map(int, q[m + 1])); cv2.line(T, p0, p1, g * (.78 + .22 * min(1, m / 9)), k, cv2.LINE_AA); cv2.line(A, p0, p1, 255, k, cv2.LINE_AA)
         tone[:, c * col:(c + 1) * col] = T; alpha[:, c * col:(c + 1) * col] = A

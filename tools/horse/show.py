@@ -31,7 +31,7 @@ class Stage:
     def hair(s):
         if m := bpy.data.materials.get('hair'): return m
         m = s.textured('hair', 'T_HorseHair.png', None, None, True); t = m.node_tree; b = t.nodes['Principled BSDF']; i = next(n for n in t.nodes if n.type == 'TEX_IMAGE'); mix = t.nodes.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'; mix.inputs[0].default_value = 1
-        mix.inputs[7].default_value = (*dict(Grey=(.50, .49, .47), Chestnut=(.34, .15, .06)).get(os.environ.get('COAT', 'Bay'), (.022, .017, .015)), 1); t.links.new(i.outputs[0], mix.inputs[6]); t.links.new(mix.outputs[2], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .38; return m
+        mix.inputs[7].default_value = (*dict(Grey=(.30, .29, .28), White=(.62, .58, .51), Chestnut=(.34, .15, .06)).get(os.environ.get('COAT', 'Bay'), (.022, .017, .015)), 1); t.links.new(i.outputs[0], mix.inputs[6]); t.links.new(mix.outputs[2], b.inputs['Base Color']); b.inputs['Roughness'].default_value = .52; b.inputs['Specular IOR Level'].default_value = .25; return m
 
     def textured(s, n, col, nor=None, orm=None, alpha=False, rough=.48):
         m = bpy.data.materials.new(n); m.use_nodes = True; t = m.node_tree; b = t.nodes['Principled BSDF']; b.inputs['Roughness'].default_value = rough; i = s.image(m, col); t.links.new(i.outputs[0], b.inputs['Base Color'])
@@ -53,7 +53,7 @@ class Stage:
         s.cam.location = G @ np.array(frm, float); s.cam.data.lens = lens; s.cam.rotation_euler = (Vector(G @ np.array(at, float)) - s.cam.location).to_track_quat('-Z', 'Y').to_euler(); s.S.render.filepath = f; bpy.ops.render.render(write_still=True)
 
 
-VIEWS = {'side': ((8.4, 1.5, .1), (0, 1.08, .12), 62), 'q': ((4.7, 1.8, 5.6), (0, 1.12, .15), 60), 'front': ((0, 1.6, 8.6), (0, 1.1, 0), 62), 'back': ((-4.0, 1.9, -5.9), (0, 1.08, 0), 58), 'close': ((1.9, 1.95, 2.7), (.02, 1.78, 1.05), 72), 'head': ((2.3, 1.85, 1.75), (0, 1.77, 1.08), 72), 'eye': ((.85, 1.9, 1.62), (.05, 1.80, 1.08), 72), 'legs': ((3.0, .55, 1.6), (0, .42, .30), 50), 'right': ((-4.7, 1.8, 5.0), (0, 1.12, .1), 60)}
+VIEWS = {'film': ((5.0, 1.55, 5.6), (-.05, 1.02, .12), 50), 'pass': ((8.4, 1.4, 1.2), (0, 1.02, .12), 58), 'side': ((8.4, 1.5, .1), (0, 1.08, .12), 62), 'q': ((4.7, 1.8, 5.6), (0, 1.12, .15), 60), 'front': ((0, 1.6, 8.6), (0, 1.1, 0), 62), 'back': ((-4.0, 1.9, -5.9), (0, 1.08, 0), 58), 'close': ((1.9, 1.95, 2.7), (.02, 1.78, 1.05), 72), 'head': ((2.3, 1.85, 1.75), (0, 1.77, 1.08), 72), 'eye': ((.85, 1.9, 1.62), (.05, 1.80, 1.08), 72), 'legs': ((3.0, .55, 1.6), (0, .42, .30), 50), 'right': ((-4.7, 1.8, 5.0), (0, 1.12, .1), 60)}
 if __name__ == '__main__':
     from PIL import Image
     import moves

@@ -38,7 +38,7 @@ def spread(a, hit): at = nd.distance_transform_edt(~hit, return_distances=False,
 
 def relief(p):      # the sculpture's own normal, with veins and folds, at each point
     for _ in range(2):
-        e = .0008; g = np.stack([(sculpt.field(*(p + d).T, True) - sculpt.field(*(p - d).T, True)) / (2 * e) for d in np.eye(3) * e], 1); f = sculpt.field(*p.T, True); p = p - np.clip(f, -.004, .004)[:, None] * g / np.maximum((g ** 2).sum(1, keepdims=True), .3)
+        e = .0024; g = np.stack([(sculpt.field(*(p + d).T, True) - sculpt.field(*(p - d).T, True)) / (2 * e) for d in np.eye(3) * e], 1); f = sculpt.field(*p.T, True); p = p - np.clip(f, -.004, .004)[:, None] * g / np.maximum((g ** 2).sum(1, keepdims=True), .3)
     return np.c_[unit(g), f]
 
 
@@ -88,8 +88,8 @@ def main(skin, out, names):
     if os.path.exists(keep) and os.path.getmtime(keep) > max(os.path.getmtime(skin), os.path.getmtime(sculpt.__file__)): R = np.load(keep)
     else:
      with ProcessPoolExecutor(4, mp_context=get_context('spawn')) as pool: R = np.concatenate(list(pool.map(relief, parts))); np.save(keep, R)
-    base = unit(q[:, 3:6]); good = (np.abs(R[:, 3]) < .003) & ((R[:, :3] * base).sum(1) > .35); m = np.where(good[:, None], R[:, :3], base); tu = q[:, 6:9]; tu = unit(tu - base * (tu * base).sum(1, keepdims=True)); tv = np.cross(base, tu); tv *= np.sign((tv * q[:, 9:12]).sum(1, keepdims=True)); T = np.stack([(m * tu).sum(1), (m * tv).sum(1), (m * base).sum(1)], -1)
-    full = lambda a: cv2.resize(a, (half, SIZE), interpolation=cv2.INTER_LINEAR); keep = np.zeros((*hit.shape, 3), np.float32); keep[hit] = T; N3 = full(spread(keep, hit)); S = spread(A, hit); P = full(S[..., :3]); AO = full(S[..., 12]); on = full(hit.astype(np.float32)) > .5
+    base = unit(q[:, 3:6]); good = (np.abs(R[:, 3]) < .003) & ((R[:, :3] * base).sum(1) > .35) & (q[:, 1] > .10) & ~((np.abs(q[:, 1] - .97) < .06) & (np.abs(q[:, 2] - .32) < .05)); m = np.where(good[:, None], R[:, :3], base); tu = q[:, 6:9]; tu = unit(tu - base * (tu * base).sum(1, keepdims=True)); tv = np.cross(base, tu); tv *= np.sign((tv * q[:, 9:12]).sum(1, keepdims=True)); T = np.stack([(m * tu).sum(1), (m * tv).sum(1), (m * base).sum(1)], -1)
+    full = lambda a: cv2.resize(a, (half, SIZE), interpolation=cv2.INTER_LINEAR); keep = np.zeros((*hit.shape, 3), np.float32); keep[hit] = T; N3 = full(cv2.GaussianBlur(spread(keep, hit), (0, 0), .9)); S = spread(A, hit); P = full(S[..., :3]); AO = full(S[..., 12]); on = full(hit.astype(np.float32)) > .5
     lie = lay(S[..., :3]); U, V = S[..., 6:9], S[..., 9:12]; fu, fv = (lie * U).sum(-1) / np.maximum((U * U).sum(-1), 1e-9), (lie * V).sum(-1) / np.maximum((V * V).sum(-1), 1e-9); flow = np.stack([fu, -fv], -1).astype(np.float32); flow = full(flow / np.maximum(np.linalg.norm(flow, axis=-1, keepdims=True), 1e-9)); flow = np.dstack([blur(flow[..., 0], 3), blur(flow[..., 1], 3)]); flow /= np.maximum(np.linalg.norm(flow, axis=-1, keepdims=True), .05)
     hair = strands(flow, 11, 1, .55); lock = strands(flow, 22, 2, 2.2); hair = np.clip(hair, -2.5, 2.5); lock = np.clip(lock, -2.5, 2.5)
     x, y, z = P[..., 0], P[..., 1], P[..., 2]; up = full(S[..., 4]); side = full(S[..., 3]); s, t = (P - sculpt.POLL) @ sculpt.S, (P - sculpt.POLL) @ sculpt.T; n1, n2, n3 = noise(P, .16, 1), noise(P, .045, 2), noise(P, .012, 3); wob = (n1 - .5) * .10 + (n2 - .5) * .05 + lock * .006; front = z > 0

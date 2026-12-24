@@ -161,7 +161,7 @@ def dump(o, out, key, W=None):
         for i, x in enumerate(m.vertices):
             for g in x.groups:
                 if names[g.group] >= 0: W[i, names[g.group]] = g.weight
-    n = gradient(v); n[:, 0] = np.where(np.abs(v[:, 0]) < 1e-5, 0, n[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True); flat = np.empty(len(v) * 3, np.float32); m.vertices.foreach_get('normal', flat); flat = flat.reshape(-1, 3) @ B; odd = ((n * flat).sum(1) < .3) | (np.abs(sculpt.field(*v.T)) > .0015); n[odd] = flat[odd]
+    n = gradient(v); low = v[:, 1] < .13; n[low] = np.mean([gradient(v[low], e) for e in (.004, .008)], 0); n[:, 0] = np.where(np.abs(v[:, 0]) < 1e-5, 0, n[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True); flat = np.empty(len(v) * 3, np.float32); m.vertices.foreach_get('normal', flat); flat = flat.reshape(-1, 3) @ B; odd = ((n * flat).sum(1) < .3) | (np.abs(sculpt.field(*v.T)) > .0015); n[odd] = flat[odd]
     keyed = np.c_[vi, np.round(uv * 16384)]; _, first, inv = np.unique(keyed, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); tri = np.array([t.loops for t in m.loop_triangles])
     out[key + '_v'], out[key + '_n'], out[key + '_uv'], out[key + '_t'], out[key + '_w'] = v[vi[first]], n[vi[first]], uv[first], inv[tri].astype(np.uint32), W[vi[first]]; print(key, len(first), 'vertices', len(tri), 'triangles', 'unweighted', int((out[key + '_w'].sum(1) < 1e-4).sum()))
 
