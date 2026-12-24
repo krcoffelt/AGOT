@@ -21,7 +21,7 @@ struct FStrandLoadedMove { UAnimSequence* Clip = nullptr; float From = 0, To = 1
 struct FStrandLoadedLook
 {
 	FStrandLook Def; UClass* Blueprint = nullptr; USkeletalMesh* Body = nullptr; TArray<USkeletalMesh*> Parts; TArray<TPair<UStaticMesh*, FStrandHeld>> Held;
-	FStrandLoadedMove Idle, Walk, Run, Block, Dodge, Ride, Fly, Glide, Dive, Breathe, Finish, Ready, Back, StrafeL, StrafeR; TArray<FStrandLoadedMove> Attacks, Deaths, Hits, Parries, Downs, Rises; float WalkStride = 1.5f, RunStride = 3.2f, BackStride = 1.5f, SideStride = 1.5f; FName Waist, Chest, Head;
+	FStrandLoadedMove Idle, Walk, Run, Block, Dodge, Ride, Fly, Glide, Dive, Breathe, Finish, Ready, Back, StrafeL, StrafeR; TArray<FStrandLoadedMove> Attacks, Deaths, Hits, Parries, Downs, Rises; float WalkStride = 1.5f, RunStride = 3.2f; FName Waist, Chest, Head;
 };
 struct FStrandBody
 {

@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.9",
 	"Category": "Games",
-	"Description": "The Battle of Gullmarch Strand",
+	"Description": "Game of Thrones - The First Battle of Tumbleton",
 	"Modules": [ { "Name": "Strand", "Type": "Runtime", "LoadingPhase": "Default" } ],
 	"Plugins": [
 		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },

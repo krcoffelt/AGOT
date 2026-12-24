@@ -1,60 +1,50 @@
-// Everything the player sees around the fight: menus, settings, the battle display, orders, pause and result. Drawn on the canvas with StrandPen.
-// The words are in Content/StrandData/screens/words.csv and the emblems in tools/screens/make_signs.py.
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
-#include "InputCoreTypes.h"
-#include "StrandPen.h"
 #include "StrandScreens.generated.h"
 
 class AStrandBattle;
-class UTexture2D;
-struct FStrandOptions;
-enum class EStrandPhase : uint8;
 
-enum class EStrandPage : uint8 { Main, Sides, Fighter };
-
+// The menu, the battle display and the pause and result screens, drawn directly on the game canvas.
 UCLASS()
 class AStrandHUD : public AHUD
 {
 	GENERATED_BODY()
 public:
-	virtual void BeginPlay() override;
 	virtual void DrawHUD() override;
-
 private:
-	// one place that can be chosen with the mouse, the arrow keys or a gamepad
-	struct FSpot { float X, Y, W, H; bool bRow; };
-	struct FHit { bool bOn = false, bGo = false; int32 Step = 0; };
-	FHit Spot(float X, float Y, float Wide, float High, bool bRow = false);      // a row takes left and right for itself
-	void ReadKeys(AStrandBattle& B);
-	void Steer();
-	void Go(EStrandPage To);
-	void OpenSettings(int32 InTab);
-	void CloseSettings();
-	void Fresh();                                      // a new screen: nothing pressed before counts
-	bool Pressed(std::initializer_list<FKey> Keys) const;
-
-	void Main(AStrandBattle& B); void Sides(AStrandBattle& B); void Fighter(AStrandBattle& B); void Settings(AStrandBattle& B); void ControlList();
-	void Look(AStrandBattle& B);                       // points the menu's camera at whoever is being chosen
-	void Display(AStrandBattle& B); void Top(AStrandBattle& B); void Me(AStrandBattle& B); void Centre(AStrandBattle& B); void Orders(AStrandBattle& B); void Map(AStrandBattle& B, float X, float Y, float Wide, float High); void Ask(AStrandBattle& B); void Fallen(AStrandBattle& B);
-	void Paused(AStrandBattle& B); void Result(AStrandBattle& B, bool bWon, int32 Winner); void Count(AStrandBattle& B);
-	bool Tour(AStrandBattle& B);                       // "-StrandScreens" with "-StrandDemo": shows and photographs every screen in turn. True if it drew one itself
-
-	bool Button(const FString& S, float X, float Y, float Wide, bool bMain = true);
-	bool Item(const FString& S, float X, float Y);
-	bool BackKey(const FString& S);
-	void Emblem(int32 Side, float X, float Y, float Size);
-	void Flame(float X, float Y, float Size);
-	void Pennant(int32 Of, float X, float Y, float Size);
-	void Bar(float X, float Y, float Wide, float High, float Fill, const FLinearColor& Colour, bool bFromRight = false);
-	void Row(const TCHAR* Name, const FHit& Hit, float Y);
-	int32 Cycle(const TCHAR* Name, const FString& Value, float& Y);
-	bool Slider(const TCHAR* Name, float& Value, float Least, float Most, float Step, const FString& Shown, float& Y);
-	bool Spotted(const FVector& World, FVector2D& Out) const;
-
-	UPROPERTY() TObjectPtr<UTexture2D> Sheet;
-	FStrandPen Pen; FLinearColor Colours[2]; EStrandPage Page = EStrandPage::Main; int32 Side = 0, Pick = 0, Tab = 0, Focus = 0; bool bSettings = false, bChanged = false, bTour = false, bOrders = false;
-	TArray<FSpot> Spots, Last; FVector2D Mouse = FVector2D(-1, -1), WasMouse = FVector2D(-1, -1); bool bMoved = false, bClicked = false, bHeld = false, bConfirm = false, bBack = false, bSteered = false, bShot = false; int32 StepX = 0, StepY = 0;
-	EStrandPhase WasPhase = EStrandPhase(0); float Age = 0, TourAge = 0, Black = 0, Rate = 0, BlockAge = 9, TurnedAge = 9, OrdersIn = 0, Clock = 0; int32 Blocks = 0, Turned = 0, Seen = -1, SeenPage = -1, TourStep = -1, Standing[2] = {}, Fell[2] = {}, Fled[2] = {};
+	friend class FStrandSettings;
+	void LoadArt();
+	UPROPERTY(Transient) TObjectPtr<class UTexture2D> Portraits[2];
+	TSharedPtr<const struct FCompositeFont> DisplayFace;
+	bool bArtLoaded=false;
+	int32 LastPick=-1;
+	double SelectedAt=0;
+	void Portrait(int Index,float X,float Y,float W,float H,float Alpha=1.f,bool bFeather=false);
+	void Gradient(float X,float Y,float W,float H,FLinearColor Start,FLinearColor End,bool bVertical=false);
+	void Frame(float X,float Y,float W,float H,FLinearColor Tint,bool bAccented=false);
+	void Rule(float X,float Y,float W);
+	bool Over(float X,float Y,float W,float H) const;
+	bool Prompt(const FString& Key,const FString& Action,float X,float Y,float W);
+	void Entry(const AStrandBattle& B);
+	void Results(AStrandBattle& B,int Winner);
+	void Diamond(float X,float Y,float Radius,const FLinearColor& Colour,float Thickness=1.6f);
+	void Insignia(int RoleIndex,float X,float Y,const FLinearColor& Tint);
+	void TacticalMap(const AStrandBattle& B);
+	void CaptureInterface(AStrandBattle& B);
+	int32 InterfaceFrame=0;
+	bool bChoosing=false, bUsingPad=false;
+	int32 PauseFocus=0;
+	void Menu(AStrandBattle& B);
+	void Display(AStrandBattle& B);
+	void PauseMenu(AStrandBattle& B);
+	void Chronicle();
+	void Subtitle(const AStrandBattle& B, float Y);
+	void PauseAction(AStrandBattle& B,int Index);
+	int32 StoryPage = -1;
+	bool Button(const FString& Text, float X, float Y, float W, float H, const FLinearColor& Fill, const FLinearColor& Ink, float Size);
+	void Text(const FString& S, float X, float Y, const FLinearColor& Colour, float Size, float Align = 0.f);
+	void Wrapped(const FString& S, float X, float Y, float W, const FLinearColor& Colour, float Size);
+	void Bar(float X, float Y, float W, float H, float Fill, const FLinearColor& Colour, bool bFromRight = false);
+	int32 Side = 0, Pick = 0; float U = 1; bool bClicked = false; FVector2D Mouse = FVector2D(-1, -1);
 };

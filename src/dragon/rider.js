@@ -1,5 +1,7 @@
 // Targaryen rider: a seated figure with layered clothing, a modelled face, flowing hair and cloak.
 import * as THREE from 'three';
+import { stroke } from './flightMotion.js';
+import { knightRig, weightKnight, solveLimb } from './knight.js';
 import { G, patchAtmosphere } from '../core/glsl.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -33,15 +35,15 @@ function mat(color, rough = 0.8, metal = 0.0, key = 'rider') {
 // cloth / hair that streams in the wind (vertex attribute `flow`: 0 at the root → 1 at the tip)
 function flowMaterial(color, rough, amp, freq, key) {
   const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: 0, side: THREE.DoubleSide });
+  m.userData.flow = { value: new THREE.Vector4(amp, freq, 0, 0) };
   return patchAtmosphere(m, (shader) => {
-    shader.uniforms.uTime = G.uTime; shader.uniforms.uFlow = { value: new THREE.Vector3(amp, freq, 1) };
-    m.userData.flow = shader.uniforms.uFlow;
+    shader.uniforms.uFlow = m.userData.flow;
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime; uniform vec3 uFlow;\nattribute float flow;')
+      .replace('#include <common>', '#include <common>\nuniform vec4 uFlow;\nattribute float flow;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         {
           float f = flow * flow;
-          float ph = uTime * (4.0 + 7.0 * uFlow.z) - position.z * uFlow.y * 6.0 + position.x * 3.0 + position.y * 2.0;
+          float ph = uFlow.w + position.z * uFlow.y * 6.0 + position.x * 3.0 + position.y * 2.0;
           transformed.y += (sin(ph) * 0.6 + sin(ph * 1.7 + 1.3) * 0.4) * uFlow.x * f * (0.3 + 0.7 * uFlow.z) + f * 0.32 * uFlow.z;
           transformed.x += sin(ph * 0.8 + 2.0) * uFlow.x * 0.55 * f;
           transformed.z -= f * 0.22 * uFlow.z;
@@ -91,7 +93,7 @@ function mergeFlow(list) {
 }
 
 // The knight: the user's own scan, seated in Blender (tools/blender/rider_knight_web.py, from the Unreal prototype's pose).
-// One rigid figure with his own saddle, origin at the seat, facing +Z. Vertex colour R marks the cloak (how freely it
+// The saddle is the origin, facing +Z. Vertex colour R marks the cloak (how freely it
 // trails), so the shader can stream it in the wind.
 let KNIGHT = null;
 export async function loadKnight() {
@@ -103,6 +105,7 @@ export async function loadKnight() {
     gltf.scene.traverse((o) => {
       if (!o.isMesh) return;
       const geo = o.geometry.clone(); geo.applyMatrix4(o.matrixWorld);
+      weightKnight(geo, o.material.name === 'Saddle');
       const c = geo.getAttribute('color'); if (c) { geo.setAttribute('aTrail', c); geo.deleteAttribute('color'); }
       const m = o.material.clone(); m.vertexColors = false; m.side = THREE.DoubleSide;
       if (c) m.onBeforeCompile = (sh) => {
@@ -121,13 +124,17 @@ export async function loadKnight() {
   return !!KNIGHT;
 }
 function buildKnight() {
-  const group = new THREE.Group(), body = new THREE.Group(); group.add(body);
-  for (const p of KNIGHT.parts) { const m = new THREE.Mesh(p.geo, p.mat); m.castShadow = true; m.receiveShadow = true; body.add(m); }
+  const group = new THREE.Group(), rig = knightRig();
+  group.add(rig.seat);
+  for (const p of KNIGHT.parts) {
+    const m = new THREE.SkinnedMesh(p.geo, p.mat);
+    m.bind(rig.skeleton, new THREE.Matrix4());
+    m.castShadow = true; m.receiveShadow = true; group.add(m);
+  }
   return {
-    group, body, head: body,
+    group, body: rig.body, head: rig.head,
     setWind(speed01) { KNIGHT.flow.value = speed01; },
-    // a rigid figure, so the whole of him leans: forward into the wind, against the bank, back when the dragon rears
-    pose(bank, speed01, lookYaw, lookPitch, upright = 0) { body.rotation.set(0.1 * speed01 - upright * 0.22, lookYaw * 0.12, -bank * 0.22); },
+    pose: rig.pose,
   };
 }
 
@@ -178,15 +185,26 @@ export function buildRider(def, saddleRadius = 1.0) {
   }
 
   // ---- arms reach forward to the saddle horn
+  const arms = [], legs = [];
+  function hinge(parent, pivot, origin = V(0,0,0)) {
+    const joint = new THREE.Group();
+    joint.position.copy(pivot).sub(origin);
+    parent.add(joint);
+    return joint;
+  }
+  function local(geo, pivot) { return geo.translate(-pivot.x,-pivot.y,-pivot.z); }
   for (const sx of [1, -1]) {
     const s = V(sx * (sh - 0.012), 0.585, 0), e = V(sx * (sh + 0.055), 0.36, 0.15), h = V(sx * 0.085, 0.2, 0.37);
-    add(body, merge([limb(s, e, 0.05, 0.043), ball(s, 0.054), ball(e, 0.045), limb(e, lerp3(e, h, 0.55), 0.043, 0.036)]), outfit);
-    add(body, merge([limb(lerp3(e, h, 0.5), h, 0.041, 0.034), limb(lerp3(e, h, 0.5), lerp3(e, h, 0.56), 0.046, 0.046, 10)]), armor ? steel : leather);   // bracer / glove cuff
+    const upper=hinge(body,s), elbow=hinge(upper,e,s), wrist=hinge(elbow,h,e);
+    arms.push({sx,upper,elbow,wrist});
+    add(upper,local(merge([limb(s,e,.05,.043),ball(s,.054),ball(e,.045)]),s),outfit);
+    add(elbow,local(limb(e,lerp3(e,h,.55),.043,.036),e),outfit);
+    add(elbow,local(merge([limb(lerp3(e,h,.5),h,.041,.034),limb(lerp3(e,h,.5),lerp3(e,h,.56),.046,.046,10)]),e),armor ? steel : leather);
     // hand: palm, fingers curled round the horn, thumb
     const hand = [ball(h, 0.036, 0.95, 0.8, 1.2)];
     for (let f = 0; f < 4; f++) hand.push(limb(V(h.x - sx * 0.022 + sx * f * 0.014, h.y - 0.005, h.z + 0.03), V(h.x - sx * 0.03 + sx * f * 0.014 - sx * 0.02, h.y - 0.035, h.z + 0.045), 0.0085, 0.007, 5));
     hand.push(limb(V(h.x - sx * 0.03, h.y + 0.01, h.z + 0.01), V(h.x - sx * 0.05, h.y + 0.005, h.z + 0.04), 0.0095, 0.008, 5));
-    add(body, merge(hand), armor ? dark : skin);
+    add(wrist,local(merge(hand),h),armor ? dark : skin);
   }
 
   // ---- head (own group so it can turn toward where the rider is looking)
@@ -261,10 +279,13 @@ export function buildRider(def, saddleRadius = 1.0) {
   for (const sx of [1, -1]) {
     const hp = V(sx * 0.085, 0.1, 0), kx = Math.min(R * 0.72, 0.5), fx = Math.min(R * 0.95, 0.8);
     const k = V(sx * kx, surf(kx) + 0.105, 0.25), f = V(sx * fx, surf(fx * 0.98) - 0.19, 0.03);
-    add(group, merge([limb(hp, k, 0.086, 0.064), ball(hp, 0.09), ball(k, 0.066)]), outfit);
+    const hip=hinge(group,hp), knee=hinge(hip,k,hp), ankle=hinge(knee,f,k);
+    legs.push({sx,hip,knee,ankle,f,k});
+    add(hip,local(merge([limb(hp,k,.086,.064),ball(hp,.09),ball(k,.066)]),hp),outfit);
     const boot = [limb(lerp3(k, f, 0.12), f, 0.062, 0.05), limb(lerp3(k, f, 0.1), lerp3(k, f, 0.2), 0.07, 0.068, 10), ball(V(f.x, f.y - 0.02, f.z + 0.055), 0.055, 0.85, 0.7, 1.9), ball(V(f.x, f.y - 0.035, f.z - 0.03), 0.045, 0.8, 0.6, 0.9)];
-    add(group, merge(boot), leather);
-    if (armor) add(group, merge([ball(V(k.x, k.y + 0.01, k.z + 0.03), 0.06, 1, 1.1, 0.8, 10, 8), limb(lerp3(k, f, 0.25), lerp3(k, f, 0.75), 0.066, 0.058, 8)]), steel);
+    add(knee,local(merge(boot.slice(0,2)),k),leather);
+    add(ankle,local(merge(boot.slice(2)),f),leather);
+    if (armor) add(knee,local(merge([ball(V(k.x,k.y+.01,k.z+.03),.06,1,1.1,.8,10,8),limb(lerp3(k,f,.25),lerp3(k,f,.75),.066,.058,8)]),k),steel);
     // stirrup leather
     add(group, limb(V(sx * 0.2, 0.02, 0.05), V(f.x, f.y - 0.06, f.z + 0.02), 0.012, 0.012, 5), leather);
   }
@@ -296,12 +317,38 @@ export function buildRider(def, saddleRadius = 1.0) {
   return {
     group, body, head: headG,
     // speed01: how hard the wind is blowing (0 on the ground → 1 at full flight)
-    setWind(speed01) { for (const m of flows) if (m.userData.flow) m.userData.flow.value.z = speed01; },
+    setWind(speed01, dt = 0) {
+      // Integrate wind speed. Multiplying elapsed game time by current
+      // wind speed makes the cloth jump farther on every later turn.
+      for (const m of flows) {
+        const flow = m.userData.flow.value;
+        flow.z = speed01;
+        flow.w += dt * (4 + 7 * speed01);
+      }
+    },
     // lean against the bank, crouch at speed, and look where the dragon is being steered
     // upright: 0 in flight → 1 when the dragon is rearing on the ground (sit up against the tilt of the neck)
-    pose(bank, speed01, lookYaw, lookPitch, upright = 0) {
-      body.rotation.set(0.24 + 0.2 * speed01 + upright * 0.5, 0, -bank * 0.32);
-      headG.rotation.set(-0.16 - 0.2 * speed01 - lookPitch * 0.4 + upright * 0.1, -lookYaw * 0.7, 0);
+    pose(bank, speed01, lookYaw, lookPitch, upright = 0, phase = 0, effort = 0) {
+      const load = effort*stroke(phase-.125), lag = effort*stroke(phase-.205);
+      body.position.y = .1-.009*load;
+      body.rotation.set(.24+.2*speed01+upright*.5+.05*load,-.11*lookYaw,-bank*.32);
+      headG.rotation.set(-.16-.2*speed01-.4*lookPitch+.1*upright-.039*lag,-.59*lookYaw,.11*bank);
+      for (const {sx,upper,elbow,wrist} of arms) {
+        const shoulder = upper.position.clone().applyQuaternion(body.quaternion).add(body.position);
+        solveLimb(upper,elbow,wrist,shoulder,V(sx*.065,.275,.403),V(sx*(.17+.024*lag),-.18,-.12),body.quaternion);
+        wrist.quaternion.copy(elbow.quaternion).invert().multiply(upper.quaternion.clone().invert())
+          .multiply(body.quaternion.clone().invert());
+        wrist.rotateX(.067*lag);
+      }
+      for (const {sx,hip,knee,ankle,f,k} of legs) {
+        const pole = k.clone().sub(hip.position);
+        pole.x += .031*bank+.023*sx*load;
+        const sole = V(0,-.06,.02), heel = .083*lag;
+        const goal = f.clone().add(sole).sub(sole.applyAxisAngle(V(1,0,0),heel));
+        solveLimb(hip,knee,ankle,hip.position,goal,pole,new THREE.Quaternion());
+        ankle.quaternion.copy(knee.quaternion).invert().multiply(hip.quaternion.clone().invert());
+        ankle.rotateX(heel);
+      }
     },
   };
 }
