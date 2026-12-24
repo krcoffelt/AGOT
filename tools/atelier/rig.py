@@ -46,9 +46,11 @@ def weights(g,p,part=None):
         for i,k in enumerate('rml'): C+=soft(y,[(.55,f'cape_{k}_04'),(.88,f'cape_{k}_03'),(1.20,f'cape_{k}_02'),(1.46,f'cape_{k}_01'),(1.53,'spine_05')])*np.clip(1-np.abs(t-i),0,1)[:,None]
         c=np.where(cape)[0]; W[c]=C[c]
     W[W<.02]=0; o=np.argsort(-W,1)[:,4:]; np.put_along_axis(W,o,0,1); s=W.sum(1); assert (s>0).all(),(g,(s==0).sum()); return W/s[:,None]
-ARMG=dict(l_shield='shield_l',l_blade='weapon_r',l_spear='weapon_r',w_spear='weapon_r')      # whole pieces from the weapons thread
+ARMG=dict(l_shield='shield_l',t_shield='shield_l',a_spear='weapon_r',a_spear1='weapon_r',a_blade='weapon_r',a_axe='weapon_r',a_bow='shield_l',a_quiver='pelvis',l_cap='head')      # whole pieces from the weapons thread
 def weights(g,p,part,_old=weights):
+    if g=='gamb': g='mail'
     n=len(p); y=p[:,1]; W=np.zeros((n,len(B_))); st=lambda *a:np.array([str(x).startswith(a) for x in part])
+    if g in ARMG: W[:,IX[ARMG[g]]]=1; return W
     if g.startswith('l_'):
         if g in('l_eyes','l_head','l_hat'): return weights(g[2:] if g!='l_hat' else 'eyes',p,part)
         if g=='l_limbs':
@@ -63,7 +65,15 @@ def weights(g,p,part,_old=weights):
         W=soft(y,[(1.44,'spine_05'),(1.51,'neck_01'),(1.555,'neck_02'),(1.60,'head')]); m=st('mantle'); T=soft(y,[(1.30,'spine_05'),(1.52,'spine_05'),(1.60,'neck_01')])
         for s,k in((1,'l'),(-1,'r')): c=sstep(.10,.24,p[:,0]*s); T*=(1-c*.75)[:,None]; T[:,IX['clavicle_'+k]]+=c*.45; T[:,IX['upperarm_'+k]]+=c*.30
         W[m]=T[m]; return _cut(W)
-    if g in ARMG: W[:,IX[ARMG[g]]]=1; return W
+    if g=='t_coat': return weights('l_tab',p,part)
+    if g in('n_pelt','n_furhair'):                                                            # a heavy skin: follows the back, slides over the shoulders
+        W=soft(y,TOR); fur=st('pelt','pile','fur')
+        for s,k in((1,'l'),(-1,'r')): c=sstep(.12,.26,p[:,0]*s)*sstep(1.18,1.34,y)*fur; W*=(1-c*.75)[:,None]; W[:,IX['clavicle_'+k]]+=c*.45; W[:,IX['upperarm_'+k]]+=c*.30
+        for u in np.unique(part):
+            if str(u).startswith(('buckle','purse')): m=part==u; W[m]=W[m].mean(0)
+        return _cut(W)
+    if g=='n_hair': g='hair'
+    if g[:2] in("t_","r_","n_"): return weights(g[2:],p,part)
     if g in('eyes','hair','l_hair'): W[:,IX['head']]=1; return W
     if g in('helm','arm2','head','coif'):
         if g=='arm2':

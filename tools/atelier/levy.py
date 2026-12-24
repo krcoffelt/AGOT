@@ -39,6 +39,13 @@ class Levy(Full):
         a=np.linspace(0,2*np.pi,150,endpoint=False); x=.0655*np.sin(a); yy=1.640+np.where(np.cos(a)>0,.094,.097)*np.cos(a); yy=np.minimum(yy,1.72); th=np.arcsin(np.clip(x/.112,-1,1))
         for _ in range(6): p=s.hd(th,yy,.0045); th=th+(x-p[:,0])/np.maximum(p[:,2],.05)*.9
         p=s.hd(th,yy,.0060); n=nrm(np.stack([x*.9,(yy-1.64)*.3,.09+0*x],-1)); sweep('hood_edge',p,n,rrect(.013,.0082,.0036,base=-.002),s.hoodm,closed=True); s.stitch(np.r_[p,p[:1]]+np.r_[n,n[:1]]*.0062,np.r_[n,n[:1]],s.thr,.007,.0045,.0005)
+    def cap(s):
+        """boiled leather skullcap over the hood, four gores and a band"""
+        t=np.arange(200)/200*2*np.pi; q=np.linspace(0,.995,70); T,Q=np.meshgrid(t,q); r=np.clip(1-Q**2.4,0,1)**.55; seam=np.abs(np.sin(T*2)); wr=noise(np.stack([np.sin(T)*r,Q,np.cos(T)*r],-1).reshape(-1,3),5,4).reshape(T.shape); o=.0030*seam**.5*r+.0028*wr*(.3+r); P=np.stack([np.sin(T)*(.1075*r+o),1.712+Q*.132+.003*wr,-.002+np.cos(T)*(.1340*r+o)],-1); gridmesh('lcap',P,s.lea,wrap=True,thick=.0028,offset=-1); n=sheet_n(P,True); n=n*np.sign((n*np.stack([np.sin(T),0*T+.4,np.cos(T)],-1)).sum(-1))[...,None]
+        for c in range(4):
+            i=c*50
+            for d in(-3,3): s.stitch(P[3:-4,(i+d)%200],n[3:-4,(i+d)%200],s.thr,.0065,.0042,.0006)
+        m=nrm(np.stack([np.sin(t),0*t+.1,np.cos(t)],-1)); sweep('lcapb',P[4],m,rrect(.026,.0042,.0014,base=-.0006),s.lea2,closed=True); [s.stitch(np.r_[P[4],P[4][:1]]+A(0,y,0)+np.r_[m,m[:1]]*.0036,np.r_[m,m[:1]],s.thr,.0065,.0042,.0006) for y in(-.0095,.0095)]
     def mantle(s):
         """the hood's short cape, let fall over the shoulders"""
         nu,nv=150,44; t=np.arange(nu)/nu*2*np.pi; v=np.linspace(0,1,nv); T,V_=np.meshgrid(t,v); r=.088+.235*V_; wav=(np.sin(T*7+V_*2)*.6+np.sin(T*12-V_*3)*.4)*.020*V_; P=np.stack([np.sin(T)*(r*1.12+wav),1.600-.135*V_-.02*V_**2,-.012+np.cos(T)*(r*.93+wav)],-1)

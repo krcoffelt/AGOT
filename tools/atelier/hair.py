@@ -24,13 +24,19 @@ def cards(q,n,width,nor,kinds,seg=4,rng=None,lift=0.):
         V.append(np.stack([Q-sd*wd/2,Q+sd*wd/2],1).reshape(-1,3)); u0,u1=(c+.04)/8,(c+.96)/8; u0,u1=(u1,u0) if fl else (u0,u1)
         for j in range(seg-1): F.append([k+2*j,k+2*j+1,k+2*j+3,k+2*j+2]); va,vb=j/(seg-1)*.97+.01,(j+1)/(seg-1)*.97+.01; U+=[(u0,va),(u1,va),(u1,vb),(u0,vb)]
     return np.concatenate(V),F,U
+def fur(g='n_furhair'):
+    """tufts standing off the wolf skin"""
+    from wolf import Wolf,OLD; reset(); pose(); k=Wolf(OLD); k.ribbons=True; k.pelt(); q,m=k.PILE; from scipy.spatial import cKDTree; P,n=k.PP; T=cKDTree(P.reshape(-1,3)); nn=n.reshape(-1,3); rng=np.random.default_rng(6); V,F,U=cards(q[::4],2300,.0135,lambda p:nn[T.query(p)[1]],list(range(7)),3,rng,-.001); HN=nn[T.query(V)[1]]
+    for d in('low','game'): np.savez_compressed(f'/tmp/w/at/{d}/{g}.npz',v=B(V),hn=B(HN),f=np.array(F).ravel(),n=np.full(len(F),4),uv=np.array(U),part=np.zeros(len(V),int),names=np.array(['fur']))
+    al,co=atlas(None,9); x=np.array(co,float)[...,None]/128; rng=np.random.default_rng(2); tone=np.repeat(np.interp(np.arange(1024),np.arange(0,1024,9),rng.uniform(0,1,114))[None],512,0)[...,None]; lin=np.clip((np.array((.055,.038,.026))*(1-tone)+np.array((.25,.225,.19))*tone)*x**1.3,0,1); sr=np.where(lin<=.0031308,lin*12.92,1.055*lin**(1/2.4)-.055); im=Image.fromarray((sr*255).astype(np.uint8)); im.putalpha(al); im.save(f'/tmp/w/at/game/T_{g}_BCA.png'); print(g,len(F)*2)
 def build(g):
-    lv=g.startswith('l_'); rec=__import__('levy').FARMER if lv else HD.FACE; reset(); pose(); HD.curves=grab; P,v,f,C=HD.build(2,.35,recipe=rec,collar=1.50); from scipy.spatial import cKDTree; n=smooth_normals(v,f); T=cKDTree(v); nor=lambda p:n[T.query(p)[1]]; rng=np.random.default_rng(4); parts=[]
+    if g=='n_furhair': return fur()
+    lv=g.startswith('l_'); rec=__import__('levy').FARMER if lv else __import__('wolf').OLD if g=='n_hair' else HD.FACE; reset(); pose(); HD.curves=grab; P,v,f,C=HD.build(2,.35,recipe=rec,collar=1.50); from scipy.spatial import cKDTree; n=smooth_normals(v,f); T=cKDTree(v); nor=lambda p:n[T.query(p)[1]]; rng=np.random.default_rng(4); parts=[]
     for nm,ct,wd,kd,lift in(('beard',1500 if not lv else 800,.0052,range(7),-.0005),('moust',260,.0040,range(7),-.0004),('brow',90,.0042,range(7),.0002),('lash',52,.0045,[7],0.)):
         if nm in CAP: q=np.concatenate(CAP[nm]); parts.append((nm,cards(q,ct,wd,nor,list(kd),3,rng,lift))); print(nm,len(q),'strands ->',len(parts[-1][1][1])*2,'tris')
     V,F,U,PT=[],[],[],[]; k=0
     for i,(nm,(a,b,c)) in enumerate(parts): V.append(a); F+=[[x+k for x in y] for y in b]; U+=c; PT+= [i]*len(a); k+=len(a)
     VV=np.concatenate(V); HN=nor(VV)                                                      # light the cards as the skin beneath, not as flat strips
     for d in('low','game'): np.savez_compressed(f'/tmp/w/at/{d}/{g}.npz',v=B(VV),hn=B(HN),f=np.array(F).ravel(),n=np.full(len(F),4),uv=np.array(U),part=np.array(PT),names=np.array([p[0] for p in parts]))
-    al,co=atlas(None,3 if lv else 1); base=np.array((.060,.033,.017) if not lv else (.040,.027,.018)); x=np.array(co,float)[...,None]/128; lin=np.clip(base*x**1.5,0,1); sr=np.where(lin<=.0031308,lin*12.92,1.055*lin**(1/2.4)-.055); im=Image.fromarray((sr*255).astype(np.uint8)); im.putalpha(al); im.save(f'/tmp/w/at/game/T_{g}_BCA.png')
+    al,co=atlas(None,3 if lv else 1); base=np.array((.060,.033,.017) if g=='hair' else (.36,.335,.30) if g=='n_hair' else (.040,.027,.018)); x=np.array(co,float)[...,None]/128; lin=np.clip(base*x**1.5,0,1); sr=np.where(lin<=.0031308,lin*12.92,1.055*lin**(1/2.4)-.055); im=Image.fromarray((sr*255).astype(np.uint8)); im.putalpha(al); im.save(f'/tmp/w/at/game/T_{g}_BCA.png')
 if __name__=='__main__': [build(x) for x in sys.argv[1:]]
