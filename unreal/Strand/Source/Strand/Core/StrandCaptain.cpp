@@ -49,6 +49,14 @@ FWill Decide(int Me, const std::vector<FSighting>& All, const std::vector<FDange
 	if (Near < 0) { M.Foe = -1; Take(EPlan::Wait, 1.f); return Give(U.X, U.Z, 0.f, 1.f); }
 	const FSighting& N = All[size_t(Near)]; const float Facing = std::cos(Toward(N.X, N.Z) - U.Yaw);
 
+	// horse coming straight at them: spears stand and close up, bowmen get out of the way, and the rest do as their captain dares
+	if (!U.bFighting && M.Plan != EPlan::Brace && M.Plan != EPlan::GiveGround) for (const FDanger& D : Dangers)
+	{
+		if (!D.bHorse || D.Side == U.Side) continue; const float A = U.X - D.X, B = U.Z - D.Z, Far = std::max(1.f, std::hypot(A, B)), V = (A * D.VX + B * D.VZ) / Far; if (Far > 95.f || V < 3.f || V < 0.8f * std::hypot(D.VX, D.VZ)) continue;
+		M.X = D.X; M.Z = D.Z; if (U.bBow) Take(EPlan::GiveGround, 4.f); else if (U.bSpear || M.Temper.Wary > 0.35f) { Take(EPlan::Brace, 4.f); M.bHorse = true; } break;
+	}
+	if (M.bHorse) { if (M.Plan == EPlan::Brace && Time < M.Until && !U.bFighting) { M.Foe = Near; W = Give(U.X, U.Z, 0.f, 0.8f); W.Yaw = Toward(M.X, M.Z); W.Heart = 0.012f; return W; } M.bHorse = false; if (M.Plan == EPlan::Brace) M.Until = 0; }
+
 	// bowmen keep their distance, and choose a target that is not tangled up with their own friends
 	if (U.bBow)
 	{
@@ -80,9 +88,9 @@ FWill Decide(int Me, const std::vector<FSighting>& All, const std::vector<FDange
 	// somebody is cutting his men down: a bold company turns on him, as long as he is near and not too many are after him already
 	if (Time > M.HuntAfter && !U.bFighting && M.Temper.Bold > 0.35f) for (const FDanger& D : Dangers)
 	{
-		if (D.bDragon || D.Side == U.Side || D.Weight < 0.25f || std::hypot(D.X - U.X, D.Z - U.Z) > 30.f + 45.f * D.Weight * M.Temper.Bold) continue; M.HuntAfter = Time + 30.f; Take(EPlan::Hunt, 9.f); M.Foe = Near; break;
+		if (D.bDragon || D.bHorse || D.Side == U.Side || D.Weight < 0.25f || std::hypot(D.X - U.X, D.Z - U.Z) > 30.f + 45.f * D.Weight * M.Temper.Bold) continue; M.HuntAfter = Time + 30.f; Take(EPlan::Hunt, 9.f); M.Foe = Near; break;
 	}
-	if (M.Plan == EPlan::Hunt) { const FDanger* Prey = nullptr; for (const FDanger& D : Dangers) if (!D.bDragon && D.Side != U.Side) Prey = &D; if (Prey && Time < M.Until && !U.bFighting) { W = Give(Prey->X, Prey->Z, 3.9f, 0.95f); W.Yaw = Toward(Prey->X, Prey->Z); return W; } M.Until = 0; }
+	if (M.Plan == EPlan::Hunt) { const FDanger* Prey = nullptr; for (const FDanger& D : Dangers) if (!D.bDragon && !D.bHorse && D.Side != U.Side) Prey = &D; if (Prey && Time < M.Until && !U.bFighting) { W = Give(Prey->X, Prey->Z, 3.9f, 0.95f); W.Yaw = Toward(Prey->X, Prey->Z); return W; } M.Until = 0; }
 
 	if (U.bFighting)
 	{      // locked in. If the nearest enemy is on his flank, the company turns to him

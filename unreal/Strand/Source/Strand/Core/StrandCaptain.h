@@ -15,12 +15,12 @@ struct FSighting
 	float X = 0, Z = 0, Yaw = 0, VX = 0, VZ = 0, Morale = 1, HalfWide = 10; int Side = 0, Men = 150, Foe = -1, Claims = 0;      // Foe: whom it goes for. Claims: how many go for it
 	bool bBow = false, bSpear = false, bFighting = false, bBroken = false, bGone = false;
 };
-struct FDanger { float X = 0, Z = 0, VX = 0, VZ = 0, Weight = 1; int Side = 0; bool bDragon = false; };      // a dragon low over the field, or someone who is cutting men down
+struct FDanger { float X = 0, Z = 0, VX = 0, VZ = 0, Weight = 1; int Side = 0; bool bDragon = false, bHorse = false; };      // a dragon low over the field, a squadron of horse, or someone who is cutting men down
 
 struct FTemper { float Bold = 0.5f, Wary = 0.5f, Sly = 0.5f, Slow = 1.f; };      // each 0 to 1. Slow: seconds before he acts on what he sees
 FTemper TemperOf(uint32_t Seed, float Drill);
 
-struct FMind { EPlan Plan = EPlan::Wait; FTemper Temper; int Foe = -1, Friend = -1; float Until = 0, Since = 0, ScatterAfter = 0, BackAfter = 0, HuntAfter = 0, Way = 1, X = 0, Z = 0; bool bTurned = false; };
+struct FMind { EPlan Plan = EPlan::Wait; FTemper Temper; int Foe = -1, Friend = -1; float Until = 0, Since = 0, ScatterAfter = 0, BackAfter = 0, HuntAfter = 0, Way = 1, X = 0, Z = 0; bool bTurned = false, bHorse = false; };
 struct FWill
 {
 	EPlan Plan = EPlan::Wait; int Foe = -1; float X = 0, Z = 0;      // where to go

@@ -5,14 +5,14 @@
 namespace Strand
 {
 const std::array<FGift, 8> Gifts{{
-	{"The Warhorn", "The Winter Wolves near you charge and will not break. The worse you are hurt, the harder they fight.", 65.f, 0.016f, 0.012f, 0.35f, 0.10f, 0.f, 70.f, 14.f, 130.f},
+	{"The Warhorn", "Swordsmen near you charge and will not break. The worse you are hurt, the harder they fight.", 65.f, 0.016f, 0.012f, 0.35f, 0.10f, 0.f, 70.f, 14.f, 130.f},
 	{"Set Spears", "Companies near you close up and hold their ground, and no charge moves them.", 60.f, 0.022f, 0.008f, 0.22f, 0.f, 0.f, 55.f, 16.f, 90.f},
 	{"Mark the Target", "Every bowman in range shoots at the company you are aiming at.", 80.f, 0.010f, 0.014f, 0.10f, 0.f, 0.45f, 45.f, 14.f, 260.f},
-	{"The Bronze Fury", "Vermithor's roar shakes every enemy company below you.", 110.f, 0.006f, 0.030f, 0.f, 0.f, 0.f, 80.f, 5.f, 150.f},
-	{"Rally to the Tower", "Broken companies turn back to you, and those near you take new heart.", 95.f, 0.026f, 0.006f, 0.18f, 0.f, 0.15f, 75.f, 12.f, 170.f},
+	{"Roar", "Your dragon's roar shakes every enemy company below you.", 110.f, 0.006f, 0.030f, 0.f, 0.f, 0.f, 80.f, 5.f, 150.f},
+	{"Rally to Me", "Broken companies turn back to you, and those near you take new heart.", 95.f, 0.026f, 0.006f, 0.18f, 0.f, 0.15f, 75.f, 12.f, 170.f},
 	{"Into the Breach", "Companies near you follow you in at a run and hit harder.", 50.f, 0.012f, 0.026f, 0.40f, 0.20f, 0.f, 55.f, 11.f, 80.f},
 	{"Loose Together", "Bowmen near you shoot far faster, at the company you are aiming at.", 95.f, 0.010f, 0.008f, 0.08f, 0.f, 0.80f, 50.f, 10.f, 150.f},
-	{"The Daring", "The host cheers as you pass over. Companies below you press forward.", 130.f, 0.020f, 0.012f, 0.12f, 0.12f, 0.f, 60.f, 12.f, 190.f},
+	{"Follow the Wings", "The host cheers as you pass over, and companies below you press forward.", 130.f, 0.020f, 0.012f, 0.12f, 0.12f, 0.f, 60.f, 12.f, 190.f},
 }};
 
 void FDeeds::Kill(int Men, bool bLeader)

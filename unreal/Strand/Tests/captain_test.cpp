@@ -30,6 +30,10 @@ int main()
 		CHECK(Decide(0, A, None, M, 7).Plan == EPlan::Rally); CHECK(Decide(0, A, D, M, 7.5f).Plan != EPlan::Scatter); FMind O = Mind(.5f, .5f, .5f); D[0].VX = 40; CHECK(Decide(0, A, D, O, 1).Plan != EPlan::Scatter); D[0].VX = -40; D[0].Side = 0; CHECK(Decide(0, A, D, O, 1).Plan != EPlan::Scatter);
 	}
 	{ FMind M = Mind(.8f, .3f, .3f), T = Mind(.1f, .3f, .3f); const std::vector<FSighting> A{At(1, 0, 0), At(0, -150, 0)}; const std::vector<FDanger> P{{-20, 25, 0, 0, 0.9f, 0, false}}; const FWill W = Decide(0, A, P, M, 1); CHECK(W.Plan == EPlan::Hunt && W.X == -20.f && W.Z == 25.f); CHECK(Decide(0, A, P, T, 1).Plan != EPlan::Hunt); CHECK(Decide(0, A, P, M, 12).Plan != EPlan::Hunt); }
+	{      // horse riding at them: spears turn to face it and stand. Horse riding past is let be
+		FMind M = Mind(.5f, .1f, .5f), O = M; std::vector<FSighting> A{At(0, 0, 0), At(1, 300, 0)}; A[0].bSpear = true; std::vector<FDanger> D{{0, 60, 0, -9, 1, 1, false, true}}; const FWill W = Decide(0, A, D, M, 1); CHECK(W.Plan == EPlan::Brace && W.Pace == 0.f && std::cos(W.Yaw) > 0.99f);
+		D[0].VZ = 0; D[0].VX = 9; CHECK(Decide(0, A, D, O, 1).Plan == EPlan::Advance); CHECK(Decide(0, A, D, M, 6).Plan == EPlan::Advance);
+	}
 	{ FMind M = Mind(.5f, .5f, .5f); std::vector<FSighting> A{At(0, 0, 0), At(1, 110, 0), At(1, 120, 10), At(1, 20, 0)}; A[0].bBow = true; A[1].bFighting = true; A[3].bGone = true; CHECK(Decide(0, A, None, M, 1).Foe == 2); A[3].bGone = false; const FWill W = Decide(0, A, None, M, 2); CHECK(W.Plan == EPlan::GiveGround && W.X < 0.f); }
 	std::printf("%d failures.\n", Failures); return Failures ? 1 : 0;
 }

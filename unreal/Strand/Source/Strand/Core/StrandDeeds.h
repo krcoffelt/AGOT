@@ -14,7 +14,7 @@ struct FGift
 	float Skill, Haste, Volley;                          // at full renown: added to friends' grit, and to their pace and rate of shooting as a share
 	float Price, Lasts, Reach;                           // his power: seconds until it is ready again if he does nothing, how long it works, and how far
 };
-extern const std::array<FGift, 8> Gifts;                 // in the order of Heroes: Dustin, Pate, Rivers, Hugh, Ormund, Bryndon, Vyne, Daeron
+extern const std::array<FGift, 8> Gifts;                 // in the order of Heroes: sword, spear, bow and rider of the blacks, then of the greens
 
 // what he does to one company
 struct FTouch
@@ -23,7 +23,7 @@ struct FTouch
 	int Quarry = -1;                                     // bowmen shoot at this company
 	bool bCharge = false, bBrace = false, bReturn = false;      // go in, stand fast, and come back if it has broken
 };
-struct FTouched { float X = 0, Z = 0; int Side = 0; bool bBow = false, bOwn = false, bBroken = false; };      // bOwn: his own people, as the Winter Wolves are Lord Dustin's
+struct FTouched { float X = 0, Z = 0; int Side = 0; bool bBow = false, bOwn = false, bBroken = false; };      // bOwn: his own people, who fight as he does
 
 class FDeeds
 {

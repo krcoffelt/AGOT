@@ -2,6 +2,9 @@
 // Units are metres and seconds; x runs between the armies, z runs from the dunes (-) to the sea (+), y is up.
 // Unreal draws it (see StrandBattle.cpp) and Tests/sim_test.cpp runs it on its own.
 #pragma once
+#include "StrandCaptain.h"
+#include "StrandDeeds.h"
+#include "StrandHost.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -59,6 +62,9 @@ struct FCompany
 	int Side = 0, Alive = 150, Foe = -1, Claims = 0, Counted = 0;
 	EArm Arm = Blade; EState State = EState::Form; EOrder Order = EOrder::None; bool bRallied = false;
 	float GoalX = 0, GoalZ = 0, X = 0, Z = 0, Yaw = 0, Distance = 999, Morale = 1, Delay = 0, Speed = 0, OrderUntil = 0;
+	int First = 0, Men = 150, NearId = -1;               // First: its first man. Men: how many it mustered. NearId: the enemy company nearest to it
+	float Drill = 0.3f, HalfWide = 10, Open = 1, SinYaw = 0, CosYaw = 1, VX = 0, VZ = 0, NearFoe = 999;      // Open: how far apart the men stand now, 1 as mustered
+	float Grit = 1, Volley = 1; EPlan Plan = EPlan::Wait; FMind Mind;      // Grit: the army's, and whatever a hero nearby adds. Volley: how much faster its bowmen shoot
 };
 struct FHoldPoint { const char* Name; float X, Z, R; float Y = 0, Hold = 0; int Owner = -1; bool bFlooded = false; };
 struct FBattleEvent { EEvent Type; float X, Y, Z, VX, VY, VZ; int Side; bool bKilled; int Index; EMet Met = EMet::Air; float Strength = 0; };
@@ -80,6 +86,10 @@ public:
 	int GiveOrder(EOrder Order, int ForSide, float AtX, float AtZ, float Radius = 110.f, float Seconds = 45.f);
 	void PlacePlayer(float AtX, float AtZ, int OnSide);
 	void RemovePlayer();
+	void Warn(int Which, const FDanger& What) { Dangers[size_t(Which)] = What; DangerUntil[size_t(Which)] = Time + 0.3f; }      // something companies should fear: 0 to 2 are the dragons, 3 the player, and the rest squadrons of horse
+	void Champion(int Hero, int OnSide) { if (Deeds.Hero != Hero) { Deeds = FDeeds(Hero, OnSide); KillsSeen = PlayerKills; } }      // who the player is, -1 for nobody
+	void Presence(float AtX, float AtZ, float Wounds, bool bStanding) { HeroX = AtX; HeroZ = AtZ; HeroWounds = Wounds; bHeroUp = bStanding; }      // where he is, on foot or in the air
+	bool UsePower(float AtX, float AtZ);                 // calls on what he can do for his side, at the place he is looking at
 	void Drain(int ForSide, float Amount) { Drained[ForSide] += Amount; }
 	int NearestFoe(float AtX, float AtZ, int ForSide, float Radius) const;
 	template <typename F> void Near(float AtX, float AtZ, float Radius, F&& Fn) const;
@@ -89,6 +99,8 @@ public:
 	std::vector<float> X, Y, Z, VX, VZ, WantX, WantZ, Yaw, Health, Cooldown, Dead, Phase, Amp, Ready, Seed;
 	std::vector<float> ActT, ActRate, Poise, Breath, Fall;      // ActT runs 0 to 1 through the current act; Poise is balance, Breath is wind; Fall is the way he was thrown, measured from his own heading
 	std::vector<EAct> Act;
+	std::vector<float> PlaceRight, PlaceAhead;           // each man's place in his company
+	FDeeds Deeds;
 	std::vector<uint8_t> Side, Arm, Out, Move;                  // Move stores the attack (0..6), parry or stagger variant, or target company for a bow draw
 	std::vector<int> Company, Slot, Target;
 	std::vector<FCompany> Companies;
@@ -105,7 +117,8 @@ public:
 private:
 	static constexpr float Cell = 2.5f;
 	static constexpr int GX = 960, GZ = 640, Slices = 4;
-	void Muster();
+	void Muster(uint32_t InSeed);
+	void Look();                                         // what the captains can see, four times a second
 	void SlotOf(const FCompany& U, int M, float& OutX, float& OutZ) const;
 	void BuildGrid();
 	void Census();
@@ -131,7 +144,8 @@ private:
 	std::vector<float> TurnRate;
 	std::vector<uint8_t> LastSwing;
 	std::vector<uint8_t> Struck, Pressed, Swinging;      // Pressed: how many have chosen this man; Swinging: how many blows are on their way to him
-	int Frame = 0;
+	int Frame = 0, KillsSeen = 0;
+	std::vector<FSighting> Seen; std::vector<FDanger> Known; std::array<FDanger, 16> Dangers{}; std::array<float, 16> DangerUntil{}; float HeroX = 0, HeroZ = 0, HeroWounds = 0; bool bHeroUp = false;
 	mutable FRandom Rand;
 };
 
