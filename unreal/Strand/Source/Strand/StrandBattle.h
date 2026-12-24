@@ -1,0 +1,122 @@
+// The one actor that runs the battle: steps the simulation, draws both armies, the dragons, the tide and the field, and moves the camera.
+#pragma once
+#include "CoreMinimal.h"
+#include "Core/StrandHeroes.h"
+#include "Core/StrandResponse.h"
+#include "Core/StrandDialogue.h"
+#include "GameFramework/Actor.h"
+#include "StrandAssets.h"
+#include "StrandReinSkin.h"
+#include "StrandCloseCombat.h"
+#include "StrandEffects.h"
+#include "StrandSound.h"
+#include "StrandTroupe.h"
+#include "StrandBattle.generated.h"
+
+class UCameraComponent;
+class UInstancedStaticMeshComponent;
+class UMaterialInstanceDynamic;
+class UStaticMeshComponent;
+
+UENUM()
+enum class EStrandPhase : uint8 { Menu, Playing, Paused, Over };
+
+// a pool of instances drawn with one mesh. Spare instances are parked at zero size, so nothing is added or removed mid-battle.
+struct FStrandPool
+{
+	UInstancedStaticMeshComponent* Mesh = nullptr; TArray<FTransform> Where; TArray<float> Data; int32 Used = 0, LastUsed = 0, Floats = 6;
+	bool Add(const FVector& At, const float* Values, const FQuat& Turn = FQuat::Identity, const FVector& Size = FVector::OneVector);
+	void Flush();
+};
+// one kind of soldier as the distant crowd draws them, at four levels of detail
+struct FStrandCrowd
+{
+	FStrandRig Rig;
+	FStrandGrip Grip;
+	FStrandPool Pools[4], Arms, Weapon;
+	// Near soldiers keep one look throughout a fight. Their four material
+	// groups share the animation texture and all six instance parameters.
+	FStrandPool Coat, Kit, Armour[3], Portrait[3], Shadow, Boards[4];
+	bool HasBoards=false;
+	bool Detailed=false;
+};
+
+UCLASS()
+class AStrandBattle : public AActor
+{
+	GENERATED_BODY()
+public:
+	AStrandBattle();
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	virtual void Tick(float Dt) override;
+
+	void Begin(int32 HeroIndex);
+	void ToMenu();
+	void SetPaused(bool bPause);
+	void Say(const FString& Text, float Seconds = 2.6f) { Message = Text; MessageLeft = Seconds; }
+
+	EStrandPhase Phase = EStrandPhase::Menu;
+	int32 HeroIndex = 0, MarkKind = 0; float MarkLeft = 0, MessageLeft = 0; FString Message;
+	TUniquePtr<Strand::FBattle> Sim; TUniquePtr<Strand::FFighter> Fighter; TUniquePtr<Strand::FDragon> Dragons[2];
+	const Strand::FHero& Hero() const { return Strand::Heroes[HeroIndex]; }
+	FStrandSound Sound;
+	Strand::FUtterance Caption;
+	float CaptionLeft = 0;
+	bool IsDemo() const { return bDemo; }
+	bool IsMelee() const { return bMelee; }
+	bool AwaitingControl() const { return bAwaitControl; }
+	bool FirstPerson() const { return bFirstPerson; }
+	bool InspectingMount() const { return bOrbit && Phase == EStrandPhase::Playing; }
+	void ToggleView() { bFirstPerson = !bFirstPerson; bSnap = true; }
+	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }
+
+private:
+	bool bMenuShot=false;
+	bool bOrbit = false;
+	float OrbitAzimuth = 0.f, OrbitElevation = .19f, OrbitDistance = 6.5f;
+	TUniquePtr<Strand::FDialogue> Dialogue;
+	Strand::EOrder SpokenOrder = Strand::EOrder::None;
+	void Muster();
+	void BuildField();
+	void BuildArmies();
+	UInstancedStaticMeshComponent* MakePool(FStrandPool& Pool, UStaticMesh* Mesh, UMaterialInterface* Material, int32 Count, bool bShadow, int32 Floats = 6);
+	UStaticMeshComponent* Place(UStaticMesh* Mesh, const FTransform& At);
+	UMaterialInstanceDynamic* Skinned(const FString& Set, const FStrandRig& Rig, bool bTwoSided, bool bMount = false, bool bClose = false);
+	Strand::FHeroInput ReadInput(float Dt);
+	void PlayRider(float Dt, const Strand::FHeroInput& In);
+	void ReadEvents();
+	void DrawArmies(float Dt);
+	void AdvanceFlight(float Dt);
+	void DrawDragons(float Dt);
+	void MoveCamera(float Dt);
+	bool bFirstPerson = false, bMelee = false, bAwaitControl = false;
+	FString MotionFolder;
+	int32 MotionFrame=0;
+	float BlockLoad=0.f, StrikeLoad=0.f;
+	int32 EntryFrames=0;
+	bool AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share);
+	void ShowSoldier(int32 Crowd, int32 Lod, const FVector& At, float Yaw, float RowA, float RowB, float Blend, float Seed, float Hurt);
+
+	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> Water;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Sand;
+	UPROPERTY() TObjectPtr<UTexture2D> RankShadow;
+	float RankShadowTime = 0.f;
+	void UpdateRankShadow(float Dt);
+	UPROPERTY() TArray<TObjectPtr<UObject>> Keep;      // everything built at start-up, held against garbage collection
+	TArray<FStrandCrowd> Crowds; TArray<int32> KindCrowds[6], KindLooks[6]; FStrandTroupe Troupe; TArray<FStrandNear> Near; TArray<uint8> CrowdOf; TArray<int8> LookOf;
+	FStrandRig DragonRigs[2]; FStrandPool DragonPools[2][3], FlagPool, DustPool;
+	FStrandPool Tack[2], Reins[2], Hands[2];
+	FStrandReinSkin HarnessSkin[2];
+	FStrandCloseCombat CloseCombat;
+	float BowRecovery = 0.f, BowZoom = 0.f, LastDraw = 0.f;
+	FStrandEffects Effects;      // fire, sparks, blood, arrows, mud and dust
+	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[2] = {0, 0}, DragonBlend[2] = {0, 0}, Jaw[2] = {0, 0}; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false;
+	FVector Eye = FVector::ZeroVector;
+	Strand::FResponse Stroke[2], Tempo[2], MouthOpen[2], Lens, CameraKick, CameraBob, CameraSide;
+	float LastJolt=0.f;
+	void Demo(float Dt); bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames; double DemoCost[8] = {};
+	double ResolutionSum=0;
+	float MinResolution=100, MaxResolution=0; bool bDemoProfiled = false;      // unattended runs, see Demo()
+};

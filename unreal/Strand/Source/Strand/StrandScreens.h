@@ -1,0 +1,50 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/HUD.h"
+#include "StrandScreens.generated.h"
+
+class AStrandBattle;
+
+// The menu, the battle display and the pause and result screens, drawn directly on the game canvas.
+UCLASS()
+class AStrandHUD : public AHUD
+{
+	GENERATED_BODY()
+public:
+	virtual void DrawHUD() override;
+private:
+	friend class FStrandSettings;
+	void LoadArt();
+	UPROPERTY(Transient) TObjectPtr<class UTexture2D> Portraits[2];
+	TSharedPtr<const struct FCompositeFont> DisplayFace;
+	bool bArtLoaded=false;
+	int32 LastPick=-1;
+	double SelectedAt=0;
+	void Portrait(int Index,float X,float Y,float W,float H,float Alpha=1.f,bool bFeather=false);
+	void Gradient(float X,float Y,float W,float H,FLinearColor Start,FLinearColor End,bool bVertical=false);
+	void Frame(float X,float Y,float W,float H,FLinearColor Tint,bool bAccented=false);
+	void Rule(float X,float Y,float W);
+	bool Over(float X,float Y,float W,float H) const;
+	bool Prompt(const FString& Key,const FString& Action,float X,float Y,float W);
+	void Entry(const AStrandBattle& B);
+	void Results(AStrandBattle& B,int Winner);
+	void Diamond(float X,float Y,float Radius,const FLinearColor& Colour,float Thickness=1.6f);
+	void Insignia(int RoleIndex,float X,float Y,const FLinearColor& Tint);
+	void TacticalMap(const AStrandBattle& B);
+	void CaptureInterface(AStrandBattle& B);
+	int32 InterfaceFrame=0;
+	bool bChoosing=false, bUsingPad=false;
+	int32 PauseFocus=0;
+	void Menu(AStrandBattle& B);
+	void Display(AStrandBattle& B);
+	void PauseMenu(AStrandBattle& B);
+	void Chronicle();
+	void Subtitle(const AStrandBattle& B, float Y);
+	void PauseAction(AStrandBattle& B,int Index);
+	int32 StoryPage = -1;
+	bool Button(const FString& Text, float X, float Y, float W, float H, const FLinearColor& Fill, const FLinearColor& Ink, float Size);
+	void Text(const FString& S, float X, float Y, const FLinearColor& Colour, float Size, float Align = 0.f);
+	void Wrapped(const FString& S, float X, float Y, float W, const FLinearColor& Colour, float Size);
+	void Bar(float X, float Y, float W, float H, float Fill, const FLinearColor& Colour, bool bFromRight = false);
+	int32 Side = 0, Pick = 0; float U = 1; bool bClicked = false; FVector2D Mouse = FVector2D(-1, -1);
+};
