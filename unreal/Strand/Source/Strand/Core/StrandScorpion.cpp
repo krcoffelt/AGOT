@@ -228,7 +228,7 @@ void FScorpions::Work(FScorpion& S, int Index, float Dt) const
 		else if (M < 3)
 		{
 			const float Side = M == 1 ? 1.f : -1.f;
-			if (S.State == EEngine::Loosed || (bWind && T < 0.84f)) { X = 0.80f * Side; F = -2.52f; Clip = M == 1 ? ECrew::WindL : ECrew::WindR; K = std::fmod((Slack - Taut) * S.Drawn / Gear / Rake + (M == 2 ? 0.5f : 0.f), 1.f); }
+			if (S.State == EEngine::Loosed || (bWind && T < 0.84f)) { X = 0.80f * Side; F = -2.74f; Clip = M == 1 ? ECrew::WindL : ECrew::WindR; K = std::fmod((Slack - Taut) * S.Drawn / Gear / Rake + (M == 2 ? 0.5f : 0.f), 1.f); }
 			else { X = 1.45f * Side; F = -2.15f; Face -= 0.12f * Side; }
 		}
 		else if (bWind && T > 0.12f)

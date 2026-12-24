@@ -15,6 +15,12 @@ FVector Way(const FVec& V) { return FVector(V.X, V.Z, V.Y); }
 // for a mesh that points along +Y with +Z up
 FQuat Along(const FVec& Ahead, const FVec& Up) { return FRotationMatrix::MakeFromYZ(Way(Ahead), Way(Up)).ToQuat(); }
 FQuat Along(const FVec& Ahead) { return Along(Ahead, FMath::Abs(Ahead.Y) > 0.98f ? FVec{Ahead.X > 0.f ? -1.f : 1.f, 0, 0.1f} : FVec{0, 1, 0}); }
+// The parts a man is made of up to NearEdge metres away, and the lighter ones up to MiddleEdge. Those thin out over the last Band metres.
+constexpr float NearEdge = 9.f, MiddleEdge = 24.f, Band = 4.f; constexpr int32 MostNear = 12, MostMiddle = 24;
+const int32 CrewFaces[] = {17, 3, 6, 18, 13, 1, 10, 5};      // of tools/heroes/folk.py. The first and the fifth are captains
+// Height and build as StampOf in Core/StrandFigure.h writes them. They are all of middle height, or their hands would miss the wheels and the
+// tiller; how broad they are and the shade of their clothes differ.
+float StampFor(int32 Who) { return (8 * 16.f + 4.f + (Who * 5) % 7 + 0.06f + 0.88f * FMath::Frac(0.137f + 0.289f * Who)) / 256.f; }
 float Ease(float T) { return FMath::SmoothStep(0.f, 1.f, T); }
 }
 
@@ -43,6 +49,59 @@ void FStrandScorpions::Open(AStrandBattle& Game)
 	for (int32 P = 0; P < Pieces; ++P) { Game.MakePool(Whole[P], Meshes[P], Clean, Count, true)->SetBoundsScale(1.4f); Game.MakePool(Burnt[P], Meshes[P], Black, Count, true)->SetBoundsScale(1.4f); }
 	Game.MakePool(Bolts, Shaft, Clean, Count * 2 + FScorpions::MaxBolts + FScorpions::MaxStuck, true);
 	for (int32 S = 0; S < 2; ++S) Game.MakePool(Crew[S], Men[S], Cloth[S], Count * 4, true)->SetBoundsScale(1.8f);
+
+	// Dressed like the rest of the army, if the soldiers' parts are all there. Otherwise the plain crew above stands in for them.
+	const FString Folder = FPaths::ProjectContentDir() / TEXT("StrandData"); UMaterialInstanceDynamic* Crowd = Game.Skinned(TEXT("LevyCrowd"), Drill, false); Crowd->SetScalarParameterValue(TEXT("Atlas"), 1.f);
+	for (const TCHAR* Name : {TEXT("head_00.smesh"), TEXT("head_00_mid.smesh"), TEXT("scorpion_crew_kit_mid.smesh"), TEXT("levy_archer_crowd1_0.smesh")}) if (!FPaths::FileExists(Folder / Name)) return;
+	for (int32 S = 0; S < Suits; ++S)
+	{
+		const FString Name = FString::Printf(TEXT("scorpion_crew_far%d_lod"), S); UStaticMesh* M = StrandAssets::LoadMesh(&Game, {Name + TEXT("0.smesh"), Name + TEXT("1.smesh")}, Crowd); if (!M) return;
+		Game.Keep.Add(M); Game.MakePool(Distant[S], M, Crowd, Count * 4, true)->SetBoundsScale(1.8f);
+		auto* Cast = Game.MakePool(Shade[S], M, Crowd, MostNear + MostMiddle, true); Cast->SetBoundsScale(1.8f); Cast->SetCastHiddenShadow(true); Cast->SetHiddenInGame(true);
+	}
+	bDressed = Dress(Game, Near, false) && Dress(Game, Middle, true);
+}
+
+// Makes the pools for one of the two distances, or returns false if a file is missing. The meshes come from tools/battle and tools/faces.
+bool FStrandScorpions::Dress(AStrandBattle& Game, FDressed& To, bool bMiddle)
+{
+	const TCHAR* Tail = bMiddle ? TEXT("_mid.smesh") : TEXT(".smesh"); const int32 Most = bMiddle ? MostMiddle : MostNear;
+	auto Skin = [&](const TCHAR* Surface, const FString& Set)
+	{
+		auto* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(Surface), &Game); Game.Keep.Add(M);
+		M->SetTextureParameterValue(TEXT("Bones"), Drill.Bones); M->SetScalarParameterValue(TEXT("BoneColumns"), float(Drill.Joints * 3)); M->SetScalarParameterValue(TEXT("BoneRows"), float(Drill.Rows));
+		for (const TCHAR* Kind : {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}) if (UTexture2D* T = StrandAssets::Texture(FString::Printf(TEXT("T_%s_%s"), *Set, Kind))) M->SetTextureParameterValue(Kind, T);
+		return M;
+	};
+	auto Part = [&](FStrandPool& Pool, const FString& Name, UMaterialInstanceDynamic* Mat, bool bHead = false)
+	{
+		UStaticMesh* Mesh = StrandAssets::LoadMesh(&Game, {Name + Tail}, Mat); if (!Mesh) return false;
+		// A head's own bounds are small and sit at the neck, but he may bend down to the wheel or fall.
+		if (bHead) { Mesh->SetNegativeBoundsExtension(FVector(145, 165, 164)); Mesh->SetPositiveBoundsExtension(FVector(145, 165, 30)); Mesh->CalculateExtendedBounds(); }
+		Game.Keep.Add(Mesh); auto* P = Game.MakePool(Pool, Mesh, Mat, Most, false, 7); P->SetBoundsScale(1.8f); P->bForceMipStreaming = true; return true;
+	};
+	UMaterialInstanceDynamic* Cloth = Skin(bMiddle ? TEXT("M_StrandClothFade") : TEXT("M_StrandCloth"), TEXT("Levy")); UMaterialInstanceDynamic* Steel = Skin(bMiddle ? TEXT("M_FirstPersonSteelFade") : TEXT("M_FirstPersonSteel"), TEXT("Close"));
+	if (!Part(To.Cloth[0], TEXT("levy_archer_coat"), Cloth) || !Part(To.Cloth[1], TEXT("levy_swordsman_tunic"), Cloth) || !Part(To.Kit, TEXT("scorpion_crew_kit"), Steel)) return false;
+	for (int32 S = 0; S < Suits; ++S) if (!Part(To.Armour[S], S == Suits - 1 ? FString(TEXT("levy_swordsman_armour1")) : FString::Printf(TEXT("levy_archer_armour%d"), S), Steel)) return false;
+	for (int32 F = 0; F < Folk; ++F) if (!Part(To.Head[F], FString::Printf(TEXT("head_%02d"), CrewFaces[F]), Skin(TEXT("M_StrandPortrait"), FString::Printf(TEXT("Face%02d"), CrewFaces[F])), true)) return false;
+	return true;
+}
+
+// One of the crew, by how far away he is.
+void FStrandScorpions::Man(const FVector& Eye, const FVector& Spot, int32 Who, const float* Clip)
+{
+	const int32 Suit = Who % 4 ? Who % 4 - 1 : Suits - 1, Face = Who % Folk; const float Away = float(FVector::Dist(Spot, Eye)) / 100.f;
+	const float Shown = Away < NearEdge ? 1.f : FMath::Clamp((MiddleEdge - Away) / Band, 0.f, 1.f), D[7] = {Clip[0], Clip[1], Clip[2], Clip[3], StampFor(Who), 0.f, Shown};
+	bool bDrawn = false;
+	for (FDressed* Set : {&Near, &Middle})
+	{
+		if (Shown <= 0.f || bDrawn || (Set == &Near && Away >= NearEdge)) continue;
+		if (!Set->Kit.Add(Spot, D)) continue;
+		Set->Cloth[Suit == Suits - 1 ? 1 : 0].Add(Spot, D); Set->Armour[Suit].Add(Spot, D); Set->Head[Face].Add(Spot, D); bDrawn = true;
+	}
+	// The crowd's mesh takes over behind him while he thins out. Its sixth number is twice that of his face.
+	const float Crowd[6] = {Clip[0], Clip[1], Clip[2], Clip[3], D[4], 2.f * CrewFaces[Face]};
+	(bDrawn && Shown >= 1.f ? Shade : Distant)[Suit].Add(Spot, Crowd);
 }
 
 void FStrandScorpions::Muster(AStrandBattle& Game)
@@ -136,8 +195,8 @@ void FStrandScorpions::Draw(AStrandBattle& Game)
 		for (int32 M = 0; M < int32(S.Men.size()); ++M)
 		{
 			const FCrewman& C = S.Men[M];
-			const float D[6] = {Drill.Clip(Clips[int32(C.Clip)]).Row(C.K), Walk.Row(C.Stride), Ease(C.Step), C.Yaw, FMath::Frac(0.137f + 0.289f * (I * 4 + M)), 0.f};
-			Crew[Rules->Holder].Add(At(C.At), D);
+			const int32 Who = I * 4 + M; const float D[6] = {Drill.Clip(Clips[int32(C.Clip)]).Row(C.K), Walk.Row(C.Stride), Ease(C.Step), C.Yaw, StampFor(Who), 0.f};
+			if (bDressed && Rules->Holder == 1) Man(Game.Eye, At(C.At), Who, D); else Crew[Rules->Holder].Add(At(C.At), D);
 		}
 	}
 	for (const FBolt& B : Rules->Bolts) if (B.bOn) { const FVec Ahead = B.Vel.Unit(); Bolt(Game.Eye, B.Pos - Ahead * (BoltLong - 0.3f), Ahead, true); }
@@ -149,4 +208,12 @@ void FStrandScorpions::Draw(AStrandBattle& Game)
 	}
 	for (int32 P = 0; P < Pieces; ++P) { Whole[P].Flush(); Burnt[P].Flush(); }
 	Bolts.Flush(); for (FStrandPool& C : Crew) C.Flush();
+	if (!bDressed) return;
+	for (FDressed* Set : {&Near, &Middle})
+	{
+		Set->Kit.Flush(); for (FStrandPool& P : Set->Cloth) P.Flush();
+		for (FStrandPool& P : Set->Armour) P.Flush();
+		for (FStrandPool& P : Set->Head) P.Flush();
+	}
+	for (int32 S = 0; S < Suits; ++S) { Distant[S].Flush(); Shade[S].Flush(); }
 }

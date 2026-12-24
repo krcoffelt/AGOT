@@ -15,11 +15,19 @@ public:
 
 private:
 	enum EPiece { Base, Yoke, Stock, Pieces };
+	enum { Suits = 4, Folk = 8 };                            // three archers' suits and the captain's, and the faces the crews share
+	// The Greens' crews in the soldiers' own parts, as whole as they are close by and in the lighter copies farther off.
+	struct FDressed { FStrandPool Cloth[2], Kit, Armour[Suits], Head[Folk]; };
+	bool Dress(AStrandBattle& Game, FDressed& To, bool bMiddle);
+	void Man(const FVector& Eye, const FVector& Spot, int32 Who, const float* Clip);
 	void Bolt(const FVector& Eye, const Strand::FVec& Nock, const Strand::FVec& Way, bool bFlies);
 	void Happened(AStrandBattle& Game, const Strand::FShotEvent& E);
 	bool bReady = false, bWarned = false;
 	TUniquePtr<Strand::FScorpions> Rules;
 	FStrandRig Works, Drill;                                 // the bow's own joints, and the crew's
 	FStrandPool Whole[Pieces], Burnt[Pieces], Bolts, Crew[2];
+	FDressed Near, Middle;
+	FStrandPool Distant[Suits], Shade[Suits];                // the crowd's meshes, and the same ones casting a shadow for whoever is drawn in parts
+	bool bDressed = false;
 	TArray<float> WasDrawn, NextSmoke;
 };
