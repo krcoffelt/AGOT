@@ -34,7 +34,9 @@ struct FStrandCrowd
 {
 	FStrandRig Rig;
 	FStrandGrip Grip;
-	FStrandPool Pools[4], Arms, Weapon;
+	// By level of detail, and by which of the three suits of armour a soldier wears.
+	FStrandPool Pools[4][3], Arms, Weapon;
+	bool HasSuits=false;
 	// Near soldiers keep one look throughout a fight. Their four material
 	// groups share the animation texture and all six instance parameters.
 	FStrandPool Coat, Kit, Armour[3], Shadow, Boards[4];
@@ -102,7 +104,7 @@ private:
 	int32 EntryFrames=0;
 	bool AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share);
 	void BuildHeads();
-	void ShowSoldier(int32 Crowd, int32 Lod, const FVector& At, float Yaw, float RowA, float RowB, float Blend, float Seed, float Hurt);
+	void ShowSoldier(int32 Crowd, int32 Lod, const FVector& At, float Yaw, float RowA, float RowB, float Blend, float Seed, float Hurt, int32 Who);
 
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Water;

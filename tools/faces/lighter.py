@@ -16,6 +16,7 @@ from scipy.spatial import cKDTree
 from smesh import KINDS, DATA, JOINT, N, P, UV, WEIGHT, read, write
 
 SMALLEST = .014      # metres; rivets and nail heads below this are left out
+LEAST = 8            # triangles for any piece that is kept
 LINKS = .036         # rings of a mail curtain and the like: eight triangles each, on top of the budget
 TRIANGLES = dict(tunic=1700, coat=1900, kit=2600, armour0=4000, armour1=4000, armour2=4000, board0=420, board1=420, board2=420, board3=420)
 
@@ -81,8 +82,8 @@ def lighter(v, f, target):
     wanted = np.minimum(count, 6.)
     count, share = count[~link], share[~link]
     scale = target / share.sum()
-    for _ in range(30): scale *= target / np.clip(share * scale, 8, count).sum() if target < count.sum() else 1
-    wanted[~link] = np.clip(share * scale, 8, count)
+    for _ in range(30): scale *= target / np.clip(share * scale, LEAST, count).sum() if target < count.sum() else 1
+    wanted[~link] = np.clip(share * scale, LEAST, count)
     middle = np.array([0, 1.25, 0])
     done = [small and ring(same, g[q], v[f[q]][:, :, UV], middle) or thin(same, g[q], v[f[q]][:, :, UV], int(round(w))) for (q, _, small), w in zip(parts, wanted)]
     start = np.cumsum([0] + [len(x[0]) for x in done])

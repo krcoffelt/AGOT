@@ -66,6 +66,14 @@ FVec RiderEye(const FDragon& D, const FStrandRig& Rig, float Phase, float Blend)
 }
 
 const TCHAR* SoldierNames[6] = {TEXT("wardens_swordsman"), TEXT("wardens_spearman"), TEXT("wardens_archer"), TEXT("levy_swordsman"), TEXT("levy_spearman"), TEXT("levy_archer")};
+// Mix the rank index so neighbouring files do not repeat the
+// same helmet, face and shield as one matching set.
+uint32 StyleOf(int32 I)
+{
+	uint32 Style=uint32(I+1)*0x9e3779b9u;
+	Style=(Style^(Style>>16))*0x85ebca6bu;
+	return Style^(Style>>13);
+}
 const TCHAR* DragonFiles[2] = {TEXT("dragon_pale"), TEXT("dragon_rust")};
 const int32 LodCap[4] = {60, 600, 3000, 7000};      // for each of the six kinds, shared between their looks
 const TCHAR* HeroRoles[8] = {TEXT("hero_marr"), TEXT("hero_teck"), TEXT("hero_quill"), TEXT("hero_sallow"), TEXT("hero_roe"), TEXT("hero_thatch"), TEXT("hero_ames"), TEXT("hero_oster")};
@@ -448,8 +456,29 @@ void AStrandBattle::BuildField()
 bool AStrandBattle::AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share)
 {
 	FStrandCrowd C; C.Rig = Rig; Keep.Add(Rig.Bones);
-	for (int32 L = 0; L < 4; ++L) { UStaticMesh* Mesh = StrandAssets::LoadMesh(this, {FString::Printf(TEXT("%s_lod%d.smesh"), *Files, L)}, Material); if (!Mesh) return false; Keep.Add(Mesh); MakePool(C.Pools[L], Mesh, Material, FMath::CeilToInt(LodCap[L] * Share), L < 2); }
 	const FString Dir=FPaths::ProjectContentDir() / TEXT("StrandData");
+	// The distant crowd wears the same suits and faces as the men close by.
+	// tools/faces/crowd.py makes these meshes and their shared texture.
+	C.HasSuits=FPaths::FileExists(Dir / (Files+TEXT("_crowd1_0.smesh")));
+	if (C.HasSuits)
+	{
+		const TCHAR* Army=Files.StartsWith(TEXT("wardens")) ? TEXT("Wardens") : TEXT("Levy");
+		for (const TCHAR* Kind : {TEXT("BaseColor"),TEXT("Normal"),TEXT("ORM")})
+			if (UTexture2D* T=StrandAssets::Texture(FString::Printf(TEXT("T_%sCrowd_%s"),Army,Kind))) Material->SetTextureParameterValue(Kind,T);
+		Material->SetScalarParameterValue(TEXT("Atlas"),1.f);
+	}
+	for (int32 L=0; L<4; ++L)
+	{
+		const int32 Suits=C.HasSuits && L<3 ? 3 : 1;
+		for (int32 V=0; V<Suits; ++V)
+		{
+			const FString Name=C.HasSuits ? FString::Printf(TEXT("%s_crowd%d_%d.smesh"),*Files,L,V) : FString::Printf(TEXT("%s_lod%d.smesh"),*Files,L);
+			UStaticMesh* Mesh=StrandAssets::LoadMesh(this,{Name},Material);
+			if (!Mesh) return false;
+			Keep.Add(Mesh);
+			MakePool(C.Pools[L][V],Mesh,Material,FMath::CeilToInt(LodCap[L]*Share*(Suits>1 ? .45f : 1.f)),L<2);
+		}
+	}
 	if (!Rig.Poses.IsEmpty() && Rig.Clip(TEXT("March")).Last>0.f && FPaths::FileExists(Dir / (Files+TEXT("_coat.smesh"))))
 	{
 		const auto& Live=CloseCombat.Palette;
@@ -457,7 +486,7 @@ bool AStrandBattle::AddCrowd(const FString& Files, UMaterialInstanceDynamic* Mat
 		auto* Steel=Skinned(TEXT("Close"),Live,false,false,true);
 		// A single lower-detail, fully animated silhouette replaces four
 		// non-Nanite casters for every soldier at the front.
-		auto* Proxy=MakePool(C.Shadow,C.Pools[1].Mesh->GetStaticMesh(),Cloth,FStrandCloseCombat::Capacity+1,true);
+		auto* Proxy=MakePool(C.Shadow,C.Pools[1][0].Mesh->GetStaticMesh(),Cloth,FStrandCloseCombat::Capacity+1,true);
 		Proxy->SetCastHiddenShadow(true);
 		Proxy->SetHiddenInGame(true);
 		auto Part=[&](FStrandPool& Pool,const FString& Suffix, UMaterialInstanceDynamic* Mat)
@@ -512,7 +541,7 @@ bool AStrandBattle::AddCrowd(const FString& Files, UMaterialInstanceDynamic* Mat
 				C.HasMiddle=Pair(Solid.Boards[J],Fading.Boards[J],FString::Printf(TEXT("_board%d"),J),Dress);
 			for (int32 I=0; I<3 && C.HasMiddle; ++I)
 				C.HasMiddle=Pair(Solid.Armour[I],Fading.Armour[I],FString::Printf(TEXT("_armour%d"),I),Metal);
-			auto* Cast=MakePool(C.MiddleShadow,C.Pools[1].Mesh->GetStaticMesh(),Material,FStrandCloseCombat::MiddleCapacity,true);
+			auto* Cast=MakePool(C.MiddleShadow,C.Pools[1][0].Mesh->GetStaticMesh(),Material,FStrandCloseCombat::MiddleCapacity,true);
 			Cast->SetCastHiddenShadow(true);
 			Cast->SetHiddenInGame(true);
 		}
@@ -881,9 +910,13 @@ void AStrandBattle::ReadEvents()
 }
 
 // ---------------------------------------------------------------- drawing
-void AStrandBattle::ShowSoldier(int32 Crowd, int32 Lod, const FVector& Spot, float Heading, float RowA, float RowB, float Blend, float Seed, float Hurt)
+void AStrandBattle::ShowSoldier(int32 Crowd, int32 Lod, const FVector& Spot, float Heading, float RowA, float RowB, float Blend, float Seed, float Hurt, int32 Who)
 {
-	const float D[6] = {RowA, RowB, Blend, Heading, Seed, Hurt}; for (int32 L = Lod; L < 4; ++L) if (Crowds[Crowd].Pools[L].Add(Spot, D)) return;
+	auto& C=Crowds[Crowd];
+	const int32 Suit=C.HasSuits ? int32(StyleOf(Who)%3u) : 0;
+	// The sixth number holds which face he has as well: twice its index, plus how badly he was just hurt.
+	const float D[6]={RowA,RowB,Blend,Heading,Seed,C.HasSuits ? 2.f*FaceOf(Who)+FMath::Clamp(Hurt,0.f,1.f) : Hurt};
+	for (int32 L=Lod; L<4; ++L) if (C.Pools[L][L<3 ? Suit : 0].Add(Spot,D)) return;
 }
 // Beyond the last shadow-casting infantry LOD, project each standing
 // soldier along the sun ray onto one shared ground mask. A bilinear splat
@@ -1045,14 +1078,6 @@ void AStrandBattle::DrawArmies(float Dt)
 	// ordering. Reserve a small margin for weapons crossing the frustum.
 	struct FFront { int32 I; float Distance; };
 	TArray<FFront,TInlineAllocator<160>> Front;
-	// Mix the rank index so neighbouring files do not repeat the
-	// same helmet, face and shield as one matching set.
-	auto StyleOf=[](int32 I)
-	{
-		uint32 Style=uint32(I+1)*0x9e3779b9u;
-		Style=(Style^(Style>>16))*0x85ebca6bu;
-		return Style^(Style>>13);
-	};
 	auto Assemble=[&](FStrandCrowd& Crowd,int32 I,const FVector& Spot,float Row,float HeadingAngle,float Seed,float Hurt)
 	{
 		const uint32 Style=StyleOf(I);
@@ -1087,7 +1112,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		MiddleHeads[FaceOf(I)].Add(Spot,D);
 		if (Solid)
 		{
-			const float Clip[]={A,C,Mix,B.Yaw[I],B.Stamp[I],Hurt};
+			const float Clip[]={A,C,Mix,B.Yaw[I],B.Stamp[I],0.f};
 			Crowd.MiddleShadow.Add(Spot,Clip);
 		}
 	};
@@ -1105,7 +1130,7 @@ void AStrandBattle::DrawArmies(float Dt)
 			const float Row=float(CloseCombat.Soldier(B,I,Crowd.Rig,A,C,Mix,Base,Dt,Clock));
 			Assemble(Crowd,I,Spot,Row,B.Yaw[I],Stamp,Hurt);
 		}
-		else ShowSoldier(Id,Lod,Spot,B.Yaw[I],A,C,Mix,Stamp,Hurt);
+		else ShowSoldier(Id,Lod,Spot,B.Yaw[I],A,C,Mix,Stamp,Hurt,I);
 	};
 	auto Level=[](float Far){return Far<LodRange[0] ? 0 : Far<LodRange[1] ? 1 : Far<LodRange[2] ? 2 : 3;};
 	// Looking through a drawn bow brings faces nearer without moving the eye.
@@ -1258,7 +1283,7 @@ void AStrandBattle::DrawArmies(float Dt)
 			const float Row=float(CloseCombat.ThirdPerson(B,F,Crowds[Crowd].Rig,A,C,Mix,Base,Dt,Clock));
 			Assemble(Crowds[Crowd],HeroIndex,At(F.Pos),Row,F.Yaw,2.f,F.Hurt);
 		}
-		else ShowSoldier(Crowd, 0, At(F.Pos), F.Yaw, A, C, Mix, 2.f, F.Hurt);
+		else ShowSoldier(Crowd, 0, At(F.Pos), F.Yaw, A, C, Mix, 2.f, F.Hurt, HeroIndex);
 	}
 	CloseCombat.Finish(B,Dt,Clock,Effects);
 	for (int32 I=0; I<FaceCount && HasHeads; ++I)
@@ -1268,7 +1293,7 @@ void AStrandBattle::DrawArmies(float Dt)
 	}
 	for (FStrandCrowd& Crowd : Crowds)
 	{
-		for (FStrandPool& P : Crowd.Pools) P.Flush();
+		for (auto& Suits : Crowd.Pools) for (FStrandPool& P : Suits) P.Flush();
 		if (Crowd.Detailed)
 		{
 			Crowd.Coat.Flush();
