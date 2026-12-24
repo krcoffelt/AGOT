@@ -128,6 +128,7 @@ The 4096 × 4096 equipment textures use the local Poly Haven wood and leather sc
 - `Source/Strand/Core`: the battle, fighters and dragons in plain C++, with no engine types.
 - `Source/Strand/StrandBattle.*`: draws it all, reads the controls and moves the camera.
 - `Source/Strand/StrandCast.h`: the settings for outside characters. `StrandTroupe.*` hands them out near the camera, `StrandAnim.*` poses them and `StrandCrowdBake.cpp` makes the crowd version.
+- `Source/Strand/StrandClouds.*` and `Core/StrandCloud.*`: the cloud from 240 to 470 m that dragons fight in, climb through and fly above. Its shaders are in `Content/Python/strand_clouds.py`; `python tools/clouds/preview.py OUT` draws them without Unreal and `Tests/cloud_test.cpp` checks the rules. Console: `Strand.CloudQuality` (-1 follows Effects, 0 off, 1 to 4), `Strand.CloudBright`, `Strand.CloudShade`.
 - `Source/Strand/StrandEffects.*` and `Core/StrandFx.*`: dragonfire, sparks, blood, arrows, mud and dust. The textures are simulated by `tools/effects/make_sheets.py`, the materials written by `Content/Python/strand_effects.py`, and `tools/effects/preview.cpp` shows the result without Unreal.
 - `Source/Strand/StrandGameMode.*`: menu, battle display, pause and result.
 - `Art`: source models. After changing them, run `python3 tools/battle/bake_unreal.py` from the repository root (needs numpy).

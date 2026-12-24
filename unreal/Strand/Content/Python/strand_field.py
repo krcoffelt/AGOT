@@ -259,6 +259,7 @@ def build(context, force=False):
             # distance for extinction, and break the foam band with the current.
             m = a.material(name, tangent_space_normal=False, two_sided=True,
                            blend_mode=E.BlendMode.BLEND_TRANSLUCENT, compute_fog_per_pixel=True,
+                           translucency_pass=E.MaterialTranslucencyPass.MTP_BEFORE_DOF,      # under the cloud, not over it
                            translucency_lighting_mode=E.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING,
                            screen_space_reflections=True)
             water = {'WorldPos':pos(), 'Depth':a.node(m,E.MaterialExpressionPixelDepth,-950,400),
