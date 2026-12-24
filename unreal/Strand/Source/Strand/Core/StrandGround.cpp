@@ -88,6 +88,16 @@ struct FGroves
 				}
 			}
 		}
+		for (const Town::FPiece& P : Town::Pieces())
+		{
+			if (P.Kind >= Town::GateDoors) continue;
+			const float Wide = (P.Kind == Town::Keep ? 34.f : P.Kind == Town::Gate ? 15.f : 7.f) + 7.f;
+			for (int J = Row(P.Z - Wide); J <= Row(P.Z + Wide) + 1; ++J) for (int I = Column(P.X - Wide); I <= Column(P.X + Wide) + 1; ++I)
+			{
+				float Top = P.Y + (P.Kind == Town::Keep ? (std::hypot(I * Cell - HalfW - P.X, J * Cell - HalfD - P.Z) < 27.f ? 46.f : 21.f) : P.Kind == Town::Gate ? 25.f : P.Kind == Town::Tower ? 24.f : P.Kind == Town::Wall ? 8.5f : 14.f);
+				float& Corner = Tops[J * (Columns + 1) + I]; Corner = std::max(Corner, Top);
+			}
+		}
 		// Spread high points outwards without lowering a single occupied
 		// corner. Two separable sweeps bound the grade on both grid axes.
 		auto Envelope=[](float* P,int Count,int Step)

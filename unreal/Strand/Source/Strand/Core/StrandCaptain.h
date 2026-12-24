@@ -14,6 +14,7 @@ struct FSighting
 {
 	float X = 0, Z = 0, Yaw = 0, VX = 0, VZ = 0, Morale = 1, HalfWide = 10; int Side = 0, Men = 150, Foe = -1, Claims = 0;      // Foe: whom it goes for. Claims: how many go for it
 	bool bBow = false, bSpear = false, bFighting = false, bBroken = false, bGone = false;
+	bool bHemmed = false;                                // in the streets or at the ford, where there is no way round
 };
 struct FDanger { float X = 0, Z = 0, VX = 0, VZ = 0, Weight = 1; int Side = 0; bool bDragon = false, bHorse = false; };      // a dragon low over the field, a squadron of horse, or someone who is cutting men down
 

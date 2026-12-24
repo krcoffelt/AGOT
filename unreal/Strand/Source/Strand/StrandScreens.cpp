@@ -27,8 +27,8 @@ const FLinearColor Bone(0.97f, 0.90f, 0.77f), Dim(0.62f, 0.56f, 0.46f), Ink(0.00
 FLinearColor Colours(int32 S) { return S ? Emerald : Crimson; }
 FLinearColor Fade(FLinearColor C, float A) { C.A = A; return C; }
 const TCHAR* Stories[2] = {
-	TEXT("Queen Rhaenyra holds King's Landing. Keep Lord Ormund Hightower south of the Mander and protect House Footly's market town."),
-	TEXT("March with the host of Oldtown for King Aegon II. Break the black banners at the ford and open the road to King's Landing.")
+	TEXT("Lord Ormund Hightower has taken Tumbleton for the Greens. Cross the Mander, break the gate and win back the castle for Queen Rhaenyra."),
+	TEXT("Hold Tumbleton for King Aegon II. Fight them at the bridge, the ford and the walls, and keep the castle until nightfall.")
 };
 
 // Canvas quads with independent edge colours keep broad fades smooth at any resolution.
@@ -575,16 +575,25 @@ void AStrandHUD::Display(AStrandBattle& B)
 	for (int Sign : {-1,1})
 		DrawLine(Mid+Sign*60*U,71*U,Mid,79*U,Brass,1.5f*U);
 	Text(FString::Printf(TEXT("%d:%02d"),int32(S.Time)/60,int32(S.Time)%60),Mid,24*U,Bone,35,.5f);
-	Gradient(Mid-340*U,86*U,340*U,38*U,Fade(Ink,0),Fade(Ink,.47f));
-	Gradient(Mid,86*U,340*U,38*U,Fade(Ink,.47f),Fade(Ink,0));
-	for (int I=0; I<3; ++I)
+	Gradient(Mid-540*U,86*U,540*U,38*U,Fade(Ink,0),Fade(Ink,.47f));
+	Gradient(Mid,86*U,540*U,38*U,Fade(Ink,.47f),Fade(Ink,0));
+	for (int I=0; I<int(S.Points.size()); ++I)
 	{
 		const auto& P=S.Points[I];
-		const float X=Mid+(I-1)*193*U;
+		const float X=Mid+(I-2)*186*U+8*U;
 		const auto Tint=P.bFlooded ? FLinearColor(.36f,.65f,.9f) : P.Owner<0 ? Dim : Colours(P.Owner);
 		Diamond(X-76*U,105*U,7,Fade(Ink,.8f),4);
 		Diamond(X-76*U,105*U,7,Tint,2);
 		Text(P.bFlooded ? TEXT("Flooded") : ANSI_TO_TCHAR(P.Name),X-58*U,94*U,Bone,21);
+	}
+
+	// What is left of the gates and the weak walls, once they are shut in the attackers' faces.
+	int Shown=0;
+	for (int I=0; I<Town::Portals; ++I) if (S.Front>=AtWalls && S.Portal[I]>0.f && !(S.Open()>>I&1u) && (I==Town::CastleGate ? S.Front>=InMarket : S.Front==AtWalls || S.Portal[I]<1.f))
+	{
+		const float Row=(132+27*Shown++)*U;
+		Text(FString(ANSI_TO_TCHAR(Town::Portal[I].Name)).ToUpper(),Mid-12*U,Row-9*U,Fade(Bone,.85f),16,1);
+		Bar(Mid+4*U,Row,150*U,5*U,S.Portal[I],Gold);
 	}
 
 	// Identity, resources and immediate context.
@@ -683,16 +692,30 @@ void AStrandHUD::TacticalMap(const AStrandBattle& B)
 	// Map the whole column of objectives, widening the scale when a
 	// mounted player flies beyond the army. Keep bearings consistent.
 	const float MW=264*U,MH=176*U,MX=W-300*U,MY=H-208*U;
-	const float Span=FMath::Max3(920.f,FMath::Abs(Me.X)*2.35f,FMath::Abs(Me.Z)*3.52f);
-	auto Map=[&](float X,float Z){ return FVector2D(MX+MW*.5f+X*MW/Span,MY+MH*.5f+Z*MW/Span); };
+	// The attack runs left to right: camp, bridge, river, town. North of the river is up the page.
+	const float Span=FMath::Max3(1240.f,FMath::Abs(Me.X)*3.2f,(FMath::Abs(Me.Z-150.f)+20.f)*2.05f);
+	auto Map=[&](float X,float Z){ return FVector2D(MX+MW*.5f+(Z-150.f)*MW/Span,MY+MH*.5f-X*MW/Span); };
 	Gradient(MX,MY-28*U,MW,MH+28*U,Fade(Ink,.86f),FLinearColor(.022f,.016f,.009f,.82f),true);
 	Frame(MX,MY-28*U,MW,MH+28*U,Fade(Gold,.38f),true);
 	Text(TEXT("M A N D E R"),MX+10*U,MY-24*U,Gold,17);
 	for (int I=1; I<6; ++I) DrawRect(Fade(Dim,.10f),MX+I*MW/6,MY,U,MH);
 	for (int I=1; I<4; ++I) DrawRect(Fade(Dim,.10f),MX,MY+I*MH/4,MW,U);
-	const float Sea=FMath::Clamp(float(Map(0,ShoreZ(S.Tide)).Y),MY,MY+MH);
-	DrawRect(FLinearColor(.016f,.06f,.076f,.86f),MX,Sea,MW,MY+MH-Sea);
-	DrawRect(Fade(Gold,.45f),MX+MW*.5f-U,MY,2*U,MH);
+	const float Near=FMath::Clamp(float(Map(0,ShoreZ(S.Tide)).X),MX,MX+MW), Far=FMath::Clamp(float(Map(0,588.f).X),MX,MX+MW);
+	DrawRect(FLinearColor(.016f,.06f,.076f,.86f),Near,MY,Far-Near,MH);
+	auto Wall=[&](float X0,float Z0,float X1,float Z1,FLinearColor Tint)
+	{
+		const auto P=Map(X0,Z0),Q=Map(X1,Z1);
+		if (FMath::Min(P.X,Q.X)<MX || FMath::Max(P.X,Q.X)>MX+MW || FMath::Min(P.Y,Q.Y)<MY || FMath::Max(P.Y,Q.Y)>MY+MH) return;
+		DrawLine(P.X,P.Y,Q.X,Q.Y,Tint,2*U);
+	};
+	Wall(-161,641,161,641,Fade(Bone,.55f));
+	Wall(-161,641,-161,796,Fade(Bone,.55f));
+	Wall(161,641,161,796,Fade(Bone,.55f));
+	for (int I=0; I<Town::Portals; ++I)
+	{
+		const auto& G=Town::Portal[I];
+		Wall(G.X-9.f,G.Z+4.f,G.X+9.f,G.Z+4.f,S.Portal[I]<=0.f ? Crimson : S.Open()>>I&1u ? Ink : Gold);
+	}
 	DrawRect(Brass,MX,MY,MW,U);
 	for (int I=1;I<12;++I)
 	{
@@ -705,8 +728,8 @@ void AStrandHUD::TacticalMap(const AStrandBattle& B)
 		if (Company.State==EState::Gone) continue;
 		const auto P=Map(Company.X,Company.Z);
 		if (P.X<MX || P.X>MX+MW || P.Y<MY || P.Y>MY+MH) continue;
-		const float X=FMath::Cos(Company.Yaw)*2.25f*U, Y=FMath::Sin(Company.Yaw)*2.25f*U;
-		DrawLine(P.X-X,P.Y+Y,P.X+X,P.Y-Y,Fade(Colours(Company.Side),Company.State==EState::Rout ? .32f : .96f),2.2f*U);
+		const float X=FMath::Sin(Company.Yaw)*2.25f*U, Y=FMath::Cos(Company.Yaw)*2.25f*U;
+		DrawLine(P.X-X,P.Y-Y,P.X+X,P.Y+Y,Fade(Colours(Company.Side),Company.State==EState::Rout ? .32f : .96f),2.2f*U);
 	}
 	for (const auto& Point:S.Points)
 	{
@@ -721,9 +744,9 @@ void AStrandHUD::TacticalMap(const AStrandBattle& B)
 		DrawLine(P.X+8*U,P.Y-5*U,P.X,P.Y,Colours(Mount->Side)*1.75f,3*U);
 	}
 	const auto Here=Map(Me.X,Me.Z);
-	DrawLine(Here.X,Here.Y,Here.X+17*U*FMath::Sin(Facing),Here.Y+17*U*FMath::Cos(Facing),Bone,2.5f*U);
+	DrawLine(Here.X,Here.Y,Here.X+17*U*FMath::Cos(Facing),Here.Y-17*U*FMath::Sin(Facing),Bone,2.5f*U);
 	Diamond(Here.X,Here.Y,5,FLinearColor::White,4);
-	Text(S.Tide>.9f ? TEXT("Flood") : S.Tide>-1.2f ? TEXT("Mander rising") : TEXT("Low river"),MX+MW-10*U,MY-24*U,Bone,17,1);
+	Text(FString::Printf(TEXT("Nightfall in %d min"),FMath::Max(0,FMath::CeilToInt((Nightfall-S.Time)/60.f))),MX+MW-10*U,MY-24*U,Bone,17,1);
 
 }
 void AStrandHUD::PauseAction(AStrandBattle& B,int Index)

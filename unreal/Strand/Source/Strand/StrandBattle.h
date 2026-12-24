@@ -9,6 +9,7 @@
 #include "StrandReinSkin.h"
 #include "StrandCloseCombat.h"
 #include "StrandEffects.h"
+#include "StrandField.h"
 #include "StrandSound.h"
 #include "StrandTroupe.h"
 #include "StrandBattle.generated.h"
@@ -111,6 +112,7 @@ private:
 	FStrandReinSkin HarnessSkin[2];
 	FStrandCloseCombat CloseCombat;
 	float BowRecovery = 0.f, BowZoom = 0.f, LastDraw = 0.f;
+	StrandField::FGates Gates;
 	FStrandEffects Effects;      // fire, sparks, blood, arrows, mud and dust
 	float Clock = 0, Yaw = 0, Pitch = 0, Shake = 0, DragonHurt = 0, DragonClip[2] = {0, 0}, DragonBlend[2] = {0, 0}, Jaw[2] = {0, 0}; int32 DragonFalls = 0; bool bSnap = true, bWasDown = false;
 	FVector Eye = FVector::ZeroVector;

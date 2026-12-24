@@ -73,16 +73,17 @@ float HalfWidth(const std::vector<FPlace>& Places)
 
 void Loosen(std::vector<FStation>& S, FDice& Dice, float Amount)
 {
-	if (S.empty() || Amount <= 0.f) return; float Lo = 1e9f, Hi = -1e9f; for (const FStation& Q : S) if (!Q.bFixed) { Lo = std::min(Lo, Q.Z); Hi = std::max(Hi, Q.Z); } if (Hi <= Lo) return;
+	if (S.empty() || Amount <= 0.f) return; const float CX = std::cos(S[0].Yaw), CZ = -std::sin(S[0].Yaw); auto Along = [&](const FStation& Q) { return Q.X * CX + Q.Z * CZ; };      // the way the line runs
+	float Lo = 1e9f, Hi = -1e9f; for (const FStation& Q : S) if (!Q.bFixed) { Lo = std::min(Lo, Along(Q)); Hi = std::max(Hi, Along(Q)); } if (Hi <= Lo) return;
 	struct FBattleGroup { float Z, Forward, Gather, Turn; }; std::vector<float> Cuts{Lo - 1.f}; const int Many = 3 + int(Dice.Next() * 1.999f);
 	for (int K = 1; K < Many; ++K) Cuts.push_back(Lo + (Hi - Lo) * (float(K) + Dice.Around(0.3f)) / Many); Cuts.push_back(Hi + 1.f);
 	std::vector<FBattleGroup> G; for (int K = 0; K < Many; ++K) G.push_back({(Cuts[size_t(K)] + Cuts[size_t(K) + 1]) * 0.5f, Dice.Around(26.f) * Amount, (0.05f + 0.12f * Dice.Next()) * Amount, Dice.Around(0.14f) * Amount});
 	for (FStation& Q : S)
 	{
 		const float R0 = Dice.Around(1.f), R1 = Dice.Around(1.f), R2 = Dice.Around(1.f), R3 = Dice.Next(); if (Q.bFixed) continue;
-		int K = 0; while (K + 1 < Many && Q.Z > Cuts[size_t(K) + 1]) ++K; const FBattleGroup& B = G[size_t(K)]; const float FX = std::sin(Q.Yaw), FZ = std::cos(Q.Yaw);
-		float Forward = B.Forward + (Q.Z - B.Z) * B.Turn + R0 * 11.f * Amount; if (Q.Row == 0 && R3 < 0.12f * Amount) Forward += 16.f; else if (R3 > 1.f - 0.12f * Amount) Forward -= 18.f;      // a few are too eager, and a few are late
-		Q.Z += (B.Z - Q.Z) * B.Gather + R1 * 9.f * Amount + FZ * Forward; Q.X += FX * Forward; Q.Yaw += (R2 * 0.16f + B.Turn * 0.6f) * Amount;
+		int K = 0; const float At = Along(Q); while (K + 1 < Many && At > Cuts[size_t(K) + 1]) ++K; const FBattleGroup& B = G[size_t(K)]; const float FX = std::sin(Q.Yaw), FZ = std::cos(Q.Yaw);
+		float Forward = B.Forward + (At - B.Z) * B.Turn + R0 * 11.f * Amount; if (Q.Row == 0 && R3 < 0.12f * Amount) Forward += 16.f; else if (R3 > 1.f - 0.12f * Amount) Forward -= 18.f;      // a few are too eager, and a few are late
+		const float Shift = (B.Z - At) * B.Gather + R1 * 9.f * Amount; Q.X += CX * Shift + FX * Forward; Q.Z += CZ * Shift + FZ * Forward; Q.Yaw += (R2 * 0.16f + B.Turn * 0.6f) * Amount;
 	}
 	for (int Round = 0; Round < 40; ++Round)
 	{

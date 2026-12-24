@@ -36,10 +36,12 @@ struct FStation { float X = 0, Z = 0, Yaw = 0, HalfWide = 10, HalfDeep = 7; int 
 // Amount: 0 leaves the line as it was, 1 is a loose feudal host. Fixed stations are not moved. Companies are kept off each other.
 void Loosen(std::vector<FStation>& Stations, FDice& Dice, float Amount);
 
+// A sine by another name, near enough for men shifting their feet and much cheaper. A is in radians and not below -400.
+inline float Sway(float A) { float T = A * 0.15915494f + 64.f; T = T - float(int(T)); T = T > 0.5f ? T - 1.f : T; return 8.f * T * (1.f - 2.f * std::fabs(T)); }
 // How far a man has drifted from his place as the company moves: some lag, some press ahead, and the line bends as it goes.
 inline FPlace Drift(float Seed, float Right, float Pace, float Time, float Drill)
 {
 	const float Loose = 1.f - 0.7f * Drill, Own = Seed * 6.2831853f, Move = std::fmin(1.f, Pace * 0.4f);
-	return {std::sin(Time * 0.23f + Own * 7.f) * 0.3f * Loose, (std::sin(Right * 0.16f + Time * 0.21f) * 1.3f + (0.35f - Seed * Seed) * 2.6f) * Loose * Move + std::sin(Time * 0.17f + Own * 3.f) * 0.25f * Loose};
+	return {Sway(Time * 0.23f + Own * 7.f) * 0.3f * Loose, (Sway(Right * 0.16f + Time * 0.21f) * 1.3f + (0.35f - Seed * Seed) * 2.6f) * Loose * Move + Sway(Time * 0.17f + Own * 3.f) * 0.25f * Loose};
 }
 }

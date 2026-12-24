@@ -28,13 +28,14 @@ FWill Decide(int Me, const std::vector<FSighting>& All, const std::vector<FDange
 	auto Good = [&](int V) { return V >= 0 && V < Many && !All[size_t(V)].bGone && !All[size_t(V)].bBroken; };
 	auto Take = [&](EPlan Plan, float Seconds) { if (M.Plan != Plan) M.Since = Time; M.Plan = Plan; M.Until = Time + Seconds; };
 	auto Give = [&](float X, float Z, float Pace, float Open) { W.Plan = M.Plan; W.Foe = M.Foe; W.X = X; W.Z = Z; W.Pace = Pace; W.Open = Open; return W; };
+	auto Aside = [&](const FSighting& E) { return std::fabs((E.X - U.X) * std::cos(U.Yaw) - (E.Z - U.Z) * std::sin(U.Yaw)); };      // how far to the left or right of straight ahead
 	auto Toward = [&](float X, float Z) { return std::atan2(X - U.X, Z - U.Z); };
 
 	// a dragon comes first: nobody stands under it. Bowmen with cool heads stay to shoot
 	if (M.Plan != EPlan::Scatter && Time > M.ScatterAfter) for (const FDanger& D : Dangers)
 	{
-		float Aside = 1; if (!D.bDragon || D.Side == U.Side) continue; const float In = DragonIn(D, U, Aside); if (In > 1.2f + 2.2f * M.Temper.Wary || (U.bFighting && In > 1.f)) continue;
-		if (U.bBow && M.Temper.Bold > 0.6f) continue; const float V = std::max(1.f, std::hypot(D.VX, D.VZ)); M.X = D.VZ / V * Aside; M.Z = -D.VX / V * Aside; M.ScatterAfter = Time + 16.f + 10.f * M.Temper.Bold; Take(EPlan::Scatter, 3.2f + 2.f * M.Temper.Wary); break;
+		float Side = 1; if (!D.bDragon || D.Side == U.Side) continue; const float In = DragonIn(D, U, Side); if (In > 1.2f + 2.2f * M.Temper.Wary || (U.bFighting && In > 1.f)) continue;
+		if (U.bBow && M.Temper.Bold > 0.6f) continue; const float V = std::max(1.f, std::hypot(D.VX, D.VZ)); M.X = D.VZ / V * Side; M.Z = -D.VX / V * Side; M.ScatterAfter = Time + 16.f + 10.f * M.Temper.Bold; Take(EPlan::Scatter, 3.2f + 2.f * M.Temper.Wary); break;
 	}
 	if (M.Plan == EPlan::Scatter) { if (Time < M.Until) { W = Give(U.X + M.X * 30.f, U.Z + M.Z * 30.f, U.bFighting ? 2.f : 4.4f, 2.3f); W.Heart = -0.006f; return W; } Take(EPlan::Rally, 3.f + 2.f * M.Temper.Slow); }
 
@@ -65,7 +66,7 @@ FWill Decide(int Me, const std::vector<FSighting>& All, const std::vector<FDange
 		if (!Good(M.Foe) || Time > M.Until)
 		{
 			float Best = Never; int Pick = Near;
-			for (int V = 0; V < Many; ++V) { const FSighting& E = All[size_t(V)]; if (!Good(V) || E.Side == U.Side) continue; const float D = Apart(U, E), S = D + std::fabs(E.Z - U.Z) * 0.5f + (E.bFighting ? 45.f : 0.f) - std::min(40.f, float(E.Men) * 0.12f) + (E.bBow ? -12.f : 0.f); if (S < Best) { Best = S; Pick = V; } }
+			for (int V = 0; V < Many; ++V) { const FSighting& E = All[size_t(V)]; if (!Good(V) || E.Side == U.Side) continue; const float D = Apart(U, E), S = D + Aside(E) * 0.5f + (E.bFighting ? 45.f : 0.f) - std::min(40.f, float(E.Men) * 0.12f) + (E.bBow ? -12.f : 0.f); if (S < Best) { Best = S; Pick = V; } }
 			M.Foe = Pick; Take(EPlan::Shoot, 5.f + 4.f * M.Temper.Slow);
 		}
 		M.Plan = U.bFighting ? EPlan::Fight : EPlan::Shoot; const FSighting& E = All[size_t(M.Foe)]; const float D = Apart(U, E); W = Give(E.X, E.Z, D > 138.f ? 2.1f : 0.f, 1.f); W.Yaw = Toward(E.X, E.Z); return W;
@@ -110,15 +111,15 @@ FWill Decide(int Me, const std::vector<FSighting>& All, const std::vector<FDange
 		for (int V = 0; V < Many; ++V)
 		{
 			const FSighting& E = All[size_t(V)]; if (!Good(V) || E.Side == U.Side) continue; const float D = Apart(U, E);
-			const float S = D + std::fabs(E.Z - U.Z) * 0.9f + float(E.Claims - (M.Foe == V)) * 14.f + (M.Foe == V ? -12.f : 0.f) + (E.Morale - 0.6f) * 16.f * M.Temper.Sly + (E.bBow && !E.bFighting ? -18.f * M.Temper.Sly : 0.f); if (S < Best) { Best = S; Pick = V; }
+			const float S = D + Aside(E) * 0.9f + float(E.Claims - (M.Foe == V)) * 14.f + (M.Foe == V ? -12.f : 0.f) + (E.Morale - 0.6f) * 16.f * M.Temper.Sly + (E.bBow && !E.bFighting ? -18.f * M.Temper.Sly : 0.f) + (E.bFighting && !U.bHemmed ? -26.f * M.Temper.Sly : 0.f); if (S < Best) { Best = S; Pick = V; }
 		}
 		const float Hold = 6.f + 5.f * M.Temper.Slow; M.bTurned = false;
 		if (Help >= 0 && M.Temper.Wary + M.Temper.Sly > 0.55f) { M.Friend = Help; M.Foe = All[size_t(Help)].Foe; Take(EPlan::Support, Hold); }
-		else { M.Foe = Pick; const FSighting& E = All[size_t(Pick)]; const float D = Apart(U, E); Take(E.bFighting && D < 120.f && M.Temper.Sly > 0.4f ? EPlan::Flank : EPlan::Advance, Hold); }
+		else { M.Foe = Pick; const FSighting& E = All[size_t(Pick)]; const float D = Apart(U, E); Take(E.bFighting && D < 120.f && M.Temper.Sly > 0.3f ? EPlan::Flank : EPlan::Advance, Hold); }
 		if (M.Plan != EPlan::Advance)
 		{      // the side with fewer enemies near it, and of two alike the nearer
 			const FSighting& E = All[size_t(M.Foe)]; const float RX = std::cos(E.Yaw), RZ = -std::sin(E.Yaw), Off = E.HalfWide + 12.f; float Cost[2]; for (int K = 0; K < 2; ++K) { const float S = K ? 1.f : -1.f, X = E.X + RX * Off * S, Z = E.Z + RZ * Off * S; Cost[K] = std::hypot(X - U.X, Z - U.Z); for (int V = 0; V < Many; ++V) if (V != M.Foe && Good(V) && All[size_t(V)].Side != U.Side && std::hypot(All[size_t(V)].X - X, All[size_t(V)].Z - Z) < 26.f) Cost[K] += 70.f; } M.Way = Cost[1] < Cost[0] ? 1.f : -1.f;
-			if (std::min(Cost[0], Cost[1]) > 130.f) M.Plan = EPlan::Advance;      // no way round: straight in
+			if (U.bHemmed || std::min(Cost[0], Cost[1]) > 130.f) M.Plan = EPlan::Advance;      // no way round: straight in
 		}
 	}
 	const FSighting& E = All[size_t(M.Foe)]; const float D = Apart(U, E);

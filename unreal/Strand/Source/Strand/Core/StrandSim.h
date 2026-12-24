@@ -1,10 +1,11 @@
-// The Battle of Gullmarch Strand as plain C++17: every soldier, company, arrow and objective, with no engine types.
-// Units are metres and seconds; x runs between the armies, z runs from the dunes (-) to the sea (+), y is up.
+// The battle for Tumbleton as plain C++17: every soldier, company, arrow, gate and objective, with no engine types.
+// Units are metres and seconds; z runs from the attackers' camp (-) across the river to the town and its castle (+), x runs along the river, y is up.
 // Unreal draws it (see StrandBattle.cpp) and Tests/sim_test.cpp runs it on its own.
 #pragma once
 #include "StrandCaptain.h"
 #include "StrandDeeds.h"
 #include "StrandHost.h"
+#include "StrandTown.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -24,8 +25,9 @@ enum class EOrder : uint8_t { None, Follow, Charge, Hold };
 //   ArrowHit    an arrow in a man. Index is the man, Side the archer's
 //   ArrowStuck  an arrow in the ground;   PlayerArrow: the player's own arrow hit someone
 //   Charge, Rout, PointTaken: a company runs in (Index is the company), a company breaks (Side), a hold point changes hands (Index, Side)
+//   GateShut, GateStruck, GateFalls: Index is the portal (StrandTown.h).   LineFalls: the defenders give up a line; Index is the one they hold now
 // Blow, Fall, Loose and ArrowHit are only sent within EarR of EarX, EarZ, which the renderer keeps at the camera.
-enum class EEvent : uint8_t { Blow, Fall, Loose, ArrowHit, ArrowStuck, PlayerArrow, Charge, Rout, PointTaken };
+enum class EEvent : uint8_t { Blow, Fall, Loose, ArrowHit, ArrowStuck, PlayerArrow, Charge, Rout, PointTaken, GateShut, GateStruck, GateFalls, LineFalls };
 enum class EMet : uint8_t { Air, Weapon, Shield, Armour, Flesh };
 // what a man's body is busy with. Only Ready men choose; the rest are carried through by what was done to them.
 enum class EAct : uint8_t { Ready, Swing, Loose, Parry, Dodge, Stagger, Down, Rise };
@@ -33,6 +35,11 @@ enum class EAct : uint8_t { Ready, Swing, Loose, Parry, Dodge, Stagger, Down, Ri
 constexpr float FieldW = 2400.f, FieldD = 1600.f, HalfW = 1200.f, HalfD = 800.f;
 constexpr float BridgeZ0 = -456.f, BridgeZ1 = 624.f, BridgeStep = 24.f, BridgeDeck = 11.f;
 constexpr float TideLow = -1.5f, TideHigh = 1.35f, TideStart = 60.f, TideFull = 780.f, Gravity = 9.8f;
+constexpr float Nightfall = 1080.f;      // the defenders win if the castle is still theirs
+// The army that holds Tumbleton. Everything about attack and defence follows from this one number.
+constexpr int Holder = 1, Attacker = 1 - Holder;
+// The lines of the defence, in the order in which they are given up
+enum ELine { AtBridge, AtFord, AtWalls, InMarket, InCastle };
 
 class FRandom
 {
@@ -44,18 +51,19 @@ private:
 };
 
 float RawHeight(float X, float Z);
-float HeightAt(float X, float Z);      // sampled from a 4 m grid
+float EarthAt(float X, float Z);       // the bare ground, sampled from a 4 m grid. This is what is drawn as terrain
+float HeightAt(float X, float Z);      // where feet stand: the ground, or paving above it
 float TideAt(float Time);
 float ShoreZ(float Tide);              // the furthest seaward line on which men can stand and fight
 bool PierExists(int K);
 bool PierPush(float& X, float& Z, float Radius);      // true when the point was inside a pier and has been moved out
 void MoveOnGround(float& X, float& Y, float& Z, float& VX, float& VZ, float Dt, float Radius,
-                  float MaxX, float MinZ, float MaxZ);
+                  float MaxX, float MinZ, float MaxZ, unsigned Open = 0);      // Open: FBattle::Open()
 void AdvanceGait(float& Phase, float& Amp, float Distance, float Dt, float Response, float ShortStep=0.f);
 float SlopeSpeed(float Rise);
 
-struct FArmy { const char* Name; int Men; float Dir; float Grit; std::array<float, 3> Mix; };
-extern const std::array<FArmy, 2> Armies;      // 0: the Merrow Wardens, 1: the Harrow Levy
+struct FArmy { const char* Name; int Men; float Dir; /* the way along z that is forward */ float Grit; std::array<float, 3> Mix; };
+extern const std::array<FArmy, 2> Armies;      // 0: the Blacks, 1: the Greens
 
 struct FCompany
 {
@@ -64,7 +72,11 @@ struct FCompany
 	float GoalX = 0, GoalZ = 0, X = 0, Z = 0, Yaw = 0, Distance = 999, Morale = 1, Delay = 0, Speed = 0, OrderUntil = 0;
 	int First = 0, Men = 150, NearId = -1;               // First: its first man. Men: how many it mustered. NearId: the enemy company nearest to it
 	float Drill = 0.3f, HalfWide = 10, Open = 1, SinYaw = 0, CosYaw = 1, VX = 0, VZ = 0, NearFoe = 999;      // Open: how far apart the men stand now, 1 as mustered
-	float Grit = 1, Volley = 1; EPlan Plan = EPlan::Wait; FMind Mind;      // Grit: the army's, and whatever a hero nearby adds. Volley: how much faster its bowmen shoot
+	float Grit = 1, Volley = 1; EPlan Plan = EPlan::Wait; FMind Mind; FTouch Hand;      // Grit: the army's, and whatever a hero nearby adds. Volley: how much faster its bowmen shoot. Hand: all that hero does to it
+	int Zone = 0;                                        // 0 in the field, 1 in the town, 2 in the castle yard
+	// The defenders' place: which line, where on it, and how far they will go from it to meet an enemy. Attackers use Line for the breach they were sent to.
+	int Line = AtBridge; float PostX = 0, PostZ = 0, PostYaw = 0, Leash = 60; bool bFalling = false; bool bPost = false;      // bPost: these must stand exactly on their post (archers on the wall, the castle gate)
+
 };
 struct FHoldPoint { const char* Name; float X, Z, R; float Y = 0, Hold = 0; int Owner = -1; bool bFlooded = false; };
 struct FBattleEvent { EEvent Type; float X, Y, Z, VX, VY, VZ; int Side; bool bKilled; int Index; EMet Met = EMet::Air; float Strength = 0; };
@@ -90,6 +102,13 @@ public:
 	void Champion(int Hero, int OnSide) { if (Deeds.Hero != Hero) { Deeds = FDeeds(Hero, OnSide); KillsSeen = PlayerKills; } }      // who the player is, -1 for nobody
 	void Presence(float AtX, float AtZ, float Wounds, bool bStanding) { HeroX = AtX; HeroZ = AtZ; HeroWounds = Wounds; bHeroUp = bStanding; }      // where he is, on foot or in the air
 	bool UsePower(float AtX, float AtZ);                 // calls on what he can do for his side, at the place he is looking at
+	// Gates and weak walls. A bit in Open lets people through; Portal is what is left of each, 1 to 0.
+	unsigned Open() const { return OpenNow; }
+	void Batter(float AtX, float AtZ, float Radius, float Work);      // Work in man-seconds of hewing
+	bool Reachable(float FromX, float FromZ, float ToX, float ToZ) const;
+	std::array<float, Town::Portals> Portal{1.f, 1.f, 1.f, 1.f};
+	int Front = AtBridge;      // the line now being fought for
+	bool bGateShut = false;
 	void Drain(int ForSide, float Amount) { Drained[ForSide] += Amount; }
 	int NearestFoe(float AtX, float AtZ, int ForSide, float Radius) const;
 	template <typename F> void Near(float AtX, float AtZ, float Radius, F&& Fn) const;
@@ -104,7 +123,7 @@ public:
 	std::vector<uint8_t> Side, Arm, Out, Move;                  // Move stores the attack (0..6), parry or stagger variant, or target company for a bow draw
 	std::vector<int> Company, Slot, Target;
 	std::vector<FCompany> Companies;
-	std::array<FHoldPoint, 3> Points;
+	std::array<FHoldPoint, 5> Points;
 	std::array<int, 2> Initial{}, Alive{}, Fielded{};
 	std::array<float, 2> Resolve{100.f, 100.f}, Drained{};
 	struct FArrows { std::array<float, MaxArrows> X{}, Y{}, Z{}, VX{}, VY{}, VZ{}, Damage{}; std::array<uint8_t, MaxArrows> On{}, Side{}, Mine{}; int Next = 0; } Arrows;
@@ -119,6 +138,15 @@ private:
 	static constexpr int GX = 960, GZ = 640, Slices = 4;
 	void Muster(uint32_t InSeed);
 	void Look();                                         // what the captains can see, four times a second
+	void Post(FCompany& U, int Line);
+	void Siege(float Dt);
+	void Guard(int Id, float Dt);
+	void Assault(int Id, float Dt);
+	void March(FCompany& U, float TX, float TZ, float Speed, float Dt, float Slack = 13.f);
+	void Shape(FCompany& U, int Foe, bool bAway);
+	int Consult(int Id, float Dt, FWill& Will);
+	bool CanCome(int From, int To) const;                // from one zone to another, with the gates as they are
+	bool Path(float X, float Z, float ToX, float ToZ, float& DX, float& DZ) const;      // a unit step toward a place, round walls and over the ford
 	void SlotOf(const FCompany& U, int M, float& OutX, float& OutZ) const;
 	void BuildGrid();
 	void Census();
@@ -144,8 +172,10 @@ private:
 	std::vector<float> TurnRate;
 	std::vector<uint8_t> LastSwing;
 	std::vector<uint8_t> Struck, Pressed, Swinging;      // Pressed: how many have chosen this man; Swinging: how many blows are on their way to him
-	int Frame = 0, KillsSeen = 0;
-	std::vector<FSighting> Seen; std::vector<FDanger> Known; std::array<FDanger, 16> Dangers{}; std::array<float, 16> DangerUntil{}; float HeroX = 0, HeroZ = 0, HeroWounds = 0; bool bHeroUp = false;
+	int Frame = 0, KillsSeen = 0, HeroZone = 0;
+	std::vector<FSighting> Seen, View; std::vector<FDanger> Known, KnownFar; std::array<FDanger, 16> Dangers{}; std::array<float, 16> DangerUntil{}; float HeroX = 0, HeroZ = 0, HeroWounds = 0; bool bHeroUp = false;
+	unsigned OpenNow = 1u << Town::MainGate | 1u << Town::CastleGate; std::array<int, 5> Posted{}; std::array<int, Town::Portals> Sent{}; float Struck0 = 0;
+	mutable Town::FWays Ways;
 	mutable FRandom Rand;
 };
 

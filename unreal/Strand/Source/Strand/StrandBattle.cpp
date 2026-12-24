@@ -228,7 +228,7 @@ void AStrandBattle::Muster()
 }
 void AStrandBattle::Begin(int32 InHero)
 {
-	HeroIndex = FMath::Clamp(InHero, 0, int32(Heroes.size()) - 1); Muster(); Yaw = Hero().Side ? -UE_HALF_PI : UE_HALF_PI; Pitch = -0.1f; if (Hero().Kind != EHeroKind::Rider) Fighter = MakeUnique<FFighter>(*Sim, Hero()); else Sim->PlayerKills = 0;
+	HeroIndex = FMath::Clamp(InHero, 0, int32(Heroes.size()) - 1); Muster(); Yaw = Armies[Hero().Side].Dir > 0.f ? 0.f : UE_PI; Pitch = -0.1f; if (Hero().Kind != EHeroKind::Rider) Fighter = MakeUnique<FFighter>(*Sim, Hero()); else Sim->PlayerKills = 0;
 	if (bMelee)
 	{
 		EnterMelee(*Sim,Fighter.Get(),*Dragons[0],*Dragons[1],HeroIndex);
@@ -247,7 +247,7 @@ void AStrandBattle::Begin(int32 InHero)
 	Dialogue->Begin(HeroIndex);
 	Phase = EStrandPhase::Playing;
 	if (bMelee) { MessageLeft=0.f; return; }
-	Say(Hero().Kind == EHeroKind::Rider ? (Hero().Side ? TEXT("Clear the ford for House Hightower") : TEXT("Guard the skies above Tumbleton")) : (Hero().Side ? TEXT("March on Tumbleton for King Aegon") : TEXT("Hold the Mander for Queen Rhaenyra")), 4.f);
+	Say(Hero().Kind == EHeroKind::Rider ? (Hero().Side == Holder ? TEXT("Guard the skies above Tumbleton") : TEXT("Clear the walls. Beware the engines on the castle")) : (Hero().Side == Holder ? TEXT("Hold Tumbleton until nightfall") : TEXT("Cross the Mander and take the castle")), 4.f);
 }
 void AStrandBattle::ToMenu() { bMelee=bAwaitControl=false; Phase = EStrandPhase::Menu; Muster(); }
 void AStrandBattle::SetPaused(bool bPause) { if (Phase == EStrandPhase::Playing && bPause) Phase = EStrandPhase::Paused; else if (Phase == EStrandPhase::Paused && !bPause) Phase = EStrandPhase::Playing; }
@@ -399,8 +399,8 @@ void AStrandBattle::BuildField()
 		for (int32 J = 0; J <= N; ++J) for (int32 K = 0; K <= N; ++K)
 		{
 			const float X = TX + K * Step, Z = TZ + J * Step, E = Ground::CellSize;
-			FStrandVertex Q{}; Q.P = FVector3f(X, HeightAt(X, Z), Z);
-			Q.N = FVector3f(HeightAt(X - E, Z) - HeightAt(X + E, Z), 2.f * E, HeightAt(X, Z - E) - HeightAt(X, Z + E));
+			FStrandVertex Q{}; Q.P = FVector3f(X, EarthAt(X, Z), Z);
+			Q.N = FVector3f(EarthAt(X - E, Z) - EarthAt(X + E, Z), 2.f * E, EarthAt(X, Z - E) - EarthAt(X, Z + E));
 			Q.N.Normalize(); Q.UV = FVector2f(X, Z) * 0.1f; Q.Shade = 1.f; Out.Add(Q);
 			if (K == N || J == N) continue;
 			const uint32 A = J * Row + K, B = A + 1, C = A + Row, D = C + 1;
@@ -410,7 +410,7 @@ void AStrandBattle::BuildField()
 	}
 	if (UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"))) { Water = Place(Plane, FTransform(FQuat::Identity, ToUnreal(0, TideLow, 0), FVector(9000.f, 9000.f, 1.f))); Water->SetMaterial(0, StrandAssets::Material(TEXT("M_FieldRiver"))); Water->SetCastShadow(false); }
 
-	StrandField::Open(this, Keep);
+	StrandField::Open(this, Keep, Gates);
 
 	// the sea-bridge: a pier every 24 m, with a span between two whole piers unless it has fallen
 	auto Prop = [this](const TCHAR* Name, const TCHAR* Set, int32 Lods)
@@ -808,9 +808,10 @@ void AStrandBattle::Tick(float Dt)
 		}
 	}
 	{ FEars Ears; Ears.Pos = {float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}; Ears.bField = bField; Ears.Fighter = bField ? Fighter.Get() : nullptr; Ears.Riding = bRider ? Hero().Side : -1; Ears.Mine = Hero().Side; Sound.Tick(Dt, *Sim, *Dragons[0], *Dragons[1], Ears); }      // hears the events before they are cleared
-	DemoCost[7] += (FPlatformTime::Seconds() - S0) * 1000.0; ReadEvents(); MoveCamera(Dt); const double T1 = FPlatformTime::Seconds(); DrawArmies(Dt); const double T2 = FPlatformTime::Seconds(); DrawDragons(Dt); Effects.bBowView = bFirstPerson && Fighter && Hero().Kind == EHeroKind::Bow; Effects.Frame(*Sim, *Dragons[0], *Dragons[1], Eye, Camera->GetForwardVector(), Dt); DemoCost[5] += (T2 - T1) * 1000.0; DemoCost[6] += (FPlatformTime::Seconds() - T2) * 1000.0; if (Water) Water->SetWorldLocation(ToUnreal(0, Sim->Tide, 0)); if (Sand) Sand->SetScalarParameterValue(TEXT("Tide"), Sim->Tide);
+	DemoCost[7] += (FPlatformTime::Seconds() - S0) * 1000.0; ReadEvents(); MoveCamera(Dt); const double T1 = FPlatformTime::Seconds(); DrawArmies(Dt); const double T2 = FPlatformTime::Seconds(); DrawDragons(Dt); Gates.Show(*Sim, Dt); Effects.bBowView = bFirstPerson && Fighter && Hero().Kind == EHeroKind::Bow; Effects.Frame(*Sim, *Dragons[0], *Dragons[1], Eye, Camera->GetForwardVector(), Dt); DemoCost[5] += (T2 - T1) * 1000.0; DemoCost[6] += (FPlatformTime::Seconds() - T2) * 1000.0; if (Water) Water->SetWorldLocation(ToUnreal(0, Sim->Tide, 0)); if (Sand) Sand->SetScalarParameterValue(TEXT("Tide"), Sim->Tide);
 	if (bPlaying && Sim->Winner >= 0) Phase = EStrandPhase::Over;
 }
+static FString Capital(const char* Name) { FString S(ANSI_TO_TCHAR(Name)); if (!S.IsEmpty()) S[0] = FChar::ToUpper(S[0]); return S; }
 void AStrandBattle::ReadEvents()
 {
 	const int32 Mine = Hero().Side;
@@ -825,6 +826,17 @@ void AStrandBattle::ReadEvents()
 		case EEvent::PointTaken: Say(FString::Printf(TEXT("%s: %s"), ANSI_TO_TCHAR(Sim->Points[E.Index].Name), E.Side ? TEXT("held by the Greens") : TEXT("held by the Blacks"))); break;
 		case EEvent::Rout: if (Far < 90.f) Say(E.Side == Mine ? TEXT("One of your companies is breaking") : TEXT("They are breaking")); break;
 		case EEvent::Blow: case EEvent::ArrowStuck: case EEvent::Fall: case EEvent::Loose: case EEvent::ArrowHit: break;      // for the effects and the sound
+		case EEvent::GateShut: Say(FString::Printf(TEXT("%s is shut"), *Capital(Town::Portal[E.Index].Name))); break;
+		case EEvent::GateFalls: Say(FString::Printf(TEXT("%s has fallen"), *Capital(Town::Portal[E.Index].Name)), 4.f); Shake = FMath::Max(Shake, .35f * FMath::Clamp(1.f - Far / 120.f, 0.f, 1.f)); break;
+		case EEvent::LineFalls:
+		{
+			const TCHAR* const Orders[2][5] = {
+				{TEXT(""), TEXT("The bridge is ours. On to the ford"), TEXT("The ford is ours. Break down the gate"), TEXT("Into the town. Take the market square"), TEXT("The square is ours. Take the castle")},
+				{TEXT(""), TEXT("The bridge is lost. Fall back to the ford"), TEXT("The ford is lost. Man the walls"), TEXT("They are through. Hold the market square"), TEXT("The square is lost. Back to the castle")}};
+			Say(Orders[Mine == Holder][FMath::Clamp(E.Index, 0, 4)], 4.f);
+			break;
+		}
+		case EEvent::GateStruck: break;      // for the sound
 		case EEvent::Charge: break;      // a horn belongs here once there is sound
 		}
 	}

@@ -11,6 +11,7 @@ static void Defend(int Hz)
 	const float Dt=1.f/Hz;
 	FBattle B(1,.01f);
 	FFighter F(B,Heroes[0]);
+	F.LookYaw=F.Yaw=Heroes[0].Side ? -1.570796f : 1.570796f;      // these checks were laid out along x
 	FDragon D(1);
 	FHeroInput Input;
 	F.Pos={-95.f,HeightAt(-95.f,55.f),55.f};
@@ -134,6 +135,7 @@ static void BufferedCut(bool Press)
 {
 	FBattle B(18,.01f);
 	FFighter F(B,Heroes[0]);
+	F.LookYaw=F.Yaw=Heroes[0].Side ? -1.570796f : 1.570796f;      // these checks were laid out along x
 	FDragon D(1);
 	FHeroInput Input;
 	F.Attack=.9f;
