@@ -771,8 +771,8 @@ float FBattle::Obstruction(int I,int Foe,float L,float DX,float DZ) const
 // gives less than one who is caught from the side, and a spear held low can stop the runner instead.
 void FBattle::Shock(int I, int O, float DirX, float DirZ, float Into)
 {
-	const float Front = -(std::sin(Yaw[O]) * DirX + std::cos(Yaw[O]) * DirZ);
-	const bool Set = Front > .5f && Breath[O] > .25f && Poise[O] > .5f;
+	const float Facing = -(std::sin(Yaw[O]) * DirX + std::cos(Yaw[O]) * DirZ);
+	const bool Set = Facing > .5f && Breath[O] > .25f && Poise[O] > .5f;
 	const float Give = Set ? (Arm[O] == Spear ? .72f : Arm[O] == Blade ? .86f : 1.1f) : 1.22f;
 	Mark(O, DirX, .1f, DirZ, 1.2f, .5f * Into * Give, I, Set && Arm[O] == Blade ? EMet::Shield : EMet::Armour);
 	Throw(O, DirX, DirZ, Into * .72f * Give, .25f * Into * Give);
