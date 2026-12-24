@@ -161,6 +161,12 @@ def dump(o, out, key, W=None):
         for i, x in enumerate(m.vertices):
             for g in x.groups:
                 if names[g.group] >= 0: W[i, names[g.group]] = g.weight
+    limb = np.array([a.split('_')[0] in ('scapula', 'humerus', 'radius', 'femur', 'tibia', 'cannon', 'hock') for a in NAMES]); x = np.abs(v[:, 0]); trunk_ = ramp(.80, .92, v[:, 1]) * (1 - ramp(.05, .15, x)) * ramp(-.78, -.60, v[:, 2]); barrel = ramp(.86, .96, v[:, 1]) * (1 - ramp(.13, .30, v[:, 2])) * ramp(-.42, -.27, v[:, 2]); trunk_ = np.maximum(trunk_, barrel)      # breastbone and belly go with the ribs, not with the legs
+    for a in ('radius', 'tibia'):
+        for b in 'lr': W[:, ID[a + '_' + b]] *= 1 - ramp(.98, 1.10, v[:, 1])
+    lost = (W[:, limb] * trunk_[:, None]).sum(1); W[:, limb] *= 1 - trunk_[:, None]; back = ramp(-.38, -.10, v[:, 2]); W[:, ID['chest']] += lost * back; W[:, ID['pelvis']] += lost * (1 - back) * (1 - ramp(-.38, .0, v[:, 2])); W[:, ID['loin']] += lost * (1 - back) * (1 - (1 - ramp(-.38, .0, v[:, 2]))); W /= np.maximum(W.sum(1, keepdims=True), 1e-9)
+    E = np.array([e.vertices[:] for e in m.edges]); near = np.maximum(np.bincount(E.ravel(), minlength=len(v)), 1)[:, None]; soft = (.7 * ramp(.80, .95, v[:, 1]) * (1 - ramp(1.62, 1.75, v[:, 1])))[:, None]
+    for _ in range(max(1, round(14 * (len(v) / 21000) ** .5))): q = np.zeros_like(W); np.add.at(q, E[:, 0], W[E[:, 1]]); np.add.at(q, E[:, 1], W[E[:, 0]]); W = W + soft * (q / near - W)      # skin slides over elbow and stifle, it does not crease
     n = gradient(v); low = v[:, 1] < .13; n[low] = np.mean([gradient(v[low], e) for e in (.004, .008)], 0); n[:, 0] = np.where(np.abs(v[:, 0]) < 1e-5, 0, n[:, 0]); n /= np.linalg.norm(n, axis=1, keepdims=True); flat = np.empty(len(v) * 3, np.float32); m.vertices.foreach_get('normal', flat); flat = flat.reshape(-1, 3) @ B; odd = ((n * flat).sum(1) < .3) | (np.abs(sculpt.field(*v.T)) > .0015); n[odd] = flat[odd]
     keyed = np.c_[vi, np.round(uv * 16384)]; _, first, inv = np.unique(keyed, axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); tri = np.array([t.loops for t in m.loop_triangles])
     out[key + '_v'], out[key + '_n'], out[key + '_uv'], out[key + '_t'], out[key + '_w'] = v[vi[first]], n[vi[first]], uv[first], inv[tri].astype(np.uint32), W[vi[first]]; print(key, len(first), 'vertices', len(tri), 'triangles', 'unweighted', int((out[key + '_w'].sum(1) < 1e-4).sum()))
