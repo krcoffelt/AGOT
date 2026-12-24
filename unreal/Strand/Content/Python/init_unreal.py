@@ -34,9 +34,24 @@ struct FSkin
 FSkin K; float2 Size = float2(BoneColumns, BoneRows);
 float4 J = float4(UV4.xy, UV5.xy), W = float4(UV6.xy, UV7.xy); float3 Rest = float3(UV1.xy, UV2.x), N = float3(UV2.y, UV3.xy);
 '''
+# Extra.y holds a man's height and build in sixteen steps each; see StampOf in Core/StrandFigure.h. The build widens him in the rest
+# pose, away from the middle of the trunk, leg or arm it belongs to. Things that stick out, like a blade or a shield, only move along.
 SKIN_POSITION = SKIN + '''
-float3 Q = lerp(K.Pose(Bones, BonesSampler, Clip.x, Size, float4(Rest, 1), J, W), K.Pose(Bones, BonesSampler, Clip.y, Size, float4(Rest, 1), J, W), Clip.z);
-float Tall = Extra.y > 1.5 ? 1.05 : 0.95 + 0.1 * frac(Extra.y * 13.7); if (Extra.y == 0.0) Tall = 1.0;
+float Tall = Extra.y > 1.5 ? 1.05 : 1.0; float3 Bulk = 0;
+if (Extra.y > 0.0 && Extra.y < 1.0)
+{
+    float Code = floor(Extra.y * 256.0), Step = floor(Code / 16.0);
+    Tall = 0.905 + 0.170 * (Step + 0.5) / 16.0;
+    float Wide = lerp(-0.09, 0.15, (Code - Step * 16.0 + 0.5) / 16.0), Side = Rest.x < 0.0 ? -1.0 : 1.0, Out = abs(Rest.x);
+    float Arm = smoothstep(0.15, 0.27, Out - max(0.0, 1.2 - Rest.y) * 0.55), Leg = smoothstep(0.98, 0.80, Rest.y);
+    float3 Down = float3(0.5652 * Side, -0.8249, 0.0), Root = float3(0.195 * Side, 1.445, 0.0);
+    float3 Middle = lerp(float3(0.112 * clamp(Rest.x / 0.09, -1.0, 1.0) * Leg, Rest.y, 0.0), Root + Down * dot(Rest - Root, Down), Arm);
+    float3 Off = Rest - Middle; float Belly = 1.0 + 0.7 * step(0.0, Wide) * exp(-pow((Rest.y - 1.08) / 0.13, 2.0)) * (1.0 - Arm);
+    float Neck = 1.0 - smoothstep(1.46, 1.56, Rest.y) * (1.0 - Arm);
+    Bulk = Off * Wide * Belly * lerp(1.0, 0.6, Arm) * Neck * min(1.0, 0.16 / max(length(Off), 0.001));
+}
+float4 Shape = float4(Rest + Bulk, 1);
+float3 Q = lerp(K.Pose(Bones, BonesSampler, Clip.x, Size, Shape, J, W), K.Pose(Bones, BonesSampler, Clip.y, Size, Shape, J, W), Clip.z);
 float3 D = (K.Turn(Q * Tall, Extra.x) - Rest) * 100.0; return float3(D.x, D.z, D.y);
 '''
 SKIN_NORMAL = SKIN + '''

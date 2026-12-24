@@ -1015,13 +1015,14 @@ void AStrandBattle::DrawArmies(float Dt)
 		float A,C,Mix;
 		FStrandStride Base;
 		Pose(Sets[Id],I,A,C,Mix,Base);
+		const float Stamp=B.Stamp[I];
 		const float Hurt=B.Act[I]==EAct::Stagger ? .18f*FMath::Max(0.f,1.f-4.f*B.ActT[I]) : 0.f;
 		if (Detailed)
 		{
 			const float Row=float(CloseCombat.Soldier(B,I,Crowd.Rig,A,C,Mix,Base,Dt,Clock));
-			Assemble(Crowd,I,Spot,Row,B.Yaw[I],B.Seed[I],Hurt);
+			Assemble(Crowd,I,Spot,Row,B.Yaw[I],Stamp,Hurt);
 		}
-		else ShowSoldier(Id,Lod,Spot,B.Yaw[I],A,C,Mix,B.Seed[I],Hurt);
+		else ShowSoldier(Id,Lod,Spot,B.Yaw[I],A,C,Mix,Stamp,Hurt);
 	};
 	for (int32 I = 0; I < B.Count; ++I)
 	{

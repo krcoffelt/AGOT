@@ -28,6 +28,7 @@ def track(keys,loop=False):
         out[n]=PchipInterpolator(tt,np.array(v),axis=0,extrapolate=True)
     return lambda n,t:out[n](np.clip(t,0,1) if not loop else t%1)
 NB_=nrm(A(.80,.02,.60)); BOW_HAND=False                                                              # True: the left fist closes round an upright bow instead of a shield bar
+SOLE=A([.128,0,.215],[.165,0,.15],[.085,0,.15],[.150,0,-.055],[.095,0,-.055],[.12,.0,-.075])
 LEAD=dict(pel=.045,hip=.045,sp=.022,look=.03)
 def solve(g):
     """g(name)->value : full set of global bone rotations and pelvis place"""
@@ -63,12 +64,24 @@ def solve(g):
         # let the forearm carry half of the hand's roll
         lo=IX['lowerarm_'+k]; rel=R[lo].T@Hr; from_=rel@ha; tw=rot_ab(from_,ha)@rel; R[lo]=R[lo]@slerpI(tw,.45)
         if k=='r': P[IX['weapon_r']]=t+Hr@gv; R[IX['weapon_r']]=rot_ab(Hr@axb,Dw)@Hr
-        else: P[IX['shield_l']]=t+Hr@gv; R[IX['shield_l']]=fr(N,upv)@fr(NB_,nrm(A(0,1.,0)-NB_*NB_[1])).T if bh else Hr
+        else:
+            c=t+Hr@gv; P[IX['shield_l']]=c; R[IX['shield_l']]=fr(N,upv)@fr(NB_,nrm(A(0,1.,0)-NB_*NB_[1])).T if bh else Hr
+            if not bh: n0=nrm(Hr@NB_); R[IX['shield_l']]=rot_ab(n0,clearshield(n0,c,e))@Hr
     for k,s,ft,yp in(('l',1,g('fl'),g('yl')),('r',-1,g('fr'),g('yr'))):
-        place('thigh_'+k); Fy=Ry(yp[0]*D2); pt=yp[1]*D2; m=A(s,1,1); an=sol.AN*m; ba=A(.128,.02,.095)*m; ball=np.array(ft)+A(0,.02,0)+Fy@A(0,0,.115); Rf=Fy@Rx(pt)@Rz(yp[2]*D2); ank=ball-Rf@(ba-an); kn=nrm(Hp@A(s*.10,0,1)*.45+Fy@A(0,0,1)); tilt=(root-A(0,.9,0)-ank)*0; e,t=two('thigh_'+k,'calf_'+k,'foot_'+k,ank,kn+tilt); limb('thigh_'+k,'calf_'+k,'foot_'+k,e,t,nrm(np.cross(nrm(t-P[IX['thigh_'+k]]),kn)*-1)); R[IX['foot_'+k]]=Rf; R[IX['ball_'+k]]=Rf if abs(yp[2])>20 or pt>1.1 else Fy@Rx(max(0,pt)*.15+min(pt,0)); place('ball_'+k)
+        place('thigh_'+k); Fy=Ry(yp[0]*D2); pt=yp[1]*D2; m=A(s,1,1); an=sol.AN*m; ba=A(.128,.02,.095)*m; ball=np.array(ft)+A(0,.02,0)+Fy@A(0,0,.115); Rf=Fy@Rx(pt)@Rz(yp[2]*D2); ank=ball-Rf@(ba-an); ank=ank+A(0,max(0.,-(ank+(SOLE*m-an)@Rf.T)[:,1].min()),0);          # no part of the sole goes under the ground
+        kn=nrm(Hp@A(s*.10,0,1)*.45+Fy@A(0,0,1)); tilt=(root-A(0,.9,0)-ank)*0; e,t=two('thigh_'+k,'calf_'+k,'foot_'+k,ank,kn+tilt); limb('thigh_'+k,'calf_'+k,'foot_'+k,e,t,nrm(np.cross(nrm(t-P[IX['thigh_'+k]]),kn)*-1)); R[IX['foot_'+k]]=Rf; R[IX['ball_'+k]]=Rf if abs(yp[2])>20 or pt>1.1 else Fy@Rx(max(0,pt)*.15+min(pt,0)); place('ball_'+k)
     for k in'lmr':
         for i in range(4): b=f'cape_{k}_0{i+1}'; R[IX[b]]=ch; place(b)
     return R,P
+SHIELD_R=.41; WEAPON=(0,.76)          # reach of the weapon below and above the fist, along the blade
+def clearshield(N,c,e):
+    """turn a shield as little as needed so that the elbow stays behind the board and the rim stays above the ground"""
+    for _ in range(3):
+        w=e-c; l=max(np.linalg.norm(w),1e-6); w=w/l; s=-min(.075/l,.9)
+        if N@w>s: q=N-w*(N@w); q=nrm(q) if np.linalg.norm(q)>1e-3 else nrm(np.cross(w,A(1,0,0))); N=q*math.sqrt(1-s*s)+w*s
+        h=np.clip((c[1]-.02)/SHIELD_R,0,1); m=math.sqrt(1-h*h)
+        if abs(N[1])<m: H=nrm(N*A(1,0,1)); N=H*h+A(0,m if N[1]>=0 else -m,0)
+    return N
 def cape(Rs,Ps,dt,loop=False,vel=(0,0,0),passes=1):
     """hang each cape chain as a damped rope with drag, colliding with the back and legs"""
     n=len(Rs); st={}
@@ -79,6 +92,7 @@ def cape(Rs,Ps,dt,loop=False,vel=(0,0,0),passes=1):
                 if k not in st: u0=Rs[f][c5]@A(0,-1.,-.08); x=np.array([a+u0*sum(ln[:i+1]) for i in range(4)]); st[k]=[x,x.copy()]
                 x,xo=st[k]; v=(x-xo)*.86; sp_=np.linalg.norm(v,axis=1)[:,None]; v=v*np.minimum(1,.075/np.maximum(sp_,1e-6)); xn=x+v+A(0,-9.8,0)*dt*dt-np.array(vel)*dt*.05; 
                 xp=xn.copy()
+                lie=min(1.,max(0.,1.4-2*abs(Rs[f][IX['spine_03']][1,1])))
                 for it in range(8):
                     pr=a
                     for i in range(4):
@@ -87,7 +101,7 @@ def cape(Rs,Ps,dt,loop=False,vel=(0,0,0),passes=1):
                             c=Ps[f][IX[bone]]; w=xn[i]-c; w[1]*=.35; q=np.linalg.norm(w)
                             if q<r: xn[i]+=w/max(q,1e-6)*(r-q)*np.array([1,.3,1])
                         for bone,th in(('spine_03',.238+.035*i),('pelvis',.225+.03*i)):      # never through the body: stay behind the back
-                            j=IX[bone]; q=Rs[f][j].T@(xn[i]-Ps[f][j])
+                            j=IX[bone]; q=Rs[f][j].T@(xn[i]-Ps[f][j]); th=th if lie<=0 else th+((.165 if bone=='spine_03' else .15)+.004*i-th)*lie          # on a man lying down it settles onto his back
                             if abs(q[1])<.36 and abs(q[0])<.42 and q[2]>-th: q[2]=-th; xn[i]=Ps[f][j]+Rs[f][j]@q
                         xn[i][1]=max(xn[i][1],.02); pr=xn[i]
                 st[k]=[xn,xn-(xn-x)*np.clip(1.-12*np.maximum(np.linalg.norm(xn-xp,axis=1)-.01,0),.1,1)[:,None]]
@@ -95,17 +109,49 @@ def cape(Rs,Ps,dt,loop=False,vel=(0,0,0),passes=1):
                     pr=a
                     for i,b in enumerate(ids): dr=nrm(LOC[ids[i+1]]) if i<3 else nrm(A(0,-1,-.1)); u=nrm(xn[i]-pr); R0=Rs[f][c5]; Rs[f][b]=rot_ab(R0@dr,u)@R0; Ps[f][b]=pr; pr=pr+u*(np.linalg.norm(LOC[ids[i+1]]) if i<3 else 0)
     return Rs,Ps
+def keepclear(Rs,Ps,span):
+    """how far the shield hand has to move in each frame for the fist and the weapon to pass the board instead of going through it"""
+    T=len(Rs); out=np.zeros((T,3)); opt=[None]*T
+    for f in range(T):
+        R,P=Rs[f],Ps[f]; c=P[IX['shield_l']]; N=nrm(R[IX['shield_l']]@NB_); h=P[IX['weapon_r']]; d=R[IX['weapon_r']]@nrm(AXR*A(-1,1,1)); hd=(h-c)@N; hp=(h-c)-N*hd
+        a,b=h+d*span[0]-c,h+d*span[1]-c; da,db=a@N,b@N; x=None
+        if da*db<0: q=a+(b-a)*(da/(da-db)); x=q-N*(q@N)
+        hit=abs(hd)<.08 and np.linalg.norm(hp)<SHIELD_R+.06; cut=x is not None and np.linalg.norm(x)<SHIELD_R+.015
+        if not(hit or cut): continue
+        fwd=max(hd+.10,da+.02 if cut else -9,db+.02 if cut else -9); bk=max(.10-hd,.02-da if cut else -9,.02-db if cut else -9); w=hp if hit else x; l=np.linalg.norm(w); lat=SHIELD_R+(.08 if hit else .03)-l; away=-w/max(l,1e-6)
+        if hit and cut: lat=max(lat,SHIELD_R+.03-np.linalg.norm(x))
+        opt[f]=(N*fwd,-N*bk*1.6,away*lat)
+    f=0
+    while f<T:
+        if opt[f] is None: f+=1; continue
+        e=f
+        while e<T and opt[e] is not None: e+=1
+        k=min(range(3),key=lambda k:max(np.linalg.norm(o[k]) for o in opt[f:e]))
+        for i in range(f,e): out[i]=opt[i][k]/(1.6 if k==1 else 1)
+        f=e
+    return out
 def clip(keys,sec,loop=False,life=.6,fps=30,seed=0,lead=1.,contact=None,vel=(0,0,0)):
-    tr=track(keys,loop) if isinstance(keys,list) else keys; n=int(round(sec*fps)); N=n+1; Rs,Ps=[],[]; rng=np.random.default_rng(seed); ph=rng.uniform(0,6.28,8)
-    for f in range(N):
+    tr=track(keys,loop) if isinstance(keys,list) else keys; n=int(round(sec*fps)); N=n+1; rng=np.random.default_rng(seed); ph=rng.uniform(0,6.28,8); off=np.zeros((N,3))
+    def frame(f):
         t=f/n
         def g(m):
             u=t+LEAD.get(m,0)*lead*(.75/sec if not loop else 0); v=np.array(tr(m,u),float); w=2*np.pi*(round(sec/2.4+.5) if loop else sec/2.4)*t
             if m=='pel': v=v+life*A(.006*math.sin(w+ph[0]),.004*math.sin(2*w+ph[1]) if loop else 0,.004*math.cos(w+ph[2]))
             if m=='sp': v=v+life*A(.8*math.sin(w+ph[3]),1.0*math.sin(w+ph[4]),.7*math.cos(w+ph[5]))
+            if m=='hl': v=v+off[f]
             if m in('hr','hl'): v=v+life*A(.004*math.sin(w+ph[6]),.006*math.sin(w+ph[4]+.5),.004*math.cos(w+ph[7]))
             return v
-        R,P=solve(g); Rs.append(R); Ps.append(P)
+        return solve(g)
+    RP=[frame(f) for f in range(N)]
+    if WEAPON and not loop and not BOW_HAND:
+        for _ in range(4):
+            need=keepclear([r for r,_ in RP],[p for _,p in RP],WEAPON)
+            if not np.abs(need).max()>1e-4: break
+            mag=np.linalg.norm(need,axis=1); wide=np.zeros_like(need); k=np.array([1,2,3,4,3,2,1.])/4                 # the shield starts to move early and comes back late, never in one frame
+            for f in range(N):
+                w=[(need[j]*k[j-f+3],mag[j]*k[j-f+3]) for j in range(max(0,f-3),min(N,f+4))]; wide[f]=max(w,key=lambda q:q[1])[0]
+            off=off+wide; touched=set(np.nonzero(np.abs(wide).max(1)>0)[0]); RP=[frame(f) if f in touched else RP[f] for f in range(N)]
+    Rs,Ps=[r for r,_ in RP],[p for _,p in RP]
     Rs,Ps=cape(Rs,Ps,1/fps,loop,vel=vel); 
     if loop: Rs[-1]=Rs[0].copy(); Ps[-1]=Ps[0].copy()
     return np.array(Rs),np.array(Ps)
