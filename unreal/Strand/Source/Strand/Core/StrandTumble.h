@@ -126,6 +126,7 @@ struct FTumble
 	bool Known=false, Active=false, Asleep=false, ForGood=false;
 	float Age=0.f, Still=0.f, Scale=1.f;
 	int Role=0, Side=0;
+	bool Bare=false;
 	unsigned Open=0;      // FBattle::Open(): which gates and breaches let a body through
 
 	static FQ Rotation(const float* M,int J)
@@ -158,7 +159,7 @@ struct FTumble
 			Turning[I]=Fresh ? FVec{} : Turning[I]+(FContact::Limit((Now[I].Q*Body[I].Q.Inverse()).Angle()*(1.f/Dt),14.f)-Turning[I])*K;
 			Body[I]=Now[I];
 		}
-		Scale=A.Scale; Role=A.Role; Side=A.Side;
+		Scale=A.Scale; Role=A.Role; Side=A.Side; Bare=A.Bare;
 		Known=true; Active=Asleep=false;
 		for (FVec& G : Give) G={};
 		Age=Still=0.f;
@@ -440,7 +441,7 @@ private:
 				}
 			}
 			// A strapped shield lands on its rim or its face.
-			if (Role!=Bow)
+			if (Role!=Bow && !Bare)
 			{
 				const FVec Crook{.35929313f,1.2184327f,-.02f}, Wrist{.49083725f,1.0131373f,.015f};
 				const FVec Axis=(Wrist-Crook).Unit(), Out=FContact::Cross({0,0,1},Axis).Unit(), Up=FContact::Cross(Axis,Out);

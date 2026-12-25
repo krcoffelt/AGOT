@@ -135,6 +135,10 @@ struct FRecoil
 		FBearing::Turn(M,4,FContact::Joint(M,4,{0,1.545f,-.009f}),Head.At);
 		if (B.Arm[I]==Bow) return;
 
+		const FVec Elbow=FContact::Joint(M,12,{-.35929313f,1.2184327f,-.02f});
+		for (int J=12; J<=13; ++J) FBearing::Turn(M,J,Elbow,Sword.At);
+		if (B.Bare(I)) return;      // his other hand goes with the weapon: StrandGrasp.h
+
 		// A guard goes to meet the weapon that is coming, high or low, left or right, instead of always the same place.
 		const FVec Shoulder=FContact::Joint(M,5,{.195f,1.445f,-.005f}), Fist=FContact::Joint(M,6,{.46f,1.07f,.03f});
 		FVec Goal{};
@@ -158,8 +162,6 @@ struct FRecoil
 		const FVec Arm=Fist-Shoulder;
 		const FVec Turn=FContact::Cross(Arm,Shift)*(1.f/std::max(.05f,FContact::Square(Arm)));
 		for (int J=5; J<=7; ++J) FBearing::Turn(M,J,Shoulder,FContact::Limit(Turn,.75f));
-		const FVec Elbow=FContact::Joint(M,12,{-.35929313f,1.2184327f,-.02f});
-		for (int J=12; J<=13; ++J) FBearing::Turn(M,J,Elbow,Sword.At);
 	}
 private:
 	bool Jarred=false;

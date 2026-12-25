@@ -10,6 +10,7 @@
 #include "Core/StrandRecoil.h"
 #include "Core/StrandTumble.h"
 #include "Core/StrandCarriage.h"
+#include "Core/StrandGrasp.h"
 #include "Core/StrandTrail.h"
 #include "Core/StrandSiege.h"
 
@@ -32,6 +33,7 @@ struct FStrandCloseCombat
 		Strand::FRecoil Recoil;
 		Strand::FFootwork Feet;
 		FStrandMotion Motion;
+		Strand::FGrasp Grasp;
 		float LastSeen=-1.f, Pressure=0.f;
 	};
 
@@ -172,7 +174,7 @@ struct FStrandCloseCombat
 		return M;
 	}
 	float* Layer(int32 Id,const FStrandRig& Rig,int32 Row,const FStrandStride& Legs,
-		float A,float C,float Mix,float Dt,float Time,float Yaw)
+		float A,float C,float Mix,float Dt,float Time,float Yaw,int32 Both=INDEX_NONE,bool Falls=false)
 	{
 		FReaction& State=Reactions.FindOrAdd(Id);
 		if (Time-State.LastSeen>.12f) State=FReaction{};
@@ -182,6 +184,8 @@ struct FStrandCloseCombat
 		if (MovingAction)
 			FMemory::Memcpy(Base,Sample(Rig,Legs.A,Legs.C,Legs.Mix,Row),12*Rig.Joints*sizeof(float));
 		float* M=Sample(Rig,A,C,MovingAction ? 1.f : Mix,Row);
+		// Both is the weapon of a man without a shield. Note how he holds it before anything moves his arms.
+		if (Both!=INDEX_NONE) State.Grasp.Read(M,Both,Dt,Falls);
 		State.Motion.Step(M,MovingAction ? Base : nullptr,Legs,Mix,Dt,Yaw,Rig.Joints==19);
 		return M;
 	}
@@ -256,7 +260,14 @@ struct FStrandCloseCombat
 		if (!Climb(B,I,M,Rig.Joints,Tall) && !Bear(B,I,M,Tall))
 		{
 			Strand::FBearing::Raise(M,Rig.Joints,B.Aiming(I));
-			if (!B.Falling(I) && B.Act[I]!=Strand::EAct::Down && B.Act[I]!=Strand::EAct::Rise) Carriages[I].Step(B,I,M,Dt);
+			if (!B.Falling(I) && B.Act[I]!=Strand::EAct::Down && B.Act[I]!=Strand::EAct::Rise)
+			{
+				Strand::FGrasp Grasp;
+				const bool Bare=B.Bare(I);
+				if (Bare) Grasp.Read(M,B.Arm[I],0.f);
+				Carriages[I].Step(B,I,M,Dt);
+				if (Bare) Grasp.Keep(M,B.Arm[I]);
+			}
 		}
 		// Whoever fell close by goes on lying exactly as he did there when the lighter model takes over.
 		if (const FFallen* F=Fallen.Find(I); F && F->Body.Active)
@@ -286,7 +297,8 @@ struct FStrandCloseCombat
 		if (Carriages.Num()!=B.Count) Carriages.SetNum(B.Count);
 		const int32 Row=Count++;
 		FighterIds[Row]=I;
-		float* M=Layer(I,Rig,Row,Legs,A,C,Mix,Dt,Time,B.Yaw[I]);
+		const bool Bare=B.Bare(I), Falls=B.Falling(I) || B.Act[I]==Strand::EAct::Down || (B.Act[I]==Strand::EAct::Rise && B.ActT[I]<.84f);
+		float* M=Layer(I,Rig,Row,Legs,A,C,Mix,Dt,Time,B.Yaw[I],Bare ? int32(B.Arm[I]) : INDEX_NONE,Falls);
 		const float Size=Strand::DrawnTall(I,B.Seed[I]);
 		Strand::FCombatant Lying{I,int(B.Arm[I]),int(B.Side[I]),{B.X[I],B.Y[I],B.Z[I]},B.Yaw[I],Size,M};
 		const Strand::FVec P=Stands(B,I);
@@ -298,7 +310,7 @@ struct FStrandCloseCombat
 		Tumble(B,Lying,Dt,Time);
 		if (!B.Falling(I) && B.Act[I]!=Strand::EAct::Down && !(B.Act[I]==Strand::EAct::Rise && B.ActT[I]<.84f))
 		{
-			Actors.Add(Strand::FCombatant{I,int(B.Arm[I]),int(B.Side[I]),{B.X[I],B.Y[I],B.Z[I]},B.Yaw[I],Size,M});
+			Actors.Add(Strand::FCombatant{I,int(B.Arm[I]),int(B.Side[I]),{B.X[I],B.Y[I],B.Z[I]},B.Yaw[I],Size,M,false,0.f,0.f,Bare});
 		}
 		return Row;
 	}
@@ -367,8 +379,12 @@ struct FStrandCloseCombat
 			R.Recoil.Step(B,I,Actor.Mat,Dt);
 			R.Feet.Step(Actor,Dt,B.Act[I]!=Strand::EAct::Dodge,{B.VX[I],0,B.VZ[I]},B.Amp[I],B.Phase[I]);
 			R.Bearing.Step(B,Actor.Id,Actor.Mat,Time,Dt,.25f*Blows.FindRef(Actor.Id));
+			if (Actor.Bare) R.Grasp.Keep(Actor.Mat,Actor.Role);
 		}
 		Contact.Solve(Actors.GetData(),Actors.Num(),Dt);
+		// Where blades met, the other hand goes along with them.
+		for (auto& Actor : Actors)
+			if (Actor.Bare) Reactions.FindChecked(Actor.Id).Grasp.Keep(Actor.Mat,Actor.Role);
 		Effects.Touches(Actors.GetData(),Actors.Num());
 		// Remember the finished pose, so that a fall can start from what was on the screen.
 		for (const auto& Actor : Actors)

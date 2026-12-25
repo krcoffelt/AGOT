@@ -1,8 +1,10 @@
 """Free a soldier's hands, for a ladder. python soldier_stow.py (needs scipy)
 
-Splits every *_kit.smesh in two: *_hands.smesh keeps the gauntlets and bracers, *_stow.smesh holds his weapon and shield slung on
-his back or sheathed at his hip. The painted boards become *_slung<n>.smesh. The same goes for the _mid copies. Run it again after
-the kit, the boards or the scabbard in soldier_armour.py change. The format is described in bake_unreal.py.
+Splits every *_kit.smesh: *_hands.smesh keeps the gauntlets and bracers, *_stow.smesh holds his weapon slung on his back or
+sheathed at his hip, and *_rack.smesh the back and rim of the shield on his back. The painted boards become *_slung<n>.smesh.
+A man who fights without a shield wears *_hands and *_held.smesh: the weapon alone, with a longer grip and blade on the sword so
+that there is room for two hands. The same goes for the _mid copies. Run it again after the kit, the boards or the scabbard in
+soldier_armour.py change. The format is described in bake_unreal.py.
 """
 import struct
 from pathlib import Path
@@ -70,54 +72,69 @@ def place(v, source, target, start, end, bone):
     return v
 
 
+HILT, ALONG = np.array([-.535, .93, .105]), unit(np.array([0., .22, 1.]))
+
+
+def longsword(v):
+    """The same sword with room for a second hand: 115 mm more grip behind the first one, and a blade a sixth longer."""
+    v = v.copy()
+    s = (v[:, :3]-HILT)@ALONG
+    more = np.where(s < -.10, -.115*np.clip((-.10-s)/.06, 0., 1.), 0.)+.165*np.maximum(s-.05, 0.)
+    v[:, :3] += more[:, None]*ALONG
+    return v
+
+
 def frame(a, b):
     a = unit(np.asarray(a, float))
     b = unit(b-a*np.dot(a, b))
     return np.array([a, b, np.cross(a, b)])
 
 
-for army in ('wardens', 'levy'):
-    for kind in ('swordsman', 'spearman', 'archer'):
-        name = f'{army}_{kind}'
-        full, faces = read(name+'_kit')
-        parts = label(full, faces)
-        tree = cKDTree(full[:, :3])
-        shield = None
-        if (parts == SHIELD).any():
-            p = full[parts == SHIELD, :3]
-            middle = p.mean(0)
-            axes = np.linalg.svd(p-middle, full_matrices=False)[2]
-            out = axes[2]
-            # The boss stands out in front, the arm lies behind.
-            if np.dot(middle-full[parts == ARM][full[parts == ARM][:, 0] > 0, :3].mean(0), out) < 0: out = -out
-            # A kite narrows towards the ground.
-            long = np.array([0., 0., 1.])
-            wide = np.cross(out, long)
-            z = (p-middle)@long
-            span = lambda on: np.ptp((p-middle)[on]@wide)
-            low = -long if span(z < np.quantile(z, .12)) < span(z > np.quantile(z, .88)) else long
-            depth = ((p-middle)@out).min()
-            shield = frame(low, out), frame([.10, -1., 0.], np.array([0., -.12, -1.])), middle, np.array([0., 1.23, -.165+depth])
-        for lod in ('', '_mid'):
-            v, t = read(name+'_kit'+lod)
-            what = parts if not lod else parts[tree.query(v[:, :3])[1]]
-            bone = joint(v)
-            gear = v.copy()
-            on = what == SHIELD
-            if shield: gear[on] = place(v[on], *shield, 2)
-            on = what == WEAPON
-            if kind == 'swordsman':
-                hilt = np.array([-.535, .93, .105])
-                side = (.191 if army == 'wardens' else .209)+.025
-                gear[on] = place(v[on], frame([0., .22, .85], np.array([1., 0., 0.])), frame([.09, -1., -.58], np.array([1., 0., 0.])), hilt, np.array([side, 1.045, 0.]), 0)
-            elif kind == 'spearman':
-                gear[on] = place(v[on], frame([0., 0., 1.], np.array([0., 1., 0.])), frame([.07, 1., -.06], np.array([0., 0., 1.])), np.array([-.54, .94, .5]), np.array([-.30, 1.60, -.235]), 2)
-            else:
-                gear[on] = place(v[on], frame([0., 0., 1.], np.array([0., 1., 0.])), frame([.62, .78, 0.], np.array([0., 0., 1.])), v[on, :3].mean(0)*[1, 1, 0]+[0, 0, .04], np.array([.03, 1.25, -.27]), 2)
-            corner = what[t]
-            write(name+'_hands'+lod, v, t[np.isin(corner, (ARM, HAND)).all(1)])
-            write(name+'_stow'+lod, gear, t[np.isin(corner, (WEAPON, SHIELD)).all(1)])
-            if shield:
-                for n in range(4):
-                    v, t = read(f'{name}_board{n}{lod}')
-                    write(f'{name}_slung{n}{lod}', place(v, *shield, 2), t)
+if __name__ == '__main__':
+    for army in ('wardens', 'levy'):
+        for kind in ('swordsman', 'spearman', 'archer'):
+            name = f'{army}_{kind}'
+            full, faces = read(name+'_kit')
+            parts = label(full, faces)
+            tree = cKDTree(full[:, :3])
+            shield = None
+            if (parts == SHIELD).any():
+                p = full[parts == SHIELD, :3]
+                middle = p.mean(0)
+                axes = np.linalg.svd(p-middle, full_matrices=False)[2]
+                out = axes[2]
+                # The boss stands out in front, the arm lies behind.
+                if np.dot(middle-full[parts == ARM][full[parts == ARM][:, 0] > 0, :3].mean(0), out) < 0: out = -out
+                # A kite narrows towards the ground.
+                long = np.array([0., 0., 1.])
+                wide = np.cross(out, long)
+                z = (p-middle)@long
+                span = lambda on: np.ptp((p-middle)[on]@wide)
+                low = -long if span(z < np.quantile(z, .12)) < span(z > np.quantile(z, .88)) else long
+                depth = ((p-middle)@out).min()
+                shield = frame(low, out), frame([.10, -1., 0.], np.array([0., -.12, -1.])), middle, np.array([0., 1.23, -.165+depth])
+            for lod in ('', '_mid'):
+                v, t = read(name+'_kit'+lod)
+                what = parts if not lod else parts[tree.query(v[:, :3])[1]]
+                bone = joint(v)
+                gear = v.copy()
+                on = what == SHIELD
+                if shield: gear[on] = place(v[on], *shield, 2)
+                on = what == WEAPON
+                if kind == 'swordsman':
+                    hilt = np.array([-.535, .93, .105])
+                    side = (.191 if army == 'wardens' else .209)+.025
+                    gear[on] = place(v[on], frame([0., .22, .85], np.array([1., 0., 0.])), frame([.09, -1., -.58], np.array([1., 0., 0.])), hilt, np.array([side, 1.045, 0.]), 0)
+                elif kind == 'spearman':
+                    gear[on] = place(v[on], frame([0., 0., 1.], np.array([0., 1., 0.])), frame([.07, 1., -.06], np.array([0., 0., 1.])), np.array([-.54, .94, .5]), np.array([-.30, 1.60, -.235]), 2)
+                else:
+                    gear[on] = place(v[on], frame([0., 0., 1.], np.array([0., 1., 0.])), frame([.62, .78, 0.], np.array([0., 0., 1.])), v[on, :3].mean(0)*[1, 1, 0]+[0, 0, .04], np.array([.03, 1.25, -.27]), 2)
+                corner = what[t]
+                write(name+'_hands'+lod, v, t[np.isin(corner, (ARM, HAND)).all(1)])
+                write(name+'_stow'+lod, gear, t[(corner == WEAPON).all(1)])
+                if shield:
+                    write(name+'_rack'+lod, gear, t[(corner == SHIELD).all(1)])
+                    write(name+'_held'+lod, longsword(v) if kind == 'swordsman' else v, t[np.isin(corner, (WEAPON, BLADE)).all(1)])
+                    for n in range(4):
+                        v, t = read(f'{name}_board{n}{lod}')
+                        write(f'{name}_slung{n}{lod}', place(v, *shield, 2), t)

@@ -15,6 +15,7 @@ struct FCombatant
 	float* Mat;
 	bool Player=false;
 	float Pitch=0, Impact=0;
+	bool Bare=false;      // no shield: both hands on the weapon
 };
 
 struct FContact
@@ -240,7 +241,7 @@ struct FContact
 					const float Sign=Side ? -1.f : 1.f;
 					Shoulder[Side]=Point(JointId,{.195f*Sign,1.445f,-.005f});
 					Elbow[Side]=Point(JointId+1,{E.X*Sign,E.Y,E.Z});
-					Wrist[Side]=Point(JointId+((Side || C.Role==Bow) ? 2 : 1),{W.X*Sign,W.Y,W.Z});
+					Wrist[Side]=Point(JointId+((Side || C.Role==Bow || C.Bare) ? 2 : 1),{W.X*Sign,W.Y,W.Z});
 				}
 			}
 			Rod.Weight=C.Player ? .52f : 1.f;
@@ -273,7 +274,7 @@ struct FContact
 				Guard.Width=(C.Side ? .372f : .275f)*C.Scale;
 				Guard.Height=(C.Side ? .372f : .415f)*C.Scale;
 				Guard.Radius=.069f*C.Scale;
-				Guard.Board=true;
+				Guard.Board=!C.Bare;
 				if (!C.Side)
 					Guard.Start=Guard.End=Guard.Start-Cross(Guard.Across,Guard.Face)*(.105f*C.Scale);
 				Guard.Update();
@@ -283,7 +284,7 @@ struct FContact
 				const FVec Along=Pike ? Z : FVec{0,.22f,1}.Unit();
 				Rod.Pivot=Point(12,{-E.X,E.Y,E.Z});
 				Rod.Start=Point(13,Grip+Along*(Pike ? -1.04f : .048f));
-				Rod.End=Point(13,Grip+Along*(Pike ? 2.019f : C.Side ? .82f : .94f));
+				Rod.End=Point(13,Grip+Along*(Pike ? 2.019f : (C.Side ? .82f : .94f)+(C.Bare ? .12f : 0.f)));
 				Rod.Radius=(Pike ? .031f : .035f)*C.Scale;
 				if (!C.Player)
 				{
@@ -330,7 +331,7 @@ struct FContact
 				Guard.Apply(Space,32,46);
 				Rod.Apply(Space,47,61);
 			}
-			Guard.Arm(Space,5);
+			if (Guard.Board) Guard.Arm(Space,5);
 		}
 	};
 	static void Separate(FPart& L,FPart& R,FVec U,float Depth,FVec P)

@@ -18,7 +18,7 @@ def verify_motion(project,key,generated):
     for name,rows in generated.items():
         p=rows[:,:17]
         if name.startswith(('Attack','Bind','Parry','Dodge','Stagger','Heavy')):
-            assert np.allclose(p[[0,-1]],generated['Ready'][0,:17],atol=.0002),(key,name,'guard transition')
+            assert np.allclose(p[[0,-1]],generated['Ready_2h' if name.endswith('_2h') else 'Ready'][0,:17],atol=.0002),(key,name,'guard transition')
         # The child and its parent must agree on the world-space pivot,
         # even if the IK goal is beyond the reach of the hand or foot.
         origins=(p@pivots)[...,0]
@@ -75,6 +75,22 @@ def verify(project):
             for n in ('1','2','3','5','6','7','8','9','10'):
                 hit,check=clips['Attack'+n],clips['Bind'+n]
                 assert not np.allclose(hit,check),key
+            if kind!='archer':
+                # A man without a shield has every move of his own except the falls, and keeps both fists on the shaft.
+                for name in list(clips):
+                    if name in originals or name.startswith(('Death','Down','Rise')) or name.endswith('_2h'):
+                        continue
+                    own=clips[name+'_2h']
+                    assert len(own)==len(clips[name]) and not np.allclose(own,clips[name],atol=.05),(key,name)
+                    if name.startswith('Rest') or name=='Stroll':
+                        continue
+                    hold,along=([-.54,.936,.015],[0,0,1]) if kind=='spearman' else ([-.5357,.9431,.0463],[0,.21486,.97665])
+                    right=own[:,13] @ np.r_[hold,1.]
+                    left=own[:,7] @ np.r_[np.array(hold)*[-1,1,1],1.]
+                    axis=own[:,13,:,:3] @ along
+                    gap=((left-right)*axis).sum(1)
+                    assert np.linalg.norm(left-right-gap[:,None]*axis,axis=1).max()<.03,(key,name,'hand off the shaft')
+                    assert (gap.min()>.11 and gap.max()<.58) if kind=='spearman' else np.allclose(gap,-.125,atol=.02),(key,name,gap.min(),gap.max())
             guards=[clips['Parry'+n][round(.45*(len(clips['Parry'+n])-1))] for n in '1234']
             for i in range(4):
                 for j in range(i):
@@ -95,6 +111,10 @@ def verify(project):
                     mounts,board=part('board'+str(variant))
                     assert mounts=={6} and tunic+board==coat, (key,variant)
             joints,kit=part('kit')
+            if kind!='archer':
+                pieces={name:part(name) for name in ('hands','held','stow','rack')}
+                assert pieces['held'][0]=={13} and pieces['hands'][0]=={6,7,12,13},(key,pieces)
+                assert abs(pieces['hands'][1]+pieces['held'][1]+pieces['rack'][1]-kit)<.01*kit,(key,'pieces of the kit')
             assert {6,7,12,13}<=joints
             sizes=[]
             for i in range(3):
