@@ -266,7 +266,7 @@ EBlow FFighter::Struck(float Damage,float Facing)
 	}
 	else Riposte=0.f;
 	Health -= Damage * 100.f; SinceHit = 0; Hurt = std::min(1.f, Hurt + Damage * 4.f); Shake = std::max(Shake, Damage * 2.f);
-	if (Health <= 0.f) { Health = 0; Dead = 0.001f; Wait = 5.f; ++Falls; Battle.Presence(Pos.X, Pos.Z, 1.f, false); Battle.RemovePlayer(); Battle.Drain(Hero.Side, 2.5f); }
+	if (Health <= 0.f) { Health = 0; Dead = 0.001f; Wait = 5.f; ++Falls; Battle.Presence(Pos.X, Pos.Z, 1.f, false); Battle.RemovePlayer(); Battle.Drain(Hero.Side, 2.5f / (1.f + .35f * float(Falls - 1))); }      // the first fall shocks them most: a long siege is not lost by one man falling often
 	return Result;
 }
 void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)

@@ -18,7 +18,7 @@ const std::array<FGift, 8> Gifts{{
 void FDeeds::Kill(int Men, bool bLeader)
 {
 	if (Hero < 0 || (Men <= 0 && !bLeader)) return; const bool bRider = Hero == 3 || Hero == 7;      // a dragon burns dozens in a breath, so each counts for less
-	const float Worth = float(std::max(0, Men)) * (bRider ? 0.007f : 0.06f) + (bLeader ? 0.45f : 0.f); Renown = std::min(1.f, Renown + Worth); Ready = std::min(1.f, Ready + Worth * 0.5f);
+	const float Worth = float(std::max(0, Men)) * (bRider ? 0.004f : 0.06f) + (bLeader ? 0.45f : 0.f); Renown = std::min(1.f, Renown + Worth); Ready = std::min(1.f, Ready + Worth * 0.5f);
 }
 void FDeeds::Fell() { Renown *= 0.25f; Left = 0; bUp = false; }
 void FDeeds::Update(float Dt, float InX, float InZ, float Wounds, bool bStanding)
@@ -54,5 +54,5 @@ FTouch FDeeds::Touch(const FTouched& Who) const
 	}
 	return T;
 }
-float FDeeds::Pressure() const { return Hero < 0 || !bUp ? 0.f : 0.09f * std::max(0.f, Renown - 0.15f); }
+float FDeeds::Pressure() const { return Hero < 0 || !bUp ? 0.f : (Hero == 3 || Hero == 7 ? 0.04f : 0.09f) * std::max(0.f, Renown - 0.15f); }
 }

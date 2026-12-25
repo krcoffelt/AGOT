@@ -574,7 +574,8 @@ void FBattle::Command(int Id, float Dt)
 	}
 	U.Morale = std::min(1.f, U.Morale + (U.State == EState::Form ? 0.012f : 0.002f) * Dt);
 	// a hero nearby lifts his own people and shakes the enemy's
-	if (Hand.Heart < 0.f) U.Morale += Hand.Heart / Grit * Dt; else U.Morale = std::min(1.f, U.Morale + Hand.Heart * Dt); U.Morale = std::max(U.Morale, Hand.Floor);
+	// Dread alone breaks nobody, and those who are not yet in the fight feel little of it, or one man could empty a crowded ford.
+	if (Hand.Heart < 0.f) U.Morale = std::max(std::min(U.Morale, .3f), U.Morale + Hand.Heart * (U.State == EState::Melee ? 1.f : .25f) / Grit * Dt); else U.Morale = std::min(1.f, U.Morale + Hand.Heart * Dt); U.Morale = std::max(U.Morale, Hand.Floor);
 	if (Time > U.OrderUntil) U.Order = EOrder::None;
 	U.NearFoe = 999.f; U.NearId = -1;      // the nearest enemy with no wall between them
 	for (int V = 0; V < int(Companies.size()); ++V) { const FCompany& E = Companies[V]; if (E.Side == U.Side || E.State >= EState::Rout || E.Zone != U.Zone) continue; const float D = std::hypot(E.X - U.X, E.Z - U.Z); if (D < U.NearFoe) { U.NearFoe = D; U.NearId = V; } }
