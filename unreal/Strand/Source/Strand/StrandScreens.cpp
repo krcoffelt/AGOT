@@ -366,7 +366,7 @@ void AStrandHUD::AskToLeave() { bLeaving=true; LeaveFocus=0; }
 void AStrandHUD::Leave(bool bQuit)
 {
 	bLeaving=false;
-	if (bQuit) UKismetSystemLibrary::QuitGame(this,GetOwningPlayerController(),EQuitMode::Quit,false);
+	if (bQuit) UKismetSystemLibrary::QuitGame(this,GetOwningPlayerController(),EQuitPreference::Quit,false);
 }
 void AStrandHUD::LeaveQuestion(bool bInBattle)
 {

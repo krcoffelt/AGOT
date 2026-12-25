@@ -259,8 +259,8 @@ PORTRAIT_HEIGHT = HEAD + "return skin*(.017*G.x-.022*G.y)*(1-.5*socket);"
 
 # Light from the ground and from other men under the helmet, so that no face goes black.
 PORTRAIT_WRAP = HEAD + """
-float3 low = Base*float3(.024,.021,.019)*lerp(.5,1,Pack.r);
-return low*skin*(1-shade) + Base*float3(.022,.020,.019)*hair + Base*.035*eye;
+float3 fill = Base*float3(.024,.021,.019)*lerp(.5,1,Pack.r);
+return fill*skin*(1-shade) + Base*float3(.022,.020,.019)*hair + Base*.035*eye;
 """
 
 # Noise that changes every frame, which temporal anti-aliasing blends into a soft edge or a steady fade.
