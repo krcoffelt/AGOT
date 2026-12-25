@@ -22,6 +22,7 @@ public:
 	bool Riding() const { return bReady && Saddle.Mounted(); }
 	bool TakesHold() const { return Offer() >= 0 || Riding(); }      // E means the horse and not "Hold the line"
 	const Strand::FSaddle& Player() const { return Saddle; }
+	const Strand::FCavalry* Horsemen() const { return Rules.Get(); }      // for the test cameras
 
 private:
 	enum { Coats = 12, Builds = 3, BodyLods = 4, Lods = 3, Kits = 5, Most = 150, Men = 19, Folk = 8 };

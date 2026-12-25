@@ -675,7 +675,7 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates)
 		int32 Still=1;
 		FParse::Value(FCommandLine::Get(),TEXT("StrandStill="),Still);
 		if (Still) C->ShadowCacheInvalidationBehavior=EShadowCacheInvalidationBehavior::Static;
-		C->AddInstances(Groups[K], false, true);
+		C->AddInstances(Groups[K], false, true); C->ComponentTags.Add(TEXT("Plant"));
 		C->RegisterComponent();
 		UE_LOG(LogTemp, Display, TEXT("StrandField: %d %s"), Groups[K].Num(), Form.File);
 	}
