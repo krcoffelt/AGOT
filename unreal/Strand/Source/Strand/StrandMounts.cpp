@@ -19,15 +19,18 @@ void FStrandLiveRig::Open(UObject* Outer, int32 Joints)
 	UTexture2D* T = UTexture2D::CreateTransient(Joints * 3, 2, PF_A32B32G32R32F); T->SRGB = false; T->Filter = TF_Nearest; T->AddressX = T->AddressY = TA_Clamp; T->NeverStream = true; T->CompressionSettings = TC_HDR_F32; T->UpdateResource(); T->Rename(nullptr, Outer);
 	Rig.Bones = T; Rig.Joints = Joints; Rig.Rows = 2; Rig.Poses.SetNumZeroed(Joints * 24); Region = FUpdateTextureRegion2D(0, 0, 0, 0, uint32(Joints) * 3, 2); bKnown = false;
 }
-void FStrandLiveRig::Set(const std::vector<float>& Row)
+// a row of twelve as Unreal has it
+static FTransform Laid(const float* M) { return FTransform(FRotationMatrix::MakeFromXY(FVector(M[0], M[8], M[4]), FVector(M[2], M[10], M[6])).ToQuat(), ToUnreal(M[3], M[7], M[11])); }
+void FStrandLiveRig::Set(const FBeastBody& Body)
 {
+	const std::vector<float>& Row = Body.Rows();
 	if (!Rig.Bones || int32(Row.size()) * 2 != Rig.Poses.Num()) return; const uint32 Bytes = uint32(Row.size() * sizeof(float)); float* Poses = Rig.Poses.GetData();
 	FMemory::Memcpy(Poses + Row.size(), bKnown ? Poses : Row.data(), Bytes); FMemory::Memcpy(Poses, Row.data(), Bytes); bKnown = true;
 	float* Copy = new float[Row.size() * 2]; FMemory::Memcpy(Copy, Poses, Bytes * 2);
 	Rig.Bones->UpdateTextureRegions(0, 1, &Region, Bytes, 16, reinterpret_cast<uint8*>(Copy), [](uint8* Data, const FUpdateTextureRegion2D*) { delete[] reinterpret_cast<float*>(Data); });
 	if (Rig.Joints == 310 || Rig.Joints == 297)      // the saddle, as LoadRig finds it in the clips
 	{
-		const float* M = Row.data() + 291 * 12; Rig.Saddle.SetNum(1); Rig.Saddle[0] = FTransform(FRotationMatrix::MakeFromXY(FVector(M[0], M[8], M[4]), FVector(M[2], M[10], M[6])).ToQuat(), ToUnreal(M[3], M[7], M[11]));
+		Rig.Saddle.SetNum(1); Rig.Saddle[0] = Laid(Row.data() + 291 * 12); float M[12]; Collar = Body.Collar(M) ? Laid(M) : Rig.Saddle[0];
 	}
 }
 
@@ -44,11 +47,7 @@ void AStrandBattle::BindBeasts()
 {
 	Ask = {}; AllClaws.clear(); if (!bBeasts) return;
 	for (int32 S = 0; S < 2; ++S) { Claws[S].Bind(Dragons[S].Get(), &Beasts[S], Beasts[S].Long); AllClaws.push_back(&Claws[S]); }
-	BeastField.Ground = [](float X, float Z) { return HeightAt(X, Z); };
-	BeastField.Water = [this](float, float) { return Sim->Tide; };
-	BeastField.Block = [](float& X, float& Z, float Radius) { return PierPush(X, Z, Radius); };
-	BeastField.Strike = [this](float X, float Z, float Facing, float Range, float HalfAngle, float Damage, float Push, bool bByPlayer, int Side) { return Sim->Maul(X, Z, Facing, Range, HalfAngle, Damage, Side, Push, bByPlayer); };
-	BeastField.Press = [this](float X, float Z, float Radius, int Side) { int N = 0; Sim->Near(X, Z, Radius, [&](int K, float) { N += Sim->Side[K] != Side && Sim->Act[K] != EAct::Down; }); return N; };
+	BeastField = FieldOf(*Sim); BeastOffer = 0; OfferClock = 0.f;
 }
 // the buttons only a rider has. Both are kept until the next step, so that a press is never lost
 void AStrandBattle::AskBeast(const APlayerController& PC)
@@ -58,8 +57,13 @@ void AStrandBattle::AskBeast(const APlayerController& PC)
 }
 void AStrandBattle::StepBeast(int32 S, float Dt, bool bRider)
 {
+	// In the siege the story flies the other dragon. It is prey only once it has turned on its own side, and then it can be bitten but not held.
+	if (Story) { FClaws& Other = Claws[1 - S]; const FMountState& M = Story->Sky[1 - S]; Other.bLed = true; Other.bOut = !M.Flying || M.Allegiance == S; Other.Notes.clear(); }
 	FDragon& D = *Dragons[S]; FDragon& Foe = *Dragons[1 - S]; const bool bMine = bRider && Hero().Side == S; FClawInput In;
-	if (bMine) { In = Ask; In.bPlayer = In.bOwn = true; Ask.bBite = Ask.bLand = false; }
+	if (bMine) { In = Ask; In.bPlayer = In.bOwn = true; Ask.bBite = Ask.bLand = false;
+		// for the screen: is there something for the landing button to do?
+		OfferClock -= Dt; const EStance Now = Claws[S].Stance; if (Now != EStance::Air) BeastOffer = Now == EStance::Ground ? 2 : 0; else if (OfferClock <= 0.f) { FVec Room; OfferClock = 0.3f; BeastOffer = D.Down <= 0.f && D.Pos.Y - HeightAt(D.Pos.X, D.Pos.Z) < 45.f && Claws[S].CanLand(BeastField, Room) ? 1 : 0; }
+	}
 	else In = Claws[S].Think(Dt, BeastField, AllClaws, [&](FVec& Where) {
 		// the nearest company worth landing among, and of two alike the one the player can see
 		const FVec Seen{float(Eye.X) / 100.f, 0, float(Eye.Y) / 100.f}; float Best = 420.f; for (const FCompany& U : Sim->Companies) if (U.Side != S && U.State < EState::Rout && U.Alive > 30 && !(Sim->Engines && Sim->Engines->Danger({U.X, HeightAt(U.X, U.Z) + 25.f, U.Z}, S) > 0.3f)) { const float L = std::hypot(U.X - D.Pos.X, U.Z - D.Pos.Z) + 0.5f * std::min(400.f, std::hypot(U.X - Seen.X, U.Z - Seen.Z)); if (L < Best) { Best = L; Where = {U.X, HeightAt(U.X, U.Z), U.Z}; } }
@@ -72,7 +76,7 @@ void AStrandBattle::ShowBeasts(float Dt, bool bRider)
 {
 	for (int32 S = 0; S < 2; ++S)
 	{
-		FClaws& C = Claws[S]; const bool bMine = bRider && Hero().Side == S, bTheirs = bRider && !bMine; C.bRidden = bMine && bFirstPerson && !InspectingMount(); C.Show(Dt, BeastField); Live[S].Set(C.Body.Rows());
+		FClaws& C = Claws[S]; const bool bMine = bRider && Hero().Side == S, bTheirs = bRider && !bMine; C.bRidden = bMine && bFirstPerson && !InspectingMount(); C.Show(Dt, BeastField); Live[S].Set(C.Body);
 		const ESound Roar = S ? ESound::RoarRust : ESound::RoarPale;
 		for (const FClawNote& N : C.Notes)
 		{
@@ -84,7 +88,7 @@ void AStrandBattle::ShowBeasts(float Dt, bool bRider)
 			case EClawEvent::Leap: Sound.Ask(S ? ESound::FlapRust : ESound::FlapPale, N.At, 1.f); Shake = FMath::Max(Shake, 0.18f * Felt); break;
 			case EClawEvent::Snap: Sound.Ask(ESound::Shield, N.At, 1.1f); break;
 			case EClawEvent::Bite:
-				Sound.Ask(ESound::Flesh, N.At, 1.8f); Sound.Ask(ESound::Armor, N.At, 0.7f); Shake = FMath::Max(Shake, 0.45f * Felt); if (C.Prey) Sound.Ask(S ? ESound::RoarPale : ESound::RoarRust, N.At, 1.f, 0.12f); if (bMine) { MarkKind = 1; MarkLeft = 0.3f; }
+				Sound.Ask(ESound::Flesh, N.At, 1.8f); Sound.Ask(ESound::Armor, N.At, 0.7f); Shake = FMath::Max(Shake, 0.45f * Felt); if (C.Prey) Sound.Ask(S ? ESound::RoarPale : ESound::RoarRust, N.At, 1.f, 0.12f); if (bMine) { MarkKind = 1; MarkLeft = 0.3f; if (Story && C.Prey && Story->Stage == 8) Story->Passed = true; }
 				if (C.Prey && bTheirs) { Say(FString::Printf(TEXT("%s has you in its jaws"), ANSI_TO_TCHAR(DragonNames[S])), 1.6f); DragonHurt = 0.6f; } break;
 			case EClawEvent::LetGo: Sound.Ask(Roar, N.At, 0.9f, 0.1f); break;
 			case EClawEvent::Pierced: Sound.Ask(Roar, N.At, 1.f); Sound.Ask(ESound::ArrowWood, N.At, 1.6f); if (bMine) { Shake = FMath::Max(Shake, 0.5f); DragonHurt = 0.6f; } break;

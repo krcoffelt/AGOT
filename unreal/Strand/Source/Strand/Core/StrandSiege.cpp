@@ -683,14 +683,27 @@ void FSiege::Flight(float Dt)
     FireNow=false;FireClock-=Dt;
     auto Fly=[&](int Id,FVec Pos,FVec Dir,bool Flame,FVec Target)
     {
+        // The courses below are drawn on the map alone. Rise over whatever stands under the wings, and begin early enough.
+        {
+            const float L=std::max(.01f,std::hypot(Dir.X,Dir.Z)),X=Dir.X/L,Z=Dir.Z/L;
+            float Floor=-1000;
+            for(int S=-60;S<=60;S+=4) for(int W=-20;W<=20;W+=5)
+                Floor=std::max(Floor,Town::RoofAt(Pos.X+X*S+Z*W,Pos.Z+Z*S-X*W)+9-.45f*std::max(0,std::abs(S)-6));
+            if(Pos.Y<Floor) { const auto& Was=Sky[Id].At; const bool On=Sky[Id].Flying && std::hypot(Pos.X-Was.X,Pos.Z-Was.Z)<4 && Dt>0; Pos.Y=Floor; if(On) Dir.Y=L*std::clamp((Pos.Y-Was.Y)/(31*Dt),-.45f,.45f); }
+        }
         auto& M=Sky[Id]; M.At=Pos; M.Flying=true; M.Heading=std::atan2(Dir.X,Dir.Z);
         FDragon* D=Mount[Id];
         FVec Jaw=Pos+Dir.Unit()*9.f;
         if(Pos.Y<60) { const FVec Way=Dir.Unit()*31; B.Warn(Id,{Pos.X,Pos.Z,Way.X,Way.Z,1.f,Id && !Shock?1:Id?-1:0,true}); }
         if(D)
         {
-            D->Pos=Pos; D->Yaw=M.Heading; D->Pitch=std::atan2(Dir.Y,std::hypot(Dir.X,Dir.Z));
-            D->Vel=Dir.Unit()*31; D->Speed=31; D->Roll=.13f*std::sin(B.Time*.44f);
+            // It leans into its turns and eases from one course to the next. A new pass begins somewhere else, so nothing is carried over.
+            const float Climb=std::atan2(Dir.Y,std::hypot(Dir.X,Dir.Z)), Off=std::atan2(std::sin(M.Heading-D->Yaw),std::cos(M.Heading-D->Yaw));
+            const bool Fresh=(Pos-D->Pos).Length()>12.f || Dt<=0.f; const float Ease=Fresh?1.f:1.f-std::exp(-3.5f*Dt);
+            D->YawRate=Fresh?0.f:std::clamp(Off/Dt,-.6f,.6f);
+            D->Pos=Pos; D->Yaw=M.Heading; D->Pitch+=(Climb-D->Pitch)*Ease;
+            const float Lean=.05f*std::sin(B.Time*.44f)-std::atan(D->YawRate*31/23.f);
+            D->Vel=Dir.Unit()*31; D->Speed=31; D->Roll+=(Lean-D->Roll)*Ease;
             D->Flap+=Dt*3.5f; D->FlapAmount=.55f; D->bGrounded=false;
             D->bBreathing=D->bScorching=Flame; D->Glow=Flame?1.f:0.f; D->Down=std::max(0.f,D->Down-Dt);
             Jaw=D->Mouth();

@@ -87,6 +87,8 @@ struct FRein
 	std::array<float, Links> Length{};
 	float Pressure = 0, GripSpeed = 0, Remainder = 0;
 	bool Active = false, OnBoard = false;
+	FVec Slip{};      // how far the ring has moved from where it was made, as the neck bends under the harness. More rein runs out through the hands to follow it
+	float Give = 1, Reach = 1;
 	FVec Back{};      // how far behind the saddle the player's own hands hold it. The leather stretches to reach
 
 	static FVec Handle(int Side) { return {.32f*Side,.94f,1.02f}; }
@@ -96,17 +98,20 @@ struct FRein
 		return Start + (End-Start)*T + FVec{.39f*Side,-.10f,0}*std::sin(T*3.14159265f);
 	}
 
+	FVec Held(int Side, bool Mounted) const { return Mounted ? Handle(Side) + FVec{Back.X*Side,Back.Y,Back.Z} : FVec{.32f*Side,.52f,.44f}; }
+
 	void Reset(int Side, float Scale, bool Mounted)
 	{
 		OnBoard = Mounted;
 		Active = true;
-		Pressure = GripSpeed = Remainder = 0;
-		const FVec Hold = Mounted ? Handle(Side) + FVec{Back.X*Side,Back.Y,Back.Z} : FVec{.32f*Side,.52f,.44f};
+		Pressure = GripSpeed = Remainder = 0; Give = 1;
+		const FVec Hold = Held(Side,Mounted);
+		Reach = std::max(.1f,(Ring(Side,Scale)+Slip-Hold).Length());
 		for (int I = 0; I <= Links; ++I)
 		{
 			const float T = float(I)/Links;
 			Rest[I] = Curve(Handle(Side), Ring(Side,Scale), T, Side);
-			Pos[I] = Previous[I] = Curve(Hold, Ring(Side,Scale), T, Side);
+			Pos[I] = Previous[I] = Curve(Hold, Ring(Side,Scale)+Slip, T, Side);
 			if (I) Length[I-1] = (Pos[I]-Pos[I-1]).Length();
 		}
 	}
@@ -141,6 +146,10 @@ struct FRein
 			LastLoad = Force;
 		}
 		constexpr float H = 1.f/120.f;
+		const FVec Ends = Ring(Side,Scale)+Slip, From = Pos[Links];
+		Give = std::clamp((Ends-Held(Side,Mounted)).Length()/Reach,.5f,2.f);
+		const float Whole = std::max(H,Remainder+std::clamp(Dt,0.f,.1f));
+		float Gone = 0;
 		Remainder += std::clamp(Dt,0.f,.1f);
 		// A fresh pose can arrive between two physics ticks, including on reset.
 		if (Field && Remainder+1e-7f < H) Separate(*Field,Side,false,true);
@@ -153,7 +162,9 @@ struct FRein
 			// A damped wrist takes up slack before the inside rein tightens.
 			GripSpeed += H*(240.f*(std::clamp(Pull,0.f,1.f)-Pressure)-26.f*GripSpeed);
 			Pressure = std::clamp(Pressure+GripSpeed*H,0.f,1.f);
-			const FVec Hand = Mounted ? Handle(Side) + FVec{Back.X*Side,Back.Y,Back.Z} : FVec{.32f*Side,.52f,.44f};
+			const FVec Hand = Held(Side,Mounted);
+			Gone += H;
+			Previous[Links] = Pos[Links] = From+(Ends-From)*std::min(1.f,Gone/Whole);
 			Pos[0] = Hand + FVec{.048f*Side,.055f,-.098f}*(Pressure*(Mounted ? 1.f : .4f));
 			for (int I = 1; I < Links; ++I)
 			{
@@ -171,7 +182,7 @@ struct FRein
 				{
 					const int I = Pass%2 ? Links-1-K : K;
 					const FVec D = Pos[I+1]-Pos[I];
-					const FVec Move = D*(1.f-Length[I]/std::max(.00001f,D.Length()));
+					const FVec Move = D*(1.f-Length[I]*Give/std::max(.00001f,D.Length()));
 					if (I) Pos[I] = Pos[I] + Move*(I==Links-1 ? 1.f : .5f);
 					if (I<Links-1) Pos[I+1] = Pos[I+1] - Move*(I==0 ? 1.f : .5f);
 				}
@@ -180,7 +191,8 @@ struct FRein
 				{
 					const float T = float(I)/Links;
 					const float Clearance = (.73f*Scale)*std::min(1.f, T*2.4f);
-					Pos[I].X = Side*std::max(Side*Pos[I].X, Clearance);
+					const float Middle = Slip.X*T*T;      // the neck under it has swung aside
+					Pos[I].X = Middle+Side*std::max(Side*(Pos[I].X-Middle), Clearance);
 				}
 				if (Field && Pass%8 == 7) Separate(*Field,Side,(Pass & 8) != 0);
 			}
@@ -194,6 +206,15 @@ struct FRein
 			}
 		}
 		LastLoad = Force;
+		// The ring may have moved since the last tick. The whole rein shares that, or its last link alone would stretch.
+		const FVec Left = Ends-Pos[Links];
+		if (Left.Length() > 1e-6f) for (int I=1; I<Links; ++I)
+		{
+			const FVec Move = Left*(float(I)/Links);
+			Pos[I] = Pos[I]+Move;
+			Previous[I] = Previous[I]+Move;
+		}
+		Pos[Links] = Previous[Links] = Ends;
 	}
 };
 }

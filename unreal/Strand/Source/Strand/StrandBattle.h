@@ -92,6 +92,7 @@ public:
 	void ToggleView() { bFirstPerson = !bFirstPerson; bSnap = true; }
 	bool Grounded() const { return bBeasts && Dragons[Hero().Side] && Dragons[Hero().Side]->bGrounded; }
 	bool CanBite() const { return bBeasts; }
+	int32 LandingOffer() const { return bBeasts && !Fighter ? BeastOffer : 0; }      // what F or Circle would do for the player's dragon now: 1 land, 2 take off, 0 nothing
 	const class FStrandCavalry* Horse() const { return Cavalry.Get(); }
 	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }
 
@@ -135,7 +136,7 @@ private:
 	bool TooHighToLand(int32 S) const;
 	FTransform SeatOf(int32 S) const;
 	Strand::FVec RiderEye(int32 S) const;
-	bool bBeasts = false; Strand::FBeastRig Beasts[2]; FStrandLiveRig Live[2]; Strand::FClaws Claws[2]; std::vector<Strand::FClaws*> AllClaws; Strand::FBeastWorld BeastField; Strand::FClawInput Ask;
+	bool bBeasts = false; Strand::FBeastRig Beasts[2]; FStrandLiveRig Live[2]; Strand::FClaws Claws[2]; std::vector<Strand::FClaws*> AllClaws; Strand::FBeastWorld BeastField; Strand::FClawInput Ask; int32 BeastOffer = 0; float OfferClock = 0;
 	void DrawDragons(float Dt);
 	void MoveCamera(float Dt);
 	void BlurFrame(float Dt);
