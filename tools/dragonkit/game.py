@@ -1,5 +1,7 @@
 """Turn the bronze sculpt (vermithor_head.py, vermithor_body.py) into the body the enemy dragon Cindermaw wears in the game.
 
+    python3 tools/dragonkit/vermithor_head.py HEAD.npz .013 1
+    python3 tools/dragonkit/vermithor_body.py BODY.npz .027
     python3 tools/dragonkit/game.py HEAD.npz BODY.npz FOLDER
 
 FOLDER is a staging project (Art/Textures, Content/StrandData) that already holds dragon_rust.sbone and .sanim. Only the skin changes: the mesh is
