@@ -19,6 +19,7 @@ const std::array<FSoundInfo, size_t(ESound::Count)> SoundInfo{{
 	{"music_won", 0, 0.9f, 1, 1, EBus::Music, 1, 1}, {"music_lost", 0, 0.9f, 1, 1, EBus::Music, 1, 1},
 	{"scorpion_pawl", 6, 0.4f, 3, 70, EBus::Effects, 2, 9}, {"scorpion_aim", 3, 0.6f, 25, 330, EBus::Effects, 2, 1}, {"scorpion_lock", 2, 1.4f, 70, 420, EBus::Effects, 1, 2}, {"scorpion_loose", 4, 1.4f, 35, 700, EBus::Effects, 2, 2},
 	{"bolt_past", 4, 1.7f, 8, 70, EBus::Effects, 2, 3}, {"bolt_strike", 3, 1.6f, 15, 300, EBus::Effects, 1, 2}, {"bolt_earth", 4, 1.f, 8, 160, EBus::Effects, 2, 2}, {"scorpion_ruin", 2, 1.4f, 30, 650, EBus::Effects, 1, 1},
+	{"hoof", 10, 0.75f, 3, 75, EBus::Effects, 5, 26}, {"horse_snort", 5, 0.6f, 3, 45, EBus::Effects, 1, 0.8f}, {"horse_neigh", 5, 0.8f, 8, 170, EBus::Effects, 2, 1}, {"saddle", 6, 0.35f, 1.5f, 14, EBus::Effects, 1, 3}, {"whistle", 2, 0.8f, 4, 80, EBus::Effects, 1, 1},
 }};
 const std::array<FBedInfo, size_t(EBed::Count)> BedInfo{{
 	{"wind", 0, 0, EBus::Effects, false}, {"surf", 60, 1100, EBus::Effects, true}, {"lapping", 0, 0, EBus::Effects, false}, {"crowd_far", 120, 1500, EBus::Voices, true}, {"fight_near_1", 20, 200, EBus::Voices, true}, {"fight_near_2", 20, 200, EBus::Voices, true}, {"fight_near_3", 20, 200, EBus::Voices, true},

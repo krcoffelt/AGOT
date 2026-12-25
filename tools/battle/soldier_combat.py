@@ -151,7 +151,7 @@ class Skeleton:
         wrist = centre-rotate(q, offset)
         self.limb(a, b, c, self.point('chest', a), wrist, pole, q)
 
-    def guard(self, opening, raise_guard, catch, kick, high, slip, low=0., shove=0.):
+    def guard(self, opening, raise_guard, catch, kick, high, slip, low=0., shove=0., hang=0.):
         # The board is strapped to the left forearm. Elbow position, forearm
         # rotation and fist all drive its original bind frame, without scaling.
         shoulder = self.point('chest', 'armAL')
@@ -163,14 +163,24 @@ class Skeleton:
         # Up to roof his head, down to cover the thigh, or straight out into the other man.
         direction = (direction+np.multiply.outer(high,[.02,.27,.10])
                      +np.multiply.outer(low,[.03,-.19,.05])+np.multiply.outer(shove,[-.10,.20,.27]))
+        direction = direction+hang*np.array([.045,-.13,-.235])
         elbow = shoulder+unit(direction)*np.linalg.norm(upper)
         yaw = .55+.61*opening-.58*raise_guard+.13*kick+.23*slip
         q = turn(-.12-.16*kick+.1*catch-.52*high+.40*low-.08*shove, yaw-.20*shove, -.18*high+.15*opening+.14-.20*raise_guard)
+        if hang:
+            # Off his guard he lets the board hang by his side, its face turned outwards.
+            q = turn(*HANG) @ q
         source = frame(np.cross(Z, lower), lower)
         forearm = q @ np.diag([-1., -1., 1.]) @ source.T
         self.put('armAL', shoulder, align(upper, direction))
         self.put('armBL', elbow, forearm)
         self.put('handL', elbow+rotate(forearm, lower), forearm)
+
+
+HANG = (.0,.85,-.95)
+# How a man stands or strolls with nobody to fight: the weapon out of the way.
+IDLE_SWORD = np.array([-.355,.94,-.05,-.87,-.40,0.])
+IDLE_SPEAR = np.array([-.355,1.13,.21,1.50,.02,.25])
 
 
 # Each point is grip centre (metres), elevation, traverse and wrist roll.
@@ -204,9 +214,13 @@ SPEAR = (
 )
 
 
-def weapon_pose(t, spear, attack, move, checked, body, sway, brace, kick, slip, recoil, style=0):
+def weapon_pose(t, spear, attack, move, checked, body, sway, brace, kick, slip, recoil, style=0, easy=False):
     start = np.array([-.306,1.16,.27,.41,.018,.68] if spear else [-.263,1.168,.30,1.22,.13,.17])
-    if attack and move == 7:
+    if easy:
+        p = np.tile(IDLE_SPEAR if spear else IDLE_SWORD, (len(t), 1))
+        p[:, :3] += .8*(body-[0., .935, 0.])
+        p[:, 3] += .03*sway
+    elif attack and move == 7:
         # The weapon rides behind the shield, close to the hip.
         press = ramp(t,.25,.50)*(1-ramp(t,.60,.95))
         p = np.tile(start, (len(t), 1))
@@ -280,7 +294,8 @@ def foot_cycle(phase, motion, travel, running, stride):
 
 
 def bake(name, seconds, kind, names, rest):
-    t = np.linspace(0., 1., 2*round(seconds*30)+1)
+    # A man at rest moves slowly enough for a quarter of the rows.
+    t = np.linspace(0., 1., 2*round(seconds*(8 if name.startswith('Rest') else 30))+1)
     actor = Skeleton(names, rest, len(t))
     checked = name.startswith('Bind')
     attack = checked or name.startswith('Attack')
@@ -294,8 +309,11 @@ def bake(name, seconds, kind, names, rest):
     heavy = name.startswith('Heavy')
     low = attack and move == 3
     bow, spear = kind == 'archer', kind == 'spearman'
-    motion = {'March': Z, 'Back': -Z, 'StrafeL': X, 'StrafeR': -X, 'Travel': Z, 'Charge': Z}.get(name)
-    travel, running = name in ('Travel','Charge'), name == 'Charge'
+    motion = {'March': Z, 'Back': -Z, 'StrafeL': X, 'StrafeR': -X, 'Travel': Z, 'Stroll': Z, 'Charge': Z}.get(name)
+    travel, running = name in ('Travel','Stroll','Charge'), name == 'Charge'
+    # Nobody to fight. 1 looks about him, 2 talks to the man on his left, 3 shifts his weight and stretches his neck.
+    rest_pose = number if name.startswith('Rest') else 0
+    easy = bool(rest_pose) or name == 'Stroll'
     swing = np.sin(2*np.pi*t)
     sway = swing if name == 'Ready' or motion is not None else 0*t
     wind = ramp(t,0,.224)*(1-ramp(t,.224,.49))*attack
@@ -368,6 +386,32 @@ def bake(name, seconds, kind, names, rest):
         twist += .29*side-.17*back-.36*plant
         lean += .39*plant
         cant -= .092*side
+    if easy:
+        twist, lean, cant = 0*t, .035+0*t, 0*t
+        body[:,1] += .012
+    glance, nod, tilt = 0*t, 0*t, 0*t
+    if rest_pose:
+        breath = np.sin(6*np.pi*t)
+        settle = [np.sin(2*np.pi*t), .6*np.sin(2*np.pi*t)+.4*np.sin(4*np.pi*t), 1.5*np.sin(2*np.pi*t)][rest_pose-1]
+        settle = settle*ramp(t,0,.08)*(1-ramp(t,.92,1.))
+        away = lambda a,b,c,d: ramp(t,a,b)*(1-ramp(t,c,d))
+        if rest_pose == 1:
+            glance = .74*away(.08,.17,.36,.45)-.80*away(.50,.60,.80,.92)
+            nod = -.09*away(.10,.20,.34,.44)
+        elif rest_pose == 2:
+            glance = .88*away(.05,.13,.72,.84)
+            speak = away(.18,.24,.34,.38)+away(.50,.55,.66,.70)
+            nod = .085*speak*np.sin(2*np.pi*13*t)+.10*away(.40,.43,.45,.48)
+            tilt = .10*speak*np.sin(2*np.pi*3*t)
+        else:
+            glance = .30*away(.62,.70,.82,.92)
+            nod = .34*away(.12,.22,.36,.46)-.20*away(.50,.57,.63,.72)
+            tilt = .24*away(.50,.56,.60,.68)-.24*away(.60,.68,.72,.80)
+        body[:,0] += .034*settle
+        body[:,1] += .004*breath-.010*settle**2
+        cant = -.050*settle
+        twist = .20*glance+.05*settle
+        lean = lean-.012*breath+.10*nod
     pelvis = .36*twist
     if name=='Ready':
         breath = np.sin(2*np.pi*t-.44)+np.sin(.44)
@@ -382,26 +426,28 @@ def bake(name, seconds, kind, names, rest):
     if travel:
         counter = np.cos(2*np.pi*(t-.045))
         pelvis = -.143*counter
-        twist = -.12+(.26 if running else .156)*counter
+        twist = (0. if easy else -.12)+(.26 if running else .156)*counter
         lean += .162 if running else .012
         cant = -.054*sway
     actor.put('hips', body, turn(.15*lean, pelvis, .17*cant))
     actor.put('spine', actor.point('hips','spine'), turn(.56*lean, .65*twist, .54*cant))
     actor.put('chest', actor.point('spine','chest'), turn(lean, twist, cant))
-    actor.put('neck', actor.point('chest','neck'), turn(.46*lean, .48*twist, .57*cant))
+    actor.put('neck', actor.point('chest','neck'), turn(.46*lean+.4*nod, .48*twist+.45*glance, .57*cant+.4*tilt))
     actor.put('head', actor.point('neck','head'),
-              turn(.071+.052*hit+.531*low*hit+.15*slip-.27*back+.074*kick,
-                   .068*sway+.17*recoil-.073*wind, .28*cant+.14*kick))
+              turn(.071+nod+.052*hit+.531*low*hit+.15*slip-.27*back+.074*kick,
+                   .068*sway+.17*recoil-.073*wind+glance, .28*cant+.14*kick+tilt))
     # Plant the rear foot while the lead boot lifts into the lunge. In the
     # movement cycles each stance foot slips back at the root's travel speed.
     for sign, suffix in [(1,'L'), (-1,'R')]:
         a, b, c = ('legA'+suffix, 'legB'+suffix, 'foot'+suffix)
         ankle = np.tile([.181*sign,.095,.172*sign-.01], (len(t),1))
+        if rest_pose:
+            ankle[:] = [.128*sign,.095,.035*sign-.01]
         pitch = 0*t
         if motion is not None:
             phase = (t+(.5 if sign < 0 else 0.)) % 1.
             if travel:
-                ankle[:] = [.119*sign,.095,-.071 if running else -.018]
+                ankle[:] = [(.096 if easy else .119)*sign,.095,-.071 if running else -.018]
             else:
                 ankle[:,2] = .092*sign
             stride = (2.73 if running else 1.5225) if travel else (.68 if motion[2] else .52)
@@ -436,7 +482,7 @@ def bake(name, seconds, kind, names, rest):
             ankle[:,2] -= .095*step+.107*back
             ankle[:,1] += .041*hold+.026*recoil+.26*step*(1-step)
             pitch = .232*hold
-        actor.limb(a,b,c,actor.point('hips',a), ankle, [.19*sign,0.,1.],turn(pitch, (.08 if travel else .205)*sign,0.))
+        actor.limb(a,b,c,actor.point('hips',a), ankle, [(.07 if easy else .19)*sign,0.,1.],turn(pitch, (.08 if travel else .15 if easy else .205)*sign,0.))
     if bow:
         # A cornered archer rolls the stave forward from the wrist. The
         # upper horn catches high, sweeps from outside or checks the ribs.
@@ -450,6 +496,8 @@ def bake(name, seconds, kind, names, rest):
                               .327-.115*wind+(reach-.327)*rush-.104*recoil), -1)
         # He has only the stave to turn a blow with: across his face, over his head, down by his thigh, or swept outwards.
         hand += np.multiply.outer(brace,((-.09,.10,.07),(-.12,.27,.02),(-.05,-.10,.12),(-.20,.09,.13))[style])
+        if easy:
+            hand += [.045,-.20,-.17]
         if heavy:
             # Keep the bow beyond the chest as the bowman doubles over.
             hand[:,2] += .165*plant+.073*recoil
@@ -463,8 +511,8 @@ def bake(name, seconds, kind, names, rest):
         actor.limb('armAR','armBR','handR', actor.point('chest','armAR'),goal,
                    [-.91,-.85,-.43],turn(-1.09,-.13,.57))
     else:
-        actor.guard(opening+.30*beat,brace*(.35 if style==3 else 1.),hit,kick,high,slip,beneath,(hit-.45*wind)*shoving)
-        centre, axis, palm = weapon_pose(t,spear,attack,move,checked,body,sway,brace,kick,slip,recoil,style)
+        actor.guard(opening+.30*beat,brace*(.35 if style==3 else 1.),hit,kick,high,slip,beneath,(hit-.45*wind)*shoving,float(easy))
+        centre, axis, palm = weapon_pose(t,spear,attack,move,checked,body,sway,brace,kick,slip,recoil,style,easy)
         actor.grip('R',centre,axis,palm,[-1.,-.65,-.36],spear=spear)
     for side,sign in [('L',1),('R',-1)]:
         if motion is not None:
@@ -623,7 +671,7 @@ def collapse(direction, names, rest, ready, rising=False, knocked=False, manner=
 def expand(kind, names, rest, clips):
     """Return companion NPC clips. Leave the camera weapon banks unmodified."""
     lengths = {'Ready':2.8,'Travel':1.05,'Charge':.70,'March':1.05,'Back':1.05,'StrafeL':1.05,'StrafeR':1.05,
-               'Dodge':.60}
+               'Dodge':.60,'Stroll':1.05,'Rest1':9.,'Rest2':9.,'Rest3':9.}
     lengths.update({'Parry'+n:.75 for n in '1234'})
     lengths.update({'Stagger'+side:.60 for side in 'BFLR'})
     lengths.update({'Attack'+n:.75 for n in '1234'})

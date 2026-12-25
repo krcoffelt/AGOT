@@ -51,11 +51,17 @@ if (Extra.y > 0.0 && Extra.y < 1.0)
     Bulk = Off * Wide * Belly * lerp(1.0, 0.6, Arm) * Neck * min(1.0, 0.16 / max(length(Off), 0.001));
 }
 float4 Shape = float4(Rest + Bulk, 1);
-float3 Q = lerp(K.Pose(Bones, BonesSampler, Clip.x, Size, Shape, J, W), K.Pose(Bones, BonesSampler, Clip.y, Size, Shape, J, W), Clip.z);
+float3 Q = K.Pose(Bones, BonesSampler, Clip.x, Size, Shape, J, W);
+if (Clip.z > 0.0) Q = lerp(Q, K.Pose(Bones, BonesSampler, Clip.y, Size, Shape, J, W), Clip.z);
 float3 D = (K.Turn(Q * Tall, Extra.x) - Rest) * 100.0; return float3(D.x, D.z, D.y);
 '''
+# The same a frame ago, for the motion vectors. A palette has last frame's poses TrailRows further down, already brought into this
+# frame's place and heading. The distant crowd has no such rows (TrailRows is -1): Back says how far each man has come instead.
+SKIN_TRAIL = SKIN_POSITION.replace('K.Pose(Bones, BonesSampler, Clip.x,', 'K.Pose(Bones, BonesSampler, Clip.x + max(TrailRows, 0.0),').replace(
+    'return float3(D.x, D.z, D.y);', 'return float3(D.x, D.z, D.y) + (TrailRows < -0.5 ? Back : float3(0, 0, 0));')
 SKIN_NORMAL = SKIN + '''
-float3 Q = lerp(K.Pose(Bones, BonesSampler, Clip.x, Size, float4(N, 0), J, W), K.Pose(Bones, BonesSampler, Clip.y, Size, float4(N, 0), J, W), Clip.z);
+float3 Q = K.Pose(Bones, BonesSampler, Clip.x, Size, float4(N, 0), J, W);
+if (Clip.z > 0.0) Q = lerp(Q, K.Pose(Bones, BonesSampler, Clip.y, Size, float4(N, 0), J, W), Clip.z);
 Q = K.Turn(Q, Extra.x); return normalize(float3(Q.x, Q.z, Q.y) + 1e-5);
 '''
 # a normal map without stored tangents: the frame comes from how position and UV change across the pixel
@@ -168,8 +174,12 @@ if (Atlas > 0.5)
 {
     float3 Cloth = lerp(0.71, 1.18, frac(Extra.y * 91.7)) * lerp(float3(0.88, 0.99, 1.13), float3(1.09, 0.97, 0.81), frac(Extra.y * 37.3));
     float3 Metal = lerp(float3(0.74, 0.78, 0.82), float3(1.30, 1.29, 1.24), frac(Extra.y * 27.19 + 0.22));
-    float3 Skin = lerp(float3(0.80, 0.76, 0.73), float3(1.07, 1.06, 1.06), frac(Extra.y * 43.9));
-    Tint = ST.y < 0.5 ? (ST.x < 0.5 ? Cloth : Metal) : (ST.x < 0.5 ? Skin : lerp(Cloth, Metal, 0.5));
+    float3 Skin = 0.86 * lerp(float3(0.78, 0.77, 0.76), float3(1.07, 1.06, 1.05), frac(Extra.y * 43.9));
+    // Haze and shade turn a distant army into one dark mass, so dyed cloth gains some light and strength with distance.
+    float Far = smoothstep(3500.0, 11000.0, Depth);
+    float Dyed = saturate((max(Base.r, max(Base.g, Base.b)) - min(Base.r, min(Base.g, Base.b))) / (max(Base.r, max(Base.g, Base.b)) + 0.001) * 2.0 - 0.7);
+    Cloth *= 1.0 + Far * (0.45 + 0.75 * Dyed);
+    Tint = ST.y < 0.5 ? (ST.x < 0.5 ? Cloth : Metal) : (ST.x < 0.5 ? Skin : lerp(Cloth, Metal, 0.5 - 0.4 * Far * Dyed));
 }
 return Base * Tint + Hurt * float3(0.25, 0.02, 0.01);
 '''
@@ -229,7 +239,7 @@ def import_textures(refresh_dragons=False):
         def stale(f):
             asset = os.path.join(dest, os.path.splitext(f)[0] + '.uasset')
             return not os.path.isfile(asset) or os.path.getmtime(asset) < os.path.getmtime(os.path.join(folder, f))
-        files = [f for f in files if f.startswith(('T_Pale_', 'T_Rust_', 'T_Close_', 'T_Face', 'T_SurfaceDetail', 'T_WardensCrowd', 'T_LevyCrowd')) and stale(f)]
+        files = [f for f in files if f.startswith(('T_Pale_', 'T_Rust_', 'T_Close_', 'T_Face', 'T_SurfaceDetail', 'T_Wardens', 'T_Levy')) and stale(f)]
         if not files: return {}
         unreal.log(f'Refreshing {len(files)} mount and close-up textures')
     for f in files:
@@ -284,7 +294,7 @@ def near_surface(m, name, extra, where, normal, channels):
         out(custom(m,detail.PORTRAIT_THICKNESS,inputs,FLOAT1,y=1060),P.MP_OPACITY)
         pores = custom(m,detail.PORTRAIT_HEIGHT,inputs,FLOAT1,y=470)
         out(custom(m,detail.RELIEF,{'Pos':where,'N':normal,'Height':pores},y=560),P.MP_NORMAL)
-        out(custom(m,detail.DITHER+'return Pack.b > lerp(.22,.70,dither) && Fade > dither ? 1 : 0;',{'Pack':channels['Pack'],'Fade':fade},FLOAT1,y=1120),P.MP_OPACITY_MASK)
+        out(custom(m,detail.DITHER+detail.STRANDS,{'Pack':channels['Pack'],'Fade':fade,'ST':st},FLOAT1,y=1120),P.MP_OPACITY_MASK)
         return
     if name.endswith('Fade'):
         out(custom(m,detail.DITHER+'return Fade > dither ? 1 : 0;',{'Fade':fade},FLOAT1,y=1120),P.MP_OPACITY_MASK)
@@ -409,11 +419,11 @@ def skinned(name, tex, wing, mount=False, close=False):
         m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
         # Extra.x is jaw opening, Extra.y is the offset to the matching open-jaw row.
         # The same phase runs through a breath, glide, wingbeat or dive.
-        def pose(value):
+        def pose(value, trail=''):
             return SKIN.replace('> 0.004', '> 0.0') + """
 float4 V = float4(""" + value + """);
-float3 A = K.Pose(Bones, BonesSampler, Clip.x, Size, V, J, W);
-float3 B = K.Pose(Bones, BonesSampler, Clip.y, Size, V, J, W);
+float3 A = K.Pose(Bones, BonesSampler, Clip.x""" + trail + """, Size, V, J, W);
+float3 B = K.Pose(Bones, BonesSampler, Clip.y""" + trail + """, Size, V, J, W);
 if (Extra.x > .001) {
     A = lerp(A, K.Pose(Bones, BonesSampler, Clip.x + Extra.y, Size, V, J, W), Extra.x);
     B = lerp(B, K.Pose(Bones, BonesSampler, Clip.y + Extra.y, Size, V, J, W), Extra.x);
@@ -422,13 +432,18 @@ float3 Q = lerp(A,B,Clip.z);
 """
         position = pose('Rest, 1') + 'return (Q.xzy - Rest.xzy) * 100.0;'
         direction = pose('N, 0') + 'return normalize(Q.xzy + 1e-6);'
-        out(world(custom(m, position, feed, y=1300)), P.MP_WORLD_POSITION_OFFSET)
+        # A living dragon's texture holds the last frame's skeleton TrailRows further down. It is turned with the place the whole
+        # component had then: each of these meshes is a component of its own, with its one instance at rest inside it.
+        before = custom(m, pose('Rest, 1', ' + TrailRows') + 'return (Q.xzy - Rest.xzy) * 100.0;',
+                        {**feed, 'TrailRows': node(m, unreal.MaterialExpressionScalarParameter, -900, 2000, parameter_name='TrailRows', default_value=0.0)}, y=1450)
+        out(moving(m, world(custom(m, position, feed, y=1300)), _to_world(m, before, unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL)), P.MP_WORLD_POSITION_OFFSET)
         smooth = node(m, unreal.MaterialExpressionVertexInterpolator, 0, 1600)
         LIB.connect_material_expressions(world(custom(m, direction, feed, y=1600)), '', smooth, '')
         close_surface(m,tex,smooth,extra,True)
         finish(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
         return
-    out(world(custom(m, SKIN_POSITION, feed, y=1300)), P.MP_WORLD_POSITION_OFFSET)
+    trail = {**feed, 'Back': per_instance(m, 6, 1350), 'TrailRows': node(m, unreal.MaterialExpressionScalarParameter, -900, 2000, parameter_name='TrailRows', default_value=0.0)}
+    out(moving(m, world(custom(m, SKIN_POSITION, feed, y=1300)), world(custom(m, SKIN_TRAIL, trail, y=1450))), P.MP_WORLD_POSITION_OFFSET)
     smooth = node(m, unreal.MaterialExpressionVertexInterpolator, 0, 1600); LIB.connect_material_expressions(world(custom(m, SKIN_NORMAL, feed, y=1600)), '', smooth, '')
     if close:
         close_surface(m,tex,smooth,extra,False)
@@ -440,13 +455,24 @@ float3 Q = lerp(A,B,Clip.z);
         # Atlas is 1 for crowds with a texture from tools/faces/crowd.py; Extra.z then holds twice the number of his face as well.
         atlas, st = node(m, unreal.MaterialExpressionScalarParameter, -1300, 100, parameter_name='Atlas', default_value=0.0), uv(m, 0, 60)
         at = custom(m, CROWD_FACE, {'ST': st, 'Extra': extra, 'Atlas': atlas}, unreal.CustomMaterialOutputType.CMOT_FLOAT2, x=-1150)
-        base = surface(m, tex, smooth, tint=(CROWD_COLOUR, {'Extra': extra, 'ST': st, 'Atlas': atlas}), at=at)
+        base = surface(m, tex, smooth, tint=(CROWD_COLOUR, {'Extra': extra, 'ST': st, 'Atlas': atlas, 'Depth': node(m, unreal.MaterialExpressionPixelDepth, -1300, 200)}), at=at)
     if wing: out(custom(m, 'return Base * float3(1.0, 0.62, 0.4) * 0.8;', {'Base': (base, 'RGB')}, y=1100), P.MP_SUBSURFACE_COLOR)
     finish(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
 
 
-def _to_world(m, source):
-    t = node(m, unreal.MaterialExpressionTransform, -100, 1400, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+def moving(m, now, before):
+    """The offset of this frame, and that of the last one when Unreal asks how fast a thing moves. Skinning by offset is invisible to
+    Unreal's own bookkeeping, and temporal upscaling smears whatever it believes to stand still."""
+    e = node(m, unreal.MaterialExpressionPreviousFrameSwitch, 100, 1350)
+    for source, names in ((now, ('CurrentFrame', 'Current Frame')), (before, ('PreviousFrame', 'Previous Frame'))):
+        if not any(LIB.connect_material_expressions(source, '', e, name) for name in names):
+            unreal.log_error(f'{m.get_name()}: no motion vectors, could not connect {names[0]}')
+            return now
+    return e
+
+
+def _to_world(m, source, space=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE):
+    t = node(m, unreal.MaterialExpressionTransform, -100, 1400, transform_source_type=space, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
     LIB.connect_material_expressions(source, '', t, ''); return t
 
 
@@ -560,6 +586,7 @@ try:
         import strand_clouds; strand_clouds.build(globals())
         import strand_town; strand_town.build(globals())
         import strand_effects; strand_effects.build()
+        import strand_horse; strand_horse.build(globals())
         import strand_sound; strand_sound.build()
 except Exception as problem:      # the editor must still open, so that the message can be read
     unreal.log_error(f'Tumbleton set-up failed: {problem}')

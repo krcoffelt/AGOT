@@ -34,7 +34,7 @@ struct FGlow { FVec At; float Reach = 0, Power = 0, Tint = 0; };      // a light
 class FFx
 {
 public:
-	static constexpr std::array<int, size_t(ESheet::Count)> Room{700, 1700, 1200, 1400, 700};      // the most cards alive on each sheet
+	static constexpr std::array<int, size_t(ESheet::Count)> Room{1300, 1700, 1200, 1400, 700};      // the most cards alive on each sheet
 	static constexpr int MaxGlows = 8;
 	void Reset();
 	void Event(const FBattle& B, const FBattleEvent& E, const FVec& Eye);
@@ -43,6 +43,8 @@ public:
 	void Shot(const FBattle& B, const FShotEvent& E);      // a scorpion looses or burns, or its bolt ends somewhere
 	void Wake(const FVec& From, const FVec& To);           // the thin wake of a bolt over one frame
 	void Smoulder(const FVec& At, float Vigour);           // one puff over something burnt
+	void Hoof(const FBattle& B, const FVec& At, const FVec& Ahead, float Speed);      // a horse's hoof comes down
+	void Scuff(const FBattle& B, const FVec& At, const FVec& Way, float Far);
 	void Guard(const FVec& At, const FVec& Facing);      // the player's own guard takes a blow
 
 	int Place(size_t Sheet, const FCard& C);             // the slot to draw a new card in: one whose card is over, or if there is none, the next in turn
@@ -61,6 +63,8 @@ private:
 	void Wind(const FBattle& B, const FDragon& D, int S, float Dt);
 	void Feet(const FBattle& B, const FVec& Eye, const FVec& Look);
 	void Haze(const FBattle& B, const FVec& Eye, float Dt);
+	void Columns(const FBattle& B, float Dt);
+	void Pall(const FBattle& B, const FVec& Eye, float Dt);
 	void Mist(const FBattle& B, const FVec& Eye, const FVec& Look, float Dt);
 	void Beds(const FBattle& B, const FVec& Eye);
 	void TownFires(const FVec& Eye, float Dt);
@@ -73,7 +77,10 @@ private:
 	float Roll(float A, float B) { return A + (B - A) * Rand.Next(); }
 	FVec Ball(float R);
 	FRandom Rand{4021};
+	struct FColumn { FVec At; float Birth, Life, Power, Owed, NextFlame; };      // something that burns on the field for minutes
+	void Kindle(const FBattle& B, const FVec& At, float Life, float Power);
+	std::vector<FColumn> Fires; float NextFire = 0, OwedDust = 0, OwedVeil = 0;
 	std::vector<FBed> Burning; std::vector<float> WasPhase; std::vector<uint8_t> WasDead;
-	float OwedHaze = 0, OwedMist = 0; bool bFirstMist = true; float OwedPall = 0; std::vector<std::array<float, 3>> OwedTown; std::array<float, 2> Owed{}, OwedSmoke{}, OwedWind{}, Heat{}, WasFlap{}, NextBed{}; std::array<FVec, 2> WasMouth{};
+	float OwedHaze = 0, OwedMist = 0; bool bFirstMist = true; float OwedPall = 0; std::vector<std::array<float, 3>> OwedTown; std::array<float, 2> Owed{}, OwedRoll{}, OwedSmoke{}, OwedWind{}, Heat{}, WasFlap{}, NextBed{}; std::array<FVec, 2> WasMouth{}, WasAim{}, Swing{};      // Swing: how fast the aim turns
 };
 }

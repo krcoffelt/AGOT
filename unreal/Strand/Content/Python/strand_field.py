@@ -231,7 +231,10 @@ def build(context, force=False):
                    parameter_name='RankShadow', texture=tex['T_Trail_ORM'], sampler_type=S.SAMPLERTYPE_MASKS)
     span = a.node(m,E.MaterialExpressionScalarParameter,-1220,1450,parameter_name='RankSpan',default_value=1.)
     cutoff = a.node(m,E.MaterialExpressionScalarParameter,-1220,1570,parameter_name='ShadowStart',default_value=60.)
-    layers = {'Ranks':ranks, 'Span':span, 'Cutoff':cutoff, 'Depth':feed['Depth'],
+    # The sky a dragon hides from the ground below it: x, y, radius in metres, strength. Set every frame.
+    under = [a.node(m,E.MaterialExpressionVectorParameter,-1220,1690+200*i,parameter_name=f'Under{i}',
+                    default_value=E.LinearColor(0,0,1,0)) for i in (0,1)]
+    layers = {'Under0':(under[0],'RGBA'), 'Under1':(under[1],'RGBA'), 'Ranks':ranks, 'Span':span, 'Cutoff':cutoff, 'Depth':feed['Depth'],
               'Layer': masks, 'Mud': (sample('Trail_BaseColor',0,dirt),'RGB'),
               'Swath': (sample('Meadow_BaseColor',-190,sweep),'RGB'),
               'Leaves': (sample('Loam_BaseColor',210,litter),'RGB'),
@@ -286,6 +289,8 @@ def build(context, force=False):
         float blend = smoothstep(Cutoff-8,Cutoff+6,Depth*.01);
         blend *= 1-smoothstep(.46,.499,max(abs(projection.x),abs(projection.y)));
         albedo *= 1-shade*blend*float3(.61,.55,.44);
+        float2 away0 = (G-Under0.xy)/Under0.z, away1 = (G-Under1.xy)/Under1.z;
+        albedo *= (1-Under0.w*exp(-dot(away0,away0)))*(1-Under1.w*exp(-dot(away1,away1)));
         return albedo*(1-.42*rut)*lerp(.42,1.,Layer.z);""",
         {**layers,'Detail':micro,'WorldPos':wet['WorldPos'],'Habitat':habitat})
     output(a.NOISE + TRODDEN + cart + """rut = max(rut,.9*(1-smoothstep(.07,.3,abs(Wear.Road(G)+(F.Value(G*.78)-.5)*.2-.86)))

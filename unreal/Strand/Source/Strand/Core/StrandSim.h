@@ -2,6 +2,9 @@
 // Units are metres and seconds; z runs from the attackers' camp (-) across the river to the town and its castle (+), x runs along the river, y is up.
 // Unreal draws it (see StrandBattle.cpp) and Tests/sim_test.cpp runs it on its own.
 #pragma once
+#include "StrandCaptain.h"
+#include "StrandDeeds.h"
+#include "StrandHost.h"
 #include "StrandTown.h"
 #include <algorithm>
 #include <array>
@@ -67,6 +70,10 @@ struct FCompany
 	int Side = 0, Alive = 150, Foe = -1, Claims = 0, Counted = 0;
 	EArm Arm = Blade; EState State = EState::Form; EOrder Order = EOrder::None; bool bRallied = false;
 	float GoalX = 0, GoalZ = 0, X = 0, Z = 0, Yaw = 0, Distance = 999, Morale = 1, Delay = 0, Speed = 0, OrderUntil = 0;
+	int First = 0, Men = 150, NearId = -1;               // First: its first man. Men: how many it mustered. NearId: the enemy company nearest to it
+	float Drill = 0.3f, HalfWide = 10, Front = 7, Open = 1, SinYaw = 0, CosYaw = 1, VX = 0, VZ = 0, NearFoe = 999, Weight = 0;      // Front: from its middle to its foremost man. Open: how far apart the men stand now, 1 as mustered. Weight: metres a second the press bears them forward, or back
+	float Grit = 1, Volley = 1; EPlan Plan = EPlan::Wait; FMind Mind; FTouch Hand;      // Grit: the army's, and whatever a hero nearby adds. Volley: how much faster its bowmen shoot. Hand: all that hero does to it
+	int Zone = 0;                                        // 0 in the field, 1 in the town, 2 in the castle yard
 	// The defenders' place: which line, where on it, and how far they will go from it to meet an enemy. Attackers use Line for the breach they were sent to.
 	int Line = AtBridge; float DestX = 0, DestZ = 0; /* where the company is bound; the goal moves toward it */ float PostX = 0, PostZ = 0, PostYaw = 0, Leash = 60; bool bFalling = false; bool bPost = false;      // bPost: these must stand exactly on their post (archers on the wall, the castle gate)
 
@@ -100,6 +107,10 @@ public:
 	int GiveOrder(EOrder Order, int ForSide, float AtX, float AtZ, float Radius = 110.f, float Seconds = 45.f);
 	void PlacePlayer(float AtX, float AtZ, int OnSide);
 	void RemovePlayer();
+	void Warn(int Which, const FDanger& What) { Dangers[size_t(Which)] = What; DangerUntil[size_t(Which)] = Time + 0.3f; }      // something companies should fear: 0 to 2 are the dragons, 3 the player, and the rest squadrons of horse
+	void Champion(int Hero, int OnSide) { if (Deeds.Hero != Hero) { Deeds = FDeeds(Hero, OnSide); KillsSeen = PlayerKills; } }      // who the player is, -1 for nobody
+	void Presence(float AtX, float AtZ, float Wounds, bool bStanding) { HeroX = AtX; HeroZ = AtZ; HeroWounds = Wounds; bHeroUp = bStanding; }      // where he is, on foot or in the air
+	bool UsePower(float AtX, float AtZ);                 // calls on what he can do for his side, at the place he is looking at
 	// Gates and weak walls. A bit in Open lets people through; Portal is what is left of each, 1 to 0.
 	unsigned Open() const { return OpenNow; }
 	void Batter(float AtX, float AtZ, float Radius, float Work);      // Work in man-seconds of hewing
@@ -110,12 +121,16 @@ public:
 	void Drain(int ForSide, float Amount) { Drained[ForSide] += Amount; }
 	int NearestFoe(float AtX, float AtZ, int ForSide, float Radius) const;
 	template <typename F> void Near(float AtX, float AtZ, float Radius, F&& Fn) const;
+	// Dead and on the way down, or lying there. A man on fire is already lost but still on his feet.
+	bool Falling(int I) const { return Dead[I] > 0.f && !(size_t(I) < Alight.size() && Alight[I] > 0.f); }
 
 	int Count = 0, Player = 0, Winner = -1, PlayerKills = 0;      // soldiers are 0..Count-1; Player is the extra body at Count
 	float Time = 0, Tide = TideLow;
 	std::vector<float> X, Y, Z, VX, VZ, WantX, WantZ, Yaw, Health, Cooldown, Dead, Phase, Amp, Ready, Seed, Legs, Stamp;      // Legs is the length of his step against other men's. Stamp is his height, build and shade in one number for the graphics card
 	std::vector<float> ActT, ActRate, Poise, Breath, Fall;      // ActT runs 0 to 1 through the current act; Poise is balance, Breath is wind; Fall is the way he was thrown, measured from his own heading
 	std::vector<EAct> Act;
+	std::vector<float> PlaceRight, PlaceAhead;           // each man's place in his company
+	FDeeds Deeds;
 	std::vector<FTaken> Taken;
 	std::vector<uint8_t> Side, Arm, Out, Move;                  // Move stores the attack (0..9), parry (0..3) or stagger variant, or target company for a bow draw
 	std::vector<int> Company, Slot, Target;
@@ -134,13 +149,16 @@ public:
 private:
 	static constexpr float Cell = 2.5f;
 	static constexpr int GX = 960, GZ = 640, Slices = 4;
-	void Muster();
+	void Muster(uint32_t InSeed);
+	void Look();                                         // what the captains can see, four times a second
 	void Post(FCompany& U, int Line);
 	void Siege(float Dt);
 	void Guard(int Id, float Dt);
 	void Assault(int Id, float Dt);
-	void March(FCompany& U, float TX, float TZ, float Speed, float Dt);
-	void Shape(FCompany& U, int Foe, float Dt);
+	void March(FCompany& U, float TX, float TZ, float Speed, float Dt, float Slack = 13.f);
+	void Shape(FCompany& U, int Foe, bool bAway);
+	int Consult(int Id, float Dt, FWill& Will);
+	bool CanCome(int From, int To) const;                // from one zone to another, with the gates as they are
 	bool Path(float X, float Z, float ToX, float ToZ, float& DX, float& DZ) const;      // a unit step toward a place, round walls and over the ford
 	void SlotOf(const FCompany& U, int M, float& OutX, float& OutZ) const;
 	void BuildGrid();
@@ -168,8 +186,11 @@ private:
 	std::vector<int> Head, NextIn;
 	std::vector<float> TurnRate;
 	std::vector<uint8_t> LastSwing;
+	std::vector<float> Alight;      // seconds a man killed by fire still runs before he goes down
 	std::vector<uint8_t> Struck, Pressed, Swinging;      // Pressed: how many have chosen this man; Swinging: how many blows are on their way to him
-	int Frame = 0; unsigned OpenNow = 1u << Town::MainGate | 1u << Town::CastleGate; std::array<int, 5> Posted{}; std::array<int, Town::Portals> Sent{}; float Struck0 = 0;
+	int Frame = 0, KillsSeen = 0, HeroZone = 0;
+	std::vector<FSighting> Seen, View; std::vector<FDanger> Known, KnownFar; std::array<FDanger, 16> Dangers{}; std::array<float, 16> DangerUntil{}; float HeroX = 0, HeroZ = 0, HeroWounds = 0; bool bHeroUp = false;
+	unsigned OpenNow = 1u << Town::MainGate | 1u << Town::CastleGate; std::array<int, 5> Posted{}; std::array<int, Town::Portals> Sent{}; float Struck0 = 0;
 	mutable Town::FWays Ways;
 	mutable FRandom Rand;
 };

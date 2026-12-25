@@ -16,13 +16,14 @@ using namespace Strand;
 
 void FStrandLiveRig::Open(UObject* Outer, int32 Joints)
 {
-	UTexture2D* T = UTexture2D::CreateTransient(Joints * 3, 1, PF_A32B32G32R32F); T->SRGB = false; T->Filter = TF_Nearest; T->AddressX = T->AddressY = TA_Clamp; T->NeverStream = true; T->CompressionSettings = TC_HDR_F32; T->UpdateResource(); T->Rename(nullptr, Outer);
-	Rig.Bones = T; Rig.Joints = Joints; Rig.Rows = 1; Rig.Poses.SetNumZeroed(Joints * 12); Region = FUpdateTextureRegion2D(0, 0, 0, 0, uint32(Joints) * 3, 1);
+	UTexture2D* T = UTexture2D::CreateTransient(Joints * 3, 2, PF_A32B32G32R32F); T->SRGB = false; T->Filter = TF_Nearest; T->AddressX = T->AddressY = TA_Clamp; T->NeverStream = true; T->CompressionSettings = TC_HDR_F32; T->UpdateResource(); T->Rename(nullptr, Outer);
+	Rig.Bones = T; Rig.Joints = Joints; Rig.Rows = 2; Rig.Poses.SetNumZeroed(Joints * 24); Region = FUpdateTextureRegion2D(0, 0, 0, 0, uint32(Joints) * 3, 2); bKnown = false;
 }
 void FStrandLiveRig::Set(const std::vector<float>& Row)
 {
-	if (!Rig.Bones || int32(Row.size()) != Rig.Poses.Num()) return; const uint32 Bytes = uint32(Row.size() * sizeof(float)); FMemory::Memcpy(Rig.Poses.GetData(), Row.data(), Bytes);
-	float* Copy = new float[Row.size()]; FMemory::Memcpy(Copy, Row.data(), Bytes);
+	if (!Rig.Bones || int32(Row.size()) * 2 != Rig.Poses.Num()) return; const uint32 Bytes = uint32(Row.size() * sizeof(float)); float* Poses = Rig.Poses.GetData();
+	FMemory::Memcpy(Poses + Row.size(), bKnown ? Poses : Row.data(), Bytes); FMemory::Memcpy(Poses, Row.data(), Bytes); bKnown = true;
+	float* Copy = new float[Row.size() * 2]; FMemory::Memcpy(Copy, Poses, Bytes * 2);
 	Rig.Bones->UpdateTextureRegions(0, 1, &Region, Bytes, 16, reinterpret_cast<uint8*>(Copy), [](uint8* Data, const FUpdateTextureRegion2D*) { delete[] reinterpret_cast<float*>(Data); });
 	if (Rig.Joints == 310 || Rig.Joints == 297)      // the saddle, as LoadRig finds it in the clips
 	{
@@ -60,9 +61,9 @@ void AStrandBattle::StepBeast(int32 S, float Dt, bool bRider)
 	FDragon& D = *Dragons[S]; FDragon& Foe = *Dragons[1 - S]; const bool bMine = bRider && Hero().Side == S; FClawInput In;
 	if (bMine) { In = Ask; In.bPlayer = In.bOwn = true; Ask.bBite = Ask.bLand = false; }
 	else In = Claws[S].Think(Dt, BeastField, AllClaws, [&](FVec& Where) {
-		// the nearest company worth landing among
-		float Best = 300.f; for (const FCompany& U : Sim->Companies) if (U.Side != S && U.State < EState::Rout && U.Alive > 30 && !(Sim->Engines && Sim->Engines->Danger({U.X, HeightAt(U.X, U.Z) + 25.f, U.Z}, S) > 0.3f)) { const float L = std::hypot(U.X - D.Pos.X, U.Z - D.Pos.Z); if (L < Best) { Best = L; Where = {U.X, HeightAt(U.X, U.Z), U.Z}; } }
-		return Best < 300.f; }, D.Fighting() || Sim->Time < 60.f);
+		// the nearest company worth landing among, and of two alike the one the player can see
+		const FVec Seen{float(Eye.X) / 100.f, 0, float(Eye.Y) / 100.f}; float Best = 420.f; for (const FCompany& U : Sim->Companies) if (U.Side != S && U.State < EState::Rout && U.Alive > 30 && !(Sim->Engines && Sim->Engines->Danger({U.X, HeightAt(U.X, U.Z) + 25.f, U.Z}, S) > 0.3f)) { const float L = std::hypot(U.X - D.Pos.X, U.Z - D.Pos.Z) + 0.5f * std::min(400.f, std::hypot(U.X - Seen.X, U.Z - Seen.Z)); if (L < Best) { Best = L; Where = {U.X, HeightAt(U.X, U.Z), U.Z}; } }
+		return Best < 420.f; }, D.Fighting() || Sim->Time < 60.f);
 	Claws[S].Step(Dt, In, BeastField, AllClaws, [&](const FClawInput& How) {
 		if (How.bOwn) D.Fly(*Sim, Dt, How.WantYaw, How.WantPitch, How.Throttle, How.bFire, bMine); else D.Pilot(*Sim, Dt, Foe, bRider); },
 		[&](bool bFire) { D.Breathe(*Sim, Dt, bFire, bMine); if (!bMine) D.Scald(Foe, Dt); });
