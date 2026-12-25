@@ -174,7 +174,8 @@ void FDirector::Opening(const FBattle& B, const FDragon& Pale, const FDragon& Ru
 	else if (Clock < 17.f)
 	{      // over the heads of the men on the wall, at what is coming
 		const float T = (Clock - 12.f) / 5.f, X = Mix(-56.f, -51.f, T); if (Shot != 2) Cut(2, EWords::Defence);
-		const float Up = std::max(Town::WalkY, std::max(HeightAt(X, 646.f), Town::RoofAt(X, 646.f))) + 3.1f;
+		float Up = Town::WalkY; for (float A = -56.f; A <= -51.f; A += .5f) Up = std::max(Up, std::max(HeightAt(A, 646.f), Town::RoofAt(A, 646.f)));      // clear of every roof on the way, at one height
+		Up += 3.1f;
 		View = Aimed({X, Up, 646.f}, bSiege ? FVec{-44.f, 5.f, 520.f} : FVec{-38.f, 2.f, 470.f}, bSiege ? 62.f : 54.f);
 	}
 	else if (Clock < HeroAt)
