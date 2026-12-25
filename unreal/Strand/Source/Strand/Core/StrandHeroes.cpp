@@ -34,7 +34,7 @@ void FDragon::Reset()
 	Pos = bHome ? FVec{-90.f, 135.f, 640.f} : FVec{90.f, 105.f, -520.f}; Vel = {}; Goal = Pos; Yaw = bHome ? 2.f * HalfPi : 0.f;
 	Pitch = Roll = YawRate = 0; Speed = 30; Health = MaxHealth = Heroes[Side * 4 + 3].Health;
 	FireKills = 0; Fuel = 1; Down = Clock = FireTick = 0; bBreathing = bScorching = false; Mode = EMode::Wait; Prey = -1; Aim = Heading(Yaw, 0);
-	bGrounded = bPosed = false; Blow = {}; BlowSpin = Lost = 0; Stung = 0;
+	bGrounded = bPosed = false; Blow = {}; BlowSpin = Lost = Stoop = MarkClock = 0; Stung = 0; Work = -1; Mark = {};
 }
 void FDragon::Harm(float Amount) { if (Down > 0.f) return; Health -= Amount; if (Health <= 0.f) { Health = 0; Down = 14.f; } }
 void FDragon::Pierce(float Amount, const FVec& At, const FVec& Way, bool bWing)
@@ -80,19 +80,19 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 	// under the bent elbow too, so a ridge between the tip and keel counts.
 	const float Wing = Side ? 27.8f : 23.6f;
 	const float Span = Wing * std::cos(Roll), Drop = Wing * std::fabs(std::sin(Roll));
-	const float Stroke = (Side ? 14.7f : 12.5f) * std::clamp((FlapAmount-.28f)*2.5f,.72f,1.f);
+	const float Stroke = (Side ? 14.7f : 12.5f) * std::clamp((FlapAmount-.28f)*2.5f,.72f,1.f) * (1.f-.85f*Stoop), Keel = 9.f-3.1f*Stoop;
 	auto FloorAt = [&](float X, float Z) {
 		const float Left = Clearance(X + Span * Forward.Z, Z - Span * Forward.X);
 		const float Right = Clearance(X - Span * Forward.Z, Z + Span * Forward.X);
 		const float Elbow = std::max(Clearance(X + Span*.5f*Forward.Z, Z - Span*.5f*Forward.X),
 		                             Clearance(X - Span*.5f*Forward.Z, Z + Span*.5f*Forward.X));
-		return std::max({Clearance(X,Z) + 9.f, Elbow + .5f*Drop + .78f*Stroke,
+		return std::max({Clearance(X,Z) + Keel, Elbow + .5f*Drop + .78f*Stroke,
 		                 std::max(Left,Right) + Drop + Stroke});
 	};
 	float SafePitch = -.95f;
 	// Allow room for the pitch controller to respond while the rider
 	// holds a dive. Banking also lowers the tip faster than the keel.
-	const float Reserve=std::max(20.f,Speed)*(.08f+.045f*std::abs(YawRate));
+	const float Reserve=std::max(20.f,Speed)*(.08f+.045f*std::abs(YawRate))*(1.f-.85f*Stoop);
 	for (int K = 1; K <= 10; ++K)
 	{
 		const float Reach = K * std::max(3.f, Speed * .15f);
@@ -100,11 +100,12 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 		SafePitch = std::max(SafePitch, std::atan2(Rise, Reach));
 	}
 	if (Pitch < SafePitch) Pitch = Toward(Pitch, std::min(.85f, SafePitch), 9.f, Dt);
+	if (!bGrounded) Speed += 6.5f * Dt * FlapAmount * std::cos(Flap - 5.03f);      // each downstroke drives it on, and between strokes the air slows it again
 	Vel = Heading(Yaw, Pitch) * Speed; Pos = Pos + Vel * Dt;
 	if (Down <= 0.f && Pos.Y - HeightAt(Pos.X, Pos.Z) < 55.f) Battle.Warn(Side, {Pos.X, Pos.Z, Vel.X, Vel.Z, 1.f, Side, true});
 	if (bByPlayer) { Battle.Champion(Side * 4 + 3, Side); Battle.Presence(Pos.X, Pos.Z, 1.f - Health / MaxHealth, Down <= 0.f); }
 	const float Floor = FloorAt(Pos.X, Pos.Z);
-	if (Pos.Y < Floor) { Pos.Y = Floor; Pitch = std::max(Pitch, 0.f); Vel.Y = std::max(Vel.Y, 0.f); }
+	if (Pos.Y < Floor) { Pos.Y = std::min(Floor, Pos.Y + 16.f * Dt); Pitch = std::max(Pitch, 0.f); Vel.Y = std::max(Vel.Y, 0.f); }      // up from a leap or a stoop it climbs clear, not in one jump
 	Pos.Y = std::min(Pos.Y, SkyCeiling); Pos.X = std::clamp(Pos.X, -HalfW + 60.f, HalfW - 60.f); Pos.Z = std::clamp(Pos.Z, -HalfD + 40.f, HalfD + 200.f);
 	const float Beat = std::max(0.f, Pitch)*2.6f + Throttle*.75f + .18f + .34f*Load*Load;
 	Flap = std::fmod(Flap + Dt * (2.f + Beat * 2.9f), 6.2831853f);
@@ -167,7 +168,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 			// a crossing, and a clear exit instead of firing into our own line.
 			float Best=-1e6f;
 			const FVec Nose=Heading(Yaw,0.f);
-			Prey=-1;
+			Prey=Work=-1;
 			for (int I=0; I<int(Battle.Companies.size()); ++I)
 			{
 				const FCompany& U=Battle.Companies[I];
@@ -184,19 +185,48 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 				Score+=Rand.Next()*.22f;
 				if (Score>Best) { Prey=I; Best=Score; }
 			}
+			// Now and then it goes for one of the scorpions instead, while it is well enough to face them.
+			if (Battle.Engines && Side!=Battle.Engines->Holder && Health>MaxHealth*.6f && Fuel>.5f && Rand.Next()<.3f)
+			{
+				float Nearest=620.f;
+				for (int I=0; I<int(Battle.Engines->All.size()); ++I)
+				{
+					const FScorpion& S=Battle.Engines->All[I]; const float Range=(S.Deck-Pos).Length();
+					if (S.State!=EEngine::Wrecked && Range>90.f && Range<Nearest) { Nearest=Range; Work=I; }
+				}
+			}
 			// It goes up after a rider who fights from the clouds, though not every time.
 			const bool bHigh=Foe.Pos.Y>200.f && !Foe.bGrounded && bFoeIsPlayer && FoeFar<460.f && Rand.Next()<.4f;
 			if (Foe.Down<=0.f && Health>MaxHealth*.4f && bSees && (bHigh || (FoeFar<225.f && (Foe.bBreathing || Rand.Next()<(bFoeIsPlayer ? .5f : .3f)))))
 				{ Mode=EMode::Duel; Clock=bHigh ? 24.f : 12.f; }
-			else if (Prey>=0 && Fuel>.28f) { Mode=EMode::Dive; Clock=15.f+.05f*Pos.Y; }
+			else if ((Prey>=0 || Work>=0) && Fuel>.28f) { Mode=EMode::Dive; Clock=15.f+.05f*Pos.Y; MarkClock=0.f; }
 			else Clock=3.f;
 		}
 	}
 	else if (Mode == EMode::Dive)
 	{
-		const FCompany& U=Battle.Companies[Prey];
-		Goal={U.X,HeightAt(U.X,U.Z)+17.f,U.Z};
-		bAway=U.State>=EState::Rout || U.Alive<12 || Fuel<.045f || std::hypot(U.X-Pos.X,U.Z-Pos.Z)<24.f || Clock<=0.f;
+		if (Work>=0)
+		{
+			const FScorpion& S=Battle.Engines->All[Work];
+			Mark=S.Deck+FVec{0,1.7f,0}; Goal=S.Deck+FVec{0,19.f,0};
+			bAway=S.State==EEngine::Wrecked || Fuel<.045f || std::hypot(Mark.X-Pos.X,Mark.Z-Pos.Z)<26.f || Clock<=0.f;
+		}
+		else
+		{
+			// It looks at a man of the company, not at the empty middle of it.
+			const FCompany& U=Battle.Companies[Prey]; MarkClock-=Dt;
+			if (MarkClock<=0.f)
+			{
+				MarkClock=.35f; float Least=1e9f; Mark={U.X,HeightAt(U.X,U.Z)+1.f,U.Z};
+				for (int I=U.First; I<U.First+U.Men; ++I) if (Battle.Dead[I]<=0.f && !Battle.Out[I])
+				{
+					const float Off=(Battle.X[I]-U.X)*(Battle.X[I]-U.X)+(Battle.Z[I]-U.Z)*(Battle.Z[I]-U.Z);
+					if (Off<Least) { Least=Off; Mark={Battle.X[I]+.4f*Battle.VX[I],Battle.Y[I]+1.f,Battle.Z[I]+.4f*Battle.VZ[I]}; }
+				}
+			}
+			Goal={Mark.X,HeightAt(Mark.X,Mark.Z)+17.f,Mark.Z};
+			bAway=U.State>=EState::Rout || U.Alive<12 || Fuel<.045f || std::hypot(Mark.X-Pos.X,Mark.Z-Pos.Z)<24.f || Clock<=0.f;
+		}
 	}
 	else if (Mode == EMode::Hide)
 	{
@@ -211,7 +241,14 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 	}
 	if (bAway) { const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -600.f, 600.f), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, -420.f, 640.f)}; Mode = EMode::Climb; Clock = 14.f + Rand.Next() * 6.f; if (Rand.Next() < .4f) { Goal.Y = CloudBase + 30.f + Rand.Next() * (CloudTop - CloudBase); Clock += 5.f; } }      // a long turn between passes, so that the men below decide the day
 	const FVec To = Goal - Pos; const float D = std::max(0.01f, To.Length()), Ahead = Heading(Yaw, Pitch).Dot(To) / D; bool bFire = false; Aim = Heading(Yaw, Pitch);
-	if (Mode == EMode::Dive) { bFire = D < 88.f && Ahead > 0.72f; Aim = (FVec{Goal.X, Goal.Y - 15.f, Goal.Z} - Mouth()).Unit(); } else if (Mode == EMode::Duel) { bFire = bSees && D < 75.f && Ahead > 0.9f; Aim = (Foe.Pos - Mouth()).Unit(); }
+	if (Mode == EMode::Dive)
+	{
+		// The stream sags on its way, so it is thrown higher than the mark. It is kept back while a rise or a house would take it.
+		const FVec M = Mouth(); const float Far = (Mark - M).Length(); FVec Jet = Mark - M; Jet.Y += .0016f * std::min(95.f * 95.f, Far * Far); Aim = Jet.Unit();
+		bFire = Far < 88.f && Aim.Dot(Heading(Yaw, Pitch)) > 0.72f;
+		for (float S = 6.f; bFire && S < Far - (Work >= 0 ? 14.f : 6.f); S += 5.f) { const FVec P = M + Aim * S - FVec{0, .0016f * S * S, 0}; if (P.Y < std::max(HeightAt(P.X, P.Z), Town::RoofAt(P.X, P.Z) - 3.f)) bFire = false; }
+	}
+	else if (Mode == EMode::Duel) { bFire = bSees && D < 75.f && Ahead > 0.9f; Aim = (Foe.Pos - Mouth()).Unit(); }
 	float WantYaw = std::atan2(To.X, To.Z), WantPitch = std::atan2(To.Y, std::hypot(To.X, To.Z)), Throttle = Mode == EMode::Dive ? 0.75f : Mode == EMode::Hide ? 1.1f : 0.55f;
 	if (Battle.Engines && Battle.Engines->Evade(*this, WantYaw, WantPitch)) Throttle = std::max(Throttle, 1.f);      // a bolt is coming
 	Fly(Battle, Dt, WantYaw, WantPitch, Throttle, bFire, false); Scald(Foe, Dt);
