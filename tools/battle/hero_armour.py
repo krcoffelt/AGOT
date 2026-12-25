@@ -30,7 +30,7 @@ def sstep(a, b, x):
 # ------------------------------------------------------------------ cloth texture: four cells across, drawn in the upper half
 # and the lower left quarter, because the material reads the lower right quarter as the front of a shield
 CELLS = dict(red=(0, 0), grey=(1, 0), green=(2, 0), vine=(3, 0), linen=(0, 1), wine=(1, 1), quilt=(2, 1), black=(3, 1))
-DYES = dict(red=(.092, .0095, .0125), grey=(.029, .028, .028), green=(.022, .062, .026), vine=(.022, .062, .026),
+DYES = dict(red=(.092, .0095, .0125), grey=(.029, .028, .028), green=(.017, .043, .020), vine=(.017, .043, .020),
             linen=(.42, .38, .30), wine=(.085, .012, .018), quilt=(.040, .058, .026), black=(.014, .014, .016))
 
 
@@ -128,7 +128,7 @@ class Under:
         return np.stack([np.interp(at, L, hull[:, 0]), np.interp(at, L, hull[:, 1])], 1)
 
 
-def shawl(under, cell, length, folds=4.2, depth=.018, seed=1, neck=(.080, 1.560), lift=.010, rows=46, arms=0., dip=0.):
+def shawl(under, cell, length, folds=4.2, depth=.018, seed=1, neck=(.080, 1.560), lift=.010, rows=46, arms=0., dip=0., border=False):
     """A wide scarf wound round the neck. length(a) is how far it comes down in each direction, 0 being the front."""
     from scipy.ndimage import gaussian_filter, gaussian_filter1d
     rng = np.random.default_rng(seed)
@@ -168,7 +168,9 @@ def shawl(under, cell, length, folds=4.2, depth=.018, seed=1, neck=(.080, 1.560)
     m = Weapon(CHEST)
     s2 = np.concatenate([s, s[:, -1:] + .004, s[:, -1:] + .015], 1).T
     outward = np.stack([np.sin(a), np.full(n + 1, .5), np.cos(a)], -1)[None]
-    m.panel(p, np.broadcast_to(outward, p.shape), (0, 0, 1, 1), cell_uv(cell, a[None] / tau * 6, s2 / .16))
+    # with a border, the woven edge of the cell lies along the hem
+    down = 1 + np.maximum(L[None] - s2, 0) / .34 if border else s2 / .16
+    m.panel(p, np.broadcast_to(outward, p.shape), (0, 0, 1, 1), cell_uv(cell, a[None] / tau * 6, down))
     v = m.vertices[-1]
     shade = np.concatenate([.42 + .58 * sstep(0, .8, ridge), np.full((n + 1, 2), .4)], 1).T
     v[:, 16] = shade.ravel()
@@ -180,7 +182,7 @@ def shawl(under, cell, length, folds=4.2, depth=.018, seed=1, neck=(.080, 1.560)
     return m
 
 
-def tail(m, under, cell, path, width, seed=2, rows=40, across=15):
+def tail(m, under, cell, path, width, seed=2, rows=40, across=15, border=False):
     """The loose end of a scarf, hanging down from it."""
     rng = np.random.default_rng(seed)
     path = np.asarray(path, float)
@@ -197,20 +199,20 @@ def tail(m, under, cell, path, width, seed=2, rows=40, across=15):
     ragged = rng.uniform(-.012, .008, across) * sstep(.85, 1, at / L[-1])[:, None]
     p = c[:, None] + side[:, None] * (x[None] * wide[:, None])[..., None] + out[:, None] * wave[..., None] + Y * ragged[..., None]
     for face in (1, -1):
-        m.panel(p + face * .0015 * out[:, None], face * out[:, None], (0, 0, 1, 1), cell_uv(cell, x[None] * width * 3 + .5, at[:, None] / .16))
+        m.panel(p + face * .0015 * out[:, None], face * out[:, None], (0, 0, 1, 1), cell_uv(cell, at[:, None] / .30, 1.01 + (x[None] + 1) * .095) if border else cell_uv(cell, x[None] * width * 3 + .5, at[:, None] / .16))
         v = m.vertices[-1]
         v[:, 16] = np.clip(.72 + 20 * (wave * face), .35, 1).ravel()
 
 
 # ------------------------------------------------------------------ armour
-def mail_collar(m, w, low=1.462, wide=.098, rows=11, count=70):
+def mail_collar(m, w, low=1.462, wide=.098, rows=11, count=70, stout=0.):
     """Mail that stands up round the neck and spreads over the collarbones."""
     m.joint = CHEST
 
     def hang(t, j, inside=0.):
         s = j / (rows - 1)
         front = np.maximum(np.cos(t), 0.) ** 2
-        r = .070 + .010 * sstep(0, .35, s) + wide * sstep(.25, 1, s) - inside
+        r = .070 + .010 * sstep(0, .35, s) + wide * sstep(.25, 1, s) + stout * sstep(.15, .7, s) - inside
         return np.sin(t)[:, None] * X * (r * (1 + .10 * s)) + np.cos(t)[:, None] * Z * (r * .94) + (1.566 - (1.566 - low) * s - .030 * front * s - .012 * front)[:, None] * Y - .006 * Z
     for j in range(rows):
         t = (np.arange(count) + .5 * (j % 2)) * tau / count
@@ -267,6 +269,7 @@ def ridged_plate(m, cloth, shell, trim):
         nb = X * np.sin(b) + Z * np.cos(b)
         m.panel([cloth(y + d, b, o) for d, o in ((-.014, .001), (-.012, .006), (.012, .006), (.014, .001))], nb, HIDE)
     SA.follow_spine(m, start)
+    return np.concatenate([chest(t, .001) for t in np.linspace(.06, .95, 60)])
 
 
 def baldric(m, cloth):
@@ -287,7 +290,7 @@ def baldric(m, cloth):
     SA.follow_spine(m, start)
 
 
-def surcoat(m, cloth, cell, seed, low=.972, off=.012, folds=(9, 23)):
+def surcoat(m, cloth, cell, seed, low=.972, off=.012, folds=(9, 23), deep=1., cloth_size=1., throat=.062):
     """A sleeveless tunic from the collarbones to below the belt, which gathers it in."""
     start = len(m.vertices)
     m.joint = CHEST
@@ -295,7 +298,7 @@ def surcoat(m, cloth, cell, seed, low=.972, off=.012, folds=(9, 23)):
     a = np.linspace(-pi, pi, 145)[:, None]
     n = X * np.sin(a) + Z * np.cos(a)
     side = np.abs(np.sin(a)) ** 2.2
-    top = 1.462 - .110 * side - .062 * np.exp(-(a / .75) ** 2)
+    top = 1.462 - .110 * side - throat * np.exp(-(a / .75) ** 2)
     p1, p2, p3 = rng.uniform(0, tau, 3)
     rows, shade = [], []
     for t in np.linspace(0, 1, 34):
@@ -306,14 +309,14 @@ def surcoat(m, cloth, cell, seed, low=.972, off=.012, folds=(9, 23)):
         x = a + .25 * (y - 1.045)
         w1, w2 = np.abs(np.sin(folds[0] * x + p1 + 1.3 * np.sin(2 * a + p2))) ** .7, np.sin(folds[1] * x + p3 + 5 * y)
         far = np.exp(-np.abs(y - 1.045) / .16)
-        deep = (.016 * far + .005) * (w1 - .4) + .0026 * w2
+        drop = deep * ((.016 * far + .005) * (w1 - .4) + .0026 * w2)
         sag = .010 * np.exp(-((y - 1.095) / .022) ** 2)      # blouses over the belt
-        rows.append(cloth(y, a, off * free - .007 * waist + deep * free + sag))
+        rows.append(cloth(y, a, off * free - .007 * waist + drop * free + sag))
         shade.append(np.clip(.62 + .38 * w1 + .10 * w2, .3, 1) * (1 - .35 * waist))
     rows = [rows[0] - n * .010 + .004 * Y] + rows + [rows[-1] - n * .012 - .002 * Y]
     shade = [shade[0] * .4] + shade + [shade[-1] * .5]
     h = np.array([p_[0, 1] for p_ in rows])
-    m.panel(rows, n, (0, 0, 1, 1), cell_uv(cell, a.T / tau * 7, (np.arange(len(rows)) / len(rows) * 3.1)[:, None]))
+    m.panel(rows, n, (0, 0, 1, 1), cell_uv(cell, a.T / tau * 7 / cloth_size, (np.arange(len(rows)) / len(rows) * 3.1 / cloth_size)[:, None]))
     SA.follow_spine(m, start)
     m.vertices[-1][:, 16] = np.array(shade).ravel()
 
@@ -395,6 +398,135 @@ def ragged_cap(m, side, cell, seed):
     m.panel(rows, n - .3 * axis, (0, 0, 1, 1), cell_uv(cell, a[None] / 2.4, np.linspace(0, 1.6, 19)[:, None]))
     v = m.vertices[-1]
     v[:, 16] = np.array(shade).ravel()
+
+
+def engrave(m, plate, lines, width=.0034):
+    """Dark lines cut into a plate. plate is a cloud of points on it; lines are drawn from the front, in metres."""
+    from scipy.interpolate import LinearNDInterpolator
+    deep = LinearNDInterpolator(plate[:, :2], plate[:, 2])
+    start = len(m.vertices)
+    m.joint = CHEST
+    for line in lines:
+        p = np.asarray(line, float)
+        L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]
+        at = np.linspace(0, L[-1], max(2, int(L[-1] / .006)))
+        q = np.stack([np.interp(at, L, p[:, 0]), np.interp(at, L, p[:, 1])], 1)
+        z = deep(q[:, 0], q[:, 1])
+        if np.isnan(z).any(): continue
+        c = np.c_[q, z + .0012]
+        dx, dy = (deep(q[:, 0] + .004, q[:, 1]) - z) / .004, (deep(q[:, 0], q[:, 1] + .004) - z) / .004
+        n = unit(np.nan_to_num(np.c_[-dx, -dy, np.ones(len(q))]))
+        side = unit(np.cross(n, np.gradient(c, axis=0)))
+        m.panel(np.stack([c - side * width / 2, c + side * width / 2], 1), n[:, None], (.800, .060, .815, .080))
+        m.vertices[-1][:, 16] = .5
+    SA.follow_spine(m, start)
+
+
+def tower(x, y, h):
+    """The Hightower: a stepped tower with its fire, between two lesser ones on a wall. h is its height."""
+    box = lambda a, b, c, d: [(x + a * h, y + b * h), (x + a * h, y + d * h), (x + c * h, y + d * h), (x + c * h, y + b * h)]
+
+    def teeth(a, b, top, n):
+        w = (b - a) / (2 * n - 1)
+        out = []
+        for k in range(2 * n - 1):
+            e = top + (.045 if k % 2 == 0 else 0)
+            out += [(x + (a + k * w) * h, y + e * h), (x + (a + (k + 1) * w) * h, y + e * h)]
+        return out
+    lines = [box(-.12, .0, .12, .62), teeth(-.15, .15, .62, 4), box(-.08, .66, .08, .86), teeth(-.10, .10, .86, 3)]
+    lines += [[(x - .03 * h, y + .91 * h), (x - .045 * h, y + .97 * h), (x, y + 1.08 * h), (x + .04 * h, y + .97 * h), (x + .03 * h, y + .91 * h)]]
+    for s in (-1, 1):
+        a, b = sorted((s * .30, s * .44))
+        lines += [box(a, .0, b, .40), teeth(a - .02, b + .02, .40, 3), teeth(*sorted((s * .12, s * .30)), .24, 3), [(x + s * .37 * h, y + .20 * h), (x + s * .37 * h, y + .28 * h)]]
+    lines += [[(x + .045 * h * np.cos(t), y + (.12 + .06 * np.sin(t)) * h) for t in np.linspace(pi, 0, 9)], [(x - .045 * h, y), (x - .045 * h, y + .12 * h)], [(x + .045 * h, y), (x + .045 * h, y + .12 * h)]]
+    lines += [[(x, y + .34 * h), (x, y + .44 * h)], [(x, y + .72 * h), (x, y + .79 * h)], [(x - .52 * h, y), (x + .52 * h, y)]]
+    return lines
+
+
+def stand_collar(m, cell):
+    """A high stiff collar, open at the throat, with a woven edge."""
+    a = np.linspace(.30, tau - .30, 49)
+    n = np.stack([np.sin(a), np.zeros(49), np.cos(a)], -1)
+    part = .020 * np.exp(-((np.minimum(a, tau - a) - .30) / .25) ** 2)
+    base = lambda y, r: n * np.array([1, 1, .98]) * (r + part * (y - 1.49) / .09)[:, None] + Y * (y - .020 * np.maximum(np.cos(a), 0) ** 2 * ((y - 1.47) / .1))[:, None] - .010 * Z
+    ys = np.linspace(1.485, 1.590, 9)
+    r = np.interp(ys, [1.485, 1.52, 1.59], [.118, .096, .094])
+    q = np.linspace(.42, .03, 9)[:, None]
+    begin = len(m.vertices)
+    m.panel([base(y, k) for y, k in zip(ys, r)] + [base(1.592, .090)], n, (0, 0, 1, 1), cell_uv(cell, a[None] / 1.6, 1 + np.r_[q, [[.02]]]))
+    m.panel([base(y, k - .005) for y, k in zip(ys, r)], -n, (0, 0, 1, 1), cell_uv('green', a[None] / 1.6, q * 2))
+    m.vertices[-1][:, 16] = .5
+    for v in m.vertices[begin:]:
+        up = .8 * sstep(1.52, 1.585, v[:, 1])
+        v[:, 8], v[:, 9], v[:, 12], v[:, 13] = CHEST, NECK, 1 - up, up
+
+
+def sleeve(m, side, cell, top=.10, end=.232, r=.099):
+    """A short full sleeve below the shoulder plates, with a woven edge."""
+    arm = 5 if side > 0 else 11
+    sh, el = np.array([.195 * side, 1.445, -.005]), np.array([.359293 * side, 1.218433, -.02])
+    axis = unit(el - sh)
+    u = unit(np.cross(Z, axis))
+    a = np.linspace(0, tau, 61)
+    n = u * np.cos(a)[:, None] + np.cross(axis, u) * np.sin(a)[:, None]
+    rows, shade, q = [], [], []
+    for t in np.linspace(0, 1, 14):
+        fold = .0060 * np.abs(np.sin(4.5 * a + .8 * t)) * (.3 + .7 * t)
+        rows.append(sh + axis * (top + (end - top) * t) + n * (r - .012 * (1 - t) + fold)[:, None])
+        shade.append(.55 + 70 * fold)
+        q.append(.02 + (1 - t) * .40)
+    rows += [rows[-1] - n * .006 + axis * .001, rows[-1] - n * .016 - axis * .012]
+    m.joint = arm
+    m.panel(rows, n, (0, 0, 1, 1), cell_uv(cell, a[None] / tau * 2, 1 + np.array(q + [.01, .0])[:, None]))
+    m.vertices[-1][:, 16] = np.clip(np.array(shade + [shade[-1] * .6, shade[-1] * .3]), .25, 1).ravel()
+
+
+def body_belt(m, cloth, y, off=.016, width=.036, buckle=.10):
+    """A belt round the ribs over the coat, with a square buckle."""
+    start = len(m.vertices)
+    m.joint = CHEST
+    a = np.linspace(-pi, pi, 61)[:, None]
+    n = X * np.sin(a) + Z * np.cos(a)
+    h = width / 2
+    m.panel([cloth(y + d, a, off + o) for d, o in ((-h, -.012), (-h, .002), (-h + .003, .004), (h - .003, .004), (h, .002), (h, -.012))], n, HIDE)
+    p = cloth(np.array([y]), np.array([buckle]), off + .007)[0]
+    f = unit(p * (1, 0, 1))
+    u = unit(np.cross(Y, f))
+    for e in (-1, 1):
+        m.lathe(p + e * .024 * u, Y, [(-.024, .0033), (.024, .0033)], BRASS, 6)
+        m.lathe(p + e * .023 * Y, u, [(-.025, .0033), (.025, .0033)], BRASS, 6)
+    m.lathe(p + .002 * f, u, [(-.024, .0024), (.012, .0024)], BRASS, 6)
+    for k in range(1, 5):
+        b = buckle + .17 + k * .11
+        rivet(m, cloth(np.array([y]), np.array([b]), off + .005)[0], X * np.sin(b) + Z * np.cos(b), .0036, BRASS)
+    SA.follow_spine(m, start)
+
+
+def together(*parts):
+    """Several cloths as one mesh."""
+    out = Weapon(CHEST)
+    for part in parts:
+        for t in part.indices: out.indices.append(t + out.count)
+        out.vertices += part.vertices
+        out.count += part.count
+    return out
+
+
+def solid_of(m, coat, wide=.30):
+    """What a cloth may lie on: the armour made so far, and the coat's trunk and shoulders."""
+    v, f = SA.data(m)
+    c = smesh.read(coat)[0]
+    on = np.isin(c[:, 8].astype(int), (0, 1, 2, 5, 11)) & (np.abs(c[:, 0]) < wide)
+    return [(v, np.asarray(f).reshape(-1, 3)), (c[on], np.zeros((0, 3), int))]
+
+
+def pin(m, sheet, angle, y, r=.029):
+    """A brooch on the outside of a cloth."""
+    v = np.concatenate(sheet.vertices)
+    near = v[(np.abs(np.arctan2(v[:, 0], v[:, 2]) - angle) < .10) & (np.abs(v[:, 1] - y) < .022)]
+    p = near[np.argmax(np.hypot(near[:, 0], near[:, 2]))]
+    n = unit(p[3:6] + .5 * Z)
+    roundel(m, p[:3] + .007 * n, n, r)
 
 
 def roundel(m, p, n, r=.026):
@@ -534,29 +666,75 @@ def ellyn():
     baldric(m, cloth)
     SA.belt(m, True, kind, 1)
     SA.wear(m, 4300)
-    v, f = SA.data(m)
-    coat = smesh.read(f'{army}_{kind}_coat')
-    body = np.isin(coat[0][:, 8].astype(int), (0, 1, 2, 5, 11)) & (np.abs(coat[0][:, 0]) < .30)
-    solid = [(v, np.asarray(f).reshape(-1, 3)), (coat[0][body], np.zeros((0, 3), int))]
+    solid = solid_of(m, f'{army}_{kind}_coat')
     scarf = shawl(Under(solid), 'red', lambda a: .150 + .060 * np.exp(-((a - .3) / .6) ** 2), seed=5, neck=(.074, 1.540), dip=.030)
-    w, g = SA.data(scarf)
     # open in front, where the brooch holds it, and longest over the shoulders
-    mantle = shawl(Under(solid + [(w, np.asarray(g).reshape(-1, 3))]), 'grey', lambda a: .150 + .135 * sstep(.25, 1.1, np.abs(a - .12)), folds=2.6, depth=.017, seed=6, neck=(.104, 1.528), lift=.014, arms=.75, dip=.062)
-    dress = Weapon(CHEST)
-    for part in (scarf, mantle):
-        for q, t in zip(part.vertices, part.indices):
-            dress.indices.append(t + dress.count)      # each has one sheet
-            dress.vertices.append(q)
-            dress.count += len(q)
+    mantle = shawl(Under(solid + [SA.data(scarf)]), 'grey', lambda a: .150 + .135 * sstep(.25, 1.1, np.abs(a - .12)), folds=2.6, depth=.017, seed=6, neck=(.104, 1.528), lift=.014, arms=.75, dip=.062)
+    dress = together(scarf, mantle)
     hood(dress, 'grey', 2)
     tail(dress, None, 'red', [(.045, 1.43, .150), (.050, 1.38, .182), (.052, 1.31, .196), (.060, 1.24, .190)], .085, seed=7)
-    top = mantle.vertices[0]
-    near = top[np.abs(np.arctan2(top[:, 0], top[:, 2]) - .10) < .10]
-    near = near[np.abs(near[:, 1] - 1.470) < .022]
-    p = near[np.argmax(np.hypot(near[:, 0], near[:, 2]))]
-    roundel(m, p[:3] + .007 * unit(p[3:6] + .5 * Z), unit(p[3:6] + .5 * Z), .029)
+    pin(m, mantle, .10, 1.470)
     SA.quiver(m)
     finish(2, m, dress)
+
+
+def alys():
+    """The Hightowers' guard: bright plate with the tower cut into it, green cloth with a woven gold edge."""
+    army, kind = 'levy', 'swordsman'
+    m, cloth = Weapon(CHEST), SA.Cloth(army, kind)
+    plate = []
+
+    def plates():
+        for side in (-1, 1):
+            SA.shoulder(m, side, True, kind, 1)
+            SA.boots(m, side, False, kind, 0)
+        SA.collar(m, False, kind, 0)
+        plate.append(ridged_plate(m, cloth, POLISHED, STEEL))
+    with_fittings(STEEL, BRASS, plates)
+    engrave(m, plate[0], tower(.066, 1.268, .118))
+    SA.tassets(m, False, kind)
+    SA.belt(m, False, kind, 0)
+    SA.wear(m, 4500)
+    dress = Weapon(CHEST)
+    stand_collar(dress, 'vine')
+    for side in (-1, 1): sleeve(dress, side, 'vine', .14, .250, .108)
+    finish(4, m, dress)
+
+
+def wat():
+    """A bargeman who drills the levies: a quilted coat with two belts, mail round his neck, half a cloak on one shoulder."""
+    army, kind = 'levy', 'spearman'
+    m, cloth = Weapon(CHEST), SA.Cloth(army, kind)
+    with_fittings(IRON, STEEL, lambda: [SA.boots(m, side, False, kind, 2) for side in (-1, 1)])
+    mail_collar(m, False, 1.425, .108, 15, 92, .026)
+    SA.belt(m, False, kind, 0)
+    for y in (1.175, 1.300): body_belt(m, cloth, y, off=.019)
+    SA.wear(m, 4600)
+    coat = Weapon(CHEST)
+    surcoat(coat, cloth, 'quilt', 21, off=.013, deep=.35, cloth_size=1.7, throat=-.004)
+    solid = solid_of(m, f'{army}_{kind}_tunic')
+    cloak = shawl(Under(solid + [SA.data(coat)]), 'vine', lambda a: .135 + .185 * sstep(-.25, .75, np.where(a < -2.6, a + tau, a)) * sstep(3.9, 2.9, np.where(a < -2.6, a + tau, a)), folds=2.8, depth=.015, seed=9, neck=(.098, 1.535), lift=.012, arms=.8, dip=.05, border=True)
+    dress = together(coat, cloak)
+    tail(dress, None, 'vine', [(.105, 1.470, .150), (.112, 1.40, .196), (.112, 1.28, .210), (.108, 1.14, .200), (.110, 1.03, .214), (.115, .86, .222)], .085, seed=3, border=True)
+    pin(m, cloak, .42, 1.470, .026)
+    finish(5, m, dress)
+
+
+def meg():
+    """A bowyer of the Reach: a green mantle with a woven gold hem over a laced brown jerkin."""
+    army, kind = 'levy', 'archer'
+    m, cloth = Weapon(CHEST), SA.Cloth(army, kind)
+    SA.jack(m, False, 2, cloth)
+    laces(m, cloth)
+    with_fittings(BUFF, HIDE, lambda: [(SA.boots(m, side, False, kind, 1), SA.shoulder(m, side, False, kind, 2, True)) for side in (-1, 1)])
+    baldric(m, cloth)
+    body_belt(m, cloth, 1.115, off=.008, width=.030)
+    SA.belt(m, False, kind, 1)
+    SA.wear(m, 4700)
+    mantle = shawl(Under(solid_of(m, f'{army}_{kind}_coat')), 'vine', lambda a: .165 + .100 * sstep(.2, 1.2, np.abs(a + .15)), folds=3.0, depth=.016, seed=12, neck=(.090, 1.535), lift=.012, arms=.75, dip=.045, border=True)
+    pin(m, mantle, -.16, 1.462, .027)
+    SA.quiver(m)
+    finish(6, m, mantle)
 
 
 if __name__ == '__main__':

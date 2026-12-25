@@ -18,8 +18,8 @@ from build import *
 CHEST = 2
 ROPE = (1280 + 4 * 96, 1280 + 5 * 96)      # pixels across; hair above row 984, cord below
 
-SCALP.update(copper=(.250, .082, .026), sable=(.034, .022, .0155))
-HAIR_COLOR.update(copper=HAIR_COLOR['red'], sable=HAIR_COLOR['dark'])
+SCALP.update(straw=(.270, .185, .095), copper=(.250, .082, .026), sable=(.034, .022, .0155))
+HAIR_COLOR.update(straw=HAIR_COLOR['fair'], copper=HAIR_COLOR['red'], sable=HAIR_COLOR['dark'])
 
 HEROES = dict(
     jeyne=dict(index=0, person=P(.14, .62, .38, 'oval fine fulllip', 'mane', 'sable', 'none', 'hazel', male=0, freckles=.35),
@@ -31,6 +31,16 @@ HEROES = dict(
     ellyn=dict(index=2, person=P(.08, .55, .36, 'oval fine snub', 'mane', 'copper', 'none', 'green', male=0, freckles=2.2),
                look=dict(rough_skin=.35, dirt=1.0, line=dict(up=-.006, peak=0.)), bones={'cheek/cheek-bones-incr': .6, 'chin/chin-width-decr': .2}, weather=(.95, .86, .80),
                mane=dict(gather=(-.020, 1.580, -.080), body=.024, wave=.0105, curl=10.5, stray=120), fall=dict(side=-1, end=1.255, count=230), loose=(420, .20, .30)),
+    alys=dict(index=4, person=P(.22, .60, .36, 'oval fine highbrow heavybrow', 'mane', 'black', 'none', 'dark', male=0),
+              look=dict(rough_skin=.35, dirt=1.0, line=dict(up=-.004, peak=.003)), bones={'cheek/cheek-bones-incr': .7, 'chin/chin-width-incr': .3, 'chin/chin-height-incr': .2}, weather=(.88, .76, .68),
+              mane=dict(gather=(.004, 1.588, -.100), body=.021, wave=.0085, curl=9., stray=170), loose=(380, .20, .30),
+              fall=dict(side=1, end=1.36, count=150, path=[(.002, 1.600, -.098), (.006, 1.575, -.122), (.012, 1.540, -.142), (.018, 1.490, -.168), (.024, 1.430, -.188), (.028, 1.36, -.196)])),
+    wat=dict(index=5, person=P(.66, .85, .72, 'square broad bull heavybrow deepset', 'shaved', 'grey', 'full', 'brown'),
+             look=dict(dirt=1.7, hair_color=(.42, .27, .20)), cut=[(.026, 1.752), (.031, 1.740), (.034, 1.728), (.040, 1.716)], weather=(.90, .74, .66)),
+    meg=dict(index=6, person=P(.10, .58, .36, 'oval fine fulllip', 'mane', 'straw', 'none', 'green', male=0, freckles=.8),
+             look=dict(rough_skin=.35, dirt=1.0, line=dict(up=-.006, peak=0.)), bones={'cheek/cheek-bones-incr': .5, 'nose/nose-point-up': .2}, weather=(.94, .82, .74),
+             cut=[(.038, 1.650), (.044, 1.641), (.050, 1.632), (.056, 1.622)],
+             mane=dict(gather=(.026, 1.575, -.096), body=.026, wave=.0095, curl=9.5, stray=170), braid=dict(side=1, end=1.270, radius=.0250), loose=(360, .18, .32)),
 )
 for _name, _h in HEROES.items(): FOLK[_name] = _h['person']
 
@@ -143,7 +153,7 @@ def fall(spec, index, rng):
     """Loose curls drawn forward over one shoulder and lying on the breast. The inner ones come first."""
     side, n = spec['side'], spec['count']
     P_ = [(.020 * side, 1.592, -.080), (.062 * side, 1.575, -.052), (.080 * side, 1.555, .000), (.078 * side, 1.528, .052), (.074 * side, 1.485, .108), (.070 * side, 1.420, .152), (.066 * side, 1.350, .176), (.062 * side, spec['end'], .184)]
-    C, _ = braid_line(side, spec['end'], index, .012, P_)
+    C, _ = braid_line(side, spec['end'], index, .012, spec.get('path', P_))
     L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]
     at = np.linspace(0, 1, 34)
     C = np.stack([np.interp(at * L[-1], L, C[:, j]) for j in range(3)], 1)
@@ -232,6 +242,7 @@ def capture_hero(name):
     if 'loose' in h: tresses(s, *h['loose'])
     for k in ('mane', 'loose', 'stray'):
         if k in keep: strands[k] = np.concatenate(keep[k])
+    if FOLK[name]['hair'] == 'shaved': strands.pop('comb')
     return s, strands
 
 
