@@ -18,13 +18,13 @@ const std::array<FGift, 8> Gifts{{
 void FDeeds::Kill(int Men, bool bLeader)
 {
 	if (Hero < 0 || (Men <= 0 && !bLeader)) return; const bool bRider = Hero == 3 || Hero == 7;      // a dragon burns dozens in a breath, so each counts for less
-	const float Worth = float(std::max(0, Men)) * (bRider ? 0.007f : 0.05f) + (bLeader ? 0.45f : 0.f); Renown = std::min(1.f, Renown + Worth); Ready = std::min(1.f, Ready + Worth * 0.5f);
+	const float Worth = float(std::max(0, Men)) * (bRider ? 0.007f : 0.06f) + (bLeader ? 0.45f : 0.f); Renown = std::min(1.f, Renown + Worth); Ready = std::min(1.f, Ready + Worth * 0.5f);
 }
 void FDeeds::Fell() { Renown *= 0.25f; Left = 0; bUp = false; }
 void FDeeds::Update(float Dt, float InX, float InZ, float Wounds, bool bStanding)
 {
 	if (Hero < 0) return; X = InX; Z = InZ; Hurt = std::clamp(Wounds, 0.f, 1.f); if (bUp && !bStanding) Fell(); bUp = bStanding;
-	Renown = std::max(0.f, Renown - Dt * (0.012f + 0.018f * Renown)); Left = std::max(0.f, Left - Dt); if (bUp && Left <= 0.f) Ready = std::min(1.f, Ready + Dt / Gifts[size_t(Hero)].Price);
+	Renown = std::max(0.f, Renown - Dt * (0.008f + 0.014f * Renown)); Left = std::max(0.f, Left - Dt); if (bUp && Left <= 0.f) Ready = std::min(1.f, Ready + Dt / Gifts[size_t(Hero)].Price);
 }
 bool FDeeds::Use(float AtX, float AtZ, int InQuarry)
 {

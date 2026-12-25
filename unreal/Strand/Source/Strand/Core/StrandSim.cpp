@@ -523,6 +523,8 @@ void FBattle::Command(int Id, float Dt)
 		const float Odds = Theirs / std::max(1.f, Ours); U.Morale -= (Odds > 1.2f ? .007f * std::min(Odds - 1.f, 2.f) : 0.f) / Grit * Dt; if (bTurned) U.Morale -= .008f / Grit * Dt;
 		// and the weight of men behind a line bears it forward, unless the others have set their feet
 		U.Shove = Theirs <= 0.f ? 0.f : Odds > 1.25f ? (Hand.bBrace ? 0.f : -std::min(.5f, .3f * (Odds - 1.25f) / Grit)) : Odds < .8f ? std::min(.5f, .3f * (Ours / Theirs - 1.25f)) : 0.f;
+		// where a hero fights, his side gains ground and the other gives it
+		U.Shove = std::clamp(U.Shove + (Hand.Heart < 0.f ? 9.f * Hand.Heart : .4f * Hand.Skill), -.75f, .75f);
 	}
 	else U.Shove = 0.f;
 	if (Time < U.Delay) { if (U.NearFoe > 45.f) return; U.Delay = Time; }      // those who are waiting still fight when the enemy reaches them
