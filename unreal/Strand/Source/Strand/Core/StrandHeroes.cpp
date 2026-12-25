@@ -220,7 +220,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 // ---------------------------------------------------------------- on foot
 FFighter::FFighter(FBattle& InBattle, const FHero& InHero) : Hero(InHero), Battle(InBattle)
 {
-	Battle.PlayerKills = 0; Battle.Champion(int(&InHero - Heroes.data()), Hero.Side);
+	Battle.PlayerKills = 0; Battle.Champion(Hero.Side * 4 + int(Hero.Kind), Hero.Side);      // the siege has a cast of its own, so it goes by side and arm
 	Battle.OnPlayerHit = [this](float Damage, float DirX, float DirZ) {
 		if (DirX != 0.f || DirZ != 0.f) HitFrom = std::atan2(-DirX, -DirZ);
 		const float Facing=-(DirX*std::sin(LookYaw)+DirZ*std::cos(LookYaw));

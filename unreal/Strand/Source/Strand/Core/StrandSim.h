@@ -75,6 +75,7 @@ struct FCompany
 	float Grit = 1, Volley = 1; EPlan Plan = EPlan::Wait; FMind Mind; FTouch Hand;      // Grit: the army's, and whatever a hero nearby adds. Volley: how much faster its bowmen shoot. Hand: all that hero does to it
 	int Zone = 0;                                        // 0 in the field, 1 in the town, 2 in the castle yard
 	// The defenders' place: which line, where on it, and how far they will go from it to meet an enemy. Attackers use Line for the breach they were sent to.
+	bool bTold = false; float Stride = 2.2f;             // bTold: the siege tells every man of it what to do, so it has no captain. Stride: the pace at which it goes to its post
 	int Line = AtBridge; float DestX = 0, DestZ = 0; /* where the company is bound; the goal moves toward it */ float PostX = 0, PostZ = 0, PostYaw = 0, Leash = 60; bool bFalling = false; bool bPost = false;      // bPost: these must stand exactly on their post (archers on the wall, the castle gate)
 
 };
@@ -157,6 +158,7 @@ private:
 	void Post(FCompany& U, int Line);
 	void Siege(float Dt);
 	void Guard(int Id, float Dt);
+	void Stand(int Id, float Dt, bool bShutOut);         // hold the post, and meet whatever comes near it
 	void Assault(int Id, float Dt);
 	void March(FCompany& U, float TX, float TZ, float Speed, float Dt, float Slack = 13.f);
 	void Shape(FCompany& U, int Foe, bool bAway);

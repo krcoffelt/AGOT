@@ -4,7 +4,8 @@
 #include <vector>
 
 namespace Strand {
-enum class EDeck : uint8_t { Ground, Walk, Stair, Ladder };
+enum class EDeck : uint8_t { Ground, Walk, Stair, Ladder, Post };      // Post: the roof of a wall tower, which nobody leaves
+enum class ECorps : uint8_t { Told, Wing, Centre, Camp, OnWall, UnderWall, Town };
 enum class EDuty : uint8_t { Wolves, Arrows, Ram, Horse };
 enum class ETask : uint8_t { None, Signal, Carry, Raise, Climb, Tip, Beam, Shoot, Stone, Oil, Quench, Postern, Drive, Mount, Banner, Family, Cover, Warn, Barricade, Clear, Rally, Halt, Escort, Brace, Guard };
 enum class EFlight : uint8_t { Assault, Rogue, Grounded, Relief };
@@ -60,6 +61,14 @@ struct FSiege {
     std::array<bool,72> Rescued{};
     std::vector<int> Crossed;
     explicit FSiege(FBattle& Battle,int Index,FDragon* A=nullptr,FDragon* R=nullptr);
+    // Everybody who has no job in the story fights under his own captain. The story only says where each company should stand.
+    struct FCorps { ECorps Kind=ECorps::Told; float X=0,Z=0; int Row=0; };
+    std::vector<FCorps> Corps;
+    std::array<int,4> Afield{};      // men still fighting before the walls: west and east of the Blacks, then of the Greens
+    void Array();
+    void Order(int Id);
+    void Hearten(int To);
+    bool Stands(int I) const { return Feet[I].Deck==EDeck::Post || (Feet[I].Deck==EDeck::Walk && Cohort[I]<0 && B.Side[I]); }      // a bowman with a place of his own on the wall
     void Step(float Dt);
     void Spawn(FFighter& F);
     void Input(FFighter& F,FHeroInput& In,FSiegeKey Keys,float Dt);

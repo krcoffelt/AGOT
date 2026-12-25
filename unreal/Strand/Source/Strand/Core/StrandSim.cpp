@@ -265,7 +265,8 @@ void FBattle::Post(FCompany& U, int Line)
 }
 void FBattle::SlotOf(const FCompany& U, int M, float& OutX, float& OutZ) const
 {
-	if (U.Side == Holder && U.Line == AtWalls && U.Arm == Bow)
+	if (Story && Story->Stands(M)) { OutX = Story->Homes[M].X; OutZ = Story->Homes[M].Z; return; }
+	if (!Story && U.Side == Holder && U.Line == AtWalls && U.Arm == Bow)
 	{      // four deep along the bank, a little out of true
 		const int Of = std::max(1, (U.Men + 3) / 4), K = M - U.First; const float R = (float(K % Of) - (Of - 1) * .5f) * 23.f / Of + (Seed[M] - .5f) * .3f, A = 2.f - float(K / Of) * 1.3f + (std::fmod(Seed[M] * 7.f, 1.f) - .5f) * .5f;
 		OutX = U.GoalX + U.SinYaw * A + U.CosYaw * R; OutZ = U.GoalZ + U.CosYaw * A - U.SinYaw * R; return;
@@ -563,7 +564,7 @@ void FBattle::Census()
 }
 void FBattle::Look()
 {
-	Seen.resize(Companies.size()); for (size_t I = 0; I < Companies.size(); ++I) { const FCompany& U = Companies[I]; Seen[I] = {U.X, U.Z, U.Yaw, U.VX, U.VZ, U.Morale, U.HalfWide * U.Open, U.Side, U.Counted, U.Foe, U.Claims, U.Arm == Bow, U.Arm == Spear, U.NearFoe < 26.f, U.State >= EState::Rout, !U.Counted, U.Zone > 0 || U.Z > 190.f}; }
+	Seen.resize(Companies.size()); for (size_t I = 0; I < Companies.size(); ++I) { const FCompany& U = Companies[I]; Seen[I] = {U.X, U.Z, U.Yaw, U.VX, U.VZ, U.Morale, U.HalfWide * U.Open, U.Side, U.Counted, U.Foe, U.Claims, U.Arm == Bow, U.Arm == Spear, U.NearFoe < 26.f, U.State >= EState::Rout, !U.Counted, U.Zone > 0 || (!Story && U.Z > 190.f)}; }
 	if (!Out[Player] && Dead[Player] <= 0.f) Warn(3, {X[Player], Z[Player], 0, 0, Deeds.Renown, int(Side[Player]), false}); Known.clear(); KnownFar.clear(); HeroZone = !Town::Within(X[Player], Z[Player]) ? 0 : Town::InBailey(X[Player], Z[Player]) ? 2 : 1; for (size_t K = 0; K < Dangers.size(); ++K) if (Time < DangerUntil[K]) { Known.push_back(Dangers[K]); if (K != 3) KnownFar.push_back(Dangers[K]); }
 }
 bool FBattle::UsePower(float AtX, float AtZ)
@@ -573,12 +574,12 @@ bool FBattle::UsePower(float AtX, float AtZ)
 }
 void FBattle::Command(int Id, float Dt)
 {
-	FCompany& U = Companies[Id]; if (U.State == EState::Gone) return;
+	FCompany& U = Companies[Id]; if (U.State == EState::Gone || U.bTold) return;
 	const FTouch Hand = U.Hand = Deeds.Touch({U.X, U.Z, U.Side, U.Arm == Bow, Deeds.Hero >= 0 && U.Side == Deeds.Side && int(U.Arm) == Deeds.Hero % 4, U.State == EState::Rout}); const float Grit = U.Grit = Armies[U.Side].Grit + Hand.Skill; U.Volley = Hand.Volley * (U.Side == Holder && U.Line == AtWalls && !U.bFalling ? WallVolley : 1.f);
 	if (U.State == EState::Rout)
 	{
 		if (Hand.bReturn && Winner < 0 && U.Alive > U.Men * 0.3f) { U.Morale = 0.45f; U.State = EState::Form; U.GoalX = U.X; U.GoalZ = U.Z; return; }
-		if (U.Side == Attacker && U.Z < -330.f && U.Alive > U.Men * 0.4f && !U.bRallied) { U.bRallied = true; U.Morale = 0.4f; U.State = EState::Form; U.GoalX = U.X; U.GoalZ = U.Z; }
+		if (U.Side == Attacker && U.Z < (Story ? 350.f : -330.f) && U.Alive > U.Men * 0.4f && !U.bRallied) { U.bRallied = true; U.Morale = 0.4f; U.State = EState::Form; U.GoalX = U.X; U.GoalZ = U.Z; }
 		return;
 	}
 	if (U.Morale <= 0.f || U.Alive < U.Men * 0.15f)
@@ -592,7 +593,7 @@ void FBattle::Command(int Id, float Dt)
 	if (Hand.Heart < 0.f) U.Morale = std::max(std::min(U.Morale, .3f), U.Morale + Hand.Heart * (U.State == EState::Melee ? 1.f : .25f) / Grit * Dt); else U.Morale = std::min(1.f, U.Morale + Hand.Heart * Dt); U.Morale = std::max(U.Morale, Hand.Floor);
 	if (Time > U.OrderUntil) U.Order = EOrder::None;
 	U.NearFoe = 999.f; U.NearId = -1;      // the nearest enemy with no wall between them
-	for (int V = 0; V < int(Companies.size()); ++V) { const FCompany& E = Companies[V]; if (E.Side == U.Side || E.State >= EState::Rout || E.Zone != U.Zone) continue; const float D = std::hypot(E.X - U.X, E.Z - U.Z); if (D < U.NearFoe) { U.NearFoe = D; U.NearId = V; } }
+	for (int V = 0; V < int(Companies.size()); ++V) { const FCompany& E = Companies[V]; if (E.Side == U.Side || E.State >= EState::Rout || E.Zone != U.Zone || E.bTold) continue; const float D = std::hypot(E.X - U.X, E.Z - U.Z); if (D < U.NearFoe) { U.NearFoe = D; U.NearId = V; } }
 	if (U.State == EState::Melee)
 	{      // men who see more enemies than friends about them lose heart, and sooner when they are taken from the side or behind
 		float Theirs = 0.f, Ours = 0.f; bool bTurned = false;
@@ -609,7 +610,7 @@ void FBattle::Command(int Id, float Dt)
 	}
 	else U.Weight = 0.f;
 	if (Time < U.Delay) { if (U.NearFoe > 45.f) return; U.Delay = Time; }      // those who are waiting still fight when the enemy reaches them
-	if (U.Side == Holder) Guard(Id, Dt); else Assault(Id, Dt);
+	if (Story) { Story->Order(Id); Stand(Id, Dt, false); } else if (U.Side == Holder) Guard(Id, Dt); else Assault(Id, Dt);
 	U.SinYaw = std::sin(U.Yaw); U.CosYaw = std::cos(U.Yaw);
 }
 bool FBattle::CanCome(int From, int To) const { return ((From == 0) == (To == 0) || OpenNow & 7u) && ((From == 2) == (To == 2) || OpenNow >> Town::CastleGate & 1u); }
@@ -622,7 +623,8 @@ bool FBattle::Path(float AtX, float AtZ, float ToX, float ToZ, float& DX, float&
 {
 	// The river can only be crossed on the shingle in front of the gate.
 	constexpr float Bank = 235.f, Half = Town::FordHalf - 8.f;
-	if ((AtZ < Bank && ToZ > Bank + 40.f) || (AtZ > Town::NearZ - 2.f && AtZ < Town::FordZ1 && ToZ < Town::NearZ)) { ToX = AtZ < Bank ? std::clamp(AtX * .6f, -Half, Half) : AtX < -40.f ? -32.f : AtX > 40.f ? 32.f : 0.f; ToZ = AtZ < Bank ? Bank + 12.f : Town::NearZ - 10.f; }
+	if (Story) { if (AtZ > Town::NearZ - 2.f) { const auto A = Ways.Find(AtX, AtZ, ToX, ToZ, OpenNow, DX, DZ); if (A == Town::FWays::EAnswer::Go) return true; if (A == Town::FWays::EAnswer::Closed) return false; } }      // the siege is fought on dry ground
+	else if ((AtZ < Bank && ToZ > Bank + 40.f) || (AtZ > Town::NearZ - 2.f && AtZ < Town::FordZ1 && ToZ < Town::NearZ)) { ToX = AtZ < Bank ? std::clamp(AtX * .6f, -Half, Half) : AtX < -40.f ? -32.f : AtX > 40.f ? 32.f : 0.f; ToZ = AtZ < Bank ? Bank + 12.f : Town::NearZ - 10.f; }
 	else if (AtZ >= Bank && AtZ <= Town::NearZ) { ToX = std::clamp(AtX, -Half, Half); ToZ = ToZ > AtZ ? std::min(ToZ, Town::NearZ + 12.f) : std::max(ToZ, Bank - 12.f); }
 	else if (AtZ > Town::NearZ - 2.f) { const auto A = Ways.Find(AtX, AtZ, ToX, ToZ, OpenNow, DX, DZ); if (A == Town::FWays::EAnswer::Go) return true; if (A == Town::FWays::EAnswer::Closed) return false; }
 	DX = ToX - AtX; DZ = ToZ - AtZ; const float L = std::hypot(DX, DZ); if (L < .01f) { DX = DZ = 0; return true; } DX /= L; DZ /= L; return true;
@@ -647,13 +649,13 @@ void FBattle::Shape(FCompany& U, int Foe, bool bAway)
 void FBattle::March(FCompany& U, float TX, float TZ, float Speed, float Dt, float Slack)
 {
 	U.DestX = TX; U.DestZ = TZ; U.Speed = Speed; const float Left = std::hypot(TX - U.GoalX, TZ - U.GoalZ); if (Left < .5f) { U.Speed = 0.f; return; }
-	const bool bStreet = U.Z > 540.f || U.GoalZ > 575.f; float DX = 0, DZ = 0;
+	const bool bStreet = Story ? Town::Within(U.X, U.Z + 12.f) || Town::Within(U.GoalX, U.GoalZ + 12.f) || Town::Within(TX, TZ) : U.Z > 540.f || U.GoalZ > 575.f; float DX = 0, DZ = 0;
 	if (bStreet)      // in the streets the men find their own way, so the goal can be the place itself
 	{
 		if (std::hypot(U.GoalX - U.X, U.GoalZ - U.Z) < 34.f || Left < 40.f) { if (Left < 30.f) { U.GoalX = TX; U.GoalZ = TZ; } else for (float Walk = 0.f; Walk < 14.f && Path(U.GoalX, U.GoalZ, TX, TZ, DX, DZ); Walk += 2.f) { U.GoalX += DX * 2.f; U.GoalZ += DZ * 2.f; } }
 	}
 	else if (Path(U.GoalX, U.GoalZ, TX, TZ, DX, DZ) && std::hypot(U.GoalX - U.X, U.GoalZ - U.Z) < Slack) { const float Go = std::min(Left, Speed * Dt); U.GoalX += DX * Go; U.GoalZ += DZ * Go; }
-	if (U.Plan != EPlan::GiveGround && U.Plan != EPlan::Scatter && (DX != 0.f || DZ != 0.f)) { const float Want = Wrap(std::atan2(DX, DZ) - U.Yaw); U.Yaw += std::clamp(Want, -.6f * Dt, .6f * Dt); }
+	if (U.Plan != EPlan::GiveGround && U.Plan != EPlan::Scatter && !(Story && U.bFalling) && (DX != 0.f || DZ != 0.f)) { const float Want = Wrap(std::atan2(DX, DZ) - U.Yaw); U.Yaw += std::clamp(Want, -.6f * Dt, .6f * Dt); }
 }
 // The army in the town: stand on the line, meet what comes near, and give ground in good order when the line is lost.
 void FBattle::Guard(int Id, float Dt)
@@ -674,20 +676,25 @@ void FBattle::Guard(int Id, float Dt)
 		U.bFalling = false; const bool bSlope = U.Line == InCastle && U.Z > 640.f;      // those before the castle gate have their lord's eyes on them, and hold far longer
 		U.Morale = std::min(U.Morale, bSlope ? .8f : .3f) - (bSlope ? .006f : U.State == EState::Form ? .022f : .01f) * Dt;
 	}
+	Stand(Id, Dt, bShutOut);
+}
+void FBattle::Stand(int Id, float Dt, bool bShutOut)
+{
+	FCompany& U = Companies[Id];
 	if (U.bFalling && std::hypot(U.X - U.PostX, U.Z - U.PostZ) < 26.f) U.bFalling = false;
 	const float Sight = U.Arm == Bow ? 165.f : U.Leash; View = Seen; int Best = -1; float Score = 1e9f;
 	for (int V = 0; V < int(Companies.size()); ++V)
 	{
 		const FCompany& E = Companies[V]; if (E.Side == U.Side || E.State >= EState::Rout) continue;
 		const float D = std::hypot(E.X - U.X, E.Z - U.Z);
-		if ((D > 34.f && std::hypot(E.X - U.PostX, E.Z - U.PostZ) > Sight && U.Order != EOrder::Charge) || (U.Arm != Bow && !CanCome(U.Zone, E.Zone))) { View[size_t(V)].bGone = true; continue; }
+		if (E.bTold || (D > 34.f && std::hypot(E.X - U.PostX, E.Z - U.PostZ) > Sight && U.Order != EOrder::Charge) || (U.Arm != Bow && !CanCome(U.Zone, E.Zone))) { View[size_t(V)].bGone = true; continue; }
 		const float S = D + (U.Arm == Bow ? 0.f : E.Claims * 14.f) + (U.Foe == V ? -12.f : 0.f); if (S < Score) { Score = S; Best = V; }
 	}
 	// Men on the wall, at the castle gate or falling back have their orders. Everybody else has a captain who thinks for himself.
 	const bool bThinks = !U.bPost && !U.bFalling && !bShutOut; FWill Will; if (bThinks) Best = Consult(Id, Dt, Will); else { U.Plan = EPlan::Wait; U.Open += std::clamp((U.bPost ? .85f : 1.f) - U.Open, -.35f * Dt, .35f * Dt); }
 	const bool bAway = bThinks && (Will.Plan == EPlan::Scatter || Will.Plan == EPlan::GiveGround);
 	Shape(U, Best, bAway); if (U.State == EState::Melee) { if (bThinks) U.Yaw += std::clamp(Wrap(Will.Yaw - U.Yaw), -.6f * Dt, .6f * Dt); return; }
-	float TX = U.PostX, TZ = U.PostZ, Speed = U.bFalling ? 3.9f : 2.2f;
+	float TX = U.PostX, TZ = U.PostZ, Speed = U.bFalling ? 3.9f : U.Stride;
 	if (U.Order == EOrder::Follow && !U.bFalling) { TX = X[Player]; TZ = Z[Player]; Speed = 4.f; } else if ((U.Order == EOrder::Hold && !U.bFalling) || U.Hand.bBrace) Speed = 0.f;
 	else if (bAway) { TX = Will.X; TZ = Will.Z; Speed = U.Zone && Will.Plan == EPlan::Scatter ? 0.f : Will.Pace; }
 	else if (Best >= 0 && bThinks && U.Arm != Bow)
@@ -831,12 +838,12 @@ int FBattle::PickFoe(int I, float Radius) const
 	int Best = -1; float Least = 1e9f; const int S = Side[I], Room = Arm[I] == Spear ? 2 : 1;
 	Near(X[I], Z[I], Radius, [&](int K, float D)
 	{
-		if (Side[K] == S || (Story && !Story->CanHit(I,K))) return; float Score = std::sqrt(D) + 1.5f * std::max(0, int(Pressed[K]) - (Target[I] == K) - Room);
+		if (Side[K] == S) return; float Score = std::sqrt(D) + 1.5f * std::max(0, int(Pressed[K]) - (Target[I] == K) - Room);
 		if (K < Count) { const int His = Target[K]; if (His == I) Score -= 1.f; else if (His >= 0 && His < Count && Act[His] == EAct::Down) Score -= 1.3f; if (Act[K] == EAct::Down) Score -= 0.5f; }
 		if (Target[I] == K) Score -= 0.5f;
 		// Whoever the player looks in the eye takes it up with him.
 		if (K == Player && D < 16.f) { const float L = std::max(.1f, std::sqrt(D)); if (((X[I] - X[K]) * std::sin(Yaw[K]) + (Z[I] - Z[K]) * std::cos(Yaw[K])) > .9f * L) Score -= 1.2f; }
-		if (Score < Least) { Least = Score; Best = K; }
+		if (Score < Least && !(Story && !Story->CanHit(I, K))) { Least = Score; Best = K; }
 	});
 	return Best;
 }
@@ -932,9 +939,9 @@ void FBattle::Think(int I, float Dt)
 	{
 		// The attackers run for their camp. Broken defenders scatter along the river, or lose themselves in the back lanes.
 		Target[I] = -1; Ready[I] = 0; const float Away = PX + (Seed[I] - .5f) * 120.f < 0.f ? -1.f : 1.f;
-		if (S == Attacker) { if (!Path(PX, PZ, PX + (Seed[I] - .5f) * 60.f, -700.f, DX, DZ)) { DX = 0; DZ = -1.f; } DX *= 4.1f; DZ *= 4.1f; if (PZ < -520.f) { Out[I] = 1; return; } }
+		if (S == Attacker) { if (!Path(PX, PZ, PX + (Seed[I] - .5f) * 60.f, Story ? 280.f : -700.f, DX, DZ)) { DX = 0; DZ = -1.f; } DX *= 4.1f; DZ *= 4.1f; if (PZ < (Story ? 298.f : -520.f)) { Out[I] = 1; return; } }
 		else if (Town::Within(PX, PZ)) { if (!Path(PX, PZ, Away * 154.f, 782.f, DX, DZ)) DX = Away; DX *= 4.1f; DZ *= 4.1f; if (PZ > 770.f && std::fabs(PX) > 136.f) { Out[I] = 1; return; } }
-		else { DX = Away * 4.1f; DZ = (PZ > 200.f && PZ < 420.f ? -1.5f : 0.f) + Seed[I] - .5f; if (std::fabs(PX) > 760.f) { Out[I] = 1; return; } }
+		else { DX = Away * 4.1f; DZ = (PZ > 200.f && PZ < 420.f ? -1.5f : 0.f) + Seed[I] - .5f; if (std::fabs(PX) > (Story ? 205.f : 760.f)) { Out[I] = 1; return; } }
 	}
 	else
 	{
@@ -993,7 +1000,7 @@ void FBattle::Think(int I, float Dt)
 		}
 		else
 		{
-			float SX, SZ; SlotOf(U, I, SX, SZ); float A = SX - PX, B = SZ - PZ; const float L = std::hypot(A, B); if (PZ > Town::NearZ && L > 5.f)
+			float SX, SZ; SlotOf(U, I, SX, SZ); float A = SX - PX, B = SZ - PZ; const float L = std::hypot(A, B); if (L > 5.f && (Story ? Town::Within(PX, PZ) || Town::Within(SX, SZ) : PZ > Town::NearZ))
 			{
 				// Close to the rank a man walks straight to his place. Otherwise he goes where the company is bound, round the houses and through the gate.
 				float WX, WZ, Enter; if ((L > 18.f || Town::Blocks(PX, Y[I] + 1.f, PZ, A, 0.f, B, OpenNow, Enter)) && Path(PX, PZ, std::hypot(U.DestX - PX, U.DestZ - PZ) > 20.f ? U.DestX : SX, std::hypot(U.DestX - PX, U.DestZ - PZ) > 20.f ? U.DestZ : SZ, WX, WZ)) { A = WX * L; B = WZ * L; }
@@ -1004,7 +1011,7 @@ void FBattle::Think(int I, float Dt)
 	}
 	// Feed approaching ranks through the gaps between piers before the centre
 	// of a formation reaches the wall. Keep the lateral choice stable at Z=0.
-	if (std::fabs(PX) < 6.4f && std::fabs(DZ) > std::fabs(DX) && PZ < BridgeZ1 + 4.f) DX += (PX + Seed[I] - .5f < 0.f ? -1.f : 1.f) * std::min(2.f, .4f * std::fabs(DZ) + .4f);      // marching along the bridge, keep beside its piers
+	if (std::fabs(PX) < 6.4f && std::fabs(DZ) > std::fabs(DX) && PZ < (Story ? 268.f : BridgeZ1 + 4.f)) DX += (PX + Seed[I] - .5f < 0.f ? -1.f : 1.f) * std::min(2.f, .4f * std::fabs(DZ) + .4f);      // marching along the bridge, keep beside its piers
 	else if (std::fabs(PX) < 17.f && PX * DX < 0.f)
 	{
 		const int Pier = int(std::lround(PZ / BridgeStep));
@@ -1087,7 +1094,8 @@ void FBattle::Loose(int I, const FCompany& U)
 void FBattle::ReleaseArrow(int I)
 {
 	const FCompany& V = Companies[Move[I]];
-	Tell(EEvent::Loose, I, 1.5f, std::sin(Yaw[I]), std::cos(Yaw[I]), Side[I], EMet::Air, 0.6f); const float T = std::max(13.f,std::hypot(V.X-X[I],V.Z-Z[I])) / 36.f, TX = V.X + (Rand.Next() - 0.5f) * 24.f, TZ = V.Z + (Rand.Next() - 0.5f) * 26.f, H = Y[I] + 1.6f;
+	Tell(EEvent::Loose, I, 1.5f, std::sin(Yaw[I]), std::cos(Yaw[I]), Side[I], EMet::Air, 0.6f); const bool bOver = Story && Y[I] < 15.f && (Z[I] > 641.f) != (V.Z > 633.f);      // high enough to clear the battlements
+	const float T = std::max(13.f,std::hypot(V.X-X[I],V.Z-Z[I])) / (bOver ? 21.f : 36.f), TX = V.X + (Rand.Next() - 0.5f) * 24.f, TZ = V.Z + (Rand.Next() - 0.5f) * 26.f, H = Y[I] + 1.6f;
 	Shoot(X[I], H, Z[I], (TX - X[I]) / T, (HeightAt(TX, TZ) - H) / T + Gravity * T / 2.f, (TZ - Z[I]) / T, Side[I], 0.55f, false);
 }
 void FBattle::Strike(int I)
@@ -1155,14 +1163,14 @@ void FBattle::Strike(int I)
 void FBattle::Step(float Dt)
 {
 	Dt = std::clamp(Dt, 0.f, 0.05f); if (Dt <= 0.f) return; Time += Dt; ++Frame; Tide = Story ? TideLow:TideAt(Time); BuildGrid(); Ways.Step();
-    if(Story) Story->Step(Dt); else {
+	if (Story) Story->Step(Dt);
 	for (int U = Frame % 15; U < int(Companies.size()); U += 15) Command(U, Dt * 15.f);
 	if (Frame % 15 == 0)
 	{
 		Census();
 		if (Deeds.Hero >= 0) { Deeds.Kill(PlayerKills - KillsSeen); KillsSeen = PlayerKills; Deeds.Update(Dt * 15.f, HeroX, HeroZ, HeroWounds, bHeroUp); Drained[1 - Deeds.Side] += Deeds.Pressure() * Dt * 15.f; }
-		Siege(Dt * 15.f); Look(); ScorePoints(Dt * 15.f);
-	}
+		if (!Story) Siege(Dt * 15.f);
+		Look(); if (!Story) ScorePoints(Dt * 15.f);
 	}
 	if (Frame % Slices == 0)
 	{
@@ -1173,7 +1181,7 @@ void FBattle::Step(float Dt)
 	// can cancel a selected attack before the player ever sees it.
 	for (int I=0; I<Count; ++I)
 		if (Act[I]==EAct::Swing && Move[I]!=3) LastSwing[I]=Move[I];
-	if(!Story) for (int I = Frame % Slices; I < Count; I += Slices) if (Dead[I] == 0.f && !Out[I]) Think(I, Dt * Slices);
+	for (int I = Frame % Slices; I < Count; I += Slices) if (Dead[I] == 0.f && !Out[I] && !(Story && Story->Cohort[I] >= 0)) Think(I, Dt * Slices);
 	// a man on his feet can choose where he goes; one who has been knocked off balance slides on until friction stops him
 	const float Firm = 1.f - std::exp(-Dt * 7.f), Loosely = 1.f - std::exp(-Dt * 3.2f);
 	const float Response = 1.f - std::exp(-Dt * 12.f);
