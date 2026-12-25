@@ -312,8 +312,8 @@ void AStrandBattle::Begin(int32 InHero)
         if(FParse::Value(FCommandLine::Get(),TEXT("SiegeDuty="),Job)) Story->Assign(EDuty(FMath::Clamp(Job,0,3)));
         if(bDemo) Story->Sky[0].Player=false;
         Story->RunTo(FMath::Clamp(StartAt,1,9));
-        // A launcher that goes straight into the siege holds it until the player is there. The input tests play from the first frame.
-        bAwaitControl=bMelee && !bDemo && !FParse::Param(FCommandLine::Get(),TEXT("SiegePadTest")) && !FParse::Param(FCommandLine::Get(),TEXT("SiegeKeysTest"));
+        // A launcher that goes straight into the siege holds it until the player is there. The input tests and the survey play from the first frame.
+        bAwaitControl=bMelee && !bDemo && !FParse::Param(FCommandLine::Get(),TEXT("SiegePadTest")) && !FParse::Param(FCommandLine::Get(),TEXT("SiegeKeysTest")) && !FParse::Param(FCommandLine::Get(),TEXT("SiegeScenery"));
         EntryFrames=0; bFirstPerson=!bDemo && FParse::Param(FCommandLine::Get(),TEXT("StrandFirstPerson")); LastStage=TourTicks=SiegeShot=Film=0; EndAge=LastTime=0;
     }
     Yaw = Armies[Hero().Side].Dir > 0.f ? 0.f : UE_PI; Pitch = -0.1f; if (Hero().Kind != EHeroKind::Rider) Fighter = MakeUnique<FFighter>(*Sim, Hero()); else Sim->PlayerKills = 0;
