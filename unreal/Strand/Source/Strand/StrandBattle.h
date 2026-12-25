@@ -71,6 +71,7 @@ public:
 
 	void Begin(int32 HeroIndex);
 	void ToMenu();
+	bool PowerElsewhere() const { return Story && Fighter; }      // on foot in the siege R and Triangle have other work: T and Create call the power
 	void ChangeBattle();      // between the siege and the open battle
 	void SetPaused(bool bPause);
 	void Say(const FString& Text, float Seconds = 2.6f) { Message = Text; MessageLeft = Seconds; }
