@@ -216,7 +216,7 @@ const std::vector<FCampItem>& Camp()
 		auto Range = [&](float A, float B) { Seed = Seed * 1664525u + 1013904223u; return A + (B - A) * float(Seed >> 8) / 16777216.f; };
 		auto Free = [&](float X, float Z, float R)
 		{
-			for (const auto& P : Groves().Items) if (std::hypot(P.X - X, P.Z - Z) < P.Radius + R + .4f) return false;
+			for (const auto& P : Groves().Items) if (std::hypot(P.X - X, P.Z - Z) < P.Radius + R + .9f) return false;      // room for a man between a tent and a tree
 			for (const auto& C : List) if (std::hypot(C.X - X, C.Z - Z) < C.Radius + R + 1.1f) return false;
 			return std::fabs(HeightAt(X + R, Z) - HeightAt(X - R, Z)) + std::fabs(HeightAt(X, Z + R) - HeightAt(X, Z - R)) < R * 1.1f;
 		};
