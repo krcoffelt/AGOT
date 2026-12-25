@@ -36,6 +36,11 @@ private:
 	int32 InterfaceFrame=0;
 	bool bChoosing=false, bUsingPad=false;
 	int32 PauseFocus=0;
+	bool bLeaving=false;      // "Leave the game?" is on the screen, over the menu or the pause page
+	int32 LeaveFocus=0;
+	void AskToLeave();
+	void Leave(bool bQuit);
+	void LeaveQuestion(bool bInBattle);
 	void Menu(AStrandBattle& B);
 	void Display(AStrandBattle& B);
 	void PauseMenu(AStrandBattle& B);

@@ -14,6 +14,7 @@
 #include "Engine/Font.h"
 #include "Engine/World.h"
 #include "InputCoreTypes.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "StrandBattle.h"
@@ -277,7 +278,14 @@ void AStrandHUD::DrawHUD()
 	const bool Down=Press(EKeys::Down) || Press(EKeys::Gamepad_DPad_Down) || (Navigating && Press(EKeys::Gamepad_LeftStick_Down));
 	if (Press(EKeys::V) || Press(EKeys::Gamepad_RightThumbstick)) B.ToggleView();
 
-	if (StoryPage>=0)
+	if (bLeaving)
+	{
+		// Staying is chosen first, so a second press of the same button cannot close the game.
+		if (Back) bLeaving=false;
+		else if (Left || Right || Up || Down) LeaveFocus^=1;
+		else if (Accept) Leave(LeaveFocus==1);
+	}
+	else if (StoryPage>=0)
 	{
 		if (Back) StoryPage=-1;
 		else if (Left) StoryPage=FMath::Max(0,StoryPage-1);
@@ -286,6 +294,7 @@ void AStrandHUD::DrawHUD()
 	else if (B.Phase==EStrandPhase::Menu || bChoosing)
 	{
 		if (Back && bChoosing) { bChoosing=false; B.SetPaused(false); }
+		else if (Back) AskToLeave();
 		else if (Accept) { bChoosing=false; B.Begin(Pick); }
 		else if (Press(EKeys::Gamepad_FaceButton_Top) || Press(EKeys::G)) Settings.Open();
 		else if (Press(EKeys::Gamepad_FaceButton_Left) || Press(EKeys::C)) StoryPage=0;
@@ -316,7 +325,7 @@ void AStrandHUD::DrawHUD()
 		if (Back || Pause) B.SetPaused(false);
 		else
 		{
-			if (Up || Down) PauseFocus=(PauseFocus+(Up ? 5 : 1))%6;
+			if (Up || Down) PauseFocus=(PauseFocus+(Up ? 6 : 1))%7;
 			if (Accept) PauseAction(B,PauseFocus);
 		}
 	}
@@ -334,6 +343,10 @@ void AStrandHUD::DrawHUD()
 	}
 	bAsking=!B.IsDemo() && (PC->IsInputKeyDown(EKeys::Tab) || PC->GetInputKeyTimeDown(EKeys::Gamepad_FaceButton_Left)>.25f);      // a tap on Square mounts a horse
 	if (B.InspectingMount()) return;
+	// The page behind the question is still drawn, but the mouse cannot reach it.
+	const bool Question=bLeaving, Click=bClicked;
+	const FVector2D At=Mouse;
+	if (Question) { bClicked=false; Mouse=FVector2D(-1,-1); }
 	if (B.Phase==EStrandPhase::Menu || bChoosing) Menu(B);
 	else if (B.Phase==EStrandPhase::Playing)
 	{
@@ -343,6 +356,36 @@ void AStrandHUD::DrawHUD()
 	}
 	else if (B.Phase==EStrandPhase::Paused) PauseMenu(B);
 	else Results(B,B.Sim->Winner);
+	if (!Question) return;
+	bClicked=Click;
+	Mouse=At;
+	LeaveQuestion(B.Phase==EStrandPhase::Paused);
+}
+
+void AStrandHUD::AskToLeave() { bLeaving=true; LeaveFocus=0; }
+void AStrandHUD::Leave(bool bQuit)
+{
+	bLeaving=false;
+	if (bQuit) UKismetSystemLibrary::QuitGame(this,GetOwningPlayerController(),EQuitMode::Quit,false);
+}
+void AStrandHUD::LeaveQuestion(bool bInBattle)
+{
+	const float W=Canvas->ClipX,H=Canvas->ClipY,Mid=W*.5f;
+	U=FMath::Min(Canvas->ClipY/1080.f,W/1440.f);
+	const float Wide=760*U,High=310*U,X=Mid-Wide*.5f,Y=(H-High)*.5f;
+	DrawRect(Fade(Ink,.72f),0,0,W,H);
+	DrawRect(Fade(Ink,.97f),X,Y,Wide,High);
+	Frame(X,Y,Wide,High,Fade(Gold,.47f),true);
+	Text(TEXT("Leave the game?"),Mid,Y+38*U,Bone,48,.5f);
+	Text(bInBattle ? TEXT("This battle is not saved.") : TEXT("You will return to the desktop."),Mid,Y+107*U,Dim,24,.5f);
+	const TCHAR* Labels[]={TEXT("Stay"),TEXT("Quit to desktop")};
+	for (int I=0; I<2; ++I)
+	{
+		const bool Chosen=I==LeaveFocus;
+		if (Button(Labels[I],X+(40+350*I)*U,Y+165*U,330*U,64*U,Chosen ? Gold : Wash,Chosen ? Ink : Bone,25)) { Leave(I==1); return; }
+	}
+	Text(bUsingPad ? TEXT("D-pad to select     Cross to confirm     Circle to stay") :
+		TEXT("Arrows to select     Enter to confirm     Esc to stay"),Mid,Y+254*U,Dim,21,.5f);
 }
 void AStrandHUD::Menu(AStrandBattle& B)
 {
@@ -456,15 +499,19 @@ void AStrandHUD::Menu(AStrandBattle& B)
 	const float R=W-X;
 	Gradient(0,Footer,W,U,Fade(Gold,.15f),Gold);
 	const float Row=Footer+34*U;
-	if (Prompt(bUsingPad ? TEXT("Square") : TEXT("C"),TEXT("Chronicle"),X,Row,220*U)) StoryPage=0;
-	if (Prompt(bUsingPad ? TEXT("Triangle") : TEXT("G"),TEXT("Settings"),X+232*U,Row,217*U)) FStrandSettings::Get().Open();
-	if (Prompt(bUsingPad ? TEXT("R3") : TEXT("V"),B.FirstPerson()? TEXT("First person") : TEXT("Third person"),X+463*U,Row,219*U)) B.ToggleView();
+	if (Prompt(bUsingPad ? TEXT("Square") : TEXT("C"),TEXT("Chronicle"),X,Row,180*U)) StoryPage=0;
+	if (Prompt(bUsingPad ? TEXT("Triangle") : TEXT("G"),TEXT("Settings"),X+190*U,Row,160*U)) FStrandSettings::Get().Open();
+	if (Prompt(bUsingPad ? TEXT("R3") : TEXT("V"),B.FirstPerson()? TEXT("First person") : TEXT("Third person"),X+360*U,Row,190*U)) B.ToggleView();
 	if (bChoosing)
 	{
-		if (Prompt(bUsingPad ? TEXT("Circle") : TEXT("Esc"),TEXT("Cancel"),X+704*U,Row,210*U)) { bChoosing=false; B.SetPaused(false); }
+		if (Prompt(bUsingPad ? TEXT("Circle") : TEXT("Esc"),TEXT("Cancel"),X+560*U,Row,202*U)) { bChoosing=false; B.SetPaused(false); }
 	}
-	else if (Prompt(bUsingPad ? TEXT("Create") : TEXT("T"),B.Sound.DialogueEnabled()? TEXT("Voices on") : TEXT("Voices off"),X+704*U,Row,210*U))
-		B.Sound.SetDialogueEnabled(!B.Sound.DialogueEnabled());
+	else
+	{
+		if (Prompt(bUsingPad ? TEXT("Create") : TEXT("T"),B.Sound.DialogueEnabled()? TEXT("Voices on") : TEXT("Voices off"),X+560*U,Row,202*U))
+			B.Sound.SetDialogueEnabled(!B.Sound.DialogueEnabled());
+		if (Prompt(bUsingPad ? TEXT("Circle") : TEXT("Esc"),TEXT("Quit to desktop"),X+774*U,Row,240*U)) AskToLeave();
+	}
 	const FString Join=FString(bChoosing ? TEXT("RESTART BATTLE") : TEXT("JOIN BATTLE"))+(bUsingPad ? TEXT("      /      Cross") : TEXT("      /      Enter"));
 	if (Button(Join,R-402*U,Footer+25*U,402*U,76*U,Gold,Ink,25))
 	{
@@ -932,6 +979,7 @@ void AStrandHUD::PauseAction(AStrandBattle& B,int Index)
 	case 3: B.ToggleView(); break;
 	case 4: B.Sound.SetDialogueEnabled(!B.Sound.DialogueEnabled()); break;
 	case 5: B.ToMenu(); break;
+	case 6: AskToLeave(); break;
 	}
 }
 
@@ -1010,8 +1058,8 @@ void AStrandHUD::PauseMenu(AStrandBattle& B)
 	Rule(HeroX-160*U,Y+670*U,320*U);
 	const TCHAR* Labels[]={TEXT("Resume"),TEXT("Change fighter"),TEXT("Settings"),
 		B.FirstPerson()? TEXT("First person") : TEXT("Third person"),
-		B.Sound.DialogueEnabled()? TEXT("Voices and text") : TEXT("Text only"),TEXT("Leave the field")};
-	for (int I=0; I<6; ++I)
+		B.Sound.DialogueEnabled()? TEXT("Voices and text") : TEXT("Text only"),TEXT("Leave the field"),TEXT("Quit to desktop")};
+	for (int I=0; I<7; ++I)
 	{
 		const bool Chosen=I==PauseFocus;
 		const float RowY=Y+(187+68*I)*U;
