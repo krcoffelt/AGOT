@@ -1,6 +1,6 @@
 # Working on the Unreal game together
 
-The battle thread owns this project, merges everyone's branches and runs all tests on the PC. Branch from `claude/project-thread-w8szrw`, push to your own branch only, and merge from it often. This file wins over earlier messages.
+The battle thread owns this project, merges everyone's branches and runs all tests on the PC. Branch from `claude/project-thread-w8szrw`, push to your own branch only, and merge from it often. The rules for one shared version are in [AGENTS.md](../../AGENTS.md), which wins over this file.
 
 ## Who owns what
 
