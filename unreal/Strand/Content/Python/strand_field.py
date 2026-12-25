@@ -316,7 +316,7 @@ def build(context, force=False):
                 float3 palette[12] = {
                     float3(.245,.216,.173),float3(.42,.366,.275),float3(.057,.031,.018),
                     float3(.225,.05,.018),float3(.064,.082,.102),float3(.006,.009,.013),
-                    float3(.125,.074,.032),float3(.28,.012,.008),float3(.024,.086,.111),
+                    float3(.125,.074,.032),float3(.012,.088,.024),float3(.024,.086,.111),
                     float3(.67,.487,.213),float3(.123,.045,.021),float3(.28,.238,.167)};
                 int id = clamp(int(Style.x+.5),0,11);
                 float3 c = palette[id];
