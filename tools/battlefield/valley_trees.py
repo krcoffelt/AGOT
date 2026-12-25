@@ -79,38 +79,40 @@ def tree(elm):
 
     # The oak spreads from a low crooked fork. The elm rises in a vase with
     # arching lateral sprays and a narrower, taller upper crown.
+    # Long and short limbs by turns, each with its own cloud of leaf, leave the
+    # sky showing between them. An even spread closes into a ball from afar.
     for i in range(11):
         a = 2.39996*i + r.uniform(-.22,.22)
         u, v = radial(a), radial(a+np.pi/2)
         t = i/10
-        reach = (3.6 if elm else 4.45)*np.sqrt(1-t*t)*r.uniform(.82,1.13)
-        rise = (3.2+4.04*t if elm else 2.3+5*t) + r.uniform(-.54,.53)
+        reach = (3.9 if elm else 4.45)*np.sqrt(1-.86*t*t)*(1.22 if i%3==1 else .74)*r.uniform(.88,1.12)
+        rise = (2.7+5.1*t if elm else 2.3+5*t) + r.uniform(-.8,.8)
         base = fork - UP*r.uniform(.06,.65)
         tip = fork + u*reach + UP*rise
         elbow = base + u*reach*(.28 if elm else .53) + UP*rise*.6 + v*r.uniform(-.53,.53)
         crook = elbow*.41+tip*.59 + UP*(.65 if elm else -.17)
         bough(s,[base, (base+elbow)*.5+u*.13,elbow,crook,tip],girth*r.uniform(.30,.45),.17)
         scale = r.uniform(.89,1.1)
-        body = A(1.76,1.94,1.72) if elm else A(2.09,1.69,2.07)
+        body = A(1.22,1.02,1.20) if elm else A(1.66,1.08,1.64)
         foliage(s,tip,body*scale,palette)
         for j in range(6):
             angle = j*2.4 + a
-            spread = radial(angle)*r.uniform(1.05,1.85)
-            dy = r.uniform(-1.27,.91) if elm else r.uniform(-.86,.96)
+            spread = radial(angle)*r.uniform(1.25,2.5)
+            dy = r.uniform(-1.3,1.15) if elm else r.uniform(-.75,.95)
             offshoot = tip + spread + UP*dy
             joint = crook if j%2 else elbow
             mid = (joint+offshoot)*.5 + UP*r.uniform(.04,.63)
             bough(s,[joint,mid,offshoot],r.uniform(.083,.155),.22)
-            lobe = A(1.05,1.29,1.08) if elm else A(1.27,1.06,1.26)
+            lobe = A(.90,.74,.92) if elm else A(1.12,.74,1.11)
             foliage(s,offshoot,lobe*r.uniform(.64,1.12),palette,True)
             for sign in (-1,1):
                 twig = offshoot + radial(angle+sign)*.75 + UP*r.uniform(-.58,.71)
                 bough(s,[mid,offshoot-.18*UP,twig],.049,.18)
         # Lower side shoots close the gap between the fork and the crown.
-        if i<7:
+        if i in (0,3,5):
             end = elbow + v*r.choice([-1,1])*1.3 + u*.48 + UP*.53
             bough(s,[elbow,end-.41*UP,end],.14)
-            foliage(s,end,A(1.38,1.24,1.39),palette,True)
+            foliage(s,end,A(1.22,.88,1.24),palette,True)
     return s
 
 
