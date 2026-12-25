@@ -1,0 +1,600 @@
+{
+ "units": "metres",
+ "up": "Y",
+ "forward": "+Z",
+ "normalMaps": "DirectX (green down)",
+ "orm": "R occlusion, G roughness, B metallic",
+ "bridge": {
+  "bay": 24,
+  "deckHeight": 11,
+  "note": "a pier every 24 m along Z, a span centred between two piers"
+ },
+ "models": [
+  {
+   "file": "bridge_pier.glb",
+   "triangles": {
+    "lod0": 40000,
+    "lod1": 5000,
+    "lod2": 900
+   },
+   "materials": [
+    {
+     "name": "masonry",
+     "BaseColor": "Textures/T_Masonry_BaseColor.jpg",
+     "Normal": "Textures/T_Masonry_Normal.jpg",
+     "ORM": "Textures/T_Masonry_ORM.jpg",
+     "TwoSided": false
+    }
+   ],
+   "type": "prop"
+  },
+  {
+   "file": "bridge_pier_broken.glb",
+   "triangles": {
+    "lod0": 40000,
+    "lod1": 5000,
+    "lod2": 900
+   },
+   "materials": [
+    {
+     "name": "masonry",
+     "BaseColor": "Textures/T_Masonry_BaseColor.jpg",
+     "Normal": "Textures/T_Masonry_Normal.jpg",
+     "ORM": "Textures/T_Masonry_ORM.jpg",
+     "TwoSided": false
+    }
+   ],
+   "type": "prop"
+  },
+  {
+   "file": "bridge_span.glb",
+   "triangles": {
+    "lod0": 40000,
+    "lod1": 6000,
+    "lod2": 998
+   },
+   "materials": [
+    {
+     "name": "masonry",
+     "BaseColor": "Textures/T_Masonry_BaseColor.jpg",
+     "Normal": "Textures/T_Masonry_Normal.jpg",
+     "ORM": "Textures/T_Masonry_ORM.jpg",
+     "TwoSided": false
+    }
+   ],
+   "type": "prop"
+  },
+  {
+   "file": "bridge_span_broken.glb",
+   "triangles": {
+    "lod0": 40000,
+    "lod1": 5000,
+    "lod2": 900
+   },
+   "materials": [
+    {
+     "name": "masonry",
+     "BaseColor": "Textures/T_Masonry_BaseColor.jpg",
+     "Normal": "Textures/T_Masonry_Normal.jpg",
+     "ORM": "Textures/T_Masonry_ORM.jpg",
+     "TwoSided": false
+    }
+   ],
+   "type": "prop"
+  },
+  {
+   "file": "dragon_pale.glb",
+   "type": "dragon",
+   "materials": [
+    {
+     "name": "wingskin",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_WingSkin_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_WingSkin_Normal.jpg",
+     "ORM": "Textures/T_Pale_WingSkin_ORM.jpg"
+    },
+    {
+     "name": "hide",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_Hide_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_Hide_Normal.jpg",
+     "ORM": "Textures/T_Pale_Hide_ORM.jpg"
+    },
+    {
+     "name": "knight",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_Knight_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_Knight_Normal.jpg",
+     "ORM": "Textures/T_Pale_Knight_ORM.jpg"
+    }
+   ],
+   "joints": 310,
+   "points": {
+    "mouth": [
+     1.144503278709209e-05,
+     4.3483130852896865,
+     8.426055761872538
+    ],
+    "saddle": [
+     4.410679211566024e-06,
+     5.991668865400818,
+     1.4867757416353449
+    ],
+    "eye": [
+     1.1371492795094687e-05,
+     4.9962894364910015,
+     6.484031389576375
+    ]
+   },
+   "triangles": {
+    "lod0": 216952,
+    "lod1": 68887,
+    "lod2": 25082
+   },
+   "clips": [
+    "Glide",
+    "Fly",
+    "Dive",
+    "Breathe",
+    "FlyFire",
+    "DiveFire"
+   ]
+  },
+  {
+   "file": "dragon_pale_lod1.glb",
+   "type": "dragon",
+   "materials": [
+    {
+     "name": "wingskin",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_WingSkin_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_WingSkin_Normal.jpg",
+     "ORM": "Textures/T_Pale_WingSkin_ORM.jpg"
+    },
+    {
+     "name": "hide",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_Hide_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_Hide_Normal.jpg",
+     "ORM": "Textures/T_Pale_Hide_ORM.jpg"
+    },
+    {
+     "name": "knight",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_Knight_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_Knight_Normal.jpg",
+     "ORM": "Textures/T_Pale_Knight_ORM.jpg"
+    }
+   ]
+  },
+  {
+   "file": "dragon_pale_lod2.glb",
+   "type": "dragon",
+   "materials": [
+    {
+     "name": "wingskin",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_WingSkin_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_WingSkin_Normal.jpg",
+     "ORM": "Textures/T_Pale_WingSkin_ORM.jpg"
+    },
+    {
+     "name": "hide",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_Hide_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_Hide_Normal.jpg",
+     "ORM": "Textures/T_Pale_Hide_ORM.jpg"
+    },
+    {
+     "name": "knight",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_Knight_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_Knight_Normal.jpg",
+     "ORM": "Textures/T_Pale_Knight_ORM.jpg"
+    }
+   ]
+  },
+  {
+   "file": "dragon_rust.glb",
+   "type": "dragon",
+   "materials": [
+    {
+     "name": "wingskin",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_WingSkin_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_WingSkin_Normal.jpg",
+     "ORM": "Textures/T_Rust_WingSkin_ORM.jpg"
+    },
+    {
+     "name": "hide",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_Hide_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_Hide_Normal.jpg",
+     "ORM": "Textures/T_Rust_Hide_ORM.jpg"
+    },
+    {
+     "name": "knight",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_Knight_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_Knight_Normal.jpg",
+     "ORM": "Textures/T_Rust_Knight_ORM.jpg"
+    }
+   ],
+   "joints": 310,
+   "points": {
+    "mouth": [
+     1.348186065598136e-05,
+     5.122165414027682,
+     9.925608058476973
+    ],
+    "saddle": [
+     5.195630596675231e-06,
+     7.057982816022998,
+     1.7513714244687537
+    ],
+    "eye": [
+     1.3395233038289505e-05,
+     5.885459590442791,
+     7.6379691792467455
+    ]
+   },
+   "triangles": {
+    "lod0": 216952,
+    "lod1": 68887,
+    "lod2": 27338
+   },
+   "clips": [
+    "Glide",
+    "Fly",
+    "Dive",
+    "Breathe",
+    "FlyFire",
+    "DiveFire"
+   ]
+  },
+  {
+   "file": "dragon_rust_lod1.glb",
+   "type": "dragon",
+   "materials": [
+    {
+     "name": "wingskin",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_WingSkin_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_WingSkin_Normal.jpg",
+     "ORM": "Textures/T_Rust_WingSkin_ORM.jpg"
+    },
+    {
+     "name": "hide",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_Hide_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_Hide_Normal.jpg",
+     "ORM": "Textures/T_Rust_Hide_ORM.jpg"
+    },
+    {
+     "name": "knight",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_Knight_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_Knight_Normal.jpg",
+     "ORM": "Textures/T_Rust_Knight_ORM.jpg"
+    }
+   ]
+  },
+  {
+   "file": "dragon_rust_lod2.glb",
+   "type": "dragon",
+   "materials": [
+    {
+     "name": "wingskin",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_WingSkin_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_WingSkin_Normal.jpg",
+     "ORM": "Textures/T_Rust_WingSkin_ORM.jpg"
+    },
+    {
+     "name": "hide",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_Hide_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_Hide_Normal.jpg",
+     "ORM": "Textures/T_Rust_Hide_ORM.jpg"
+    },
+    {
+     "name": "knight",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_Knight_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_Knight_Normal.jpg",
+     "ORM": "Textures/T_Rust_Knight_ORM.jpg"
+    }
+   ]
+  },
+  {
+   "file": "levy_archer.glb",
+   "atlas": [
+    "levy_color.jpg",
+    "levy_normal.jpg",
+    "levy_orm.jpg"
+   ],
+   "triangles": {
+    "lod0": 25998,
+    "lod1": 3000,
+    "lod2": 400,
+    "lod3": 60
+   },
+   "joints": 17,
+   "clips": [
+    "Idle",
+    "Walk",
+    "Run",
+    "Attack",
+    "Block",
+    "Hit",
+    "Death",
+    "Cheer"
+   ],
+   "walkSpeed": 1.45,
+   "runSpeed": 3.9,
+   "materials": [
+    {
+     "name": "levy",
+     "BaseColor": "Textures/T_Levy_BaseColor.jpg",
+     "Normal": "Textures/T_Levy_Normal.jpg",
+     "ORM": "Textures/T_Levy_ORM.jpg",
+     "TwoSided": false
+    }
+   ],
+   "type": "soldier"
+  },
+  {
+   "file": "levy_spearman.glb",
+   "atlas": [
+    "levy_color.jpg",
+    "levy_normal.jpg",
+    "levy_orm.jpg"
+   ],
+   "triangles": {
+    "lod0": 26000,
+    "lod1": 3000,
+    "lod2": 400,
+    "lod3": 60
+   },
+   "joints": 17,
+   "clips": [
+    "Idle",
+    "Walk",
+    "Run",
+    "Attack",
+    "Block",
+    "Hit",
+    "Death",
+    "Cheer"
+   ],
+   "walkSpeed": 1.45,
+   "runSpeed": 3.9,
+   "materials": [
+    {
+     "name": "levy",
+     "BaseColor": "Textures/T_Levy_BaseColor.jpg",
+     "Normal": "Textures/T_Levy_Normal.jpg",
+     "ORM": "Textures/T_Levy_ORM.jpg",
+     "TwoSided": false
+    }
+   ],
+   "type": "soldier"
+  },
+  {
+   "file": "levy_swordsman.glb",
+   "atlas": [
+    "levy_color.jpg",
+    "levy_normal.jpg",
+    "levy_orm.jpg"
+   ],
+   "triangles": {
+    "lod0": 26000,
+    "lod1": 3000,
+    "lod2": 400,
+    "lod3": 62
+   },
+   "joints": 17,
+   "clips": [
+    "Idle",
+    "Walk",
+    "Run",
+    "Attack",
+    "Block",
+    "Hit",
+    "Death",
+    "Cheer"
+   ],
+   "walkSpeed": 1.45,
+   "runSpeed": 3.9,
+   "materials": [
+    {
+     "name": "levy",
+     "BaseColor": "Textures/T_Levy_BaseColor.jpg",
+     "Normal": "Textures/T_Levy_Normal.jpg",
+     "ORM": "Textures/T_Levy_ORM.jpg",
+     "TwoSided": false
+    }
+   ],
+   "type": "soldier"
+  },
+  {
+   "file": "rubble_a.glb",
+   "triangles": {
+    "lod0": 40000,
+    "lod1": 2200,
+    "lod2": 350
+   },
+   "materials": [
+    {
+     "name": "masonry",
+     "BaseColor": "Textures/T_Masonry_BaseColor.jpg",
+     "Normal": "Textures/T_Masonry_Normal.jpg",
+     "ORM": "Textures/T_Masonry_ORM.jpg",
+     "TwoSided": false
+    }
+   ],
+   "type": "prop"
+  },
+  {
+   "file": "rubble_b.glb",
+   "triangles": {
+    "lod0": 33342,
+    "lod1": 1300,
+    "lod2": 220
+   },
+   "materials": [
+    {
+     "name": "masonry",
+     "BaseColor": "Textures/T_Masonry_BaseColor.jpg",
+     "Normal": "Textures/T_Masonry_Normal.jpg",
+     "ORM": "Textures/T_Masonry_ORM.jpg",
+     "TwoSided": false
+    }
+   ],
+   "type": "prop"
+  },
+  {
+   "file": "wardens_archer.glb",
+   "atlas": [
+    "wardens_color.jpg",
+    "wardens_normal.jpg",
+    "wardens_orm.jpg"
+   ],
+   "triangles": {
+    "lod0": 26000,
+    "lod1": 3000,
+    "lod2": 400,
+    "lod3": 60
+   },
+   "joints": 17,
+   "clips": [
+    "Idle",
+    "Walk",
+    "Run",
+    "Attack",
+    "Block",
+    "Hit",
+    "Death",
+    "Cheer"
+   ],
+   "walkSpeed": 1.45,
+   "runSpeed": 3.9,
+   "materials": [
+    {
+     "name": "wardens",
+     "BaseColor": "Textures/T_Wardens_BaseColor.jpg",
+     "Normal": "Textures/T_Wardens_Normal.jpg",
+     "ORM": "Textures/T_Wardens_ORM.jpg",
+     "TwoSided": false
+    }
+   ],
+   "type": "soldier"
+  },
+  {
+   "file": "wardens_spearman.glb",
+   "atlas": [
+    "wardens_color.jpg",
+    "wardens_normal.jpg",
+    "wardens_orm.jpg"
+   ],
+   "triangles": {
+    "lod0": 26000,
+    "lod1": 3000,
+    "lod2": 400,
+    "lod3": 134
+   },
+   "joints": 17,
+   "clips": [
+    "Idle",
+    "Walk",
+    "Run",
+    "Attack",
+    "Block",
+    "Hit",
+    "Death",
+    "Cheer"
+   ],
+   "walkSpeed": 1.45,
+   "runSpeed": 3.9,
+   "materials": [
+    {
+     "name": "wardens",
+     "BaseColor": "Textures/T_Wardens_BaseColor.jpg",
+     "Normal": "Textures/T_Wardens_Normal.jpg",
+     "ORM": "Textures/T_Wardens_ORM.jpg",
+     "TwoSided": false
+    }
+   ],
+   "type": "soldier"
+  },
+  {
+   "file": "wardens_swordsman.glb",
+   "atlas": [
+    "wardens_color.jpg",
+    "wardens_normal.jpg",
+    "wardens_orm.jpg"
+   ],
+   "triangles": {
+    "lod0": 26000,
+    "lod1": 3000,
+    "lod2": 400,
+    "lod3": 140
+   },
+   "joints": 17,
+   "clips": [
+    "Idle",
+    "Walk",
+    "Run",
+    "Attack",
+    "Block",
+    "Hit",
+    "Death",
+    "Cheer"
+   ],
+   "walkSpeed": 1.45,
+   "runSpeed": 3.9,
+   "materials": [
+    {
+     "name": "wardens",
+     "BaseColor": "Textures/T_Wardens_BaseColor.jpg",
+     "Normal": "Textures/T_Wardens_Normal.jpg",
+     "ORM": "Textures/T_Wardens_ORM.jpg",
+     "TwoSided": false
+    }
+   ],
+   "type": "soldier"
+  },
+  {
+   "file": "wreck_long.glb",
+   "triangles": {
+    "lod0": 7268
+   },
+   "materials": [
+    {
+     "name": "timber",
+     "BaseColor": "Textures/T_Timber_BaseColor.jpg",
+     "Normal": "Textures/T_Timber_Normal.jpg",
+     "ORM": "Textures/T_Timber_ORM.jpg",
+     "TwoSided": false
+    }
+   ],
+   "type": "prop"
+  },
+  {
+   "file": "wreck_ribs.glb",
+   "triangles": {
+    "lod0": 3040
+   },
+   "materials": [
+    {
+     "name": "timber",
+     "BaseColor": "Textures/T_Timber_BaseColor.jpg",
+     "Normal": "Textures/T_Timber_Normal.jpg",
+     "ORM": "Textures/T_Timber_ORM.jpg",
+     "TwoSided": false
+    }
+   ],
+   "type": "prop"
+  }
+ ]
+}
