@@ -15,7 +15,6 @@ namespace Strand
 namespace
 {
 constexpr size_t MaxBeds = 110;
-constexpr float JetDrag = 0.35f;
 float Ramp(float A, float B, float V) { const float T = std::clamp((V - A) / (B - A), 0.f, 1.f); return T * T * (3.f - 2.f * T); }
 float Surface(const FBattle& B, float X, float Z) { return std::max(HeightAt(X, Z), WaterAt(X, Z, B.Tide)); }
 bool Afloat(const FBattle& B, float X, float Z, float Deep) { return WaterAt(X, Z, B.Tide) - HeightAt(X, Z) > Deep; }
@@ -30,41 +29,50 @@ float FCard::Size(float T) const { return Size0 + (Size1 - Size0) * std::sqrt(st
 
 void FFx::Reset()
 {
-	for (auto& N : New) N.clear(); Marks.clear(); Glows.clear(); Burning.clear(); WasPhase.clear(); WasDead.clear(); Fires.clear(); NextFire = OwedDust = OwedVeil = 0; OwedCamp.clear(); OwedHaze = OwedMist = 0; bFirstMist = true; OwedPall = 0; OwedTown.clear(); Town.Reset(); Owed = OwedRoll = OwedSmoke = OwedWind = Heat = WasFlap = NextBed = {}; WasMouth = WasAim = Swing = {};
+	for (auto& N : New) N.clear(); Marks.clear(); Glows.clear(); Burning.clear(); WasPhase.clear(); WasDead.clear(); Fires.clear(); NextFire = OwedDust = OwedVeil = 0; OwedCamp.clear(); OwedHaze = OwedMist = 0; bFirstMist = true; OwedPall = 0; OwedTown.clear(); Town.Reset(); OwedSmoke = OwedWind = Heat = WasFlap = NextBed = {}; Jets = {};
 }
 int FFx::Place(size_t Sheet, const FCard& C)
 {
-	std::vector<float>& E = Ends[Sheet]; const int N = Room[Sheet]; E.resize(size_t(N), 0.f); int At = NextSlot[Sheet];
-	for (int Try = 0; Try < 200 && E[size_t(At)] > Now; ++Try) At = (At + 1) % N;
+	std::vector<float>& E = Ends[Sheet]; const int N = Room[Sheet]; E.resize(size_t(N), 0.f); const int Low = Sheet == size_t(ESheet::Fire) ? JetSlots : 0; int At = std::max(Low, NextSlot[Sheet]);
+	for (int Try = 0; Try < 200 && E[size_t(At)] > Now; ++Try) At = At + 1 < N ? At + 1 : Low;
 	E[size_t(At)] = C.Birth + C.Life; NextSlot[Sheet] = (At + 1) % N; return At;
 }
 FVec FFx::Ball(float R) { FVec V; do V = {Roll(-1, 1), Roll(-1, 1), Roll(-1, 1)}; while (V.Dot(V) > 1.f); return V * R; }
 
 // ---------------------------------------------------------------- dragonfire
+// The jet is laid anew in every frame along the curve from the jaws to where the breath hits, so that it is one stream at any speed and in any turn.
+// Its cards run along the curve in a circle: one that arrives starts again at the jaws. Each also carries its true speed, so that it stays in place
+// on the curve when the graphics card gets it a frame late.
+void FFx::Stream(const FBattle& B, const FDragon& D, int S, float Dt)
+{
+	FJet& J = Jets[S]; const FVec M = D.Mouth(), Want = D.Hit - M; const float Wide = S ? 1.2f : 1.f;
+	if (D.bBreathing)
+	{
+		if (!J.bBlowing) { J.Front = 0; J.Run = Want; J.Aim = D.Aim; J.Bow = {}; }
+		if (Dt > 0.f) { FVec Swing = (D.Aim - J.Aim) * (1.f / Dt); if (const float L = Swing.Length(); L > 1.5f) Swing = Swing * (1.5f / L); J.Bow = J.Bow + (Swing - J.Bow) * std::min(1.f, Dt * 5.f); J.Aim = D.Aim; }
+		J.Run = J.Run + (Want - J.Run) * std::min(1.f, Dt * 16.f); J.From = M; J.Vel = D.Vel; J.Back = 0; J.bOn = true;
+	}
+	else if (J.bOn) { J.From = J.From + J.Vel * Dt; J.Back += Dt / J.Flight; if (J.Back > 1.2f) J.bOn = false; }      // the breath has stopped, and the last of it flies on
+	J.bBlowing = D.bBreathing; for (FCard& C : J.Cards) { C = {}; C.Look = ELook::Burst; C.Birth = -1e6f; } if (!J.bOn) return;
+	const float Reach = J.Run.Length(), Full = std::clamp(Reach / 60.f, 0.45f, 1.1f) * Wide; J.Flight = std::clamp(Reach / 125.f, 0.16f, 0.8f); J.Front = std::min(1.2f, J.Front + Dt / J.Flight); J.Flow += Dt / J.Flight;
+	const auto Hash = [](int K, int N) { const float V = std::sin(float(K) * 12.9898f + float(N % 4096) * 78.233f) * 43758.547f; return V - std::floor(V); };
+	constexpr int Core = 58, All = int(FJet::Size);
+	for (int K = 0; K < All; ++K)
+	{
+		// a tight, white hot core, and around it rolling fire that opens a little way out
+		const bool bCore = K < Core; const float First = bCore ? 0.f : 0.14f, Phase = bCore ? float(K) / float(Core) + J.Flow : float(K - Core) / float(All - Core) + J.Flow * 0.95f; const int Round = int(std::floor(Phase));
+		const float Q = First + (Phase - float(Round)), Past = Q - First, Lot = Hash(K, Round), Lot2 = Hash(K + 101, Round), Lot3 = Hash(K + 211, Round); if (Q > J.Front || Q < J.Back) continue;
+		const float Loose = (bCore ? 1.1f : 3.2f) * Full * Q; const FVec Off{(Lot * 2.f - 1.f) * Loose, (Lot2 * 2.f - 1.f) * Loose + (bCore ? 0.f : 2.f * Past * Past), (Lot3 * 2.f - 1.f) * Loose};
+		const FVec P = J.From + J.Run * Q - J.Bow * (Reach * J.Flight * 0.7f * Q * std::max(0.f, 1.f - Q)) + Off;      // it lags behind a turning head in the middle, but both ends are held
+		FCard& C = J.Cards[size_t(K)]; const float Age = Past * J.Flight; C.Life = J.Flight * (bCore ? 1.18f : 1.08f); C.Birth = Now - Age; C.Vel = J.Run * (1.f / J.Flight) + J.Vel; C.At = P - C.Vel * Age;
+		C.Size0 = bCore ? 1.9f + 0.6f * Lot2 : 2.6f + 1.2f * Lot2; C.Size1 = (bCore ? 8.f + 4.f * Lot3 : 15.f + 7.f * Lot3) * Full; C.Seed = Lot; C.Tint = float(S); C.Strength = bCore ? 0.9f + 0.25f * Lot2 : 0.6f + 0.3f * Lot2; C.Floor = Surface(B, P.X, P.Z);
+	}
+}
 void FFx::Breath(const FBattle& B, const FDragon& D, int S, float Dt)
 {
-	const FVec M = D.Mouth(); FVec From = WasMouth[S]; if (Heat[S] <= 0.f || (M - From).Length() > 20.f) From = M - D.Vel * Dt; WasMouth[S] = M;
-	if (Dt > 0.f) { const FVec Turning = (D.Aim - WasAim[S]) * (1.f / Dt); Swing[S] = Heat[S] <= 0.f || Turning.Length() > 4.f ? FVec{} : Swing[S] + (Turning - Swing[S]) * std::min(1.f, Dt * 8.f); WasAim[S] = D.Aim; }
+	const FVec M = D.Mouth(); Stream(B, D, S, Dt);
 	Heat[S] = std::clamp(Heat[S] + (D.bBreathing ? Dt * 6.f : -Dt * 3.f), 0.f, 1.f); if (!D.bBreathing) return;
-	const float Tint = float(S), Reach = (D.Hit - M).Length(), Wide = S ? 1.2f : 1.f; const FVec Side = FVec{D.Aim.Z, 0, -D.Aim.X}.Unit();
-	// The jet leaves with the dragon's own speed. Without it a dragon at 40 m/s catches up with its fire, which then hangs in a ball by the body. The start
-	// speed is solved so that, seen from the dragon, the fire flies straight along the aim and arrives where the breath hits.
-	const float Flight = std::clamp(Reach / 125.f, 0.14f, 0.8f), Run = (1.f - std::exp(-JetDrag * Flight)) / JetDrag; const FVec Ahead = (D.Aim + Swing[S] * (0.6f * Flight)).Unit();      // in a turn the head swings on while the fire is in the air: throw a little ahead of it, so that the far end meets the aim
-	const FVec Throw = (Ahead * Reach + D.Vel * Flight) * (1.f / Run), End = D.Hit + D.Vel * Flight; const float Base = Surface(B, End.X, End.Z);
-	float Even = Rand.Next();      // spreads the core evenly over the frame, so that the jet has no gaps
-	const auto Puff = [&](float Start, float Speed, float Life, float Size0, float Size1, float Loose, float Power)      // Start: seconds of flight already behind it
-	{
-		const float Back = Start > 0.f ? Rand.Next() : std::fmod(Even += 0.6180340f, 1.f); FCard C; C.Look = ELook::Burst; C.Birth = Now - Back * Dt; C.Vel = (Throw - D.Vel) * Speed + D.Vel + Ball(Loose); C.At = M + (From - M) * Back;
-		if (Start > 0.f) { const float K = (1.f - std::exp(-JetDrag * Start)) / JetDrag; C.At = C.At + C.Vel * K - D.Vel * Start; C.Vel = C.Vel * std::exp(-JetDrag * Start); }
-		C.Drag = JetDrag; C.Life = Life; C.Size0 = Size0; C.Size1 = Size1; C.Seed = Rand.Next(); C.Tint = Tint; C.Strength = Power; C.Floor = Base; Add(C);
-	};
-	const float Full = std::clamp(Reach / 60.f, 0.45f, 1.1f) * Wide;
-	// a tight, white hot core, and around it rolling fire that opens from a third of the way
-	for (Owed[S] += Dt * 210.f; Owed[S] >= 1.f; Owed[S] -= 1.f) Puff(0.f, Roll(0.94f, 1.05f), std::max(0.2f, Flight * Roll(0.75f, 1.05f)), Roll(1.7f, 2.3f), Roll(8.f, 12.f) * Full, 1.6f, Roll(0.85f, 1.15f));
-	for (OwedRoll[S] += Dt * 85.f; OwedRoll[S] >= 1.f; OwedRoll[S] -= 1.f)
-	{
-		const float Q = Roll(0.22f, 0.85f); Puff(Q * Flight, Roll(0.85f, 1.f), Roll(0.4f, 0.65f), Roll(2.f, 3.f) + 4.f * Q * Full, (8.f + 14.f * Q) * Roll(0.85f, 1.2f) * Full, 4.f, Roll(0.6f, 0.95f)); FCard& C = New[size_t(ESheet::Fire)].back(); C.Lift = 3.f;
-	}
+	const float Tint = float(S), Reach = (D.Hit - M).Length(); const FVec Side = FVec{D.Aim.Z, 0, -D.Aim.X}.Unit();
 	if (Rand.Next() < Dt * 60.f) { FCard C; C.Look = ELook::Burst; C.Birth = Now; C.At = M + D.Aim * 0.4f; C.Vel = D.Vel + D.Aim * 16.f; C.Life = 0.14f; C.Size0 = 1.1f; C.Size1 = 2.2f; C.Seed = Rand.Next(); C.Tint = Tint; C.Strength = 1.4f; Add(C); }
 	// the fire burns out into dark smoke, which slows down and stays behind in the air
 	for (OwedSmoke[S] += Dt * 22.f; OwedSmoke[S] >= 1.f; OwedSmoke[S] -= 1.f)
