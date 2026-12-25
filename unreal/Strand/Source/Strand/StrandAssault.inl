@@ -64,6 +64,13 @@ void AStrandBattle::SiegeView(FVec& Want,FVec& Look,float& Fov)
         if(S.Mounted) Want.Y+=1.18f;
         if(S.Engine) {Want={50,21.4f,633}; Look=(S.Aim-Want).Unit();Fov=52;return;}
         float T;
+        if(bFirstPerson && S.Climbing(Sim->Player))
+        {
+            // His eyes are nearer the rungs than those of a man who stands. Come and go gently at both ends.
+            const auto& Step=S.Feet[Sim->Player];
+            const FVec Seen=FVec{S.Ladders[Step.File].X,11,628}+FClimb::Eye(Step.Rung,1.05f);
+            Want=FClimb::Mix(Want,{S.Ladders[Step.File].X,Seen.Y,Seen.Z},FClimb::Ease(0,.04f,Step.Rung)*(1-FClimb::Ease(.95f,1,Step.Rung)));
+        }
         FVec Head=Fighter->Pos+FVec{0,S.Mounted?2.8f:1.64f,0};
         if(!bFirstPerson && S.Block(Head,Want,T)) Want=Head+(Want-Head)*FMath::Max(.05f,T-.08f);
         return;
@@ -136,10 +143,10 @@ void AStrandBattle::Measure(double Crowd)
 namespace
 {
 // What moves or comes and goes during the siege. Everything that stays put is one FKit, built once.
-enum ESiegeProp { PropHorse, PropLeg, PropCivil, PropClimber, PropLimb, PropLadder, PropRam, PropBeam, PropWreck, PropBolt, PropScreen, PropBlack, PropGreen, PropCount };
+enum ESiegeProp { PropHorse, PropLeg, PropCivil, PropLadder, PropRam, PropBeam, PropWreck, PropBolt, PropScreen, PropBlack, PropGreen, PropCount };
 struct FSiegeProp { const TCHAR* Name; int32 Most; };
 constexpr FSiegeProp SiegeProps[] = {
-    {TEXT("horse"),64},{TEXT("leg"),248},{TEXT("civil"),74},{TEXT("climber"),8},{TEXT("limb"),64},      // tools/field/siege.py
+    {TEXT("horse"),64},{TEXT("leg"),248},{TEXT("civil"),74},      // tools/field/siege.py
     {TEXT("siege_ladder"),2},{TEXT("siege_ram"),1},{TEXT("siege_beam"),1},{TEXT("siege_wreck"),2},{TEXT("siege_bolt"),1},{TEXT("siege_screen"),20},{TEXT("flag_black"),12},{TEXT("flag"),2}};      // tools/battlefield/siege_works.py
 static_assert(UE_ARRAY_COUNT(SiegeProps)==PropCount,"One line for each moving piece of the siege");
 constexpr float Windward=3.55f;      // which way the flags stream
@@ -149,7 +156,7 @@ void AStrandBattle::BuildSiege()
     auto* M=StrandAssets::Material(TEXT("M_FieldTown"));
     for(int K=0;K<PropCount;++K)
     {
-        const bool Simple=K<=PropLimb;
+        const bool Simple=K<=PropCivil;
         auto* Asset=Simple ? StrandAssets::LoadMesh(this,{FString::Printf(TEXT("field_siege_%s_lod0.smesh"),SiegeProps[K].Name)},M) : StrandField::TownPiece(SiegeProps[K].Name);
         Keep.Add(Asset); if(Asset) MakePool(Props[K],Asset,Simple?M:nullptr,SiegeProps[K].Most,true);      // the built pieces bring their own materials
     }
@@ -160,7 +167,7 @@ void AStrandBattle::BuildSiege()
     for(int I:{-1,1})
     {
         Set(TEXT("siege_steps"),I*27,11,658);
-        const float X=I<0?-33:35, Z=I<0?538:550; Set(TEXT("siege_cover"),X,HeightAt(X,Z),Z);
+        const float X=I<0?-33:33, Z=I<0?538:550; Set(TEXT("siege_cover"),X,HeightAt(X,Z),Z);
         for(int K=0;K<4;++K) Set(TEXT("flag"),I*(19+K*13),19,639,Windward+.09f*FMath::Sin(K*2.f+I));
         const TCHAR* const Tents[]={TEXT("tent_b"),TEXT("tent_a"),TEXT("tent_c")};
         for(int K=0;K<10;++K) Kit.Stand(Tents[(K*2+(I>0))%3],I*(17+K*9),419+1.6f*FMath::Sin(K*2.7f+I),23.f*FMath::Sin(K*4.1f+I),1,.04f,true);
@@ -169,7 +176,7 @@ void AStrandBattle::BuildSiege()
     {
         // The ground rises towards the wall, and the ditch lies in that slope. Town::Shape leaves the ground whole at these two lines.
         const float X=-56+K*14, Front=HeightAt(X,568), Behind=HeightAt(X,576);
-        Set(K%2?TEXT("siege_ditch_b"):TEXT("siege_ditch_a"),X,Front+(Behind-Front)*.375f,Ditch,0,FMath::Atan((Behind-Front)*.125f));
+        Set(K==1?TEXT("siege_ditch_west"):K==7?TEXT("siege_ditch_east"):K%2?TEXT("siege_ditch_b"):TEXT("siege_ditch_a"),X,Front+(Behind-Front)*.375f,Ditch,0,FMath::Atan((Behind-Front)*.125f));
         Kit.Stand(TEXT("stakes"),94+8*K,627.5f+.5f*FMath::Sin(K*2.f),90.f+5*FMath::Sin(K*3.f),1,.1f,true);
     }
     Kit.Build(this,Keep);
@@ -190,7 +197,8 @@ void AStrandBattle::DrawSiege()
     for(int I=0;I<8;++I) if(!S.Camp) Put(PropBlack,6+I*9,HeightAt(6+I*9,405),405,Windward+.09f*FMath::Sin(I*2.f));
     for(auto& L:S.Ladders)
     {
-        Put(PropLadder,L.X,HeightAt(L.X,L.Z)+(1-L.Raise)*(L.Recover>0?.15f:1.37f),L.Z,0,L.Raise*1.1605f);
+        const FVec Foot=S.Foot(L);
+        Put(PropLadder,Foot.X,Foot.Y,Foot.Z,0,S.Tilt(L));
         Put(PropBlack,L.X+5,HeightAt(L.X+5,L.Z-5),L.Z-5,Windward);
     }
     Put(PropRam,179,HeightAt(179,S.RamZ),S.RamZ,S.RamZ>727?1.57f:0);
@@ -207,34 +215,6 @@ void AStrandBattle::DrawSiege()
         }
     };
     if(!Cavalry->Horsemen()) for(int I=300;I<360;++I) if(!Sim->Out[I] && !Sim->Dead[I]) Horse({Sim->X[I],Sim->Y[I],Sim->Z[I]},Sim->Yaw[I],S.Charge?1:.07f);
-    // Each contact stays on its rung during the support half of the cycle.
-    auto Climber=[&](int I){
-        if(!S.Climbing(I) || Sim->Out[I]) return;
-        auto& F=S.Feet[I];
-        const float X=S.Ladders[F.File].X;
-        const float U=FMath::Min(1.f,F.Rung/.88f)*8.73f;
-        auto Rung=[&](float Along){return FVec{X,11+.9165f*Along,628+.399f*Along};};
-        FVec Root=Rung(U)+FVec{0,0,-.31f+1.72f*FMath::Clamp((F.Rung-.88f)/.12f,0.f,1.f)};
-        const bool First=I==Sim->Player && bFirstPerson && !bDemo;
-        if(!First) Put(PropClimber,X,Root.Y,Root.Z+.31f,0,-.29f);
-        auto Segment=[&](FVec A,FVec B){
-            FVector D=At(B)-At(A);
-            Props[PropLimb].Add(At(A),V,FQuat::FindBetweenNormals(FVector::UpVector,D.GetSafeNormal()),FVector(1,1,D.Size()*.01));
-        };
-        for(int Side:{-1,1}) for(int Arm=0;Arm<2;++Arm)
-        {
-            float Shift=((Side==1)^bool(Arm))?.36f:0;
-            float N=(U+Shift)/.72f;
-            float W=FMath::SmoothStep(.40f,.98f,FMath::Frac(N));
-            float Index=(FMath::FloorToFloat(N)+W)*.72f-Shift+(Arm?1.8f:.36f);
-            auto Tip=Rung(Index)+FVec{Side*(Arm?.35f:.19f),.09f,-.18f*FMath::Sin(W*UE_PI)};
-            FVec Base=Root+FVec{Side*(Arm?.19f:.14f),Arm?1.36f:.84f,Arm?.68f:.54f};
-            FVec Bend=(Base+Tip)*.5f+FVec{Side*(Arm?.14f:.04f),Arm?-.13f:.14f,Arm?-.15f:.16f};
-            Segment(Base,Bend); Segment(Bend,Tip);
-        }
-    };
-    for(int I:S.Active) Climber(I);
-    Climber(Sim->Player);
     if(S.Mounted && Fighter && !Cavalry->Horsemen()) Horse(Fighter->Pos,Fighter->Yaw,Fighter->Amp);
     for(auto& P:Props) if(P.Mesh && !(SameScreens && &P==&Props[PropScreen])) P.Flush();
     for(int I=0;I<2;++I)

@@ -4,7 +4,8 @@
 #include <vector>
 
 namespace Strand {
-enum class EDeck : uint8_t { Ground, Walk, Stair, Ladder };
+enum class EDeck : uint8_t { Ground, Walk, Stair, Ladder, Post };      // Post: the roof of a wall tower, which nobody leaves
+enum class ECorps : uint8_t { Told, Wing, Centre, Camp, OnWall, UnderWall, Town };
 enum class EDuty : uint8_t { Wolves, Arrows, Ram, Horse };
 enum class ETask : uint8_t { None, Signal, Carry, Raise, Climb, Tip, Beam, Shoot, Stone, Oil, Quench, Postern, Drive, Mount, Banner, Family, Cover, Warn, Barricade, Clear, Rally, Halt, Escort, Brace, Guard };
 enum class EFlight : uint8_t { Assault, Rogue, Grounded, Relief };
@@ -13,6 +14,15 @@ struct FAccess { EDeck Deck=EDeck::Ground; int File=-1; float Rung=0; bool Desce
 struct FLadder {
     float X=0,Z=484, Raise=0, Recover=0, Lean=0;
     int Crew=0, Climbers=0, Over=0, Drops=0;
+    float Pace=0;      // how fast it is being carried
+    std::array<int,10> Bearers{{-1,-1,-1,-1,-1,-1,-1,-1,-1,-1}};      // in pairs, from the foot to the head
+    static constexpr float Pivot=1.1605f, Rail=.51f, Beside=.88f;
+    float Height() const { return (1-Raise)*(Recover>0 ? .15f : .90f); }      // of its foot above the ground
+    int Pairs() const { return Recover>0 ? 0 : Raise<=0 ? 5 : Raise<.35f ? 4 : Raise<.5f ? 3 : Raise<1 ? 2 : 1; }
+    // It is walked up: its head must stay clear of the wall, so the foot comes in as it rises.
+    static constexpr float Tall=10.2f, Face=632.2f, Stand=628.f;
+    float Limit() const { return std::min(Stand,Face-Tall*std::cos(Raise*Pivot)); }
+    float Place(int Pair) const;      // how far ahead of its foot a pair walks
 };
 struct FFireLane { float Heat=0; bool Safe=false; };
 struct FEvac {
@@ -60,6 +70,14 @@ struct FSiege {
     std::array<bool,72> Rescued{};
     std::vector<int> Crossed;
     explicit FSiege(FBattle& Battle,int Index,FDragon* A=nullptr,FDragon* R=nullptr);
+    // Everybody who has no job in the story fights under his own captain. The story only says where each company should stand.
+    struct FCorps { ECorps Kind=ECorps::Told; float X=0,Z=0; int Row=0; };
+    std::vector<FCorps> Corps;
+    std::array<int,4> Afield{};      // men still fighting before the walls: west and east of the Blacks, then of the Greens
+    void Array();
+    void Order(int Id);
+    void Hearten(int To);
+    bool Posted(int I) const { return Feet[I].Deck==EDeck::Post || (Feet[I].Deck==EDeck::Walk && Cohort[I]<0 && B.Side[I]); }      // a bowman with a place of his own on the wall
     void Step(float Dt);
     void Spawn(FFighter& F);
     void Input(FFighter& F,FHeroInput& In,FSiegeKey Keys,float Dt);
@@ -68,6 +86,14 @@ struct FSiege {
     void Move(int I,float& X,float& Y,float& Z,float& VX,float& VZ,float Dt);
     bool Climb(int I,int File,bool Descend=false);
     void Drop(int File);
+    int BearerOf(int I,int& File) const;      // his place on a ladder, or -1
+    void Bear(int File);
+    FVec Foot(const FLadder& L) const;      // where it stands, or is carried
+    float Tilt(const FLadder& L) const;      // its angle; carried, it follows the ground
+    bool Holding(int I,int& File) const;      // has reached his place beside it
+    bool PoseClimber(int I,float* M,float Tall) const;      // both write a soldier's matrices; false if he isn't one
+    bool PoseBearer(int I,float* M,float Tall) const;
+    FVec Stands(int I) const;      // where he is drawn, also on a rung
     bool Climbing(int I) const { return Feet[I].Deck==EDeck::Ladder; }
     bool Block(FVec A,FVec End,float& Entry) const;
     bool CanHit(int I,int K) const;

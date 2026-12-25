@@ -3,8 +3,10 @@
 #include "StrandSettings.h"
 #include "StrandBattle.h"
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "GameFramework/GameUserSettings.h"
+#include "Widgets/SViewport.h"
 
 AStrandGameMode::AStrandGameMode() { PlayerControllerClass = AStrandController::StaticClass(); HUDClass = AStrandHUD::StaticClass(); DefaultPawnClass = nullptr; }
 void AStrandGameMode::StartPlay()
@@ -16,4 +18,14 @@ void AStrandGameMode::StartPlay()
 	if (Battle && !Battle->IsDemo()) FStrandSettings::Get().Load(GetWorld());
 }
 AStrandController::AStrandController() { bAutoManageActiveCameraTarget = false; bShowMouseCursor = true; }
-void AStrandController::BeginPlay() { Super::BeginPlay(); SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false)); }
+void AStrandController::BeginPlay() { Super::BeginPlay(); UseMouse(true); }
+void AStrandController::UseMouse(bool bMenu)
+{
+	SetShowMouseCursor(bMenu);
+	if (!bMenu) { SetInputMode(FInputModeGameOnly()); return; }
+	// Without a widget this mode leaves the focus wherever it is. Then no key or button arrives until a click.
+	FInputModeGameAndUI Mode;
+	Mode.SetHideCursorDuringCapture(false);
+	if (auto* Client=GetWorld()->GetGameViewport()) if (const TSharedPtr<SViewport> Widget=Client->GetGameViewportWidget()) Mode.SetWidgetToFocus(Widget);
+	SetInputMode(Mode);
+}

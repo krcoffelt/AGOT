@@ -162,7 +162,7 @@ const FPortal Portal[Portals]{
 	{"the castle gate", 88.18f, 730.24f, 0.f, 3.f, 5880.f},
 };
 const std::vector<FPiece>& Pieces() { return All().Pieces; }
-float WallZ(float X) { return GateZ + std::max(0.f, std::abs(X) - 16.f) * (.68f / 12.f); }
+float WallZ(float X) { return Campaign ? GateZ : GateZ + std::max(0.f, std::abs(X) - 16.f) * (.68f / 12.f); }
 
 float Shape(float X, float Z, float H)
 {
@@ -178,7 +178,8 @@ float Shape(float X, float Z, float H)
         Floor+=(KeepY-Floor)*Ease((42-Spur)/41)*Ease((786-Z)/5);
         H+=(Floor-H)*Plain;
         // The fire ditch: a wedge 1.7 m deep whose bottom and lips lie on lines of the height grid, with the spoil thrown up on the town's side.
-        const float Ends=std::clamp((66.f-std::abs(X))*.25f,0.f,1.f);
+        // The two field ways that the ladders come by still cross it on banked earth: down in the ditch the bearers would lose hold of the rails.
+        const float Ends=std::clamp((66.f-std::abs(X))*.25f,0.f,1.f)*std::clamp((std::abs(std::abs(X)-38.f)-2.f)*.25f,0.f,1.f);
         return H+Ends*(.55f*std::max(0.f,1.f-std::abs(Z-580.f)*.25f)-1.7f*std::max(0.f,1.f-std::abs(Z-572.f)*.25f));
     }
 	if (Z < FordZ0 - 60.f) return H;
@@ -325,7 +326,7 @@ FWays::EAnswer FWays::Find(float X, float Z, float ToX, float ToZ, unsigned Open
 	auto In = [](float A, float B) { return B > NearZ && B < FarZ && std::abs(A) < ReachX; };
 	if (!In(X, Z) || (ToZ < NearZ && Z < 596.f)) return EAnswer::Direct;
 	if (std::hypot(ToX - X, ToZ - Z) < 9.f) { float Enter; if (!Blocks(X, HeightAt(X, Z) + 1.f, Z, ToX - X, 0.f, ToZ - Z, Open, Enter)) return EAnswer::Direct; }
-	if (ToZ < NearZ + 6.f) { ToX = std::clamp(ToX, -FordHalf, FordHalf); ToZ = NearZ + 6.f; }
+	if (ToZ < NearZ + 6.f) { const float Half = Campaign ? ReachX - 20.f : FordHalf; ToX = std::clamp(ToX, -Half, Half); ToZ = NearZ + 6.f; }
 	const FMap* M = Get(ToX, ToZ, Open); if (!M) return EAnswer::Direct;
 	const int I = std::clamp(int((X + ReachX) / Cell), 0, NX - 1), J = std::clamp(int((Z - NearZ) / Cell), 0, NZ - 1);
 	float Best = M->Far[J * NX + I]; int BI = I, BJ = J; const bool bLost = Best > 1e8f;      // pressed into a wall: any open neighbour will do

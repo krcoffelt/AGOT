@@ -38,13 +38,13 @@ def planks(s, x0, x1, low, high, z, wide=.22, thick=.05, loops=(), tone=(.5, .95
 
 
 def ladder():
-    """Two poles and 28 lashed rungs, .36 m apart, lying along +z. The game raises it about its foot."""
+    """Two poles and 28 lashed rungs, .36 m apart, lying along +z. The game raises it about its foot, and Core/StrandClimb.h puts hands and boots on these very rungs."""
     s = Piece(401); r = s.r
     for q in (-1, 1):
         s.bar([(q * .53, .05, -.25), (q * .515, .07 + r.normal(0, .02), 3.4), (q * .51, .05, 7), (q * .5, .06, 10.15)], .125, .125, square=2.2, sides=14, rough=.012, tone=r.uniform(.7, .9), taper=(1.1, .85))
         s.bar([(q * .53, .05, -.42), (q * .53, .05, -.1)], .14, .14, IRON, square=2, sides=10, taper=(.1, 1), tone=.45); s.bar([(q * .5, .06, 10.05), (q * .5, .16, 10.4), (q * .5, -.12, 10.62)], .05, .06, IRON, sides=6, seg=.06, tone=.45)
     for i in range(28):
-        z = .36 * i + .02; s.bar([(-.64, .06, z + r.normal(0, .008)), (.64, .06 + r.normal(0, .008), z + r.normal(0, .008))], .062, .066, up=(0, 0, 1), square=2.4, sides=9, rough=.005, tone=r.uniform(.8, 1.2), jag=(.02, .02)); [rope(s, (q * .515, .06, z), 2, .078, 3, .02) for q in (-1, 1)]
+        z = .36 * i; s.bar([(-.6, .07, z + r.normal(0, .008)), (.6, .07 + r.normal(0, .008), z + r.normal(0, .008))], .062, .066, up=(0, 0, 1), square=2.4, sides=9, rough=.005, tone=r.uniform(.8, 1.2), jag=(.02, .02)); [rope(s, (q * .515, .07, z), 2, .078, 3, .02) for q in (-1, 1)]
     return s
 
 
@@ -139,18 +139,27 @@ def mantlet():
     return s
 
 
-def ditch(seed):
+def ditch(seed, way=99.):
     """14 m of the fire ditch along x. The ground itself is cut 1.7 m deep and 8 m wide about z = 1 (Shape in Core/StrandTown.cpp); this fills it with
-    faggots, pitch and pointed stakes, and strews the spoil bank behind it with stones. Heights are from the middle of the cut's lip."""
-    s = Piece(seed); r = s.r; floor = lambda z: -1.7 * max(0., 1 - abs(z - 1.) / 4)
+    faggots, pitch and pointed stakes, and strews the spoil bank behind it with stones. Heights are from the middle of the cut's lip.
+    way: where a banked field way crosses it, laid with hurdles."""
+    s = Piece(seed); r = s.r; floor = lambda z: -1.7 * max(0., 1 - abs(z - 1.) / 4); clear = lambda x: abs(x - way) > 4.2
     for _ in range(26):      # bundles of brushwood, black with pitch
         x, z = r.uniform(-6.6, 6.6), 1 + r.normal(0, .75); y = floor(z) + r.uniform(.1, .45); a = r.normal(0, .7); d = A(np.cos(a), r.normal(0, .08), np.sin(a) * .6); L = r.uniform(.6, 1.0); u = A(-d[2], 0, d[0]); t = r.uniform(.3, .75)
+        if not clear(x): continue
         for _ in range(13): q = u * r.normal(0, .11) + A(0, 1, 0) * r.normal(0, .1); s.bar([A(x, y, z) + q - d * L * r.uniform(.8, 1.1), A(x, y, z) + q * 1.1 + d * L * r.uniform(.8, 1.15)], .035, .035, square=2, sides=5, seg=.4, tone=t * r.uniform(.7, 1.3), rough=.006, jag=(.05, .05))
         [s.bar([A(x, y, z) + d * k + u * np.cos(g) * .22 + A(0, 1, 0) * np.sin(g) * .2 for g in np.linspace(0, 6.2832, 11)], .035, .03, CLOTH, sides=5, seg=.1, tone=A(.4, .32, .2)) for k in (-L * .4, L * .4)]
     x = -6.8
-    while x < 6.9: z = 3.1 + r.normal(0, .25); b = A(x, floor(z) - .4, z); s.bar([b, b + A(r.normal(0, .12), 1.75, -1.25)], .12, .12, square=2, sides=9, rough=.012, tone=r.uniform(.6, 1.)); s.bar([b + A(0, 1.74, -1.245), b + A(0, 2.05, -1.48)], .12, .12, square=2, sides=9, taper=(1, .05), tone=1.5); x += r.uniform(.5, 1.)
+    while x < 6.9:
+        if not clear(x): x += .4; continue
+        z = 3.1 + r.normal(0, .25); b = A(x, floor(z) - .4, z); s.bar([b, b + A(r.normal(0, .12), 1.75, -1.25)], .12, .12, square=2, sides=9, rough=.012, tone=r.uniform(.6, 1.)); s.bar([b + A(0, 1.74, -1.245), b + A(0, 2.05, -1.48)], .12, .12, square=2, sides=9, taper=(1, .05), tone=1.5); x += r.uniform(.5, 1.)
     bank = lambda z: floor(z) + .55 * max(0., 1 - abs(z - 9) / 4)
-    for _ in range(420): x, z = r.uniform(-7, 7), r.choice([-3.4, 5.6, 8.6]) + r.normal(0, .8); k = .035 + .1 * r.random() ** 2.5; s.block((x, bank(z) + k * .1, z), r.uniform(.5, 1.3, 3) * k * A(1.2, .8, 1.2), turn(r.normal(size=3), 2), .09, 5, tone=r.uniform(.35, .7) * A(.8, .68, .5))      # clods and stones from the digging
+    for _ in range(420):
+        x, z = r.uniform(-7, 7), r.choice([-3.4, 5.6, 8.6]) + r.normal(0, .8)
+        if not clear(x): continue
+        k = .035 + .1 * r.random() ** 2.5; s.block((x, bank(z) + k * .1, z), r.uniform(.5, 1.3, 3) * k * A(1.2, .8, 1.2), turn(r.normal(size=3), 2), .09, 5, tone=r.uniform(.35, .7) * A(.8, .68, .5))      # clods and stones from the digging
+    if way < 9:
+        for z in np.arange(-3.2, 5.4, .23): s.bar([(way - 1.7 + r.normal(0, .12), .03, z), (way, .05 + r.normal(0, .01), z + r.normal(0, .03)), (way + 1.7 + r.normal(0, .12), .03, z)], .13, .09, square=2, sides=7, tone=r.uniform(.4, .8), jag=(.05, .05))      # poles laid side by side against the mud
     return s
 
 

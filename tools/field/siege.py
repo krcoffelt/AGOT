@@ -1,4 +1,4 @@
-"""First Tumbleton: the horse, the townsfolk and the climbers of the siege. Run with the field tools' Python and NumPy.
+"""First Tumbleton: the horse and the townsfolk of the siege. Run with the field tools' Python and NumPy.
 
 The siege works, the houses round the market and the flags are Nanite pieces from tools/battlefield/siege_works.py.
 """
@@ -49,17 +49,3 @@ skin(OCHRE,[(0,0,.11,.34,.24),(0,0,.9,.21,.17),(0,0,1.34,.29,.22),(0,0,1.48,.12,
 skin(RUSSET,[(0,0,1.37,.19,.19),(0,0,1.64,.164,.19),(0,0,1.73,.075,.08)],9)
 for s in (-1,1): b(s*.11,0,0,.14,.26,.16,DARK)
 save("civil")
-# A mail coat, helm and slung heater shield. Limbs are instanced separately.
-skin(DARK,[(0,0,.68,.28,.19),(0,0,.95,.205,.155),(0,0,1.31,.274,.18),(0,0,1.46,.2,.14)])
-skin(OAK,[(0,0,.92,.233,.18),(0,0,1,.232,.173)])
-skin(SLATE,[(0,0,1.41,.179,.15),(0,0,1.57,.154,.148),(0,0,1.73,.129,.129),(0,0,1.83,.023,.023)])
-skin(DARK,[(0,0,1.55,.17,.167),(0,0,1.61,.16,.16)])
-skin(GOLD,[(0,0,1.62,.162,.162),(0,0,1.64,.157,.157)])
-skin(RED,[(0,.24,.73,.026,.022),(0,.24,1.12,.28,.065),(0,.24,1.47,.32,.085)])
-b(0,.323,.93,.041,.021,.55,GOLD)
-b(0,.327,1.27,.59,.026,.043,GOLD)
-save("climber")
-skin(DARK,[(0,0,0,.083,.083),(0,0,.9,.091,.091),(0,0,1,.077,.077)],8)
-skin(SLATE,[(0,0,.06,.09,.09),(0,0,.24,.106,.106),(0,0,.62,.086,.086)],8)
-skin(OAK,[(0,0,.88,.094,.094),(0,0,.96,.093,.093)],8)
-save("limb")

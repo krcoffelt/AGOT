@@ -220,7 +220,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 // ---------------------------------------------------------------- on foot
 FFighter::FFighter(FBattle& InBattle, const FHero& InHero) : Hero(InHero), Battle(InBattle)
 {
-	Battle.PlayerKills = 0; Battle.Champion(int(&InHero - Heroes.data()), Hero.Side);
+	Battle.PlayerKills = 0; Battle.Champion(Hero.Side * 4 + int(Hero.Kind), Hero.Side);      // the siege has a cast of its own, so it goes by side and arm
 	Battle.OnPlayerHit = [this](float Damage, float DirX, float DirZ) {
 		if (DirX != 0.f || DirZ != 0.f) HitFrom = std::atan2(-DirX, -DirZ);
 		const float Facing=-(DirX*std::sin(LookYaw)+DirZ*std::cos(LookYaw));
@@ -389,9 +389,16 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 	if (bBow)
 	{
 		Wait -= Dt; if (In.bAttack && Wait <= 0.f) { Draw = std::min(1.f, Draw + Dt / Hero.Swing); return; } if (Draw <= 0.f) return;
-		const float P = Draw; Draw = 0; if (P < 0.25f) return; Wait = 0.25f; bLoosed = true; const FVec D = Heading(LookYaw, LookPitch), From = Pos + FVec{S * 0.7f, 1.55f, C * 0.7f}; const float Fast = 34.f + P * 56.f;
-		float R = 120.f; for (float Q = 6.f; Q < 220.f; Q += 3.f) if (From.Y + D.Y * Q < HeightAt(From.X + D.X * Q, From.Z + D.Z * Q) + 0.6f) { R = Q; break; }      // lift the shot so that it falls where the eye is
-		Battle.Shoot(From.X, From.Y, From.Z, D.X * Fast, D.Y * Fast + Gravity * R / Fast * 0.5f, D.Z * Fast, Hero.Side, Hero.Damage * (0.4f + 0.6f * P), true); const float Far = ToDragon.Length(); if (Far < 190.f && ToDragon.Dot(D) > Far * std::cos(std::min(0.2f, 5.f / std::max(1.f, Far)))) EnemyDragon.Harm(9.f * P); return;
+		const float P = Draw; Draw = 0; if (P < 0.25f) return; Wait = 0.25f; bLoosed = true; const float Fast = 34.f + P * 56.f;
+		// The middle of the screen picks the spot, wherever the camera stands. The shaft leaves the bow that is drawn there and is
+		// lifted just enough to come down on it.
+		const FVec D = In.bEye ? In.View : Heading(LookYaw, LookPitch), Eye = In.bEye ? In.Eye : Pos + FVec{0, 1.65f, 0}, Up = Heading(LookYaw, LookPitch + 1.5707963f), Left{C, 0, -S};
+		const float Past = std::max(0.f, (Pos - Eye).Dot(D)) + .5f;      // nothing between the camera and his back counts
+		const FVec Spot = Eye + D * (Past + Battle.Sight(Eye + D * Past, D, 240.f, Hero.Side));
+		const bool bOwnEyes = std::hypot(Eye.X - Pos.X, Eye.Z - Pos.Z) < .5f;
+		const FVec From = bOwnEyes ? Eye + D * .8f + Left * .034f - Up * .083f : Pos + FVec{0, 1.18f, 0} + D * .75f + Up * .43f;
+		const FVec V = FBattle::Lob(From, Spot, Fast);
+		Battle.Shoot(From.X, From.Y, From.Z, V.X, V.Y, V.Z, Hero.Side, Hero.Damage * (0.4f + 0.6f * P), true); const float Far = ToDragon.Length(); if (Far < 190.f && ToDragon.Dot(D) > Far * std::cos(std::min(0.2f, 5.f / std::max(1.f, Far)))) EnemyDragon.Harm(9.f * P); return;
 	}
 	if (Attack > 0.f)
 	{
