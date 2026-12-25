@@ -5,6 +5,12 @@
 
 namespace Strand::Town
 {
+// Select before constructing the field. Each variant owns a separate immutable layout.
+void SelectSiege(bool Enabled);
+bool IsSiege();
+constexpr float WalkY=19.f, StairX=27.f, StairEnd=658.f;
+float StairHeight(float Z);
+bool OnWalk(float X,float Z);
 enum EKind { Home0, Home1, Home2, Home3, Home4, Home5, Keep, Gate, Wall, Tower, RedStall, BlueStall, GateDoors, KeepDoors, Cart, Cross, Kinds };
 // What can be broken or shut. The two walls are the weak lengths beside the gate.
 enum EPortal { MainGate, WestWall, EastWall, CastleGate, Portals };

@@ -255,7 +255,7 @@ void AStrandHUD::DrawHUD()
 	Mouse=FVector2D(MX,MY);
 	if (bClicked) bUsingPad=false;
 	for (const FKey& Key : {EKeys::RightMouseButton,EKeys::Escape,EKeys::Enter,EKeys::Tab,EKeys::LeftShift,EKeys::SpaceBar,
-		EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::Q,EKeys::E,EKeys::R,EKeys::F,EKeys::G,EKeys::C,EKeys::V,EKeys::P,
+		EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::Q,EKeys::E,EKeys::R,EKeys::F,EKeys::G,EKeys::C,EKeys::V,EKeys::P,EKeys::B,
 		EKeys::Up,EKeys::Down,EKeys::Left,EKeys::Right})
 		if (Press(Key)) bUsingPad=false;
 	for (const FKey& Key : {EKeys::Gamepad_Special_Right,EKeys::Gamepad_FaceButton_Bottom,EKeys::Gamepad_FaceButton_Right,
@@ -298,6 +298,7 @@ void AStrandHUD::DrawHUD()
 		else if (Accept) { bChoosing=false; B.Begin(Pick); }
 		else if (Press(EKeys::Gamepad_FaceButton_Top) || Press(EKeys::G)) Settings.Open();
 		else if (Press(EKeys::Gamepad_FaceButton_Left) || Press(EKeys::C)) StoryPage=0;
+		else if (!bChoosing && (Press(EKeys::Gamepad_RightTrigger) || Press(EKeys::B))) { B.ChangeBattle(); return; }
 		else if (!bChoosing && (Press(EKeys::Gamepad_Special_Left) || Press(EKeys::T))) B.Sound.SetDialogueEnabled(!B.Sound.DialogueEnabled());
 		else
 		{
@@ -433,6 +434,11 @@ void AStrandHUD::Menu(AStrandBattle& B)
 	Text(bChoosing ? TEXT("R E S T A R T    T H E    B A T T L E    O F") : TEXT("T H E    F I R S T    B A T T L E    O F"),X,Y+63*U,Gold,21);
 	Text(TEXT("TUMBLETON"),X-5*U,Y+86*U,Bone,100);
 	Text(TEXT("THE REACH     /     130 AC"),X+Col,Y+63*U,Dim,20,1);
+	if (!bChoosing)
+	{
+		const TCHAR* Swap=Town::IsSiege() ? TEXT("The siege of the town      /      Change to the open battle") : TEXT("The open battle      /      Change to the siege of the town");
+		if (Prompt(bUsingPad ? TEXT("R2") : TEXT("B"),Swap,X,Y+4*U,Col)) { B.ChangeBattle(); return; }
+	}
 	Rule(X,Y+201*U,Col);
 	Text(TEXT("A L L E G I A N C E"),X,Y+222*U,Gold,22);
 	Text(bUsingPad ? TEXT("L1  /  R1     Switch sides") : TEXT("TAB     Switch sides"),X+Col,Y+223*U,Dim,20,1);
@@ -469,13 +475,13 @@ void AStrandHUD::Menu(AStrandBattle& B)
 		Text(FString::FormatAsNumber(Armies[I].Men),BX+Half-19*U,BY+22*U,Dim,21,1);
 		Text(I ? TEXT("Aegon II   /   House Hightower") : TEXT("Rhaenyra   /   House Footly"),BX+86*U,BY+59*U,Chosen ? Bone : Dim,21);
 	}
-	Wrapped(Stories[Side],X,Y+395*U,Col,Bone,24);
+	Wrapped(Town::IsSiege() ? (Side?TEXT("Hold the walls for Hightower. Keep a road open for the families in the market."):TEXT("Take Tumbleton for the Blacks. Scale the wall with the Wolves and bring the mounted centre through.")) : Stories[Side],X,Y+395*U,Col,Bone,24);
 	Text(TEXT("C H O O S E    F I G H T E R"),X,Y+494*U,Gold,22);
 	Text(bUsingPad ? TEXT("D-pad     Select") : TEXT("Arrows   or   1 – 8     Select"),X+Col,Y+495*U,Dim,20,1);
 	for (int I=0;I<4;++I)
 	{
 		const int Index=Side*4+I;
-		const auto& Q=Heroes[Index];
+		const auto& Q=Town::IsSiege()?SiegeHero(Index):Heroes[Index];
 		const float BX=X+424*(I%2)*U,BY=Y+(541+150*(I/2))*U;
 		const bool Chosen=Index==Pick,Hover=Over(BX,BY,Half,132*U);
 		Gradient(BX,BY,Half,132*U,Chosen ? Fade(Gold*.24f,.97f) : Wash,Chosen ? Fade(Gold*.09f,.97f) : Fade(Wash,.4f));
@@ -487,14 +493,14 @@ void AStrandHUD::Menu(AStrandBattle& B)
 		if (Chosen) Diamond(BX+Half,BY+66*U,6,Gold,3);
 	}
 	Insignia(Pick%4,X+25*U,Y+882*U,Gold);
-	Wrapped(ANSI_TO_TCHAR(Heroes[Pick].Text),X+67*U,Y+869*U,Col-67*U,Gold,24);
+	Wrapped(ANSI_TO_TCHAR((Town::IsSiege()?SiegeHero(Pick):Heroes[Pick]).Text),X+67*U,Y+869*U,Col-67*U,Gold,24);
 
 	const float BioWidth=FMath::Min(686*U,ArtW-66*U);
 	const float Center=ArtX+ArtW*.5f, Lift=14*(1-Ease)*U;
-	Text(FString(ANSI_TO_TCHAR(Heroes[Pick].Role)).ToUpper(),Center,Y+635*U+Lift,Gold,22,.5f);
-	Text(ANSI_TO_TCHAR(Heroes[Pick].Name),Center,Y+666*U+Lift,Bone,64,.5f);
+	Text(FString(ANSI_TO_TCHAR((Town::IsSiege()?SiegeHero(Pick):Heroes[Pick]).Role)).ToUpper(),Center,Y+635*U+Lift,Gold,22,.5f);
+	Text(ANSI_TO_TCHAR((Town::IsSiege()?SiegeHero(Pick):Heroes[Pick]).Name),Center,Y+666*U+Lift,Bone,64,.5f);
 	Rule(Center-240*U,Y+755*U,480*U);
-	Wrapped(UTF8_TO_TCHAR(Backstories[Pick]),Center-BioWidth*.5f,Y+788*U,BioWidth,Bone,24);
+	Wrapped(Town::IsSiege()?ANSI_TO_TCHAR(SiegeHero(Pick).Text):UTF8_TO_TCHAR(Backstories[Pick]),Center-BioWidth*.5f,Y+788*U,BioWidth,Bone,24);
 
 	const float R=W-X;
 	Gradient(0,Footer,W,U,Fade(Gold,.15f),Gold);
@@ -712,7 +718,36 @@ void AStrandHUD::Display(AStrandBattle& B)
 		}
 	}
 
-	if (FStrandSettings::Get().ShowMap()) TacticalMap(B);
+	if (S.Story)
+    {
+        const auto& A=*S.Story;
+        const FVec To=A.Goal-Me;
+        const float Angle=FMath::UnwindRadians(FMath::Atan2(To.X,To.Z)-Facing);
+        const TCHAR* Direction=FMath::Abs(Angle)>2.47f?TEXT("Behind"):FMath::Abs(Angle)<.32f?TEXT("Ahead"):Angle>0?TEXT("Left"):TEXT("Right");
+        Gradient(0,20*U,748*U,178*U,Fade(Ink,.91f),Fade(Ink,0));
+        Text(ANSI_TO_TCHAR(A.Title()),33*U,26*U,Gold,33);
+        Text(FString::Printf(TEXT("%s    /    %s   %.0f m"),ANSI_TO_TCHAR(A.DutyName()),Direction,To.Length()),33*U,69*U,Bone,21);
+        Wrapped(ANSI_TO_TCHAR(A.Objective()),33*U,102*U,516*U,Bone,22);
+        FString Count=A.Stage>=7?FString::Printf(TEXT("%d out    %d lost    %d districts standing"),A.Saved,A.Lost,A.SavedBlocks()):
+            A.Side?FString::Printf(TEXT("%d bolts    %d stones    %d oil"),A.Bolts,A.Stones,A.Oil):
+            FString::Printf(TEXT("%d over    Ram %d%%    Beam %d%%"),A.Ladders[0].Over+A.Ladders[1].Over,int(A.RamWork*100),int(A.Lift*100));
+        Text(Count,33*U,164*U,Gold,19);
+        if(A.PromptTime>0)
+        {
+            DrawRect(Fade(Ink,.76f),Mid-506*U,H-211*U,1012*U,47*U);
+            Text(ANSI_TO_TCHAR(A.Call),Mid,H-203*U,Bone,24,.5f);
+        }
+        if(!Rider)
+        {
+            FString Key=A.Engine?TEXT("LMB / R2"):TEXT("R / Cross");
+            if(A.Task!=ETask::None || A.Engine || A.Climbing(S.Player))
+                Text(Key+TEXT("    ")+ANSI_TO_TCHAR(A.Action()),Mid,H-134*U,Gold,25,.5f);
+            Text(A.Stage==1||A.Engine?TEXT("Tab / Triangle   Cycle      X / Square   Cancel"):TEXT("Ctrl / R1   Alternate      X / Square   Cancel"),Mid,H-93*U,Bone,19,.5f);
+            if(A.Engine) Text(FString::Printf(TEXT("%s    /    %d bolts"),A.EngineTarget==0?TEXT("West ladder"):A.EngineTarget==1?TEXT("East ladder"):A.EngineTarget==2?TEXT("Ram"):TEXT("Assault dragon"),A.Bolts),Mid,H-63*U,Gold,20,.5f);
+            if(A.Stage==9) Bar(Mid-110*U,H-62*U,220*U,5*U,A.Rear/12.f,Gold);
+        }
+    }
+    else if (FStrandSettings::Get().ShowMap()) TacticalMap(B);
 
 	const float Gap=Bow ? 6+23*(1-F->Draw) : Rider ? 14 : 6;
 	if (Bow || Rider || B.MarkLeft>0 || (F && F->Guard>.2f))
@@ -996,9 +1031,12 @@ void AStrandHUD::Chronicle()
 	for (int I=0;I<2;++I)
 	{
 		const auto& Chapter=Strand::Scenes[StoryPage*2+I];
+        const TCHAR* Head[]={TEXT("A town intact"),TEXT("The missing guard"),TEXT("The Winter Wolves"),TEXT("The concealed ditch"),TEXT("A side road"),TEXT("The mounted centre"),TEXT("False relief"),TEXT("The road out")};
+        const TCHAR* Note[]={TEXT("Hightower holds the market and the keep. The Blacks have orders to spare the streets. Their dragon circles while the Wolves prepare to scale the curtain."),TEXT("The defending rider is searching the town on foot. The wall watch has sent men to help. From the west stair you can see the gap in the ranks."),TEXT("Two files carry long ladders. The last man on a ladder can look down on the same ground he crossed with his shield raised."),TEXT("Flame moves along the ditch behind the first wave. A single wet break can carry a file of replacements to the foot of the wall."),TEXT("The southeast works draw out the garrison. Farther north the ram has a quieter target, the little postern on the long street."),TEXT("Even with the beam raised, horse must wait for the main doors to burn. Listen for the horn when the arch is clear."),TEXT("Look back towards the camp. The standards still stand where the reserves waited at muster. A rider approaches from the west."),TEXT("Remember the turns beside the inn. The stone shelter opens south. Both armies may yet need that road.")};
+        const int Leaf=StoryPage*2+I;
 		const float Left=X+I*662*U;
-		Text(UTF8_TO_TCHAR(Chapter.Title),Left,Y+310*U,Gold,37);
-		Wrapped(UTF8_TO_TCHAR(Chapter.Text),Left,Y+389*U,574*U,Bone,27);
+		Text(Town::IsSiege()?Head[Leaf]:UTF8_TO_TCHAR(Chapter.Title),Left,Y+310*U,Gold,37);
+		Wrapped(Town::IsSiege()?Note[Leaf]:UTF8_TO_TCHAR(Chapter.Text),Left,Y+389*U,574*U,Bone,27);
 	}
 	for (int I=0;I<4;++I)
 	{
@@ -1084,7 +1122,7 @@ void AStrandHUD::PauseMenu(AStrandBattle& B)
 	Row(5,Air ? TEXT("Bite     Land or take off") : TEXT("Dodge"),Air ? TEXT("R1     Circle   /   E     F") : TEXT("Circle   /   Space"));
 	if (Air)
 	{
-		if (B.IsMelee()) Row(6,TEXT("Change fighter"),TEXT("D-pad right   /   1–8"));
+		if(B.Sim->Story) Row(6,TEXT("Use / cancel"),TEXT("R / X     Cross / Square")); else if (B.IsMelee()) Row(6,TEXT("Change fighter"),TEXT("D-pad right   /   1–8"));
 		else Row(6,TEXT("Pause or resume"),TEXT("Options   /   Esc"));
 	}
 	else
@@ -1105,8 +1143,8 @@ void AStrandHUD::Results(AStrandBattle& B,int Winner)
 	DrawRect(Fade(Ink,.86f),0,0,W,H);
 	const float Y=(H-1080*U)*.5f;
 	const bool Won=Winner==Q.Side;
-	Text(Won ? TEXT("V I C T O R Y") : TEXT("D E F E A T"),Mid,Y+46*U,Won ? Gold : Crimson,26,.5f);
-	Text(Won ? TEXT("Tumbleton is yours") : TEXT("Tumbleton is lost"),Mid,Y+90*U,Bone,74,.5f);
+	Text(S.Story ? TEXT("I X    /    T H E   R E T R E A T") : Won ? TEXT("V I C T O R Y") : TEXT("D E F E A T"),Mid,Y+46*U,Won ? Gold : Crimson,26,.5f);
+	Text(S.Story ? TEXT("Out of the fire") : Won ? TEXT("Tumbleton is yours") : TEXT("Tumbleton is lost"),Mid,Y+90*U,Bone,74,.5f);
 	Rule(Mid-458*U,Y+181*U,916*U);
 	const TCHAR* Labels[]={TEXT("Blacks lost"),TEXT("Greens lost"),TEXT("Enemies felled"),TEXT("Times fallen")};
 	const int Values[]={S.Initial[0]-S.Alive[0],S.Initial[1]-S.Alive[1],S.PlayerKills,B.Falls()};
@@ -1121,11 +1159,23 @@ void AStrandHUD::Results(AStrandBattle& B,int Winner)
 	const float Width=1120*U, X=Mid-Width*.5f;
 	if (!FStrandSettings::Get().ShowSubtitles() || !B.Caption.Speech)
 		Text(ANSI_TO_TCHAR(Q.Name),Mid,Y+313*U,Bone,36,.5f);
-	Text(UTF8_TO_TCHAR(Strand::Scenes[8+Winner].Title),X,Y+402*U,Gold,31);
+	if(S.Story)
+    {
+        const auto& A=*S.Story;
+        Text(FString::Printf(TEXT("%d evacuated     /     %d lost     /     %d unaccounted for"),A.Saved,A.Lost,int(A.People.size())-A.Saved-A.Lost),X,Y+406*U,Gold,36);
+        Text(FString::Printf(TEXT("%d companies recovered      %d routes open      %d of 6 districts saved"),A.Recovered,A.Exits,A.SavedBlocks()),X,Y+484*U,Bone,29);
+        Rule(X,Y+570*U,Width);
+        Text(A.Gap?TEXT("The wicket opened before the breach."):TEXT("The wicket stayed barred."),X,Y+619*U,Gold,27);
+        Text(A.RamWork>=1?TEXT("The ram opened the northeast road."):TEXT("The ram failed at the postern."),X,Y+668*U,Bone,25);
+        Text(A.Dispersed?TEXT("The warning scattered the reserve."):TEXT("The reserve took the full weight of the first pass."),X,Y+713*U,Bone,25);
+        Text(A.Family?TEXT("The rider found the family."):TEXT("The rider is still searching."),X,Y+758*U,Bone,25);
+    }
+    else {
+    Text(UTF8_TO_TCHAR(Strand::Scenes[8+Winner].Title),X,Y+402*U,Gold,31);
 	Wrapped(UTF8_TO_TCHAR(Strand::Scenes[8+Winner].Text),X,Y+459*U,Width,Bone,26);
 	Rule(X,Y+607*U,Width);
 	Text(UTF8_TO_TCHAR(Strand::Scenes[10].Title),X,Y+646*U,Gold,31);
-	Wrapped(UTF8_TO_TCHAR(Strand::Scenes[10].Text),X,Y+700*U,Width,Bone,25);
+	Wrapped(UTF8_TO_TCHAR(Strand::Scenes[10].Text),X,Y+700*U,Width,Bone,25); }
 	if (Button(bUsingPad ? TEXT("Fight again   /   Cross") : TEXT("Fight again   [Enter]"),Mid-330*U,Y+885*U,320*U,68*U,Gold,Ink,25))
 		B.Begin(B.HeroIndex);
 	else if (Button(bUsingPad ? TEXT("Fighters   /   Circle") : TEXT("Fighters   [Esc]"),Mid+10*U,Y+885*U,320*U,68*U,Wash,Bone,25))

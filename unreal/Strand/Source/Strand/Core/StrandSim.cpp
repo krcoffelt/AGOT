@@ -1,4 +1,5 @@
 #include "StrandSim.h"
+#include "StrandSiege.h"
 #include "StrandFigure.h"
 #include "StrandGround.h"
 #include <cmath>
@@ -54,7 +55,7 @@ float Fbm(float X, float Z, int Octaves)
 }
 const std::vector<float>& HeightGrid()
 {
-	static const std::vector<float> Grid = []
+	auto Build = []
 	{
 		std::vector<float> G(size_t(HX) * HZ);
 		for (int J = 0; J < HZ; ++J) for (int I = 0; I < HX; ++I)
@@ -72,8 +73,9 @@ const std::vector<float>& HeightGrid()
 			G[B] = .5f * (G[B - HX] + G[B + HX]);
 		}
 		return G;
-	}();
-	return Grid;
+	};
+    if(Town::IsSiege()) { static const auto SiegeGrid=Build(); return SiegeGrid; }
+    static const auto Grid=Build(); return Grid;
 }
 }
 
@@ -121,7 +123,7 @@ float EarthAt(float X, float Z)
 }
 float TideAt(float Time) { return TideLow + (TideHigh - TideLow) * Smooth(TideStart, TideFull, Time); }
 float ShoreZ(float Tide) { return (Mid - Tide + 0.45f) / Slope; }
-bool PierExists(int K) { const float Z = K * BridgeStep; return Z >= BridgeZ0 && Z <= BridgeZ1; }
+bool PierExists(int K) { const float Z = K * BridgeStep; return Z >= BridgeZ0 && Z <= (Town::IsSiege()?264.f:BridgeZ1); }
 bool PierPush(float& X, float& Z, float Radius)
 {
 	if (X > 7.f || X < -7.f) return Ground::Clear(X, Z, Radius);
@@ -337,7 +339,7 @@ FHits FBattle::Arc(float AtX, float AtZ, float Facing, float Range, float HalfAn
 	const bool Thrust=HalfAngle<.55f;
 	Near(AtX, AtZ, Range, [&](int K, float D)
 	{
-		if (Side[K]==BySide || K==Player) return;
+		if (Side[K]==BySide || K==Player || (Story && !Story->CanHit(Player,K))) return;
 		const float L=std::max(.01f,std::sqrt(D)), A=(X[K]-AtX)/L, B=(Z[K]-AtZ)/L;
 		const float FacingDot=A*S+B*C;
 		if (FacingDot<Edge && (L>.9f || FacingDot<.15f)) return;
@@ -393,7 +395,8 @@ FHits FBattle::Fling(float AtX, float AtZ, float Radius, float Speed, float Dama
 		// A wall or a pier between them takes the blow.
 		float Enter;
 		if (PierContact(AtX, AtZ, X[K] - AtX, Z[K] - AtZ, Enter)) return;
-		if (Town::Near(AtX, AtZ) && Town::Blocks(AtX, AtY + 1.f, AtZ, X[K] - AtX, Y[K] - AtY, Z[K] - AtZ, OpenNow, Enter)) return;
+		if(Story && (std::abs(AtY-Y[K])>2.5f || Story->Block({AtX,AtY+1,AtZ},{X[K],Y[K]+1,Z[K]},Enter))) return;
+        if (Town::Near(AtX, AtZ) && Town::Blocks(AtX, AtY + 1.f, AtZ, X[K] - AtX, Y[K] - AtY, Z[K] - AtZ, OpenNow, Enter)) return;
 		const float L = std::sqrt(D2), Share = 1.f - .7f * L / Radius;
 		float A = X[K] - AtX, B = Z[K] - AtZ;
 		// A man right under it goes any way. The rest are thrown outwards, or along with the sweep.
@@ -427,6 +430,7 @@ int FBattle::Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, 
 	Near(AtX, AtZ, Radius, [&](int K, float)
 	{
 		if (Side[K] == BySide) return;
+        if(Story) { float Entry; if(std::abs(Y[K]-HeightAt(AtX,AtZ))>3 || Story->Block({AtX,HeightAt(AtX,AtZ)+1,AtZ},{X[K],Y[K]+1,Z[K]},Entry)) return; }
 		if (K != Player && std::find(Shaken.begin(), Shaken.end(), Company[K]) == Shaken.end()) Shaken.push_back(Company[K]);
 		if (Hurt(K, K == Player ? Damage * 0.5f : Damage, bByPlayer))
 		{
@@ -438,7 +442,7 @@ int FBattle::Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, 
 		}
 		else if (K != Player && Act[K] != EAct::Down && Rand.Next() < 0.2f) { const float A = X[K] - AtX, C = Z[K] - AtZ, L = std::max(0.3f, std::hypot(A, C)); Mark(K, A / L, .2f, C / L, 1.f, 1.2f, -1, EMet::Armour); Throw(K, A / L, C / L, 3.f, 0.7f); }
 	});
-	if (BySide == Attacker) Batter(AtX, AtZ, Radius + 1.f, 210.f * Damage);
+	if (!Story && BySide == Attacker) Batter(AtX, AtZ, Radius + 1.f, 210.f * Damage);
 	for (int U : Shaken) Companies[U].Morale -= 0.006f / Companies[U].Grit;
 	return Kills;
 }
@@ -480,7 +484,8 @@ void FBattle::MoveArrows(float Dt)
 			float Best=2.f,Enter;
 			if (std::min(Y0,A.Y[I])<=BridgeDeck && PierContact(X0,Z0,DX,DZ,Enter)
 				&& Y0+DY*Enter<=BridgeDeck) Best=Enter;
-			if (Z0>588.f && Town::Blocks(X0,Y0,Z0,DX,DY,DZ,OpenNow,Enter)) Best=std::min(Best,std::max(0.f,Enter));
+			if(Story && Story->Block({X0,Y0,Z0},{A.X[I],A.Y[I],A.Z[I]},Enter)) Best=std::min(Best,Enter);
+            if (!Story && Z0>588.f && Town::Blocks(X0,Y0,Z0,DX,DY,DZ,OpenNow,Enter)) Best=std::min(Best,std::max(0.f,Enter));
 			if (Over>3.f && Best>1.f) continue;
 			if (Over<=0.f)
 			{
@@ -788,7 +793,8 @@ void FBattle::Siege(float Dt)
 }
 int FBattle::GiveOrder(EOrder Order, int ForSide, float AtX, float AtZ, float Radius, float Seconds)
 {
-	int N = 0; for (FCompany& U : Companies) if (U.Side == ForSide && U.State < EState::Rout && std::hypot(U.X - AtX, U.Z - AtZ) < Radius) { U.Order = Order; U.OrderUntil = Time + Seconds; if (Order == EOrder::Charge) U.Morale = std::min(1.f, U.Morale + 0.12f); ++N; }
+	if(Story) Story->TellOrder(Order,AtX,AtZ);
+    int N = 0; for (FCompany& U : Companies) if (U.Side == ForSide && U.State < EState::Rout && std::hypot(U.X - AtX, U.Z - AtZ) < Radius) { U.Order = Order; U.OrderUntil = Time + Seconds; if (Order == EOrder::Charge) U.Morale = std::min(1.f, U.Morale + 0.12f); ++N; }
 	return N;
 }
 void FBattle::PlacePlayer(float AtX, float AtZ, int OnSide) { X[Player] = AtX; Z[Player] = AtZ; Y[Player] = HeightAt(AtX, AtZ); Side[Player] = uint8_t(OnSide); Out[Player] = 0; Dead[Player] = 0; }
@@ -825,7 +831,7 @@ int FBattle::PickFoe(int I, float Radius) const
 	int Best = -1; float Least = 1e9f; const int S = Side[I], Room = Arm[I] == Spear ? 2 : 1;
 	Near(X[I], Z[I], Radius, [&](int K, float D)
 	{
-		if (Side[K] == S) return; float Score = std::sqrt(D) + 1.5f * std::max(0, int(Pressed[K]) - (Target[I] == K) - Room);
+		if (Side[K] == S || (Story && !Story->CanHit(I,K))) return; float Score = std::sqrt(D) + 1.5f * std::max(0, int(Pressed[K]) - (Target[I] == K) - Room);
 		if (K < Count) { const int His = Target[K]; if (His == I) Score -= 1.f; else if (His >= 0 && His < Count && Act[His] == EAct::Down) Score -= 1.3f; if (Act[K] == EAct::Down) Score -= 0.5f; }
 		if (Target[I] == K) Score -= 0.5f;
 		// Whoever the player looks in the eye takes it up with him.
@@ -882,6 +888,7 @@ void FBattle::Swing(int I, int Foe)
 }
 float FBattle::Obstruction(int I,int Foe,float L,float DX,float DZ) const
 {
+    if(Story && !Story->CanHit(I,Foe)) return 1.f;
 	float Enter;
 	if (PierContact(X[I],Z[I],X[Foe]-X[I],Z[Foe]-Z[I],Enter))
 		return Z[I]>Z[Foe] ? 1.f : -1.f;
@@ -1147,13 +1154,15 @@ void FBattle::Strike(int I)
 }
 void FBattle::Step(float Dt)
 {
-	Dt = std::clamp(Dt, 0.f, 0.05f); if (Dt <= 0.f) return; Time += Dt; ++Frame; Tide = TideAt(Time); BuildGrid(); Ways.Step();
+	Dt = std::clamp(Dt, 0.f, 0.05f); if (Dt <= 0.f) return; Time += Dt; ++Frame; Tide = Story ? TideLow:TideAt(Time); BuildGrid(); Ways.Step();
+    if(Story) Story->Step(Dt); else {
 	for (int U = Frame % 15; U < int(Companies.size()); U += 15) Command(U, Dt * 15.f);
 	if (Frame % 15 == 0)
 	{
 		Census();
 		if (Deeds.Hero >= 0) { Deeds.Kill(PlayerKills - KillsSeen); KillsSeen = PlayerKills; Deeds.Update(Dt * 15.f, HeroX, HeroZ, HeroWounds, bHeroUp); Drained[1 - Deeds.Side] += Deeds.Pressure() * Dt * 15.f; }
 		Siege(Dt * 15.f); Look(); ScorePoints(Dt * 15.f);
+	}
 	}
 	if (Frame % Slices == 0)
 	{
@@ -1164,7 +1173,7 @@ void FBattle::Step(float Dt)
 	// can cancel a selected attack before the player ever sees it.
 	for (int I=0; I<Count; ++I)
 		if (Act[I]==EAct::Swing && Move[I]!=3) LastSwing[I]=Move[I];
-	for (int I = Frame % Slices; I < Count; I += Slices) if (Dead[I] == 0.f && !Out[I]) Think(I, Dt * Slices);
+	if(!Story) for (int I = Frame % Slices; I < Count; I += Slices) if (Dead[I] == 0.f && !Out[I]) Think(I, Dt * Slices);
 	// a man on his feet can choose where he goes; one who has been knocked off balance slides on until friction stops him
 	const float Firm = 1.f - std::exp(-Dt * 7.f), Loosely = 1.f - std::exp(-Dt * 3.2f);
 	const float Response = 1.f - std::exp(-Dt * 12.f);
@@ -1192,10 +1201,11 @@ void FBattle::Step(float Dt)
 		else Yaw[I] += TurnRate[I];
 		VX[I] += (WantX[I] - VX[I]) * K; VZ[I] += (WantZ[I] - VZ[I]) * K;
 		float Distance = 0.f;
-		if (VX[I]*VX[I] + VZ[I]*VZ[I] > .0025f)
+		if (VX[I]*VX[I] + VZ[I]*VZ[I] > .0025f || (Story && Story->Climbing(I)))
 		{
 			const float PX = X[I], PY = Y[I], PZ = Z[I], WasX = VX[I], WasZ = VZ[I];
-			MoveOnGround(X[I], Y[I], Z[I], VX[I], VZ[I], Dt, .35f, HalfW - 1.f, 1.f - HalfD, HalfD - 1.f, OpenNow);
+			if(Story) Story->Move(I,X[I],Y[I],Z[I],VX[I],VZ[I],Dt);
+            else MoveOnGround(X[I], Y[I], Z[I], VX[I], VZ[I], Dt, .35f, HalfW - 1.f, 1.f - HalfD, HalfD - 1.f, OpenNow);
 			if (Act[I] == EAct::Down)
 			{
 				// Thrown against a wall or a pier, he takes it with his body.

@@ -188,7 +188,7 @@ bool StoneBridge(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	if (!Mesh(TEXT("pier")) || !Mesh(TEXT("span"))) return false;
 	const TSet<int32> Fallen = {-8, -7, -1, 0, 8, 9, 10, 15, 19, 20, 22};
 	FRandomStream R(5); FKit Kit;
-	const int32 K0 = FMath::CeilToInt(BridgeZ0 / BridgeStep), K1 = FMath::FloorToInt(BridgeZ1 / BridgeStep);
+	const int32 K0 = FMath::CeilToInt(BridgeZ0 / BridgeStep), K1 = FMath::FloorToInt((Town::IsSiege()?264.f:BridgeZ1) / BridgeStep);
 	auto Put = [&](const TCHAR* Name, float Z, float Yaw) { Kit.Add(Name, FTransform(FRotator(0, Yaw, 0), ToUnreal(0, 0, Z))); };
 	for (int32 K = K0; K <= K1; ++K)
 	{

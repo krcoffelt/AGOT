@@ -471,7 +471,9 @@ def moving(m, now, before):
     return e
 
 
-def _to_world(m, source, space=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE):
+def _to_world(m, source, space=None):
+    # The game loads this module too. Material editing enums exist only in the editor.
+    if space is None: space = unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE
     t = node(m, unreal.MaterialExpressionTransform, -100, 1400, transform_source_type=space, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
     LIB.connect_material_expressions(source, '', t, ''); return t
 

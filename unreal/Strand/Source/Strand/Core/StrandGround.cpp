@@ -112,7 +112,7 @@ struct FGroves
 		for (int I=0;I<=Columns;++I) Envelope(Tops.data()+I,Rows,Columns+1);
 	}
 };
-const FGroves& Groves() { static const FGroves G; return G; }
+const FGroves& Groves() { if(Town::IsSiege()) { static const FGroves Siege; return Siege; } static const FGroves G; return G; }
 }
 
 const std::vector<FPlant>& Landmarks() { return Groves().Items; }

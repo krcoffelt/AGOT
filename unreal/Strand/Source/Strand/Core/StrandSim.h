@@ -86,9 +86,12 @@ enum class EBlow : uint8_t { Landed, Blocked, Turned, Evaded };      // Turned: 
 struct FTaken { float Time = -99, DirX = 0, Up = 0, DirZ = 0, High = 1.3f, Force = 0; int By = -1; EMet Met = EMet::Air; };
 struct FHits { int Struck = 0, Killed = 0; bool Caught = false; };
 
+struct FSiege;
 class FBattle
 {
+    friend struct FSiege;
 public:
+    FSiege* Story=nullptr;
 	static constexpr int MaxArrows = 3000;
 	explicit FBattle(uint32_t Seed = 7, float Scale = 1.f);
 	void Step(float Dt);

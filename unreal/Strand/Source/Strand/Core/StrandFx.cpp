@@ -1,4 +1,5 @@
 #include "StrandFx.h"
+#include "StrandSiege.h"
 #include "StrandScorpion.h"
 #include "StrandClaws.h"
 #include <algorithm>
@@ -387,7 +388,25 @@ void FFx::Wind(const FBattle& B, const FDragon& D, int S, float Dt)
 
 void FFx::Step(const FBattle& B, const FDragon* const Dragons[2], const FVec& Eye, const FVec& Look, float Dt)
 {
-	Now += Dt; Glows.clear(); Feet(B, Eye, Look); Beds(B, Eye); Haze(B, Eye, Dt); Columns(B, Dt); CampFires(Eye, Dt); Pall(B, Eye, Dt); Mist(B, Eye, Look, Dt); TownFires(Eye, Dt);
+	Now += Dt; Glows.clear();
+    if(B.Story && int(Now*4)!=int((Now-Dt)*4))
+    {
+        auto& S=*B.Story;
+        auto Fire=[&](FVec P,float Size){
+            FCard C; C.Look=ELook::Flame; C.At=P; C.Birth=Now; C.Life=1.1f;
+            C.Size0=Size; C.Size1=Size*1.25f; C.Seed=Rand.Next(); C.Strength=.92f; C.Tint=1; Add(C);
+            if(Rand.Next()<.55f) return;
+            C.At.Y+=Size*.4f; C.Look=ELook::Smoke; C.Vel={2,3.6f,.2f}; C.Life=6;
+            C.Size0=Size*.6f; C.Size1=Size*3; C.Strength=.54f; Add(C);
+        };
+        for(int J=0;J<9;++J) if(S.Trench[J].Heat>.05f)
+            for(int K=0;K<5;++K) {float X=14*J-62+3*K; Fire({X,HeightAt(X,Ditch),Ditch},S.Trench[J].Heat*4.3f);}
+        for(int J=0;J<6;++J) if(S.District[J]>0)
+            Fire(Hearths[J]+FVec{Roll(-3,3),Roll(0,4),Roll(-2,2)},4+S.District[J]*6);
+        if(S.Camp) for(int I=0;I<14;++I) Fire({6+I*5.f,1,Roll(397,419)},10);
+        if(S.Broken && S.Stage<7) for(float X:{-3.f,3.f}) Fire({X,11,633},3);
+    }
+     Feet(B, Eye, Look); Beds(B, Eye); Haze(B, Eye, Dt); Columns(B, Dt); CampFires(Eye, Dt); Pall(B, Eye, Dt); Mist(B, Eye, Look, Dt); TownFires(Eye, Dt);
 	for (int S = 0; S < 2; ++S)
 	{
 		const FDragon& D = *Dragons[S]; Breath(B, D, S, Dt); Wind(B, D, S, Dt); if (Heat[S] <= 0.01f) continue; const float Waver = Heat[S] * (0.85f + 0.15f * std::sin(Now * 31.f) * std::sin(Now * 47.f + S)); const FVec M = D.Mouth(); const float Reach = D.bBreathing ? (D.Hit - M).Length() : 10.f;

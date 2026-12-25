@@ -1,4 +1,5 @@
 #include "StrandCavalry.h"
+#include "Core/StrandTown.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Core/StrandFaces.h"
 #include "Core/StrandFigure.h"
@@ -47,7 +48,11 @@ UMaterialInstanceDynamic* FStrandCavalry::Skin(AStrandBattle& Game, const TCHAR*
 	auto* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(Surface), &Game); Game.Keep.Add(M);
 	M->SetTextureParameterValue(TEXT("Bones"), Rig.Bones); M->SetScalarParameterValue(TEXT("BoneColumns"), float(Rig.Joints * 3)); M->SetScalarParameterValue(TEXT("BoneRows"), float(Rig.Rows));
 	M->SetScalarParameterValue(TEXT("TrailRows"), float(Most));      // the lower half of both palettes: a frame ago
-	if (!Set.IsEmpty()) for (const TCHAR* Kind : {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}) if (UTexture2D* T = StrandAssets::Texture(FString::Printf(TEXT("T_%s_%s"), *Set, Kind))) M->SetTextureParameterValue(Kind, T);
+	if (!Set.IsEmpty()) for (const TCHAR* Kind : {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}) {
+        // All coats share the normal and ORM maps. Each has its own base colour.
+        if (Set==TEXT("Horse") && FCString::Strcmp(Kind,TEXT("BaseColor"))==0) continue;
+        if (UTexture2D* T = StrandAssets::Texture(FString::Printf(TEXT("T_%s_%s"), *Set, Kind))) M->SetTextureParameterValue(Kind, T);
+    }
 	return M;
 }
 
@@ -118,7 +123,8 @@ void FStrandCavalry::OpenKind(AStrandBattle& Game, int32 K)
 void FStrandCavalry::Muster(AStrandBattle& Game)
 {
 	bSaddled = bBody = bEyeKnown = false; Saddle = FSaddle{}; Rules.Reset(); if (!bReady) return;
-	Rules = MakeUnique<FCavalry>(); Rules->Muster(60, uint32(FMath::Rand()) + 1u);
+	Rules = MakeUnique<FCavalry>(); Rules->Muster(60, Town::IsSiege() ? 948u : uint32(FMath::Rand()) + 1u);
+    if (Town::IsSiege()) Rules->Riders.resize(60);
 	const float Odds[2][12] = {{.22f, .20f, .10f, .05f, 0, .12f, .10f, .10f, .03f, .02f, .04f, .02f}, {.12f, .06f, .02f, .14f, .06f, .18f, .06f, .08f, .10f, .06f, .06f, .06f}};      // the blacks ride dark horses, the greens lighter ones
 	for (FRider& R : Rules->Riders) { float Roll = FMath::Frac(R.Seed * 7.13f + .31f); R.Coat = R.Side == Attacker ? 2 : 4; if (!R.bLeader) for (int32 C = 0; C < Coats; ++C) if ((Roll -= Odds[R.Side == Attacker ? 0 : 1][C]) < 0.f) { R.Coat = C; break; } }
 	HorseSteps.Init(FStep(), Most); RiderSteps.Init(FStep(), Most);
@@ -280,12 +286,39 @@ void FStrandCavalry::Trail(TArray<FStep>& Steps, TArray<float>& Mats, TArray<flo
 	FMemory::Memcpy(Last.GetData(), Mats.GetData(), Used * Width * sizeof(float));
 }
 
+// Siege owns movement, collision and casualties. Use the same locomotion clips,
+ // tack, riders and hoof contacts as the field, without stepping a second army.
+static void TrackSiegeHorse(FHorse& H, FVec P, float Facing, float Speed, float Dt)
+{
+    H.X=P.X; H.Y=P.Y; H.Z=P.Z; H.Yaw=Facing;
+    H.Speed=FMath::FInterpTo(H.Speed, Speed, Dt, 10.f);
+    const EHorseMove Gait=H.Speed<.24f ? EHorseMove::Idle : H.Speed<2.6f ? EHorseMove::Walk :
+        H.Speed<5.3f ? EHorseMove::Trot : H.Speed<8.2f ? EHorseMove::Canter : EHorseMove::Gallop;
+    if(H.Move!=Gait) H.Start(Gait);
+    auto Sample=[&](EHorseMove Move, float& Cycle){
+        const auto& Clip=HorseClips[size_t(Move)];
+        Cycle=FMath::Frac(Cycle+Dt*(Clip.Speed>0 ? FMath::Clamp(H.Speed/Clip.Speed,.35f,1.5f) : 1.f)/Clip.Seconds);
+    };
+    Sample(H.Move,H.At);
+    if(H.Mix<1.f) { Sample(H.Was,H.WasAt); H.Mix=FMath::Min(1.f,H.Mix+Dt*6.25f); }
+}
+
 void FStrandCavalry::Draw(AStrandBattle& Game, float Dt)
 {
-	if (!Rules) return; const FVector Eye = Game.Eye; const int32 N = int32(Rules->Riders.size());
+	if (!Rules) return; if(Game.Story) Clock+=Dt; const FVector Eye = Game.Eye; const int32 N = int32(Rules->Riders.size());
 	for (int32 I = 0; I < N; ++I)
 	{
-		const FRider& R = Rules->Riders[I]; if (R.bAway) continue; const FHorse& H = R.Horse; const FSquadron& U = Rules->Squadrons[R.Squad]; FFallen& F = Fallen[I]; const float Far = float(FVector::Dist(ToUnreal(H.X, H.Y, H.Z), Eye)) / 100.f, Size = .965f + .07f * FMath::Frac(R.Seed * 5.7f); const bool bUp = R.Gone == 0.f, bSpear = !R.bLeader && FMath::Frac(R.Seed * 3.1f) < .5f;
+		FRider& R = Rules->Riders[I];
+        if (Town::IsSiege())
+        {
+            const int32 J=300+I;
+            if (!Game.Story || Game.Sim->Out[J] || Game.Sim->Dead[J]) continue;
+            const FBattle& B=*Game.Sim;
+            Rules->Squadrons[R.Squad].State=Game.Story->Charge ? ESquad::Charge : ESquad::Form;
+            TrackSiegeHorse(R.Horse,{B.X[J],B.Y[J],B.Z[J]},B.Yaw[J],FMath::Sqrt(B.VX[J]*B.VX[J]+B.VZ[J]*B.VZ[J]),Dt);
+            Hooves(Game,R.Horse,Beats[I],R.Seed,Dt,false);
+        }
+        if (R.bAway) continue; const FHorse& H = R.Horse; const FSquadron& U = Rules->Squadrons[R.Squad]; FFallen& F = Fallen[I]; const float Far = float(FVector::Dist(ToUnreal(H.X, H.Y, H.Z), Eye)) / 100.f, Size = .965f + .07f * FMath::Frac(R.Seed * 5.7f); const bool bUp = R.Gone == 0.f, bSpear = !R.bLeader && FMath::Frac(R.Seed * 3.1f) < .5f;
 		FSeat S; S.bShield = true; S.bLeft = R.bLeft; S.Look = R.Strike > 0.f ? (R.bLeft ? .9f : -.9f) : .18f * FMath::Sin(Clock * .4f + R.Seed * 30.f); const bool bLevel = bSpear && (U.State == ESquad::Charge || U.State == ESquad::Through) && H.Speed > 5.f;
 		if (R.Strike > 0.f) { S.Arms = bSpear ? EArms::Couch : EArms::Strike; S.At = 1.f - R.Strike; S.Weight = bSpear ? 1.f : FMath::SmoothStep(0.f, 1.f, FMath::Min(1.f, FMath::Min(S.At, R.Strike) * 9.f)); }
 		else { const float To = bLevel ? 1.f : U.State == ESquad::Broken ? .3f : 1.f; Aims[I] = FMath::FInterpConstantTo(Aims[I], To, Dt, 2.f); S.Arms = bLevel ? EArms::Couch : EArms::Carry; S.Weight = FMath::SmoothStep(0.f, 1.f, Aims[I]); }
@@ -300,8 +333,20 @@ void FStrandCavalry::Draw(AStrandBattle& Game, float Dt)
 		}
 		ShowMan((R.Side == Attacker ? 0 : 3) + (bSpear ? 1 : 0), 30000 + I, At(F.At), F.Yaw, Size, I, bUp ? 0.f : .3f, Eye, false);
 	}
-	if (bSaddled && Game.Fighter)
-	{
+	if(Game.Story && Game.Story->Mounted && Game.Fighter)
+    {
+        const FFighter& F=*Game.Fighter;
+        FHorse& H=Saddle.Horse;
+        const auto V=F.Velocity();
+        TrackSiegeHorse(H,F.Pos,F.Yaw,FMath::Sqrt(V.X*V.X+V.Z*V.Z),Dt);
+        Hooves(Game,H,Beats[N],.37f,Dt,true);
+        FSeat Seat; Seat.bShield=F.Guard>.1f; Seat.Arms=EArms::Carry;
+        Pose(H,Seat,.37f,Dt,N,!Game.bFirstPerson,F.Draw,F.Draw>.02f);
+        ShowHorse(H,2,Plate,Game.Hero().Side,.37f,1.f,N,Eye);
+        if(!Game.bFirstPerson) ShowMan(Game.Hero().Side*3+int32(Game.Hero().Kind),Game.HeroIndex,At(F.Pos),H.Yaw,1.f,N,F.Hurt*.4f,Eye,false);
+    }
+    else if (bSaddled && Game.Fighter)
+    {
 		const FHorse& H = Saddle.Horse; if (Saddle.bHorse) ShowHorse(H, Saddle.Coat, -1, Game.Hero().Side, .37f, 1.f, N, Eye);
 		if (HidesPlayer()) { const FFallen& Me = Fallen[N]; ShowMan(Game.Hero().Side * 3 + int32(Game.Hero().Kind), Game.HeroIndex, At(Me.At), Me.Yaw, 1.f, N, Game.Fighter->Hurt * .4f, Eye, Game.bFirstPerson); }
 	}

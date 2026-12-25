@@ -1,4 +1,5 @@
 #include "StrandHeroes.h"
+#include "StrandSiege.h"
 #include "StrandCloud.h"
 #include "StrandGround.h"
 #include "StrandScorpion.h"
@@ -70,7 +71,7 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 		float H = std::max({HeightAt(X, Z), Battle.Tide, Ground::Canopy(X,Z)});      // the town's roofs are part of the canopy
 		// Approach the protected deck height gradually from the river
 		// and both ends of the bridge. Keep the entire deck at full height.
-		const float Outside=std::max({0.f,std::abs(X)-9.f,BridgeZ0-Z,Z-BridgeZ1});
+		const float Outside=std::max({0.f,std::abs(X)-9.f,BridgeZ0-Z,Z-(Battle.Story?264.f:BridgeZ1)});
 		H=std::max(H,BridgeDeck-.28f*Outside);
 		return H;
 	};
@@ -119,7 +120,19 @@ void FDragon::Breathe(FBattle& Battle, float Dt, bool bBreathe, bool bByPlayer)
 	{
 		const FVec M = Mouth(); float Reach = 95.f;
 		for (float S = 4.f; S <= 95.f; S += 3.f) if (M.Y + Aim.Y * S - 0.0016f * S * S < std::max(Battle.Tide, HeightAt(M.X + Aim.X * S, M.Z + Aim.Z * S)) + 0.4f) { Reach = S; bScorching = true; break; }
-		Hit = M + Aim * Reach; if (bScorching) Hit.Y = std::max(Battle.Tide, HeightAt(Hit.X, Hit.Z));
+		Hit = M + Aim * Reach; Hit.Y -= .0016f*Reach*Reach; if (bScorching) Hit.Y = std::max(Battle.Tide, HeightAt(Hit.X, Hit.Z));
+        if(Battle.Story)
+        {
+            FVec Last=M;
+            for(float V=1;V<=Reach+1;V+=1)
+            {
+                float T=std::min(Reach,V),Enter;
+                FVec End=M+Aim*T-FVec{0,.0016f*T*T,0};
+                if(Battle.Story->Block(Last,End,Enter)) { Hit=Last+(End-Last)*Enter; bScorching=true;break; }
+                Last=End;
+            }
+            if(bScorching && FireTick<=Dt) Battle.Story->Ignite(Hit,Side);
+        }
 		// Carry sub-frame time through successive pulses without banking
 		// damage while the flame is in open air.
 		FireTick = std::max(-Dt, FireTick-Dt);
@@ -238,6 +251,7 @@ void FFighter::Spawn()
 	PierPush(Pos.X, Pos.Z, .4f);
 	PendingGuard=false; StrikeBrake=GuardRecoil=0.f; Health = Hero.Health; Stamina = 1.f; Dead = Attack = Draw = Dodge = VX = VZ = 0;
 	Guard = GuardFor = Rest = Phase = Amp = 0.f; SinceHit = 9; Wait = 0; Sync();
+    if(Battle.Story) Battle.Story->Spawn(*this);
 }
 void FFighter::Sync() { Battle.Presence(Pos.X, Pos.Z, 1.f - Health / Hero.Health, Dead <= 0.f); Pos.Y = HeightAt(Pos.X, Pos.Z); Battle.PlacePlayer(Pos.X, Pos.Z, Hero.Side); }
 EBlow FFighter::Struck(float Damage,float Facing)
@@ -309,7 +323,8 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 		WX = DodgeX; WZ = DodgeZ;
 		Speed = 11.5f * std::sin(T * 3.14159265f) / (1.f + std::max(0.f, Wade) * .7f);
 	}
-	Speed *= SlopeSpeed(HeightAt(Pos.X + WX * 1.5f, Pos.Z + WZ * 1.5f) - Pos.Y);
+	if(Battle.Story && Battle.Story->Mounted) Speed*=2.05f;
+    if(!Battle.Story || Battle.Story->Feet[Battle.Player].Deck==EDeck::Ground) Speed *= SlopeSpeed(HeightAt(Pos.X + WX * 1.5f, Pos.Z + WZ * 1.5f) - Pos.Y);
 	const float Drive = bDodging ? 27.f : 11.f;
 	VX = Toward(VX, WX * Speed, Drive, Dt); VZ = Toward(VZ, WZ * Speed, Drive, Dt);
 	const FVec Old = Pos;
@@ -319,7 +334,7 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 	// A shield projects beyond a fighter's body. Allow shoulder-to-
 	// shoulder allies but leave room for both guards in a frontal duel.
 	Battle.Near(AtX, AtZ, 1.62f, [&](int K, float D) {
-		if (K == Battle.Player || Battle.Act[K] == EAct::Down) return;
+		if (K == Battle.Player || Battle.Act[K] == EAct::Down || (Battle.Story && std::abs(Battle.Y[K]-Pos.Y)>1.6f)) return;
 		const float Q=std::sqrt(D);
 		float Gap=.8f;
 		if (Battle.Side[K]!=Hero.Side && Battle.Arm[K]!=Bow)
@@ -354,8 +369,11 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 	});
 	const float Contact = std::min(95.f * Dt, 3.f / std::max(.001f, std::hypot(OutX, OutZ)));
 	VX += OutX * Contact; VZ += OutZ * Contact;
-	MoveOnGround(Pos.X, Pos.Y, Pos.Z, VX, VZ, Dt, .4f, HalfW - 90.f, 150.f - HalfD, HalfD - 8.f, Battle.Open());
-	Battle.PlacePlayer(Pos.X, Pos.Z, Hero.Side); Battle.Presence(Pos.X, Pos.Z, 1.f - Health / Hero.Health, true);
+	if(Battle.Story) Battle.Story->Move(Battle.Player,Pos.X,Pos.Y,Pos.Z,VX,VZ,Dt);
+    else MoveOnGround(Pos.X, Pos.Y, Pos.Z, VX, VZ, Dt, .4f, HalfW - 90.f, 150.f - HalfD, HalfD - 8.f, Battle.Open());
+	Battle.PlacePlayer(Pos.X, Pos.Z, Hero.Side);
+    if(Battle.Story) Battle.Y[Battle.Player]=Pos.Y;
+	Battle.Presence(Pos.X, Pos.Z, 1.f - Health / Hero.Health, true);
 	const float Across=std::abs(VX*C-VZ*S), Along=std::abs(VX*S+VZ*C);
 	const float GuardStride=(Guard>.05f || Attack>0.f || Draw>0.f) ? .68f-.16f*Across/(Along+Across+.0001f) : 0.f;
 	AdvanceGait(Phase,Amp,bDodging ? 0.f : (Pos-Old).Length(),Dt,1.f-std::exp(-Dt*12.f),GuardStride);

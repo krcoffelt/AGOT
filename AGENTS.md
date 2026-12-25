@@ -1,6 +1,6 @@
 # Rules for every agent that works on this game
 
-There is **one version of the game**: the Unreal project in `unreal/Strand`, on the branch `claude/project-thread-w8szrw`. Its owner asked for this. Codex, Claude and anyone else build on that version, and never on a copy of their own.
+There is **one version of the game**: the Unreal project in `unreal/Strand`, on the branch `claude/project-thread-w8szrw`. Its owner asked for this. A folder on a PC is only a copy of that branch, whatever a note in the folder says. Codex, Claude and anyone else build on that version, and never on a copy of their own.
 
 The rules for units, events, ground, models and frame time are in [TEAM.md](unreal/Strand/TEAM.md). If the two files disagree, this one wins.
 
@@ -29,6 +29,7 @@ The rules for units, events, ground, models and frame time are in [TEAM.md](unre
 | Job | The one place for it |
 |---|---|
 | Battle rules, company sizes, morale | `Core/StrandSim`, `Core/StrandHost`, `Core/StrandCaptain` |
+| The nine-phase siege: ladders, ram, wall engine, ditch, families | `Core/StrandSiege`, `StrandAssault.inl`, `tools/field/siege.py` |
 | Playable people and dragons | `Core/StrandHeroes`, `Core/StrandDeeds` |
 | Dragon bodies, landing, biting | `Core/StrandBeast`, `Core/StrandClaws` |
 | Horses and riders | `Core/StrandHorse`, `Core/StrandSaddle`, `StrandCavalry` |
@@ -46,6 +47,7 @@ Paths are under `unreal/Strand/Source/Strand`, except `Art/Town`, which is under
 ## What the game is
 
 - The First Battle of Tumbleton, at true scale. The Greens (side 1) defend the town and castle. The Blacks (side 0) attack.
+- Two ways to play it, chosen in the menu: the siege, in nine phases, and the open battle, in which both armies fight freely from the camp to the castle. They share one town, one set of models, one set of effects. `Town::IsSiege()` and `Sim->Story` tell them apart.
 - Unreal Engine only. The older browser game in `src` is not developed further.
 - 60 frames per second at 3840 × 2160 on a Radeon RX 9070 XT.
 - Keyboard and mouse, and a DualSense, for everything the player can do.

@@ -25,7 +25,9 @@ class FStrandPad final : public IWindowsMessageHandler
 	bool Registered=false, Connected=false;
 	Strand::Pad::Sample Current{};
 	uint32 Previous=0, Latched=0;
-	const bool Test=FParse::Param(FCommandLine::Get(),TEXT("StrandPadTest"));
+	const bool SiegePad=FParse::Param(FCommandLine::Get(),TEXT("SiegePadTest"));
+    const bool SiegeKeys=FParse::Param(FCommandLine::Get(),TEXT("SiegeKeysTest"));
+    const bool Test=SiegePad || SiegeKeys || FParse::Param(FCommandLine::Get(),TEXT("StrandPadTest"));
 	int32 Frame=0;
 
 	void Receive(const uint8* Bytes,uint32 Size)
@@ -115,6 +117,18 @@ public:
 		auto* Game=PC.GetWorld()->GetAuthGameMode<AStrandGameMode>();
 		if (!Game || !Game->Battle) return;
 		const auto& B=*Game->Battle;
+        if((SiegePad || SiegeKeys) && B.Sim && B.Sim->Story)
+        {
+            const auto& S=*B.Sim->Story;
+            if(Frame==26 || Frame==51 || Frame==67 || Frame==83 || Frame==106 || Frame==130 || Frame==155)
+            {
+                UE_LOG(LogTemp,Display,TEXT("SIEGE_INPUT frame=%d hero=%d duty=%d mounted=%d engine=%d bolts=%d view=%d guard=%.2f swing=%.2f z=%.2f"),
+                    Frame,B.HeroIndex,int(S.Duty),int(S.Mounted),int(S.Engine),S.Bolts,int(B.FirstPerson()),
+                    B.Fighter?B.Fighter->Guard:0.f,B.Fighter?B.Fighter->Attack:0.f,B.Fighter?B.Fighter->Pos.Z:B.Dragons[0]->Pos.Z);
+                if(Frame==67 || Frame==130) FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Role%d_%d.png"),B.HeroIndex,Frame),true,false);
+            }
+            return;
+        }
 		if (Frame==166 || Frame==178 || Frame==196 || Frame==219 || Frame==235)
 			UE_LOG(LogTemp,Display,TEXT("StrandPadTest frame %d settings %d hero %d waiting %d guard %.2f attack %.2f"),
 				Frame,int(FStrandSettings::Get().IsOpen()),B.HeroIndex,int(B.AwaitingControl()),
@@ -134,7 +148,29 @@ public:
 			// Route fixtures through the same key-state accumulator as a pad.
 			uint8 Packet[64]={1,128,128,128,128,0,0,0,8};
 			++Frame;
-			if (Frame==30) Packet[8]|=32;
+			if(SiegePad)
+            {
+                if(Frame==20 || Frame==32 || Frame==43) Packet[8]|=128;
+                if(Frame==60) Packet[9]|=128;
+                if(Frame>=70 && Frame<=75) Packet[8]|=32;
+                if(Frame>=84 && Frame<=92) Packet[6]=255;
+                if(Frame==97) Packet[8]|=16;
+                if(Frame>=110 && Frame<132) Packet[5]=255;
+                if(Frame>=142) { Packet[6]=255; Packet[2]=0; }
+            }
+            else if(SiegeKeys)
+            {
+                auto Press=[&](FKey Key,int Start,int End){
+                    if(Frame!=Start && Frame!=End) return;
+                    PC.InputKey(FInputKeyEventArgs::CreateSimulated(Key,Frame==Start?IE_Pressed:IE_Released,
+                        Frame==Start?1.f:0.f,1,INPUTDEVICEID_NONE,false,PC.GetWorld()->GetGameViewport()->Viewport));
+                };
+                Press(EKeys::Tab,20,22); Press(EKeys::V,60,62); Press(EKeys::R,70,75);
+                Press(EKeys::LeftMouseButton,84,92); Press(EKeys::X,97,99);
+                Press(EKeys::RightMouseButton,110,132); Press(EKeys::LeftMouseButton,142,157); Press(EKeys::W,142,157);
+            }
+            else {
+            if (Frame==30) Packet[8]|=32;
 			if (Frame>=45 && Frame<70) { Packet[2]=0; Packet[3]=202; Packet[6]=255; }
 			if (Frame==75) Packet[9]=128;
 			if (Frame==95 || Frame==130) Packet[9]=32;
@@ -149,7 +185,7 @@ public:
 			if (Frame==184) Packet[8]=0;
 			if (Frame==190 || Frame==200) Packet[8]|=32;
 			if (Frame>=206 && Frame<=219) Packet[5]=255;
-			if (Frame>=225) Packet[6]=255;
+			if (Frame>=225) Packet[6]=255; }
 			Receive(Packet,sizeof(Packet));
 		}
 		if (!Connected && !Previous) return;

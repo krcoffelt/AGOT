@@ -16,6 +16,7 @@
 #include "StrandSound.h"
 #include "StrandTroupe.h"
 #include "StrandMounts.h"
+#include "Core/StrandSiege.h"
 #include "StrandBattle.generated.h"
 
 class UCameraComponent;
@@ -66,13 +67,14 @@ public:
 
 	void Begin(int32 HeroIndex);
 	void ToMenu();
+	void ChangeBattle();      // between the siege and the open battle
 	void SetPaused(bool bPause);
 	void Say(const FString& Text, float Seconds = 2.6f) { Message = Text; MessageLeft = Seconds; }
 
 	EStrandPhase Phase = EStrandPhase::Menu;
 	int32 HeroIndex = 0, MarkKind = 0; float MarkLeft = 0, MessageLeft = 0; FString Message;
 	TUniquePtr<Strand::FBattle> Sim; TUniquePtr<Strand::FFighter> Fighter; TUniquePtr<Strand::FDragon> Dragons[2];
-	const Strand::FHero& Hero() const { return Strand::Heroes[HeroIndex]; }
+	const Strand::FHero& Hero() const { return Strand::Town::IsSiege()?Strand::SiegeHero(HeroIndex):Strand::Heroes[HeroIndex]; }
 	FStrandSound Sound;
 	Strand::FUtterance Caption;
 	float CaptionLeft = 0;
@@ -99,6 +101,18 @@ private:
 	void Muster();
 	void BuildField();
 	void BuildArmies();
+    TUniquePtr<Strand::FSiege> Story;
+    FStrandPool Props[24], ExtraMount[2][3];
+    void BuildSiege();
+    void SiegeInput(Strand::FHeroInput& In,float Dt);
+    void SiegeView(Strand::FVec& Want,Strand::FVec& Look,float& Fov);
+    void DrawSiege();
+    void Measure(double Crowd);
+    int32 LastStage=0, TourTicks=0, SiegeShot=0, Film=0;
+    double LastTime=0;
+    float EndAge=0;
+    TArray<float> Frames, CrowdMs;
+    bool bFilm=false;
 	UInstancedStaticMeshComponent* MakePool(FStrandPool& Pool, UStaticMesh* Mesh, UMaterialInterface* Material, int32 Count, bool bShadow, int32 Floats = 6);
 	UStaticMeshComponent* Place(UStaticMesh* Mesh, const FTransform& At);
 	UMaterialInstanceDynamic* Skinned(const FString& Set, const FStrandRig& Rig, bool bTwoSided, bool bMount = false, bool bClose = false, bool bFade = false);
