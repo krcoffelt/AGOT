@@ -1,0 +1,2 @@
+cd /tmp/w/at; while ! grep -q ALLDONE bake.log; do sleep 5; done
+for g in t_coat t_helm r_helm r_arms r_legs; do [ -f done/$g ] && continue; echo "== $g"; sz=2048; [ $g = r_legs ] && sz=1536; rm -f game/$g.npz; timeout 1800 /tmp/bl/bin/python -u game.py $g $sz 2>&1 | grep --line-buffered -v "WARN\|Info\|Depre\|mats=\|Gimbal\|as_euler"; [ -f game/$g.npz ] && touch done/$g; done >> bake2.log 2>&1; echo ALLDONE >> bake2.log

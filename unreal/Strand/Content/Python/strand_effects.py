@@ -3,8 +3,7 @@
 They are made again by themselves whenever this file or a sheet changes. To force it, in the editor's Python console:
     import strand_effects; strand_effects.build(force=True)
 
-For things placed by hand, such as standing fires and smoke columns, use M_FxStandingFire on an upright
-plane, and M_FxSmokeColumn (thick, dark) or M_FxSmokeWisp (thin, grey) on one twice as tall as wide. These loop and lean to the picture's right. See standing().
+For things placed by hand, such as standing fires and smoke columns, use M_FxStandingFire and M_FxStandingSmoke on an upright plane (see standing()).
 """
 import hashlib
 import os
@@ -13,8 +12,8 @@ import unreal
 ROOT, TEXTURES = '/Game/Strand', '/Game/Strand/Textures'
 LIB, ASSETS, P = unreal.MaterialEditingLibrary, unreal.EditorAssetLibrary, unreal.MaterialProperty
 KIND = {1: unreal.CustomMaterialOutputType.CMOT_FLOAT1, 3: unreal.CustomMaterialOutputType.CMOT_FLOAT3, 4: unreal.CustomMaterialOutputType.CMOT_FLOAT4}
-SHEETS = ['T_Fx_Burst', 'T_Fx_Flame', 'T_Fx_Smoke', 'T_Fx_Drops', 'T_Fx_Column', 'T_Fx_Wisp']
-MATERIALS = ['M_FxSmoke', 'M_FxFire', 'M_FxDrop', 'M_FxSpark', 'M_FxScorch', 'M_FxArrow', 'M_FxStandingFire', 'M_FxSmokeColumn', 'M_FxSmokeWisp', 'M_FxStandingSmoke']
+SHEETS = ['T_Fx_Burst', 'T_Fx_Flame', 'T_Fx_Smoke', 'T_Fx_Drops']
+MATERIALS = ['M_FxSmoke', 'M_FxFire', 'M_FxDrop', 'M_FxSpark', 'M_FxScorch', 'M_FxArrow', 'M_FxStandingFire', 'M_FxStandingSmoke']
 
 # ---- where a card is now. The same sum as FCard::Where in Core/StrandFx.cpp: change both together. Metres until the last line.
 # Spot; Vel; When: birth, life, seed; Span: size at the start, at the end, floor; Force: lift, drag, strength; Kind: tint, look
@@ -25,7 +24,7 @@ float3 Q = Spot + Vel * K; Q.z = max(Q.z + 0.5 * Force.x * A * A, Span.z + (Look
 float3 Ahead = ResolvedView.ViewForward; float Z = dot(Q * 100 - Eye, Ahead) * 0.01; bool bGone = Raw < 0 || Raw >= 1;
 '''
 CARD_POSITION = CARD + '''
-if (bGone || Z < (Look == 3 ? 1.0 : 0.7) * max(Size, 0.4)) return -WorldPos;      // over, or so close that it would cover the screen: folded away to nothing
+if (bGone || Z < 0.7 * max(Size, 0.4)) return -WorldPos;      // over, or so close that it would cover the screen: folded away to nothing
 float3 R = ResolvedView.ViewRight, U = ResolvedView.ViewUp; float2 C = float2(UV.x * 2 - 1, 1 - UV.y * 2);
 if (Look == 4 || Look >= 5) { R = normalize(float3(R.xy, 0) + 1e-5); U = normalize(float3(0, 0, 1) + U * abs(Ahead.z) * 1.2); }      // stands on the ground, leaning towards a view from above
 if (frac(When.z * 37) > 0.5) C.x = -C.x; float Spin = Look == 3 ? When.z * 6.283 : Look < 3 ? (When.z - 0.5) * 1.2 : 0; C = float2(C.x * cos(Spin) - C.y * sin(Spin), C.x * sin(Spin) + C.y * cos(Spin));
@@ -33,13 +32,13 @@ return (Q + (R * C.x + U * C.y) * Size * 0.5) * 100 - WorldPos;
 '''
 SPARK_POSITION = CARD + '''
 if (bGone || Z < 0.3) return -WorldPos; float3 V = Vel * exp(-Force.y * A) + float3(0, 0, Force.x * A); float3 Way = normalize(V + 1e-4), Side = normalize(cross(Way, Q * 100 - Eye) + 1e-4);
-return (Q - V * 0.03 * UV.x + Side * (UV.y - 0.5) * max(Size, Z * 0.0018)) * 100 - WorldPos;
+return (Q - V * 0.02 * UV.x + Side * (UV.y - 0.5) * max(Size, Z * 0.0011)) * 100 - WorldPos;
 '''
 # what the pixels need to know, worked out once for each corner
 CARD_SHOW = CARD + '''
 float F = Look == 3 ? 2 + T * (When.y < 0.2 ? 12 : 50) : Look == 4 ? frac(When.z + A * 0.594) * 64 : Look >= 5 ? floor(When.z * 3.99) * 16 + T * 15 : 6 + T * 57;
 float In = Look == 3 ? min(1, (1 - T) * 5) : Look == 4 ? min(1, T * 6) * min(1, (1 - T) * 4) : Look >= 5 ? 1 : min(1, T * 7) * (1 - T) * (1 - T * 0.3);
-return float3(F, In * (Look == 3 ? smoothstep(1.0, 2.8, Z / max(Size, 0.4)) : smoothstep(0.7, 2.2, Z / max(Size, 0.4))), Size);
+return float3(F, In * smoothstep(0.7, 2.2, Z / max(Size, 0.4)), Size);
 '''
 CARD_KIND = 'return float3(Force.z, Kind.x, Kind.y + (frac(When.z * 37) > 0.5 ? 100 : 0));'
 SHEET = '''
@@ -47,23 +46,31 @@ struct FTap { float4 At(Texture2D T, SamplerState S, float2 UV, float N) { float
 float F0 = floor(Show.x + 0.001) , Mix = saturate(Show.x - F0); F0 = clamp(F0, 0, 63);
 '''
 SOFT = 'float Soft = saturate((Behind - Depth) / max(15, Show.z * 22) + Bias) * Show.y;'
-# heat to light. Tint 0 is the pale dragon's blue fire, 1 the rust dragon's
+# More amber in the pale dragon's jet, more copper in the heavy mount's.
 FLAME = '''
-struct FFlame { float3 Of(float E, float Tint) { float A = max(0, E - 0.25), B = max(0, E - 0.7); float3 Rust = float3(1, 0.20, 0.025) * E * 1.9 + float3(1, 0.5, 0.08) * A * 2.4 + float3(1, 0.72, 0.28) * B * 1.8, Pale = float3(0.05, 0.24, 1) * E * 1.9 + float3(0.22, 0.65, 1) * A * 2.2 + float3(0.6, 0.85, 1) * B * 1.8; return lerp(Pale, Rust, Tint); } }; FFlame Flame;
+struct FFlame {
+    float3 Of(float E, float Tint) {
+        float3 ember = lerp(float3(1,.153,.016),float3(1,.065,.007),Tint);
+        float3 core = lerp(float3(1,.62,.13),float3(1,.37,.047),Tint);
+        return lerp(ember,core,smoothstep(.39,1.16,E))*E + float3(1,.81,.55)*max(0,E-1.06);
+    }
+}; FFlame Flame;
 '''
 FIRE = SHEET + FLAME + SOFT.replace('Bias', '(Look > 3.5 ? 0.6 : 0.15)').join(['float Look = round(fmod(Kind.z + 0.25, 100) - 0.25);', '''
 bool bStanding = Look > 3.5; float F1 = bStanding ? fmod(F0 + 1, 64) : min(F0 + 1, 63); float4 S;
-if (bStanding) S = lerp(Tap.At(Stand, StandSampler, UV, F0), Tap.At(Stand, StandSampler, UV, F1), Mix); else S = lerp(Tap.At(Roll, RollSampler, UV, F0), Tap.At(Roll, RollSampler, UV, F1), Mix);
-float E = S.r * S.r * Kind.x * Soft, Cover = saturate(S.g * (bStanding ? 0.25 : 0.7) * Soft + E * 0.8);
-return float4((float3(0.05, 0.045, 0.04) * S.b * S.g * 0.6 * Soft + Flame.Of(min(1.3, E * 1.25), Kind.y) * 0.85) * Glow, Cover);
+// In the sheet the flames fill only the lowest third. Draw the lower part over the whole card, or every fire is a low flat strip.
+float2 Low = float2(UV.x, 0.55 + 0.45 * UV.y); if (bStanding) S = lerp(Tap.At(Stand, StandSampler, Low, F0), Tap.At(Stand, StandSampler, Low, F1), Mix); else S = lerp(Tap.At(Roll, RollSampler, UV, F0), Tap.At(Roll, RollSampler, UV, F1), Mix);
+float E = S.r * S.r * Kind.x * Soft, Cover = saturate(S.g * (bStanding ? 0.25 * smoothstep(0, 0.2, UV.y) : 0.7) * Soft + E * 0.35);
+// Premultiply the radiance by coverage. Layered cards should keep their
+// rolling contours, even when looking along the axis of the jet.
+float3 Light = Flame.Of(min(1.24,E*1.08), Kind.y) * Glow * .43;
+return float4((float3(.057,.034,.023)*S.b + Light)*Cover, Cover);
 '''])
 SMOKE = SHEET + 'float Look = round(fmod(Kind.z + 0.25, 100) - 0.25);' + SOFT.replace('Bias', '0.1') + '''
 float4 S = lerp(Tap.At(Sheet, SheetSampler, UV, F0), Tap.At(Sheet, SheetSampler, UV, min(F0 + 1, 63)), Mix); if (Kind.z > 99) S.rb = S.br;
-float Side = lerp(S.b, S.r, dot(Sun, ResolvedView.ViewRight) * 0.5 + 0.5), Cover = S.a * Kind.x * Soft;
-float3 Colour = Look < 0.5 ? float3(0.05, 0.047, 0.045) : Look < 1.5 ? float3(0.38, 0.30, 0.21) : float3(0.70, 0.72, 0.74); return float4(Colour * (0.3 + 0.35 * S.g + 0.6 * Side) * Cover, Cover);
-'''
-COLUMN = SHEET + 'float Look = 0;' + SOFT.replace('Bias', '0.5') + '''
-float4 S = lerp(Tap.At(Sheet, SheetSampler, UV, F0), Tap.At(Sheet, SheetSampler, UV, fmod(F0 + 1, 64)), Mix); float Side = lerp(S.b, S.r, dot(Sun, ResolvedView.ViewRight) * 0.5 + 0.5), Cover = S.a * Kind.x * Soft; return float4(Colour * (0.3 + 0.35 * S.g + 0.6 * Side) * Cover, Cover);
+// It does not fade evenly: the thin parts open first, so that old smoke is torn into wisps. Black smoke turns grey as it thins.
+float Old = saturate((Show.x - 6) / 57), Torn = 0.5 * Old * Old; float Side = lerp(S.b, S.r, dot(Sun, ResolvedView.ViewRight) * 0.5 + 0.5), Cover = saturate((S.a - Torn) / (1 - Torn)) * Kind.x * Soft;
+float3 Colour = Look < 0.5 ? lerp(float3(0.05, 0.047, 0.045), float3(0.12, 0.115, 0.11), Old) : Look < 1.5 ? float3(0.38, 0.30, 0.21) : float3(0.70, 0.72, 0.74); return float4(Colour * (0.3 + 0.35 * S.g + 0.6 * Side) * Cover, Cover);
 '''
 DROP = SHEET + 'float Look = round(fmod(Kind.z + 0.25, 100) - 0.25);' + SOFT.replace('Bias', '0.3') + '''
 float4 S = lerp(Tap.At(Sheet, SheetSampler, UV, F0), Tap.At(Sheet, SheetSampler, UV, min(F0 + 1, 63)), Mix); float Cover = S.a * Kind.x * Soft, Shine = pow(saturate(S.g * 1.25), 6);
@@ -151,9 +158,9 @@ def import_sheets():
     return found
 
 
-def standing(m, code, tex, slot, look, speed=0.12):
+def standing(m, code, tex, slot, look):
     """A fire or smoke column that is placed by hand on an upright plane: scale the plane, and set Speed, Offset (0 to 1, so that neighbours differ), Strength, Tint and Glow."""
-    show = custom(m, STANDING_SHOW, {'Now': node(m, unreal.MaterialExpressionTime, -1300, 700), 'Speed': scalar(m, 'Speed', speed, 760), 'Offset': scalar(m, 'Offset', 0.0, 820), 'Depth0': scalar(m, 'Softness', 2.0, 880)}, x=-900, y=800)
+    show = custom(m, STANDING_SHOW, {'Now': node(m, unreal.MaterialExpressionTime, -1300, 700), 'Speed': scalar(m, 'Speed', 0.594 if look == 4 else 0.12, 760), 'Offset': scalar(m, 'Offset', 0.0, 820), 'Depth0': scalar(m, 'Softness', 2.0, 880)}, x=-900, y=800)
     kind = custom(m, f'return float3(Strength, Tint, {look});', {'Strength': scalar(m, 'Strength', 1.0, 960), 'Tint': scalar(m, 'Tint', 1.0, 1020)}, x=-900, y=950)
     return custom(m, code, {'UV': uv(m), 'Show': show, 'Kind': kind, **slot, **depths(m)}, 4)
 
@@ -170,8 +177,8 @@ def build(force=False):
     unreal.log('Gullmarch Strand: making the effect materials.'); E = unreal; tex = import_sheets(); ISM = E.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES
     glowing = dict(blend_mode=E.BlendMode.BLEND_ALPHA_COMPOSITE, shading_model=E.MaterialShadingModel.MSM_UNLIT, two_sided=True)
     lit = dict(blend_mode=E.BlendMode.BLEND_ALPHA_COMPOSITE, shading_model=E.MaterialShadingModel.MSM_DEFAULT_LIT, two_sided=True, translucency_lighting_mode=E.TranslucencyLightingMode.TLM_VOLUMETRIC_NON_DIRECTIONAL)
-    sun = lambda m: node(m, E.MaterialExpressionVectorParameter, -1300, 700, parameter_name='Sun', default_value=E.LinearColor(0.463, 0.871, 0.165, 0))
-    fires = lambda m: {'Roll': sheet(m, 'Roll', tex['T_Fx_Burst'], 100), 'Stand': sheet(m, 'Stand', tex['T_Fx_Flame'], 250), 'Glow': scalar(m, 'Glow', 2.5, 400)}
+    sun = lambda m: node(m, E.MaterialExpressionVectorParameter, -1300, 700, parameter_name='Sun', default_value=E.LinearColor(-0.63, 0.74, 0.22, 0))
+    fires = lambda m: {'Roll': sheet(m, 'Roll', tex['T_Fx_Burst'], 100), 'Stand': sheet(m, 'Stand', tex['T_Fx_Flame'], 250), 'Glow': scalar(m, 'Glow', 7.0, 400)}
     smokes = lambda m: {'Sheet': sheet(m, 'Sheet', tex['T_Fx_Smoke'], 100), 'Sun': sun(m)}
 
     def split(m, c, to): out(part(m, c, True, 0), to); out(part(m, c, False, 200), P.MP_OPACITY)
@@ -181,7 +188,7 @@ def build(force=False):
     m = material('M_FxSmoke', **lit); info = card(m, CARD_POSITION); split(m, custom(m, SMOKE, {'UV': uv(m), **info, **smokes(m), **depths(m)}, 4), P.MP_BASE_COLOR); matt(m); finish(m, ISM)
     m = material('M_FxDrop', **lit); info = card(m, CARD_POSITION); split(m, custom(m, DROP, {'UV': uv(m), **info, 'Sheet': sheet(m, 'Sheet', tex['T_Fx_Drops'], 100), **depths(m)}, 4), P.MP_BASE_COLOR); matt(m); finish(m, ISM)
     m = material('M_FxSpark', blend_mode=E.BlendMode.BLEND_ADDITIVE, shading_model=E.MaterialShadingModel.MSM_UNLIT, two_sided=True); info = card(m, SPARK_POSITION); fade = custom(m, 'return Show.y > 0 ? saturate(1.4 - Show.x / 45) : 1;', {'Show': info['Show']}, 1, y=300)
-    out(custom(m, SPARK, {'UV': uv(m), 'Kind': info['Kind'], 'Fade': fade, 'Glow': scalar(m, 'Glow', 18.0, 400)}), P.MP_EMISSIVE_COLOR); finish(m, ISM)
+    out(custom(m, SPARK, {'UV': uv(m), 'Kind': info['Kind'], 'Fade': fade, 'Glow': scalar(m, 'Glow', 7.0, 400)}), P.MP_EMISSIVE_COLOR); finish(m, ISM)
 
     m = material('M_FxScorch', blend_mode=E.BlendMode.BLEND_TRANSLUCENT, material_domain=E.MaterialDomain.MD_DEFERRED_DECAL); feed = {'WorldPos': node(m, E.MaterialExpressionWorldPosition, -1300, 0), 'UV': uv(m), 'Now': scalar(m, 'Now', 0.0, 200), 'Birth': scalar(m, 'Birth', 0.0, 260), 'Stay': scalar(m, 'Stay', 150.0, 320), 'Blood': scalar(m, 'Blood', 0.0, 380)}
     out(custom(m, 'return Blood > 0.5 ? float3(0.075, 0.006, 0.004) : float3(0.012, 0.011, 0.010);', {'Blood': feed['Blood']}), P.MP_BASE_COLOR); out(custom(m, 'return Blood > 0.5 ? 0.25 : 0.92;', {'Blood': feed['Blood']}, 1, y=150), P.MP_ROUGHNESS)
@@ -189,8 +196,6 @@ def build(force=False):
 
     m = material('M_FxArrow', two_sided=True); out(custom(m, 'float K = floor(UV.x); return K < 0.5 ? float3(0.17, 0.115, 0.065) * (0.8 + 0.4 * frac(UV.y * 7)) : K < 1.5 ? float3(0.16, 0.16, 0.17) : lerp(float3(0.42, 0.39, 0.34), float3(0.1, 0.085, 0.07), step(0.55, frac(UV.y * 3)));', {'UV': uv(m)}), P.MP_BASE_COLOR); out(custom(m, 'return UV.x >= 1 && UV.x < 2 ? 0.45 : 0.85;', {'UV': uv(m)}, 1, y=200), P.MP_ROUGHNESS); out(custom(m, 'return UV.x >= 1 && UV.x < 2 ? 0.9 : 0;', {'UV': uv(m)}, 1, y=350), P.MP_METALLIC); finish(m, ISM)
 
-    m = material('M_FxStandingFire', **glowing); split(m, standing(m, FIRE, tex, fires(m), 4, 0.594), P.MP_EMISSIVE_COLOR); finish(m, ISM)
-    for name, picture, colour in (('M_FxSmokeColumn', 'T_Fx_Column', (0.05, 0.047, 0.045)), ('M_FxSmokeWisp', 'T_Fx_Wisp', (0.33, 0.33, 0.34))):
-        m = material(name, **lit); split(m, standing(m, COLUMN, tex, {'Sheet': sheet(m, 'Sheet', tex[picture], 100), 'Sun': sun(m), 'Colour': node(m, E.MaterialExpressionVectorParameter, -1300, 1150, parameter_name='Colour', default_value=E.LinearColor(*colour, 0))}, 0, 0.15), P.MP_BASE_COLOR); matt(m); finish(m, ISM)
+    m = material('M_FxStandingFire', **glowing); split(m, standing(m, FIRE, tex, fires(m), 4), P.MP_EMISSIVE_COLOR); finish(m, ISM)
     m = material('M_FxStandingSmoke', **lit); split(m, standing(m, SMOKE, tex, smokes(m), 0), P.MP_BASE_COLOR); matt(m); ASSETS.set_metadata_tag(m, 'StrandFx', mark); finish(m, ISM)
     unreal.log('Gullmarch Strand: effect materials ready.')

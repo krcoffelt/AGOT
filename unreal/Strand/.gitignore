@@ -8,5 +8,6 @@ Saved/
 # Only our own files under Content are kept. Bought and free asset packs must never reach this public repository.
 Content/*
 !Content/Python/
+!Content/Interface/
 !Content/StrandData/
 Content/StrandData/cast_*
