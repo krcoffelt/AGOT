@@ -947,7 +947,7 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 	if (bDemo && Story) return FHeroInput();
 	if (bDemo) { In = FHeroInput(); In.Forward = 1.f; if (Hero().Kind == EHeroKind::Rider) { FlyDemo(In, Dt); return In; }
 		else if (Fighter) { const int32 Foe = Sim->NearestFoe(Fighter->Pos.X, Fighter->Pos.Z, Hero().Side, 45.f); const bool bShoot = Hero().Kind == EHeroKind::Bow; if (Foe >= 0) { const float A = Sim->X[Foe] - Fighter->Pos.X, C = Sim->Z[Foe] - Fighter->Pos.Z; In.LookYaw = FMath::UnwindRadians(FMath::Atan2(A, C) - Fighter->LookYaw) * FMath::Min(1.f, Dt * 5.f); In.Forward = FMath::Sqrt(A * A + C * C) > (bShoot ? 20.f : 2.f) ? 1.f : 0.f; } In.LookPitch = (-0.08f - Fighter->LookPitch) * Dt * 3.f; if (Sim->Time < 90.f && Foe < 0) In.Right = 0.35f; }
-		 In.bRun = FMath::Frac(Clock * 0.1f) < 0.5f; In.bAttack = FMath::Frac(Clock * 0.7f) < 0.75f; In.bFlame = Hero().Kind == EHeroKind::Bow && !Sim->Archery.Lit && FMath::Frac(Clock * 0.1f) < 0.3f; return In; }
+		 In.bRun = FMath::Frac(Clock * 0.1f) < 0.5f; In.bAttack = FMath::Frac(Clock * 0.7f) < 0.75f; return In; }
 	if ((PC->WasInputKeyJustPressed(PowerElsewhere() ? EKeys::T : EKeys::R) || PC->WasInputKeyJustPressed(PowerElsewhere() ? EKeys::Gamepad_Special_Left : EKeys::Gamepad_FaceButton_Top)) && Sim->Deeds.Hero >= 0)
 	{
 		// What he can do for his own side, at the place he is looking at
@@ -1079,6 +1079,7 @@ void AStrandBattle::Tick(float Dt)
 		const bool bScene=Telling.Holds(UGameplayStatics::GetPlayerController(this,0),bDemo);
 		FHeroInput In = bAwaitControl || bScene ? FHeroInput() : ReadInput(Real); if(Story && !bScene) SiegeInput(In,Dt);
 		if (Fighter && Telling.Director.Scene>=EScene::Won && !Fighter->IsDown()) Fighter->Health=Hero().Health;      // nobody dies after the end
+		if (bDemo) In.bFlame=Hero().Kind==EHeroKind::Bow && !Sim->Archery.Lit && FMath::Frac(Clock*.1f)<.3f;      // some of the archer's shots burn, so that the pictures show them
 		if (Fighter && !bDemo)
 		{
 			// What he sees is what he aims at: the lens of the picture that is on the screen.
