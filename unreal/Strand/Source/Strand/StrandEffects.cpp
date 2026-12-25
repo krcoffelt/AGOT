@@ -284,8 +284,8 @@ void FStrandEffects::Arrows(const FBattle& Battle, const FVector& Look)
 		// The nocked first-person arrow owns the first few milliseconds of flight.
 		// Avoid a second full-size fletching appearing directly in front of the eye.
 		if (bBowView && A.Mine[I] && Far < 460.0 && FVector::DotProduct(To, Look) > 0.) continue;
-		const float Thick = FMath::Clamp(float(Far) * 0.01f * 0.0004f / ArrowHalf, 1.f, 7.f);      // far arrows are drawn thicker, or a volley would shimmer away between pixels
-		Shafts[Used++] = FTransform(FRotationMatrix::MakeFromZ(Way({A.VX[I], A.VY[I], A.VZ[I]})).ToQuat(), Spot, FVector(Thick, Thick, 1.f));
+		const float Thick = FMath::Clamp(float(Far) * 0.01f * 0.00017f / ArrowHalf, 1.f, 3.f);      // far arrows are drawn a little thicker, or a volley would shimmer away between pixels
+		Shafts[Used++] = FTransform(FRotationMatrix::MakeFromZ(Way({A.VX[I], A.VY[I], A.VZ[I]})).ToQuat(), Spot, FVector(Thick, Thick, 1.f + .25f * (Thick - 1.f)));
 	}
 	const int32 Touch = FMath::Max(Used, WereFlying); for (int32 I = Used; I < Touch; ++I) Shafts[I] = Parked; WereFlying = Used; if (Touch) Flying->BatchUpdateInstancesTransforms(0, MakeArrayView(Shafts.GetData(), Touch), true, true, true);
 	if (bStuckMoved) { Stuck->MarkRenderInstancesDirty(); bStuckMoved = false; }

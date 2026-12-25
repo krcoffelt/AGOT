@@ -980,8 +980,8 @@ void AStrandBattle::ShowSoldier(int32 Crowd, int32 Lod, const FVector& Spot, flo
 	auto& C=Crowds[Crowd];
 	const int32 Suit=C.HasSuits ? int32(StyleOf(Who)%3u) : 0;
 	// The sixth number holds which face he has as well: twice its index, plus how badly he was just hurt.
-	const FVector3f Back=CloseCombat.Back(*Sim,Who);
-	const float D[9]={RowA,RowB,Blend,Heading,Seed,C.HasSuits ? 2.f*FaceOf(Who)+FMath::Clamp(Hurt,0.f,1.f) : Hurt,Back.X,Back.Y,Back.Z};
+	const FVector3f Moved=CloseCombat.Back(*Sim,Who);
+	const float D[9]={RowA,RowB,Blend,Heading,Seed,C.HasSuits ? 2.f*FaceOf(Who)+FMath::Clamp(Hurt,0.f,1.f) : Hurt,Moved.X,Moved.Y,Moved.Z};
 	for (int32 L=Lod; L<4; ++L) if (C.Pools[L][L<3 ? Suit : 0].Add(Spot,D)) return;
 }
 // Beyond the last shadow-casting infantry LOD, project each standing
@@ -1030,7 +1030,7 @@ void AStrandBattle::UpdateRankShadow(float Dt)
 void AStrandBattle::DrawArmies(float Dt)
 {
 	UpdateRankShadow(Dt);
-	const FBattle& B = *Sim; using FClip = const FStrandClip*; struct FSet { FClip Idle, Walk, Run, Block, Ready, Back, Strafe[2], Attack[10], Parry[4], Dodge, Stagger[4], Down[2], Rise[2], Death[4]; bool bRises; FClip Shoot, March, Bind[10], Heavy[4], Dying[2][4]; }; TArray<FSet, TInlineAllocator<24>> Sets;
+	const FBattle& B = *Sim; using FClip = const FStrandClip*; struct FSet { FClip Idle, Walk, Run, Block, Ready, Back, Strafe[2], Attack[10], Parry[4], Dodge, Stagger[4], Down[2], Rise[2], Death[4]; bool bRises; FClip Shoot, March, Bind[10], Heavy[4], Dying[2][4], Habit[3], Stroll; }; TArray<FSet, TInlineAllocator<24>> Sets;
 	for (const FStrandCrowd& Crowd : Crowds)      // a set without a clip uses the nearest it has
 	{
 		const FStrandRig& R = Crowd.Rig; const FStrandClip &Idle = R.Clip(TEXT("Idle")), &Walk = R.Clip(TEXT("Walk")), &Hit = R.Clip(TEXT("Attack1"), R.Clip(TEXT("Attack"))), &Block = R.Clip(TEXT("Block"), Idle), &Parry = R.Clip(TEXT("Parry1"), Block), &Death = R.Clip(TEXT("DeathB"), R.Clip(TEXT("Death"))), &Reel = R.Clip(TEXT("StaggerB"), Block), &Down = R.Clip(TEXT("DownB"), Death), &Rise = R.Clip(TEXT("RiseB"), Down); FSet& S = Sets.AddDefaulted_GetRef();
@@ -1054,13 +1054,31 @@ void AStrandBattle::DrawArmies(float Dt)
 		for (int32 J=0; J<4; ++J) S.Heavy[J]=&R.Clip(HeavyNames[J],*S.Stagger[J]);
 		S.Walk=&R.Clip(TEXT("Travel"),*S.Walk);
 		S.Run=&R.Clip(TEXT("Charge"),*S.Run);
+		// With nobody near to fight he lowers his weapon, at rest and on the march.
+		for (int32 J=0; J<3; ++J) S.Habit[J]=&R.Clip(*FString::Printf(TEXT("Rest%d"),J+1),Idle);
+		S.Stroll=&R.Clip(TEXT("Stroll"),*S.Walk);
 	}
 	const FVector Forward = Camera->GetForwardVector(); const float CosHalf = FMath::Cos(FMath::DegreesToRadians(FMath::Min(80.f, Camera->FieldOfView * 0.5f + 12.f)));
 	// NPCs and the player share locomotion but have distinct attack banks.
-	auto Legs = [&](const FSet& S, float StridePhase, float Amp, float Ready, float Seed, float& A, float& C, float& Mix)
+	auto Legs = [&](const FSet& S, float StridePhase, float Amp, float Ready, float Seed, float& A, float& C, float& Mix, int32 Who=INDEX_NONE)
 	{
 		const float Stride = FMath::Frac(StridePhase / UE_TWO_PI), Tempo = .82f+.36f*FMath::Frac(Seed*13.7f), Breath = FMath::Frac(Clock * Tempo / S.Idle->Seconds + Seed * 7.f); A = Ready > 0.5f ? S.Ready->Row(FMath::Frac(Clock * Tempo / S.Ready->Seconds + Seed * 7.f)) : S.Idle->Row(Breath); C = A; Mix = 0.f;
-		if (Amp > 0.6f) { A = S.Walk->Row(Stride); C = S.Run->Row(Stride); Mix = FMath::GetRangePct(0.6f, 0.95f, FMath::Min(0.95f, Amp)); } else if (Amp > 0.02f) { C = S.Walk->Row(Stride); Mix = FMath::Min(1.f, Amp / 0.35f); }
+		FClip Walk=S.Walk;
+		if (Who!=INDEX_NONE)
+		{
+			float Through;
+			const int32 Habit=HabitOf(Who,Clock,S.Habit[0]->Seconds,Through);
+			const float Easy=S.Habit[Habit]->Row(Through);
+			// Raise the weapon as the enemy comes near, instead of having it up from one frame to the next.
+			if (Amp<=.02f && Ready<.98f)
+			{
+				C=S.Ready->Row(FMath::Frac(Clock*Tempo/S.Ready->Seconds+Seed*7.f));
+				A=Easy; Mix=FMath::SmoothStep(.1f,.9f,Ready);
+				return;
+			}
+			if (Ready<=.5f) { A=C=Easy; Walk=S.Stroll; }
+		}
+		if (Amp > 0.6f) { A = Walk->Row(Stride); C = S.Run->Row(Stride); Mix = FMath::GetRangePct(0.6f, 0.95f, FMath::Min(0.95f, Amp)); } else if (Amp > 0.02f) { C = Walk->Row(Stride); Mix = FMath::Min(1.f, Amp / 0.35f); }
 	};
 	// Match the direction of travel in the fighter's own frame, with a
 	// continuous blend across diagonals while keeping both steps in phase.
@@ -1095,18 +1113,18 @@ void AStrandBattle::DrawArmies(float Dt)
 	auto Way = [](float Fall) { const float F = FMath::UnwindRadians(Fall); return FMath::Abs(F) > 2.36f ? 0 : FMath::Abs(F) < 0.79f ? 1 : F > 0.f ? 2 : 3; };
 	auto Pose = [&](const FSet& S, int32 I, float& A, float& C, float& Mix,FStrandStride& Base)
 	{
-		const float T = B.ActT[I]; const int32 W = Way(B.Fall[I]), Half = FMath::Abs(FMath::UnwindRadians(B.Fall[I])) < UE_HALF_PI ? 1 : 0; Legs(S, B.Phase[I], B.Amp[I], B.Ready[I], B.Seed[I], A, C, Mix);
+		const float T = B.ActT[I]; const int32 W = Way(B.Fall[I]), Half = FMath::Abs(FMath::UnwindRadians(B.Fall[I])) < UE_HALF_PI ? 1 : 0; Legs(S, B.Phase[I], B.Amp[I], B.Ready[I], B.Seed[I], A, C, Mix, I);
 		Base=Footing(S,B.Phase[I],B.Amp[I],B.Yaw[I],B.VX[I],B.VZ[I],B.Target[I]>=0 && B.Ready[I]>.5f,A,C,Mix);
 		if (B.Ready[I]>.5f) Base.Direction+=16;
 		auto Over=[&](float Row,float Weight)
 		{
-			Base.Action=B.Dead[I]>0.f ? 5 : B.Act[I]==EAct::Swing || B.Act[I]==EAct::Parry ? 1 :
+			Base.Action=B.Falling(I) ? 5 : B.Act[I]==EAct::Swing || B.Act[I]==EAct::Parry ? 1 :
 				B.Act[I]==EAct::Loose ? 2 : 10+int32(B.Act[I]);
 			if (Base.Action==1) Base.Variation=B.Act[I]==EAct::Parry ? 16+(B.Move[I]&3) : B.Move[I];
 			if (Mix>.5f) A=C;
 			C=Row; Mix=FMath::SmoothStep(0.f,1.f,Weight);
 		};
-		if (B.Dead[I] > 0.f) { const int32 Manner=(I*7+I/5)%3; Over((Manner ? S.Dying[Manner-1] : S.Death)[W]->Row(B.Dead[I]), B.Dead[I] * 5.f); return; }
+		if (B.Falling(I)) { const int32 Manner=(I*7+I/5)%3; Over((Manner ? S.Dying[Manner-1] : S.Death)[W]->Row(B.Dead[I]), B.Dead[I] * 5.f); return; }
 		switch (B.Act[I])
 		{
 		case EAct::Swing:
@@ -1603,7 +1621,7 @@ void AStrandBattle::MoveCamera(float Dt)
 			if (bSnap) { CameraBob.Reset(Bob); CameraSide.Reset(Side); }
 			Want=Fighter->Pos+FVec{0,CameraBob.Follow(Bob,36.f,Dt),0}
 				+Heading(Yaw+UE_HALF_PI,0.f)*CameraSide.Follow(Side,25.f,Dt);
-			Fov = FMath::Lerp(82.f,46.f,BowZoom);
+			Fov = FMath::Lerp(90.f,46.f,BowZoom);
 			// Hold C to inspect an exchange at game speed. Only the lens
 			// changes, so the hands and contact surfaces stay together.
 			auto* Viewer=UGameplayStatics::GetPlayerController(this,0);

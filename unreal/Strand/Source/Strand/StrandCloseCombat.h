@@ -173,7 +173,7 @@ struct FStrandCloseCombat
 	{
 		using namespace Strand;
 		const int I=A.Id;
-		const bool Dead=B.Dead[I]>0.f, Down=Dead || B.Act[I]==EAct::Down;
+		const bool Dead=B.Falling(I), Down=Dead || B.Act[I]==EAct::Down;
 		FFallen* F=Fallen.Find(I);
 		if (!F) return;
 		FTumble& T=F->Body;
@@ -257,7 +257,7 @@ struct FStrandCloseCombat
 		Strand::FCombatant Lying{I,int(B.Arm[I]),int(B.Side[I]),{B.X[I],B.Y[I],B.Z[I]},B.Yaw[I],Size,M};
 		Trail.Note(I,FVector4f(B.X[I],B.Y[I],B.Z[I],B.Yaw[I]),Size);
 		Tumble(B,Lying,Dt,Time);
-		if (B.Dead[I]<=0.f && B.Act[I]!=Strand::EAct::Down && !(B.Act[I]==Strand::EAct::Rise && B.ActT[I]<.84f))
+		if (!B.Falling(I) && B.Act[I]!=Strand::EAct::Down && !(B.Act[I]==Strand::EAct::Rise && B.ActT[I]<.84f))
 		{
 			Actors.Add(Strand::FCombatant{I,int(B.Arm[I]),int(B.Side[I]),{B.X[I],B.Y[I],B.Z[I]},B.Yaw[I],Size,M});
 		}

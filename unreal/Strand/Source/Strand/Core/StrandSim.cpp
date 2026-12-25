@@ -188,7 +188,7 @@ FBattle::FBattle(uint32_t InSeed, float Scale) : Points{{{"Sept Hill", -10.f, -2
 	Alive = Fielded = Initial; Player = Count; const size_t N = size_t(Count) + 1;
 	for (auto* V : {&X, &Y, &Z, &VX, &VZ, &WantX, &WantZ, &Yaw, &Health, &Cooldown, &Dead, &Phase, &Amp, &Ready, &Seed, &ActT, &ActRate, &Poise, &Breath, &Fall, &PlaceRight, &PlaceAhead}) V->assign(N, 0.f);
 	TurnRate.assign(N, 0.f);
-	LastSwing.assign(N, 255);
+	LastSwing.assign(N, 255); Alight.assign(N, 0.f);
 	for (auto* V : {&Side, &Arm, &Out, &Struck, &Move, &Pressed, &Swinging}) V->assign(N, 0);
 	Act.assign(N, EAct::Ready); Taken.assign(N, FTaken{}); std::fill(Poise.begin(), Poise.end(), 1.f); std::fill(Breath.begin(), Breath.end(), 1.f);
 	Legs.assign(N, 1.f); for (int I = 0; I < Count; ++I) Legs[I] = FigureOf(I).Stride;
@@ -292,6 +292,7 @@ bool FBattle::Hurt(int I, float Damage, bool bByPlayer)
 	Dead[I] = 0.001f; Act[I] = EAct::Ready; ActT[I] = 0; --Alive[Side[I]];
 	// He falls the way the last blow sent him, whether or not it also knocked him off his feet.
 	if (Time - Taken[I].Time < 0.05f) Fall[I] = Wrap(std::atan2(Taken[I].DirX, Taken[I].DirZ) - Yaw[I]);
+	else Fall[I] = Wrap(Seed[I] * 611.f);      // nothing pushed him: no two neighbours go down the same way
 	FCompany& U = Companies[Company[I]]; --U.Alive; U.Morale -= 1.08f / (U.Men * U.Grit); if (bByPlayer) ++PlayerKills;
 	return true;
 }
@@ -426,7 +427,15 @@ int FBattle::Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, 
 	{
 		if (Side[K] == BySide) return;
 		if (K != Player && std::find(Shaken.begin(), Shaken.end(), Company[K]) == Shaken.end()) Shaken.push_back(Company[K]);
-		if (Hurt(K, K == Player ? Damage * 0.5f : Damage, bByPlayer)) ++Kills; else if (K != Player && Act[K] != EAct::Down && Rand.Next() < 0.2f) { const float A = X[K] - AtX, C = Z[K] - AtZ, L = std::max(0.3f, std::hypot(A, C)); Mark(K, A / L, .2f, C / L, 1.f, 1.2f, -1, EMet::Armour); Throw(K, A / L, C / L, 3.f, 0.7f); }
+		if (Hurt(K, K == Player ? Damage * 0.5f : Damage, bByPlayer))
+		{
+			++Kills;
+			// Some drop where they stand. Most run from it first, each his own way and as far as he gets.
+			const float Luck = Rand.Next(), Way = std::atan2(X[K] - AtX, Z[K] - AtZ) + (Rand.Next() - .5f) * 2.6f, Pace = 2.f + 2.6f * Rand.Next();
+			Alight[K] = Act[K] == EAct::Down || Act[K] == EAct::Rise || Luck < .22f ? 0.f : .25f + 2.1f * Luck * Luck;
+			Yaw[K] += Wrap(Way - Yaw[K]) * (Alight[K] > 0.f ? .5f : 0.f); VX[K] = std::sin(Way) * Pace; VZ[K] = std::cos(Way) * Pace;
+		}
+		else if (K != Player && Act[K] != EAct::Down && Rand.Next() < 0.2f) { const float A = X[K] - AtX, C = Z[K] - AtZ, L = std::max(0.3f, std::hypot(A, C)); Mark(K, A / L, .2f, C / L, 1.f, 1.2f, -1, EMet::Armour); Throw(K, A / L, C / L, 3.f, 0.7f); }
 	});
 	if (BySide == Attacker) Batter(AtX, AtZ, Radius + 1.f, 210.f * Damage);
 	for (int U : Shaken) Companies[U].Morale -= 0.006f / Companies[U].Grit;
@@ -815,7 +824,10 @@ int FBattle::PickFoe(int I, float Radius) const
 	{
 		if (Side[K] == S) return; float Score = std::sqrt(D) + 1.5f * std::max(0, int(Pressed[K]) - (Target[I] == K) - Room);
 		if (K < Count) { const int His = Target[K]; if (His == I) Score -= 1.f; else if (His >= 0 && His < Count && Act[His] == EAct::Down) Score -= 1.3f; if (Act[K] == EAct::Down) Score -= 0.5f; }
-		if (Target[I] == K) Score -= 0.5f; if (Score < Least) { Least = Score; Best = K; }
+		if (Target[I] == K) Score -= 0.5f;
+		// Whoever the player looks in the eye takes it up with him.
+		if (K == Player && D < 16.f) { const float L = std::max(.1f, std::sqrt(D)); if (((X[I] - X[K]) * std::sin(Yaw[K]) + (Z[I] - Z[K]) * std::cos(Yaw[K])) > .9f * L) Score -= 1.2f; }
+		if (Score < Least) { Least = Score; Best = K; }
 	});
 	return Best;
 }
@@ -931,7 +943,7 @@ void FBattle::Think(int I, float Dt)
 			const float A = X[Foe] - PX, B = Z[Foe] - PZ, L = std::max(0.01f, std::hypot(A, B)), R = Reach[T]; Face(I, std::atan2(A, B), Dt * 7.f); const int Others = int(Pressed[Foe]) - 1;
 			// a man in the front works at the edge of his reach and steps in to strike. One who is spent or badly hurt gives ground, and one with no room waits behind a friend's shoulder, looking for a gap.
 			const bool bGive = Breath[I] < 0.22f || (Health[I] < 0.4f && Pressed[I] > 1), bRoom = L < R || Others < (T == Spear ? 3 : 2);
-			const float Hold = bGive ? R * 1.8f : !bRoom ? R + 1.2f : Cooldown[I] > 0.45f ? R * 0.95f : R * (T==Spear ? .86f : .84f), Off = L - Hold; float V = std::clamp(Off * 2.6f, -1.5f, 2.9f);
+			const float Hold = bGive ? R * 1.8f : !bRoom ? R + (Foe == Player ? 2.1f : 1.2f) : Cooldown[I] > 0.45f ? R * 0.95f : R * (T==Spear ? .86f : .84f), Off = L - Hold; float V = std::clamp(Off * 2.6f, -1.5f, 2.9f);
 			if (T == Bow) V = L < 4.f ? -1.6f : 0.f;
 			const float Round = T == Bow || std::fabs(Off) > 1.f || Busy(I) ? 0.f : std::sin(Time * (0.35f + 0.4f * Seed[I]) + Seed[I] * 40.f) * (bRoom ? 0.6f : 1.1f); DX = (A * V - B * Round) / L; DZ = (B * V + A * Round) / L;
 			if (U.Plan == EPlan::GiveGround) { DX -= A / L * 1.2f; DZ -= B / L * 1.2f; }      // still facing them, step by step
@@ -950,7 +962,7 @@ void FBattle::Think(int I, float Dt)
 				}
 			}
 			// Commit only when the weapon can come around to the target.
-			if (!Flanking && L<R && (std::sin(Yaw[I])*A+std::cos(Yaw[I])*B)>.76f*L && Cooldown[I]<=0.f && Act[I]==EAct::Ready && Swinging[Foe]<2)
+			if (!Flanking && L<R && (std::sin(Yaw[I])*A+std::cos(Yaw[I])*B)>.76f*L && Cooldown[I]<=0.f && Act[I]==EAct::Ready && Swinging[Foe]<(Foe==Player ? 1 : 2))
 			{
 				// A blocked fighter works round the intervening shoulder.
 				// The narrower corridor still permits a point thrust between allies.
@@ -1025,6 +1037,22 @@ void FBattle::Think(int I, float Dt)
 			DX += A * Push; DZ += B * Push;
 			if (O == Player || Act[O] != EAct::Ready || Act[I] != EAct::Ready) continue;
 			if (Side[O] != S && Into > 2.6f && Rand.Next() < 0.5f) Shock(I, O, -A / L, -B / L, Into);
+		}
+	}
+	// Friends leave the player room to fight in, most of all ahead of him, where their weapons would cross his view.
+	if (I != Player && !Out[Player] && Dead[Player] <= 0.f && Side[Player] == S && Act[I] == EAct::Ready)
+	{
+		const float A = PX - X[Player], B = PZ - Z[Player], D = A*A + B*B;
+		if (D < 9.f && D > 1.e-4f)
+		{
+			const float L = std::sqrt(D), Sine = std::sin(Yaw[Player]), Cosine = std::cos(Yaw[Player]), Before = (A * Sine + B * Cosine) / L;
+			const float Room = 1.25f + (1.15f + .5f * Ready[Player]) * Smooth(-.1f, .75f, Before), Short = Room - L;
+			if (Short > 0.f)
+			{
+				// Aside rather than straight on, or he would be pushed into the enemy.
+				const float Hand = A * Cosine - B * Sine >= 0.f ? 1.f : -1.f, Turn = .8f * std::max(0.f, Before), Push = 2.6f * std::min(1.f, Short);
+				DX += (A / L * (1.f - Turn) + Hand * Cosine * Turn) * Push; DZ += (B / L * (1.f - Turn) - Hand * Sine * Turn) * Push;
+			}
 		}
 	}
 	// Nobody shoves on into the backs of his friends: the rear of a press waits for room.
@@ -1140,7 +1168,17 @@ void FBattle::Step(float Dt)
 	for (int I = 0; I < Count; ++I)
 	{
 		if (Out[I]) continue;
-		if (Dead[I] > 0.f) { if (Dead[I] < 1.f) { const float Was = Dead[I]; Dead[I] = std::min(1.f, Dead[I] + Dt * 1.1f); VX[I] -= VX[I] * Loosely; VZ[I] -= VZ[I] * Loosely; X[I] += VX[I] * Dt; Z[I] += VZ[I] * Dt; PierPush(X[I], Z[I], 0.35f); Town::Push(X[I], Z[I], 0.35f, OpenNow); Y[I] = HeightAt(X[I], Z[I]); if (Was < 0.55f && Dead[I] >= 0.55f) Tell(EEvent::Fall, I, 0.1f, std::sin(Yaw[I] + Fall[I]), std::cos(Yaw[I] + Fall[I]), Side[I], EMet::Armour, 1.f, true); } continue; }
+		if (Dead[I] > 0.f && Alight[I] > 0.f)
+		{
+			// Blind with fire he runs on, reeling from side to side, until his legs go.
+			Alight[I] = std::max(0.f, Alight[I] - Dt);
+			const float Speed = std::hypot(VX[I], VZ[I]), Way = std::atan2(VX[I], VZ[I]) + 3.4f * std::sin(Time * 5.f + Seed[I] * 50.f) * Dt, PX = X[I], PZ = Z[I];
+			VX[I] = std::sin(Way) * Speed; VZ[I] = std::cos(Way) * Speed; Yaw[I] += std::clamp(Wrap(Way - Yaw[I]), -8.f * Dt, 8.f * Dt);
+			MoveOnGround(X[I], Y[I], Z[I], VX[I], VZ[I], Dt, .35f, HalfW - 1.f, 1.f - HalfD, HalfD - 1.f, OpenNow);
+			AdvanceGait(Phase[I], Amp[I], std::hypot(X[I] - PX, Z[I] - PZ), Dt, Response, 0.f, Legs[I]);
+			continue;
+		}
+		if (Dead[I] > 0.f) { if (Dead[I] < 1.f) { const float Was = Dead[I]; Dead[I] = std::min(1.f, Dead[I] + Dt * (.88f + .44f * std::fmod(Seed[I] * 53.f, 1.f))); VX[I] -= VX[I] * Loosely; VZ[I] -= VZ[I] * Loosely; X[I] += VX[I] * Dt; Z[I] += VZ[I] * Dt; PierPush(X[I], Z[I], 0.35f); Town::Push(X[I], Z[I], 0.35f, OpenNow); Y[I] = HeightAt(X[I], Z[I]); if (Was < 0.55f && Dead[I] >= 0.55f) Tell(EEvent::Fall, I, 0.1f, std::sin(Yaw[I] + Fall[I]), std::cos(Yaw[I] + Fall[I]), Side[I], EMet::Armour, 1.f, true); } continue; }
 		const float K = Act[I] == EAct::Ready || Act[I] == EAct::Swing || Act[I] == EAct::Loose || Act[I] == EAct::Rise ? Firm : Loosely;
 		if ((Act[I]==EAct::Swing || Act[I]==EAct::Parry) && Target[I]>=0 && ActT[I]<.54f)
 		{
@@ -1184,6 +1222,8 @@ void FBattle::Step(float Dt)
 		float Pace=1.f;
 		if (Act[I]==EAct::Swing && Struck[I]>=2 && Was<.605f)
 			Pace=1.f-(Struck[I]==2 ? .57f : .38f)*std::clamp((.605f-Was)/.095f,0.f,1.f);
+		// Against the player the wind-up is drawn out, so that he can see it coming and answer it.
+		if (Act[I]==EAct::Swing && Target[I]==Player && Was<.36f) Pace*=.62f;
 		ActT[I]+=Dt*ActRate[I]*Pace; if (Act[I] == EAct::Down && Was < 0.3f && ActT[I] >= 0.3f) Tell(EEvent::Fall, I, 0.1f, std::sin(Yaw[I] + Fall[I]), std::cos(Yaw[I] + Fall[I]), Side[I], EMet::Armour, 0.7f);
 		if (Act[I]==EAct::Loose && Was<.64f && ActT[I]>=.64f) ReleaseArrow(I);
 		if (Act[I] == EAct::Swing && ActT[I] > 0.5f && !Struck[I]) { Struck[I] = 1; Strike(I); if (Act[I] != EAct::Swing) continue; }
