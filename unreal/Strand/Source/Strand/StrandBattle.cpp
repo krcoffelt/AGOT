@@ -774,6 +774,15 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 	if (bDemo) { In = FHeroInput(); In.Forward = 1.f; if (Hero().Kind == EHeroKind::Rider) In.LookYaw = Dt * 0.35f;
 		else if (Fighter) { const int32 Foe = Sim->NearestFoe(Fighter->Pos.X, Fighter->Pos.Z, Hero().Side, 45.f); const bool bShoot = Hero().Kind == EHeroKind::Bow; if (Foe >= 0) { const float A = Sim->X[Foe] - Fighter->Pos.X, C = Sim->Z[Foe] - Fighter->Pos.Z; In.LookYaw = FMath::UnwindRadians(FMath::Atan2(A, C) - Fighter->LookYaw) * FMath::Min(1.f, Dt * 5.f); In.Forward = FMath::Sqrt(A * A + C * C) > (bShoot ? 20.f : 2.f) ? 1.f : 0.f; } In.LookPitch = (-0.08f - Fighter->LookPitch) * Dt * 3.f; if (Sim->Time < 90.f && Foe < 0) In.Right = 0.35f; }
 		 In.bRun = FMath::Frac(Clock * 0.1f) < 0.5f; In.bAttack = FMath::Frac(Clock * 0.7f) < 0.75f; return In; }
+	if ((PC->WasInputKeyJustPressed(EKeys::R) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)) && Sim->Deeds.Hero >= 0)
+	{
+		// What he can do for his own side, at the place he is looking at
+		const FGift& Gift = Gifts[Sim->Deeds.Hero];
+		const FVec From = Fighter ? Fighter->Pos : Dragons[Hero().Side]->Pos;
+		const float Look = Fighter ? Fighter->LookYaw : Yaw, Ahead = Hero().Kind == EHeroKind::Bow ? 95.f : 35.f;
+		if (Sim->UsePower(From.X + FMath::Sin(Look) * Ahead, From.Z + FMath::Cos(Look) * Ahead)) { Say(ANSI_TO_TCHAR(Gift.Name), 3.f); Shake = FMath::Max(Shake, .12f); }
+		else if (Sim->Deeds.bUp) Say(Sim->Deeds.Working() ? FString(TEXT("Already at work")) : FString::Printf(TEXT("%s: not ready. Fight on to earn it."), ANSI_TO_TCHAR(Gift.Name)));
+	}
 	if (!Fighter && bBeasts) AskBeast(*PC);
 	Order(EKeys::Gamepad_DPad_Up, EOrder::Charge, TEXT("Charge"));
 	Order(EKeys::Gamepad_DPad_Left, EOrder::Follow, TEXT("Form on me"));
@@ -1409,8 +1418,12 @@ void AStrandBattle::DrawArmies(float Dt)
 		}
 		if (U.State >= EState::Rout) continue;
 		const float D[6] = {float(U.Side), Id * .37f, 0, 0, 0, 0};
-		const FRotator Turn(0.f,25.f+12.f*FMath::Sin(Id*1.73f),0.f);
-		FlagPool.Add(ToUnreal(U.X,HeightAt(U.X,U.Z),U.Z),D,Turn.Quaternion());
+		// The banner goes with the man who carries it, and with the next one when he falls. No two poles are the same height or quite upright.
+		float X = U.X, Z = U.Z;
+		for (int32 M = U.First, End = FMath::Min(U.First + 12, U.First + U.Men); M < End; ++M) if (B.Dead[M] == 0.f && !B.Out[M]) { X = B.X[M]; Z = B.Z[M]; break; }
+		const float Tall = 1.f + .24f*FMath::Sin(Id*2.39f);
+		const FRotator Turn(5.f*FMath::Sin(Id*3.1f),25.f+12.f*FMath::Sin(Id*1.73f),6.f*FMath::Sin(Id*4.7f+.4f*B.Time));
+		FlagPool.Add(ToUnreal(X,HeightAt(X,Z),Z),D,Turn.Quaternion(),FVector(.85f+.15f*Tall,.85f+.15f*Tall,Tall));
 	}
 	FlagPool.Flush();
 	DustPool.Flush();
@@ -1496,6 +1509,15 @@ void AStrandBattle::DrawDragons(float Dt)
 		}
 	}
 	for (auto& Hand : Hands) Hand.Flush();
+	// The low sun throws a dragon's shadow three or four times its height away. What tells how high it flies is the sky it hides
+	// from the ground straight below: wide and faint from far up, dark and close as it comes down.
+	static const FName Under[2]={TEXT("Under0"),TEXT("Under1")};
+	for (int32 S=0; S<2 && Sand; ++S)
+	{
+		const FDragon& D=*Dragons[S];
+		const float Span=D.Side ? 17.f : 14.f, High=FMath::Max(0.f,D.Pos.Y-HeightAt(D.Pos.X,D.Pos.Z));
+		Sand->SetVectorParameterValue(Under[S],FLinearColor(D.Pos.X,D.Pos.Z,Span*.62f+High*.42f,.78f/(1.f+FMath::Square(High/26.f))));
+	}
 }
 // The ground fog thins away as the eye climbs out of the top of the cloud.
 void AStrandBattle::ClearFog()
@@ -1608,8 +1630,8 @@ void AStrandBattle::MoveCamera(float Dt)
 		// the view's up axis so a steep dive cannot bury the camera.
 		const FVec Up=Heading(Yaw,Pitch+UE_HALF_PI);
 		const float Walk=GroundView=FMath::Lerp(GroundView,D.bGrounded ? 1.f : 0.f,1.f-FMath::Exp(-1.8f*Dt));
-		const float Boom=((D.Side ? 47.f : 41.f)+D.Speed*.105f)*(1.f-.3f*Walk);
-		Want=D.Pos-Look*Boom+Up*(Boom*(.11f+.07f*Walk));
+		const float Boom=((D.Side ? 39.f : 34.f)+D.Speed*.105f)*(1.f-.3f*Walk);
+		Want=D.Pos-Look*Boom+Up*(Boom*(.24f-.04f*Walk));      // high enough to see the rider over the spine
 		Fov=61.f+D.Speed*.14f;
 		Follow=12.f;
 	}
