@@ -15,6 +15,29 @@ Press **V** to switch between first and third person, or click the view button o
 
 While flying, **hold right mouse** to orbit the dragon. Move the mouse to look around and scroll to zoom. The battle continues and the HUD hides until you release the button. Steering resumes in the view you selected.
 
+### Landing, walking and biting
+
+| On a dragon | Keyboard and mouse | DualSense |
+| --- | --- | --- |
+| Bite: another dragon in the air, or whatever stands in front on the ground | E or middle mouse | R1 |
+| Land, take off again | F or Space | Circle |
+| Walk, run | WASD, Shift | Left stick, L3 |
+| Breathe fire, in the air and on the ground | Left mouse | R2 |
+
+You can land from 90 m or lower, where there is room, on ground that is not too steep, and in shallow water. In the air, get within about 60 m of the other dragon, look at it and bite: yours throws itself forward, and if its jaws reach, both dragons tumble together until they tear apart. The heavier dragon throws the lighter one about. Men flee the feet and the jaws, but a crowd around a dragon that stands still wears it down.
+
+The dragon's body is worked out every frame in `Core/StrandBeast.cpp`: clips give the wingbeat, and on top of them the tail is a hanging chain, the neck and wings follow with weight, and each foot stays where it was put. `Core/StrandClaws.cpp` decides landing, walking and biting, for the enemy's dragon too. All numbers to tune are in `FClawTuning` at the top of `Core/StrandClaws.h`. Both read the skeleton from `Content/StrandData/dragon_*.sbone`. After changing the dragons' models run `python3 tools/dragonkit/beast_rig.py` from the repository root; `rebuild_mounts.py` does it by itself. Without a fitting `.sbone` the log says so and the dragons only fly. `Tests/beast_test.cpp` checks it all without Unreal.
+
+### The castle's scorpions
+
+Six great mounted crossbows stand on the gate towers, the keep's front corners and its hall towers. The Greens hold the castle, so they shoot only at the Blacks' dragon. **Fly as Gaemon Waters** and come within 260 m of the towers to meet them.
+
+- Four corners close on a scorpion while its crew aims, for about two seconds. When they turn red and you hear two knocks of iron, it is about to loose. Turn hard, climb or dive: the bolt goes to where you would have been. An arrow at the edge of the view points to one you cannot see.
+- The first bolt after you come into reach passes in front of you as a warning. A bolt in the body takes 34 of Ashwing's 100 health, one through a wing 20. Never more than two aim at once, and they never loose together.
+- The crew needs eight seconds to wind and load again, and cannot shoot at a dragon that is steeply above. About a second of dragonfire burns a scorpion down for good.
+
+`Core/StrandScorpion.cpp` holds the rules and every number, and `FScorpions::Mounts` the places: change it with the castle. `StrandScorpions.cpp` draws them. The models, the winding and the crew's moves are made by `tools/battle/scorpion.py` and `scorpion_crew.py`, the sounds by `tools/sound/scorpions.py`, and `Tests/scorpion_test.cpp` checks that straight flight is punished and a turn at the warning always saves you.
+
 ## PS5 controller and settings
 
 Connect a DualSense or DualSense Edge to Windows via USB or Bluetooth and focus the game window. For a virtual controller through a remapper, pass `-NoDualSense` to disable the game's direct Windows input. Controller support covers input only. Adaptive trigger effects and haptics are not implemented.
@@ -28,6 +51,7 @@ Connect a DualSense or DualSense Edge to Windows via USB or Bluetooth and focus 
 | Guard, aim, orbit the dragon | L2 |
 | Dodge, inspect on foot | Circle, L1 |
 | Zoom during orbit | L1 / R1 |
+| On a dragon: bite, land or take off | R1, Circle |
 | Charge, follow, hold | D-pad up, left, down |
 | Restart with a different fighter at Stone Bridge | D-pad right, then choose a fighter and press Cross |
 | Pause or resume | Options |
@@ -80,7 +104,7 @@ Face an incoming blow and raise the shield or spear within 0.19 seconds of conta
 
 Up to 36 soldiers within eight metres receive individual heads, outfits and close equipment. Distance and field of view determine priority. Each soldier retains a consistent appearance across camera changes. The close model shares a pose with a simpler shadow caster. Crowd meshes beyond the first two detail levels do not cast individual shadows.
 
-The helmet, face and shield design are selected independently. Five helmet shapes, six haircuts, seven facial hair styles and four shield paint patterns vary the visible ranks. Greaves and leather boots follow the knees and ankles. The 18 portrait meshes share a 64-joint palette with the near equipment. Each soldier keeps a stable face independently of the helmet and armor. The renderer samples the base combat poses before applying contact, 21 facial joints and 24 hair joints. The jaw, upper lip and scalp carry the roots of the beard, moustache and hair. The free ends respond to movement, wind and impact.
+The helmet, face and shield design are selected independently. Five helmet shapes, six haircuts, seven facial hair styles and four shield paint patterns vary the visible ranks. Greaves and leather boots follow the knees and ankles. Twenty-four different heads, made by `tools/faces/build.py`, share a 64-joint palette with the near equipment; `Core/StrandFaces.h` decides who wears which face, and at what age and build. Each soldier keeps his face independently of the helmet and armor. From about 8 to 20 m (`Strand.FaceDistance`) up to 200 soldiers are drawn from lighter copies of the same head, armor, clothes, weapon and shield, which dither in over the crowd's mesh across 3 m. `tools/faces/lighter.py` makes those copies again after the originals change. Beyond that, `tools/faces/crowd.py` builds the crowd from the same parts: three suits of armor per kind of soldier at three levels of detail, and one texture per army that also holds all twenty-four faces. Run it after `lighter.py`. Without its `*_crowd*.smesh` files the game falls back to the older `*_lod*.smesh` crowd. The renderer samples the base combat poses before applying contact, 21 facial joints and 24 hair joints. The jaw, upper lip and scalp carry the roots of the beard, moustache and hair. The free ends respond to movement, wind and impact.
 
 A near fighter's shield, blade or haft can deflect another weapon. The player uses the actual view pose, including pitch. The grip and fingers follow the same correction. Physical damage still uses the battle simulation's reach and timing. The geometric checks use approximate surfaces and skip falling bodies.
 
@@ -107,7 +131,7 @@ Press **V** to switch views. The six first-person foot fighters each use 62 join
 | Ellyn Rivers or Meg of Ashford | Hold left mouse to draw, then release. Try a shorter draw and hold right mouse to aim. The bow bends against a fixed string length. The projectile takes over from the nocked arrow. |
 | Gaemon Waters or Aethan Flowers | Turn, dive and surge. Each hand pulls independently. The reins have 26 segments each and integrate inertia, gravity and bend resistance at 120 Hz. A collision grid follows the animated neck and spines. It checks the entire span between each pair of points. Pull and measured stretch control the fingers around each loop. |
 
-The rider camera and hands follow the saddle. Scale relief follows the skin and fades from 4.9 to 17.5 metres of view depth. Tack drops out at 68 metres. The third-person knight is hidden in first person. The new gloves are attached separately in the saddle view.
+The rider camera and hands follow the saddle, from 2.8 metres behind it, so that both wings are in view. Scale relief follows the skin and fades from 4.9 to 17.5 metres of view depth. Tack drops out at 68 metres. The third-person knight is hidden in first person. The new gloves are attached separately in the saddle view.
 
 To rebuild these details from the repository root, run the following with NumPy, Pillow and SciPy installed.
 

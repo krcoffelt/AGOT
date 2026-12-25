@@ -71,14 +71,14 @@ struct FStrandNeck
 	{
 		TArray<int32> Map;
 		Map.Init(-1,V.Num());
-		// Broad bind-space bounds enclose the swept neck and shoulder roots
+		// Broad bind-space bounds enclose the swept neck, shoulders and the back as far as the player's hands
 		// on both mounts. Keep whole faces, including their outer vertices.
 		for (int32 T=0; T+2<Indices.Num(); T+=3)
 		{
 			FBox3f Bounds(ForceInit);
 			for (int K=0; K<3; ++K) Bounds+=V[Indices[T+K]].P;
 			if (Bounds.Min.X>2.6f || Bounds.Max.X< -2.6f || Bounds.Max.Y<4.4f ||
-				Bounds.Max.Z<1.f || Bounds.Min.Z>8.25f) continue;
+				Bounds.Max.Z<-.1f || Bounds.Min.Z>8.25f) continue;
 			for (int K=0; K<3; ++K)
 			{
 				const uint32 I=Indices[T+K];

@@ -50,11 +50,23 @@ int main(int ArgC, char** ArgV)
 	{      // the player can be hurt
 		FBattle B(3, 0.1f); float Harm = 0; B.OnPlayerHit = [&](float D, float, float) { Harm += D; return EBlow::Landed; }; for (int I = 0; I < 60 * 60; ++I) { const FCompany& U = B.Companies.back(); (void)U; int E = -1; for (int K = 0; K < B.Count; ++K) if (B.Side[K] == 1 && B.Arm[K] != Bow && B.Dead[K] == 0.f) { E = K; break; } if (E < 0) break; B.PlacePlayer(B.X[E] - 1.f, B.Z[E], 0); B.Step(1.f / 60); B.Events.clear(); } CHECK(Harm > 0);
 	}
+	{      // nobody walks, shoots or strikes through a wall, and a gate lets people in only when it is open or broken
+		const unsigned Shut = 0; float DX = 0, DZ = 0, Enter = 0; Town::FWays Ways;
+		CHECK(Town::Blocks(-40.f, 9.f, 610.f, 0.f, 0.f, 60.f, Shut, Enter) && Enter > .2f && Enter < .8f);
+		CHECK(Town::Blocks(0.f, 12.f, 615.f, 0.f, 0.f, 40.f, Shut, Enter)); CHECK(!Town::Blocks(0.f, 12.f, 615.f, 0.f, 0.f, 20.f, 1u << Town::MainGate, Enter));
+		CHECK(Ways.Find(0.f, 600.f, 0.f, 688.f, Shut, DX, DZ) == Town::FWays::EAnswer::Closed);
+		for (int P : {int(Town::MainGate), int(Town::WestWall), int(Town::EastWall)}) { Ways.Step(); CHECK(Ways.Find(0.f, 600.f, 0.f, 688.f, 1u << P, DX, DZ) == Town::FWays::EAnswer::Go); }
+		// a man who walks where he is pointed gets from the ford to the hall door, through the main gate and the castle gate
+		const unsigned All = 1u << Town::MainGate | 1u << Town::CastleGate; float X = 6.f, Z = 600.f; int Steps = 0; float VX = 0, VY = 0, VZ = 0, Y = HeightAt(X, Z); (void)VY;
+		for (; Steps < 4000 && !Town::InBailey(X, Z); ++Steps) { Ways.Step(); if (Ways.Find(X, Z, Town::KeepX + 4.f, Town::KeepZ - 17.f, All, DX, DZ) != Town::FWays::EAnswer::Go) { const float A = Town::KeepX + 4.f - X, C = Town::KeepZ - 17.f - Z, L = std::max(.01f, std::hypot(A, C)); DX = A / L; DZ = C / L; } VX = DX * 3.f; VZ = DZ * 3.f; MoveOnGround(X, Y, Z, VX, VZ, .05f, .35f, HalfW, -HalfD, HalfD, All); CHECK(!Town::Push(X, Z, .33f, All)); }
+		CHECK(Town::InBailey(X, Z)); std::printf("ford to castle yard on foot: %.0f s\n", Steps * .05);
+		FBattle B(5, .02f); CHECK(B.Portal[Town::WestWall] == 1.f); B.Batter(Town::Portal[Town::WestWall].X, Town::Portal[Town::WestWall].Z - 2.f, 1.f, Town::Portal[Town::WestWall].Work * 1.01f); CHECK(B.Portal[Town::WestWall] <= 0.f && (B.Open() >> Town::WestWall & 1u) && B.Portal[Town::EastWall] == 1.f);
+	}
 	for (const FHero& H : Heroes)
-	{      // every playable person can fight: two minutes on the field, walking at the nearest enemy and attacking
-		FBattle B(4, 0.2f); FDragon D[2] = {FDragon(0), FDragon(1)}; const float Dt = 1.f / 60; float Lowest = 1e9f;
-		int Heard[9] = {}, Met[5] = {}; std::unique_ptr<FFighter> F; if (H.Kind != EHeroKind::Rider) F = std::make_unique<FFighter>(B, H); else B.PlayerKills = 0;
-		for (int I = 0; I < 60 * 120; ++I)
+	{      // every playable person can fight: two and a half minutes on the field, walking at the nearest enemy and attacking
+		FBattle B(4, 0.6f); FDragon D[2] = {FDragon(0), FDragon(1)}; const float Dt = 1.f / 60; float Lowest = 1e9f;
+		int Heard[32] = {}, Met[5] = {}; std::unique_ptr<FFighter> F; if (H.Kind != EHeroKind::Rider) F = std::make_unique<FFighter>(B, H); else B.PlayerKills = 0;
+		for (int I = 0; I < 60 * 150; ++I)
 		{
 			B.EarX = F ? F->Pos.X : 0; B.EarZ = F ? F->Pos.Z : 0; B.Step(Dt); for (const FBattleEvent& E : B.Events) { ++Heard[int(E.Type)]; if (E.Type == EEvent::Blow) ++Met[int(E.Met)]; } B.Events.clear(); for (int S = 0; S < 2; ++S) if (F || S != H.Side) D[S].Pilot(B, Dt, D[1 - S], !F);
 			const FVec P = F ? F->Pos : D[H.Side].Pos; int N = -1; float Best = 1e9f; for (int K = 0; K < B.Count; K += 3) if (B.Side[K] != H.Side && B.Dead[K] == 0.f && !B.Out[K]) { const float Q = std::hypot(B.X[K] - P.X, B.Z[K] - P.Z); if (Q < Best) { Best = Q; N = K; } } if (N < 0) break;
@@ -62,14 +74,14 @@ int main(int ArgC, char** ArgV)
 			if (F) { FHeroInput In; const bool bShoot = H.Kind == EHeroKind::Bow; In.LookYaw = To - F->LookYaw; In.LookPitch = std::atan2(B.Y[N] - P.Y - 0.6f, Best) - F->LookPitch; In.Forward = Best > (bShoot ? 50.f : 1.6f) ? 1.f : 0.f; In.bAttack = bShoot ? (I % 60) < 45 : true; F->Update(Dt, In, D[1 - H.Side]); CHECK(std::isfinite(F->Pos.X) && std::isfinite(F->Yaw)); Lowest = std::min(Lowest, F->Health); }
 			else { FDragon& M = D[H.Side]; M.Aim = (FVec{B.X[N], B.Y[N], B.Z[N]} - M.Mouth()).Unit(); M.Fly(B, Dt, To, Best > 150.f ? std::atan2(45.f - P.Y, 100.f) : 0.f, 0.5f, Best < 90.f, true); CHECK(std::isfinite(M.Pos.Y) && M.Pos.Y > HeightAt(M.Pos.X, M.Pos.Z)); }
 		}
-		CHECK(B.PlayerKills > 0); CHECK(Sound(B)); std::printf("%s felled %d in two minutes, fell %d times\n", H.Name, B.PlayerKills, F ? F->Falls : 0);
+		CHECK(B.PlayerKills > 0); CHECK(Sound(B)); std::printf("%s felled %d in two and a half minutes, fell %d times\n", H.Name, B.PlayerKills, F ? F->Falls : 0);
 		if (F) { CHECK(Heard[0] > 0 && Heard[1] > 0 && Met[1] > 0 && Met[2] > 0 && Met[3] > 0 && Met[4] > 0); std::printf("  near them: %d blows (%d air, %d weapon, %d shield, %d armour, %d flesh), %d falls, %d shots\n", Heard[0], Met[0], Met[1], Met[2], Met[3], Met[4], Heard[1], Heard[2]); }
 	}
 	long Acts[8] = {}; int Wins[2] = {0, 0}; double Worst = 0, Sum = 0; long Steps = 0;
 	for (uint32_t Seed : Seeds)
 	{
 		auto B = std::make_unique<FBattle>(Seed); CHECK(B->Count == 21000);
-		while (B->Winner < 0 && B->Time < 900.f) { const auto T = std::chrono::steady_clock::now(); B->Step(1.f / 60); const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T).count(); Worst = std::max(Worst, Ms); Sum += Ms; ++Steps; if (Steps % 60 == 0) for (int I = 0; I < B->Count; ++I) if (B->Dead[I] == 0.f && !B->Out[I]) { ++Acts[int(B->Act[I])]; } B->Events.clear(); }
+		while (B->Winner < 0 && B->Time < Nightfall + 5.f) { const auto T = std::chrono::steady_clock::now(); B->Step(1.f / 60); const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T).count(); Worst = std::max(Worst, Ms); Sum += Ms; ++Steps; if (Steps % 60 == 0) for (int I = 0; I < B->Count; ++I) if (B->Dead[I] == 0.f && !B->Out[I]) { ++Acts[int(B->Act[I])]; } B->Events.clear(); }
 		CHECK(B->Winner >= 0); CHECK(Sound(*B)); CHECK(B->Time > 240.f); ++Wins[B->Winner];
 		std::printf("seed %u: %s win at %.0f s, left standing %d and %d\n", Seed, Armies[B->Winner].Name, double(B->Time), B->Alive[0], B->Alive[1]);
 	}

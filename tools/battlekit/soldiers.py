@@ -71,7 +71,7 @@ def body(army, kind):
         both(lambda m: le.path([(mix(EL, WR, .3) * m, .053), (mix(EL, WR, .92) * m, .048)], .02))
     return g
 
-def gear(army, kind, M, rig, uvq, d=1.0):
+def gear(army, kind, M, rig, uvq, d=1.0, shield=True):
     """Weapons and shields, built directly. uvq maps the gear quarter of the atlas (0..1) to atlas coordinates."""
     n = lambda k: max(3, int(round(k * d))); rect = lambda x0, y0, x1, y1: (*uvq(x0, y0), *uvq(x1, y1)); WOOD, STEEL, GRIP, FL = rect(.01, .76, .24, .99), rect(.26, .76, .49, .99), rect(.51, .76, .74, .99), rect(.76, .76, .99, .99); H = lambda s: HA * A(s, 1, 1) + A(0, 0, .014)
     def tb(p, r, j, R, sides=6, **k): p, no, u, f, _ = tube(p, r, n(sides), R, **k); M.add(p, no, u, f, rig[j])
@@ -92,7 +92,7 @@ def gear(army, kind, M, rig, uvq, d=1.0):
         c = H(1); hs = .74 if army == 'wardens' else .62; z = np.linspace(-1, 1, max(3, int(9 * d) | 1)); pts = [c + A(0, .17 * t * t - .02 - .05 * (abs(t) > .95), hs * t) for t in z]; tb(pts, .016 * (1 - .62 * np.abs(z)), 'handL', WOOD, 5); tb([pts[0], pts[-1]], [.0022, .0022], 'handL', FL, 3) if d > .3 else None
         if d > .3:
             for i in range(6): b0 = A(.10 + .018 * math.cos(i * 1.05), 1.48, -.19 + .024 * math.sin(i * 1.05)); e = nrm(A(.23, .42, 0)); tb([b0, b0 + e * .16], [.004, .004], 'chest', WOOD, 3); tb([b0 + e * .06, b0 + e * .15], [.016, .013], 'chest', FL, 3, flat=.3)
-    if kind != 'archer':
+    if kind != 'archer' and shield:
         c = mix(EL, WR, .72) + A(.075, 0, .0); W = army == 'wardens'; k = n(22) if d > .5 else (8 if d > .3 else 5); a = np.arange(k) / k * 2 * np.pi
         if W and kind == 'swordsman' or W: rx = lambda q: .27 * np.cos(q); X = .27 * np.cos(a) * np.where(np.sin(a) < 0, np.maximum(1 + .9 * np.sin(a), .12) ** .45, 1); Y = np.where(np.sin(a) < 0, .52, .3) * np.sin(a)
         else: X, Y = .37 * np.cos(a), .37 * np.sin(a)
@@ -142,7 +142,7 @@ def paint_gear(S, army, sz):
     h = np.where(y < .75, 3 * G + 5 * sstep(.96, .84, plank) - 2.5 * w_, h); lo = y >= .75; k = np.floor(x * 4); wd, st, gr, fl = [lo & (k == i) for i in range(4)]; c[wd] = (A(.23, .14, .075) * mix(.55, 1.35, G)[..., None])[wd]; h[wd] = 5 * G[wd]; s2 = A(*S['metal']) * mix(.65, 1.2, N2)[..., None]; rs = sstep(.55, .75, N1 * .5 + N2 * .5) * (.2 if W else .7); s2 = mix(s2, A(.16, .062, .028), rs[..., None]); c[st] = s2[st]; me[st] = (1 - .6 * rs)[st]; ro[st] = (.24 + .3 * N2 + .3 * rs)[st]; wrap = np.abs(np.sin((y * 1.0 + x * .35) * 150)); c[gr] = (A(*S['leather']) * 1.5 * mix(.4, 1.1, wrap)[..., None])[gr]; h[gr] = 4 * wrap[gr]; c[fl] = (A(*S['cloth2']) * mix(.5, 1.1, np.abs(np.sin(y * 300 + np.abs(x * 4 % 1 - .5) * 30)))[..., None])[fl]
     h *= sz / 1024; gy, gx = np.gradient(h); return c, nrm(np.stack([-gx, gy, np.ones_like(h)], -1)), np.stack([np.ones_like(h), ro, me], -1)
 
-def clips_for(kind, rig):
+def clips_for(kind, rig, two=False, ride=False):
     TAU = 2 * math.pi; ss = lambda a, b, x: float(sstep(a, b, x)); FPS = 15
     def base(p, x, w=0., br=0.):
         a = TAU * x; p['hips'] = rot(0, .10 * w * math.sin(a), .03 * w * math.sin(a)); p['spine'] = rot(.05 * w + .015 * br, -.08 * w * math.sin(a)); p['chest'] = rot(.03 * w - .02 * br, -.10 * w * math.sin(a)); p['neck'] = rot(-.03 * w); p['head'] = rot(-.03 * w, .06 * w * math.sin(a))
@@ -155,7 +155,7 @@ def clips_for(kind, rig):
         if kind == 'archer': p['armAL'] = rot(-.35 + sw * math.cos(a) * .3, 0, z(1)); p['armBL'] = rot(-.75, .3, 0); p['armAR'] = rot(.05 - sw * math.cos(a), 0, z(-1)); p['armBR'] = rot(-.35 - .3 * sw)
         else:
             p['armAL'] = rot(-.42 + .1 * sw * math.cos(a), .0, .10); p['armBL'] = rot(-1.12, -1.05, 0)
-            if kind == 'spearman': p['armAR'] = rot(-.12 - .15 * sw * math.cos(a), 0, z(-1)); p['armBR'] = rot(-1.38, 0, .12)
+            if kind == 'spearman': p['armAR'] = rot(-.12 - .15 * sw * math.cos(a), 0, z(-1)); p['armBR'] = rot(-1.38, .28 if two else 0, .12)
             else: p['armAR'] = rot(-.05 - .5 * sw * math.cos(a), 0, z(-1)); p['armBR'] = rot(-.75, .1, 0); p['handR'] = rot(-.15)
     def idle(x): p = {}; b = math.sin(TAU * x); base(p, x, 0, b); stand(p, .06, .3); arms(p); p['head'] = rot(.02 * b, .18 * math.sin(TAU * x) ** 3); return p, (0, -.018 + .003 * b, 0)
     def walk(x): p = {}; base(p, x, 1); step(p, x, .46); arms(p, .5, x); return p, (0, -.035 + .022 * math.cos(2 * TAU * x + .3), 0)
@@ -188,16 +188,20 @@ def clips_for(kind, rig):
     def hit(x): p = {}; e = math.sin(math.pi * min(1, x * 1.6)) ** 2 if x < .625 else 0; base(p, 0); stand(p, .10, .3 - .8 * e); arms(p); p['chest'] = rot(-.24 * e, .30 * e); p['spine'] = rot(-.16 * e, .15 * e); p['head'] = rot(.22 * e, -.25 * e, .12 * e); p['armAR'] = rot(-.05 + .35 * e, 0, .16 - .35 * e); return p, (0, -.02 - .05 * e, -.14 * e)
     def die(x): p = {}; e = ss(.05, .75, x); k = ss(0, .35, x); base(p, 0); arms(p); p['hips'] = rot(-1.45 * e, .25 * e, 0); p['spine'] = rot(-.12 * k * (1 - e) + .05 * e); p['head'] = rot(-.2 * e, .5 * e); p['armAR'] = rot(-.3 * k, 0, -.9 * e); p['armAL'] = rot(-.42 * (1 - e), 0, .10 + .7 * e); p['armBL'] = rot(-1.12 * (1 - e) - .3 * e, -1.05 * (1 - e)); p['armBR'] = rot(-.4); p['legAL'] = rot(-.7 * k * (1 - e) - .25 * e, 0, .12 * e); p['legBL'] = rot(1.2 * k * (1 - e) + .5 * e); p['legAR'] = rot(-.5 * k * (1 - e), 0, -.15 * e); p['legBR'] = rot(1.0 * k * (1 - e) + .1 * e); return p, (0, -.30 * k * (1 - e) - .85 * e, -.35 * e)
     def cheer(x): p = {}; a = TAU * x; base(p, 0); stand(p, .12, .2); arms(p); p['armAR' if kind != 'archer' else 'armAL'] = rot(-2.45 + .28 * math.sin(2 * a), 0, .1 if kind != 'archer' else -.1); p['armBR' if kind != 'archer' else 'armBL'] = rot(-.35 + .25 * math.sin(2 * a + .6)); p['chest'] = rot(-.10); p['head'] = rot(-.18, .1 * math.sin(a)); return p, (0, .0 + .025 * abs(math.sin(2 * a)), 0)
-    out = []
+    def ride_(x): p = {}; b = math.sin(TAU * x); base(p, 0, 0, b); p['spine'] = rot(.20 + .03 * b); p['chest'] = rot(.10 - .02 * b); p['neck'] = rot(-.10); p['head'] = rot(-.16 - .02 * b, .10 * math.sin(TAU * x)); [p.update({'legA' + k: rot(-1.18, 0, s * .50), 'legB' + k: rot(1.35), 'foot' + k: rot(-.18), 'armA' + k: rot(-.62 + .03 * b, 0, -.16 * s), 'armB' + k: rot(-.85 - .04 * b, -.45 * s, 0)}) for s, k in ((1, 'L'), (-1, 'R'))]; return p, (0, .012 * b, 0)
+    def grip_two(p):
+        """No shield: the left hand takes the shaft ahead of the right."""
+        h, q = fk(p, 'handR'); d = qr(q, A(0, 0, 1)); h = h + qr(q, sol_HA_R); s = fk(p, 'armAL')[0]; far = lambda t: np.linalg.norm(h + d * t - s) - .95 * (np.linalg.norm(EL - SH) + np.linalg.norm(HA - EL)); ts = [t for t in np.linspace(-.42, .46, 45) if abs(t) > .15]; good = [t for t in ts if far(t) <= 0]; reach(p, 'L', h + d * (max(good) if good else min(ts, key=far)), A(.75, -.45, -.1), 1); r = fk(p, 'armBL')[1]; p['handL'] = between(A(0, 0, 1), nrm(qr(inv(r), d)))
+    sol_HA_R = (HA - WR) * A(-1, 1, 1); out = []
     def level(p, up, fwd):
         """Turn the spear hand so the shaft stands upright, or points forward in a thrust, whatever the arm is doing."""
         q = rot()
         for n in ('hips', 'spine', 'chest', 'armAR', 'armBR'): q = qmul(q, p.get(n, rot()))
         d = nrm(up * (1 - fwd) + A(-.02, -.03, 1) * fwd); v = qmul(qmul(q * A(-1, -1, -1, 1), np.r_[d, 0]), q)[:3]; h = np.r_[np.cross([0, 0, 1.], v), 1 + v[2]]; p['handR'] = h / np.linalg.norm(h)
     drop = {'armAL': rot(0, 0, -SPREAD), 'armAR': rot(0, 0, SPREAD)}
-    for nm, dur, fn, loop in (('Idle', 3, idle, 1), ('Walk', 1.05, walk, 1), ('Run', .7, run, 1), ('Attack', 2.4 if kind == 'archer' else 1.15, attack, 0), ('Block', .8, block, 0), ('Hit', .6, hit, 0), ('Death', 1.5, die, 0), ('Cheer', 1.6, cheer, 1)):
+    for nm, dur, fn, loop in (('Idle', 3, idle, 1), ('Walk', 1.05, walk, 1), ('Run', .7, run, 1), ('Attack', 2.4 if kind == 'archer' else 1.15, attack, 0), ('Block', .8, block, 0), ('Hit', .6, hit, 0), ('Death', 1.5, die, 0), ('Cheer', 1.6, cheer, 1), *([('Ride', 2.4, ride_, 1)] if ride else [])):
         n = int(round(dur * FPS)); t = np.linspace(0, dur, n + 1); R = {k: [] for k in rig.names}; T = []
-        for i in range(n + 1): p, o = fn((i / n) % 1 if loop else i / n); (kind == 'archer' and nm == 'Attack') or p.update({k: qmul(p.get(k, rot()), q) for k, q in drop.items()}); x_ = i / n; level(p, A(-.05, 1, .10), ss(.05, .3, x_) * (1 - ss(.7, 1, x_)) if nm == 'Attack' else 0) if kind == 'spearman' and nm != 'Death' else None; [R[k].append(p.get(k, rot())) for k in rig.names]; T.append(rig.pos[0] + A(*o))
+        for i in range(n + 1): p, o = fn((i / n) % 1 if loop else i / n); (kind == 'archer' and nm == 'Attack') or p.update({k: qmul(p.get(k, rot()), q) for k, q in drop.items()}); x_ = i / n; level(p, A(-.05, 1, .10), ss(.05, .3, x_) * (1 - ss(.7, 1, x_)) if nm == 'Attack' else 0) if kind == 'spearman' and nm != 'Death' else None; grip_two(p) if two and nm not in ('Death', 'Cheer') else None; [R[k].append(p.get(k, rot())) for k in rig.names]; T.append(rig.pos[0] + A(*o))
         out.append((nm, t, {k: v for k, v in R.items() if max(1 - abs(q[3]) for q in v) > 1e-6}, dict(hips=T)))
     return out
 

@@ -396,6 +396,11 @@ def straps(m,w,kind,variant):
                 v[:,12]=np.clip((y-1.11)/.18,0,1)
                 v[:,14]=np.clip((1.12-y)/.12,0,1)
                 v[:,13]=1.-v[:,12]-v[:,14]
+    tassets(m,w,kind)
+
+
+def tassets(m,w,kind):
+    arch=kind=='archer'
     # Three lames suspended from either hip with a broad gap over the
     # surcoat. The rear scabbard loops pass beneath the left hand plate.
     for side in (-1,1):
@@ -426,7 +431,8 @@ def straps(m,w,kind,variant):
             for i in (2,14):
                 rivet(m,cup(0,.084)[i],n[i],.006)
 
-def shoulder(m,side,w,kind,variant):
+def shoulder(m,side,w,kind,variant,light=False):
+    # A light one is a cap and a single lame, with the sleeve bare below it.
     sign=np.array([side,1,1])
     arm=5 if side>0 else 11
     m.joint=arm
@@ -444,7 +450,7 @@ def shoulder(m,side,w,kind,variant):
     ornate=heavy and w and variant==0
     skin=BUFF if leather else shell
     pins=BRASS if ornate else POLISHED if variant==0 else IRON
-    size=(1.09 if ornate else 1.04 if heavy else .92)
+    size=(1.09 if ornate else 1.04 if heavy else .92)-(.05 if light and heavy else 0)
     if kind=='swordsman' and side==1:
         size+=.045
     def cup(t,r):
@@ -485,7 +491,7 @@ def shoulder(m,side,w,kind,variant):
             rivet(m,dome_rows[4][i],rays[i],.005,pins)
     # A narrow rolled lip frames the lower edge of each successive plate.
     # The interior opening rises towards the armpit for easier reach.
-    rows=2 if leather or (side<0 and kind=='swordsman') else 3
+    rows=1 if light else 2 if leather or (side<0 and kind=='swordsman') else 3
     for j in range(rows):
         t=.027+j*.041
         r=.111-j*.005
@@ -513,6 +519,8 @@ def shoulder(m,side,w,kind,variant):
             rivet(m,lame(.028,-.001)[i],n[i],.0042,pins)
     for i in (2,5,8,11,14,17):
         rivet(m,cup(.015,.112)[i],n[i],.0045,pins)
+    if light:
+        return
     # Rerebrace under the pauldrons. Fit around the levy's thicker mail
     # sleeve, with a scalloped elbow opening to let the arm flex.
     mail_sleeve=not w and kind=='swordsman'
@@ -697,6 +705,213 @@ def quiver(m):
                 m.panel(wing,side*np.cross(e,v),HIDE if i%2 else STEEL)
 
 
+class Cloth:
+    """How far the coat stands off the spine, all the way round, so that plate and leather can be laid on it."""
+    HEIGHTS = np.linspace(.96,1.46,26)
+    ANGLES = np.linspace(-pi,pi,73)
+
+    def __init__(self,army,kind,folder=None):
+        from pathlib import Path
+        folder=Path(folder) if folder else Path(__file__).resolve().parents[2]/'unreal/Strand/Content/StrandData'
+        raw=(folder/f'{army}_{kind}_coat.smesh').read_bytes()
+        count,_=np.frombuffer(raw,'<u4',2,4)
+        v=np.frombuffer(raw,'<f4',int(count)*17,12).reshape(-1,17)
+        main=v[np.arange(len(v)),8+v[:,12:16].argmax(1)].astype(int)
+        p=v[np.isin(main,(0,1,2)) & (np.abs(v[:,0])<.235),:3]
+        angle,far=np.arctan2(p[:,0],p[:,2]),np.hypot(p[:,0],p[:,2])
+        grid=np.full((len(self.HEIGHTS),len(self.ANGLES)),np.nan)
+        for i,y in enumerate(self.HEIGHTS):
+            for j,a in enumerate(self.ANGLES):
+                near=(np.abs(p[:,1]-y)<.022) & (np.abs((angle-a+pi)%tau-pi)<.10)
+                if near.any():
+                    grid[i,j]=np.percentile(far[near],88)
+        for row in grid:
+            known=np.isfinite(row)
+            if known.any():
+                row[~known]=np.interp(self.ANGLES[~known],self.ANGLES[known],row[known],period=tau)
+        good=np.isfinite(grid[:,0])
+        for j in range(grid.shape[1]):
+            grid[:,j]=np.interp(self.HEIGHTS,self.HEIGHTS[good],grid[good,j])
+        # Plate bridges the folds instead of following each of them.
+        for _ in range(5):
+            around=np.concatenate((grid[:,-2:-1],grid,grid[:,1:2]),1)
+            grid=np.maximum(grid*.4+.3*(around[:,:-2]+around[:,2:]),grid-.002)
+        self.grid=grid
+
+    def __call__(self,y,a,off=0.):
+        """Points on the coat at heights y and angles a (0 is the front, positive to his left)."""
+        y,a,off=np.broadcast_arrays(*(np.asarray(q,float) for q in (y,a,off)))
+        if y.ndim==2:
+            y,a,off=y[:,0],a[:,0],off[:,0]
+        i=np.clip((y-self.HEIGHTS[0])/(self.HEIGHTS[1]-self.HEIGHTS[0]),0,len(self.HEIGHTS)-1.001)
+        j=((a+pi)%tau)/(self.ANGLES[1]-self.ANGLES[0])
+        j=np.minimum(j,len(self.ANGLES)-1.001)
+        i0,j0=i.astype(int),j.astype(int)
+        u,v=i-i0,j-j0
+        g=self.grid
+        r=(g[i0,j0]*(1-u)+g[i0+1,j0]*u)*(1-v)+(g[i0,j0+1]*(1-u)+g[i0+1,j0+1]*u)*v+off
+        return np.stack((r*np.sin(a),y,r*np.cos(a)),-1)
+
+
+def follow_spine(m,start):
+    """Weight what was added since start to the pelvis, waist and ribs, as the shoulder straps are."""
+    for v in m.vertices[start:]:
+        y=v[:,1]
+        v[:,8:12]=[2,1,0,0]
+        v[:,12]=np.clip((y-1.11)/.18,0,1)
+        v[:,14]=np.clip((1.12-y)/.12,0,1)
+        v[:,13]=1.-v[:,12]-v[:,14]
+        v[:,15]=0
+
+
+def breastplate(m,w,kind,variant,cloth):
+    """A swordsman's plate. The full one runs from the throat to the waist. The half plate covers the belly and leaves his badge free."""
+    shell,trim=fittings(w,kind,variant)
+    start=len(m.vertices)
+    m.joint=2
+    full=variant==0
+    a=np.linspace(-1.42,1.42,41)[:,None]
+    n=X*np.sin(a)+Z*np.cos(a)
+    top=1.425 if full else 1.235
+    low=1.085
+    def at(t,off):
+        # The neck and arm openings are cut away, and the lower edge rises over the hips.
+        if full:
+            upper=top-.030*np.exp(-(a/.30)**2)-.150*np.clip((np.abs(a)-.62)/.80,0,1)**1.4
+        else:
+            upper=top+.030*np.exp(-(a/.34)**2)-.040*np.clip((np.abs(a)-.7)/.72,0,1)
+        lower=low+.012*np.cos(a*2)-.012*np.exp(-(a/.22)**2)
+        y=lower+(upper-lower)*t
+        # A keel down the middle and a swell over the ribs throw a point outwards.
+        keel=.017*np.exp(-np.abs(a)*5.2)*np.sin(pi*min(max(t,.02),.98))**.6
+        swell=.013*np.sin(pi*t)
+        return cloth(y,a,.008+off)+n*(keel+swell)
+    rows=[at(0,-.010),at(.012,.004),at(.05,.002)]+[at(t,0) for t in np.linspace(.1,.9,11)]+[at(.95,.002),at(.988,.005),at(1,-.010)]
+    m.panel(rows,n,shell)
+    for t in (.018,.982):
+        m.panel([at(t-.011,.003),at(t,.0075),at(t+.011,.003)],n,trim)
+    for i in range(3,39,5 if w else 7):
+        rivet(m,at(.055,.004)[i],n[i],.0044,trim)
+    if full:
+        # Pressed flutes fan out from the waist.
+        for i in (12,16,24,28):
+            path=np.array([at(t,.0012)[i+int(round((i-20)*.35*t))] for t in np.linspace(.16,.74,7)])
+            strip(m,path,[.004,.006,.007,.007,.007,.006,.003],n[i],POLISHED,.0022)
+    # Two belts close it behind his back.
+    for y in ((1.17,1.31) if full else (1.17,)):
+        b=np.linspace(1.36,tau-1.36,25)[:,None]
+        nb=X*np.sin(b)+Z*np.cos(b)
+        def belt_at(dy,off):
+            return cloth(y+dy,b,off)
+        m.panel([belt_at(-.013,.001),belt_at(-.011,.006),belt_at(.011,.006),belt_at(.013,.001)],nb,HIDE)
+        for s in (-1,1):
+            i=1 if s<0 else 23
+            rivet(m,belt_at(0,.007)[i],nb[i],.0055,trim)
+    follow_spine(m,start)
+
+
+def coat_of_plates(m,w,variant,cloth):
+    """Small plates riveted inside a spearman's own coat: only the nail heads show, in threes, and his colours stay in sight."""
+    start=len(m.vertices)
+    m.joint=2
+    pins=BRASS if (w and variant==0) else STEEL
+    for row,y in enumerate(np.arange(1.075,1.40,.043)):
+        reach=1.45-.55*np.clip((y-1.30)/.10,0,1)
+        for face in (0,pi):
+            for a in np.arange(-reach+.07*(row%2),reach,.17):
+                if abs(a)<.05 and face==0:
+                    continue
+                n=unit(X*sin(a+face)+Z*cos(a+face))
+                for da in ((-.026,.026) if variant==0 else (0.,)):
+                    m.lathe(cloth(y,a+face+da,.0005),n,[(0,.0046),(.0030,.0034),(.0042,.0004)],pins,5)
+    # The coat is laced up the front between two leather edges.
+    y=np.linspace(1.075,1.375,9)
+    for s in (-1,1):
+        path=cloth(y,np.full(9,.055*s),.002)
+        strip(m,path,.015,Z,HIDE,.0024)
+    for i in range(8):
+        for s in (-1,1):
+            p,q=cloth(y[i],.05*s,.006),cloth(y[i+1],-.05*s,.006)
+            m.lathe(p,unit(q-p),[(0,.0018),(float(np.linalg.norm(q-p)),.0018)],BUFF,5)
+    follow_spine(m,start)
+
+
+def aventail(m,w,variant):
+    """A curtain of mail from the helmet over a spearman's neck and shoulders. It hangs open under the chin."""
+    m.joint=4
+    links=np.linspace(0,tau,6)[:,None]
+    thick=np.linspace(0,tau,4)[:,None,None]
+    rows=9
+    for j in range(rows):
+        t=j/(rows-1)
+        count=40
+        for i in range(count):
+            a=.86+(tau-1.72)*(i+.5*(j%2))/count
+            if a>tau-.86:
+                continue
+            out=sin(a)*X+cos(a)*Z
+            across=cos(a)*X-sin(a)*Z
+            wide=.110+.024*t+.034*t*t
+            c=out*wide*np.array([1,1,1.06])+(1.684-.132*t-.016*t*abs(sin(a)))*Y-.004*Z
+            tangent=.93*across+(.36 if j%2 else -.36)*out
+            radial=np.sin(links)*tangent+np.cos(links)*unit(Y-.30*t*out)
+            d=np.sin(thick)*radial+np.cos(thick)*np.cross(tangent,Y)
+            before=len(m.vertices)
+            m.panel(c+.0112*radial+.0018*d,d,STEEL if (w and i%6==0) else IRON)
+            # The top row turns with the head, the lowest lies on the shoulders.
+            for v in m.vertices[before:]:
+                v[:,8:12]=[4,2,0,0]
+                v[:,12],v[:,13],v[:,14],v[:,15]=1-t,t,0,0
+
+
+def jack(m,w,variant,cloth):
+    """An archer wears no plate that could catch the string: a quilted leather jack, a hood on his shoulders, a bracer on the bow arm."""
+    start=len(m.vertices)
+    m.joint=2
+    if variant!=1:
+        for face in (0,pi):
+            a=np.linspace(-1.05,1.05,31)[:,None]
+            n=X*np.sin(a+face)+Z*np.cos(a+face)
+            def at(y,off):
+                quilt=.0026*np.abs(np.cos(a*11))
+                return cloth(y-.075*np.clip((np.abs(a)-.55)/.5,0,1)*np.clip((y-1.28)/.13,0,1),a+face,.004+off+quilt)
+            ys=np.linspace(1.10 if variant==0 else 1.21,1.415,10)
+            m.panel([at(ys[0],-.008)]+[at(y,0) for y in ys]+[at(ys[-1]+.003,-.008)],n,BUFF if variant==0 else HIDE)
+            for y in (ys[0]+.006,ys[-1]-.006):
+                m.panel([at(y-.007,.001),at(y,.004),at(y+.007,.001)],n,HIDE)
+        for s in (-1,1):
+            for y in (1.17,1.26):
+                q=np.linspace(.98,pi-.98,9)*s
+                strip(m,cloth(np.full(9,y),q,.006),.016,X*np.sin(q)[:,None]+Z*np.cos(q)[:,None],HIDE,.002)
+    follow_spine(m,start)
+    if variant!=2:
+        # A hood thrown back: a cowl over the shoulders and a slack roll behind the neck.
+        m.joint=2
+        a=np.linspace(0,tau,49)[:,None]
+        n=X*np.sin(a)+Z*np.cos(a)
+        fold=.006*np.cos(7*a+variant)+.004*np.cos(12*a+2.1)
+        ease=0. if w else .028
+        def cowl(y,rx,rz,f=1.):
+            # It lies lower at the breast and over the arms, and slumps into a roll at the nape.
+            front,back=np.maximum(np.cos(a),0)**2,np.maximum(-np.cos(a),0)**2
+            wide=np.clip((rx-.10)/.11,0,1)
+            rz=rz+ease*np.clip((rx-.095)/.05,0,1)
+            return (X*np.sin(a)*(rx+f*fold)+Z*(np.cos(a)*(rz+f*fold)-.008-.020*back)
+                    +Y*(y-wide*(.052*np.sin(a)**2+.030*front)+f*.5*fold+.010*back))
+        m.panel([cowl(1.446,.206,.150),cowl(1.450,.216,.160,1.5),cowl(1.462,.214,.158,1.5),cowl(1.486,.190,.146,1.4),
+                 cowl(1.508,.156,.134,1.2),cowl(1.522,.126,.124),cowl(1.536,.110,.117),cowl(1.541,.099,.106,.8),
+                 cowl(1.533,.090,.096,.6),cowl(1.512,.084,.088,.4)],n+.7*Y,BUFF)
+    # The bracer, on the arm that holds the bow.
+    el,wr=np.array([.35929313,1.2184327,-.02]),np.array([.49083725,1.0131373,.015])
+    axis=unit(wr-el)
+    m.joint=6
+    m.lathe(el,axis,[(.070,.052),(.074,.0595),(.110,.0575),(.170,.0505),(.215,.0465),(.219,.041)],HIDE,22)
+    for t,r in ((.095,.0605),(.150,.0555),(.200,.050)):
+        m.lathe(el+t*axis,axis,[(-.007,r-.004),(-.005,r),(.005,r),(.007,r-.004)],BUFF,22)
+        side=unit(np.cross(axis,Z))
+        rivet(m,el+t*axis+side*r,side,.0045,BRASS if w else STEEL)
+
+
 def wear(m,seed):
     """Give each panel a distinct section of the hammered and rolled stock."""
     rng=np.random.default_rng(seed)
@@ -729,20 +944,35 @@ def wear(m,seed):
         uv[:]=limits[0]+span*(local*crop+rng.random(2)*(1-crop))
 
 
-def build(army,kind,variant):
+def build(army,kind,variant,folder=None):
+    """What a man fights with decides what he wears. A swordsman stands in front in plate, a spearman has mail and a
+    riveted coat with his spear arm free, and an archer has leather and cloth so that nothing catches the string."""
     m=Weapon(4)
     w=army=='wardens'
+    cloth=Cloth(army,kind,folder)
     helm(m,w,kind,variant)
-    collar(m,w,kind,variant)
+    if kind!='archer':
+        collar(m,w,kind,variant)
     for side in (-1,1):
-        shoulder(m,side,w,kind,variant)
+        light=(kind=='archer' and variant!=2) or (kind=='spearman' and side<0 and variant!=1)
+        shoulder(m,side,w,kind,variant,light)
         boots(m,side,w,kind,variant)
     if kind!='archer':
         mail(m,w)
-    straps(m,w,kind,variant)
+    if kind=='swordsman' and variant!=2:
+        breastplate(m,w,kind,variant,cloth)
+    if kind=='spearman':
+        if variant!=1:
+            coat_of_plates(m,w,variant,cloth)
+        if variant!=2:
+            aventail(m,w,variant)
+    if kind!='swordsman' or variant==2:
+        straps(m,w,kind,variant)
+    else:
+        tassets(m,w,kind)
     belt(m,w,kind,variant)
     if kind=='archer':
+        jack(m,w,variant,cloth)
         quiver(m)
     wear(m,1300+100*int(w)+10*len(kind)+variant)
     return data(m)
-

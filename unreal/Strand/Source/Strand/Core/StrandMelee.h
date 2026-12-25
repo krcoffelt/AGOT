@@ -40,11 +40,11 @@ inline void JoinRanks(FBattle& B, FFighter& F)
 	float Best = 1.e9f;
 	// The two fallen spans straddle Stone Bridge. Leave a margin around
 	// the stone piers so the eye and weapon can turn freely in either gap.
-	for (int Gap : {-12,12})
+	for (int Gap : {-13,13})
 	for (int Row=-11; Row<=11; ++Row)
-	for (int Col=-12; Col<=22; ++Col)
+	for (int Col=-44; Col<=44; ++Col)
 	{
-		const float X = -.6f*Col*Dir, Z = Gap+.59f*Row;
+		const float X = Gap+.59f*Row, Z = -.6f*Col*Dir;
 		float PX=X, PZ=Z;
 		if (PierPush(PX,PZ,1.f)) continue;
 		int Enemy=-1, Friends=0, Foes=0, Fighting=0;
@@ -86,10 +86,10 @@ inline void JoinRanks(FBattle& B, FFighter& F)
 			if (Ahead>.48f && L<4.5f && std::abs(A*DZ-D*DX)>.70f)
 				Pair=Exchange ? 3.2f : .95f;
 		}
-		const float Score = 3.5f*std::abs(Distance-Range) + .55f*(1.f-Dir*DX)
+		const float Score = 3.5f*std::abs(Distance-Range) + .55f*(1.f-Dir*DZ)
 			+ 1.9f*(1.f-Facing) - (Exchange ? 1.4f : 0.f) - Pair
 			+ (Blocked ? 7.f : 0.f) + (Gap>0 ? .13f : 0.f)
-			+ .09f*std::abs(Row) + .37f*(3.f-Closest)
+			+ .09f*std::abs(Row) + .03f*std::abs(Col) + .37f*(3.f-Closest)
 			- .07f*std::min(14,std::min(Friends,Foes)) - .15f*std::min(Fighting,6);
 		if (Score>=Best) continue;
 		Best=Score;

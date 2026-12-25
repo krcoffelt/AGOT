@@ -1,0 +1,273 @@
+#include "StrandTown.h"
+#include "StrandSim.h"
+#include <cmath>
+#include <cstring>
+#include <queue>
+
+namespace Strand::Town
+{
+namespace
+{
+constexpr float Radians = 3.14159265f / 180.f, GateZ = 633.f, GateY = 11.f, GateScale = 1.14f;
+float Ease(float T) { T = std::clamp(T, 0.f, 1.f); return T * T * (3.f - 2.f * T); }
+
+// Unreal's FRandomStream, so that the town keeps the houses it was laid out with.
+struct FStream
+{
+	explicit FStream(int32_t S) : Seed(uint32_t(S)) {}
+	float Next() { Seed = Seed * 196314165u + 907633515u; const uint32_t B = 0x3F800000u | (Seed >> 9); float F; std::memcpy(&F, &B, 4); return F - 1.f; }
+	float Range(float A, float B) { return A + (B - A) * Next(); }
+	int Pick(int N) { return std::min(int(Next() * N), N - 1); }
+	uint32_t Seed;
+};
+
+// A turned box or, with R above zero, a round tower. Top is a height above the sea.
+struct FSolid { float X, Z, C, S, HX, HZ, R, Top; int Portal; };
+void Local(const FSolid& B, float X, float Z, float& U, float& V) { const float A = X - B.X, D = Z - B.Z; U = A * B.C + D * B.S; V = D * B.C - A * B.S; }
+
+struct FTown
+{
+	static constexpr int Cell = 6, NX = 2 * 174 / Cell, NZ = 216 / Cell;
+	std::vector<FPiece> Pieces;
+	std::vector<FSolid> Solids;
+	std::vector<std::vector<int>> Cells = std::vector<std::vector<int>>(NX * NZ);
+	static int Col(float X) { return std::clamp(int((X + 174.f) / Cell), 0, NX - 1); }
+	static int Row(float Z) { return std::clamp(int((Z - 590.f) / Cell), 0, NZ - 1); }
+
+	// Part of a piece, in the piece's own metres (the mesh's x and z)
+	void Box(const FPiece& P, float LX, float LZ, float HX, float HZ, float High, float Round = 0, int Door = -1)
+	{
+		const float C = std::cos(P.Yaw * Radians), S = std::sin(P.Yaw * Radians), K = P.Scale;
+		Solids.push_back({P.X + K * (LX * C - LZ * S), P.Z + K * (LX * S + LZ * C), C, S, HX * K, HZ * K, Round * K, P.Y + High * K, Door});
+	}
+	FPiece& Put(int Kind, float X, float Z, float Yaw, float Scale, float Y, int Door = -1) { Pieces.push_back({Kind, X, Y, Z, Yaw, Scale, Door}); return Pieces.back(); }
+	FTown()
+	{
+		FStream R(1347);
+		const FPiece Castle = Put(Keep, KeepX, KeepZ, KeepYaw, KeepScale, KeepY);
+		// Curtain walls with the way in on the side of the market, a tower on each corner and the hall in the middle.
+		for (int S : {-1, 1})
+		{
+			Box(Castle, S * 26.f, 0, 1.4f, 20.f, 11.4f);
+			Box(Castle, S * 14.5f, 20.f, 11.6f, 1.4f, 11.4f);
+			for (int T : {-1, 1}) Box(Castle, S * 26.f, T * 20.f, 0, 0, 18.f, 5.2f);
+			Box(Castle, S * 12.f, -12.f, 0, 0, 31.f, 5.f);
+			Box(Castle, S * 12.f, 10.f, 0, 0, 27.f, 4.1f);
+		}
+		Box(Castle, 0, -20.f, 26.f, 1.4f, 11.4f);
+		Box(Castle, 0, 0, 12.5f, 14.f, 25.f);
+		Box(Put(KeepDoors, KeepX, KeepZ, KeepYaw, KeepScale, KeepY, CastleGate), 0, 20.f, 2.95f, .4f, 7.f, 0, CastleGate);
+
+		const FPiece House = Put(Gate, 0, GateZ, 180, GateScale, GateY);
+		for (int S : {-1, 1})
+		{
+			Box(House, S * 8.f, 0, 0, 0, 13.f, 4.85f);
+			Box(House, S * 5.7f, 0, 2.5f, 3.45f, 11.f);
+			Box(House, S * 3.6f, 6.5f, .3f, 2.6f, .8f);
+			Box(House, S * 3.8f, -10.5f, .15f, 7.5f, -1.5f);      // the drop beside the ramp into the market
+		}
+		Box(Put(GateDoors, 0, GateZ, 180, GateScale, GateY, MainGate), 0, 0, 3.2f, .35f, 7.f, 0, MainGate);
+		auto Length = [&](float X, float Z, float Yaw, int Door) { Box(Put(Wall, X, Z, Yaw, 1.f, RawHeight(X, Z), Door), 0, 0, 6.1f, 1.37f, 8.f, 0, Door); };
+		auto Drum = [&](float X, float Z, float K) { Box(Put(Tower, X, Z, 0, K, RawHeight(X, Z)), 0, 0, 0, 0, 11.f, 4.1f); };
+		for (int S : {-1, 1})
+		{
+			for (int I = 0; I < 13; ++I)
+			{
+				const float X = S * (16.f + 12 * I), Z = WallZ(X);
+				Length(X, Z, S * 3.25f, I == 4 ? (S < 0 ? int(WestWall) : int(EastWall)) : -1);
+				if (I == 5 || I == 12) Drum(X, Z, 1.14f);
+			}
+			for (int I = 0; I < 14; ++I)
+			{
+				Length(S * 161.f, 647.f + 12 * I, 90, -1);
+				if (I == 5 || I == 10) Drum(S * 161.f, 647.f + 12 * I, 1.1f);
+			}
+			for (int I = 0; I < 8; ++I) Box(Put(RedStall + I % 2, S * 9.f, 664.f + 6.6f * I, S * 90.f, .94f, HeightAt(S * 9.f, 664.f + 6.6f * I)), 0, 0, 2.f, 1.2f, 2.f);
+		}
+		constexpr float HalfX[] = {3.5f, 3.8f, 2.95f, 3.85f, 2.9f, 3.45f}, HalfZ[] = {5.65f, 4.55f, 5.75f, 5.2f, 5.2f, 4.65f}, High[] = {8.f, 6.5f, 8.f, 11.f, 8.f, 6.f};
+		for (int Line = 0; Line < 9; ++Line)
+		{
+			const float Z = 648.f + Line * 16.f;
+			for (int Col = -13; Col <= 13; ++Col)
+			{
+				const float X = Col * 11.f + 3.6f * std::sin(Z * .057f + Col * .46f), P = Z + 2.4f * std::sin(X * .052f + Line * .39f);
+				if (std::abs(X) < (Line < 5 ? 22 : 11) || std::abs(Col) == 7 || (X > 30 && P > 684 && X < 132) || R.Next() < .13f) continue;
+				const int Kind = R.Pick(6); const float Turn = (Line % 2 ? 180.f : 0.f) + R.Range(-11, 11), Scale = R.Range(.83f, 1.14f);
+				if (Line == 0) continue;      // the lane behind the wall, where the defenders stand
+				Box(Put(Kind, X, P, Turn, Scale, HeightAt(X, P)), 0, 0, HalfX[Kind], HalfZ[Kind], High[Kind]);
+			}
+		}
+		for (int I = 0; I < int(Solids.size()); ++I)
+		{
+			const FSolid& B = Solids[I]; const float Wide = (B.R > 0 ? B.R : std::hypot(B.HX, B.HZ)) + 1.2f;
+			for (int J = Row(B.Z - Wide); J <= Row(B.Z + Wide); ++J) for (int K = Col(B.X - Wide); K <= Col(B.X + Wide); ++K) Cells[J * NX + K].push_back(I);
+		}
+	}
+};
+const FTown& All() { static const FTown T; return T; }
+}
+
+const FPortal Portal[Portals]{
+	{"the town gate", 0.f, GateZ, 0.f, 3.4f, 5000.f},
+	{"the west wall", -64.f, 635.72f, 0.f, 5.6f, 6800.f},
+	{"the east wall", 64.f, 635.72f, 0.f, 5.6f, 6800.f},
+	{"the castle gate", 88.18f, 730.24f, 0.f, 3.f, 4200.f},
+};
+const std::vector<FPiece>& Pieces() { return All().Pieces; }
+float WallZ(float X) { return GateZ + std::max(0.f, std::abs(X) - 16.f) * (.68f / 12.f); }
+
+float Shape(float X, float Z, float H)
+{
+	if (Z < FordZ0 - 60.f) return H;
+	const float Wide = std::abs(X), Side = Ease((FordHalf + 26.f - Wide) / 22.f);
+	// Shingle carried down by the river makes one broad crossing in front of the gate. It never floods over a man's knee.
+	if (Side > 0.f && Z < 612.f) { const float Along = Ease((Z - FordZ0 + 60.f) / 60.f); H += std::max(0.f, FordBed + .16f * std::sin(X * .21f + Z * .07f) * std::sin(Z * .13f) - H) * Side * Along; }
+	if (Z < 580.f) return H;
+	const float D = Z - WallZ(X);
+	if (D > 1.1f && D < 14.f && Wide > 16.f && Wide < 158.f)      // the bank that lets archers shoot over the wall, left out behind the two weak lengths
+	{
+		const float Weak = Ease((std::abs(Wide - 64.f) - 7.f) / 5.f), Ends = Ease((Wide - 16.f) / 5.f), Fall = std::clamp((14.f - D) / 6.5f, 0.f, 1.f);
+		H += 6.1f * Weak * Ends * Fall;
+	}
+	if (Z < 660.f)      // the causeway up to the gate
+	{
+		const float Climb = Z < 622.f ? FordBed + (GateY - FordBed) * std::clamp((Z - 583.f) / 39.f, 0.f, 1.f) : Z < 638.f ? GateY : GateY - .183f * (Z - 638.f);
+		const float Half = 5.f + 10.f * std::clamp((622.f - Z) / 34.f, 0.f, 1.f);
+		H = std::max(H, Climb - .06f - .75f * std::max(0.f, Wide - Half));
+	}
+	const float A = X - KeepX, B = Z - KeepZ, C = std::cos(KeepYaw * Radians), S = std::sin(KeepYaw * Radians), U = std::abs(A * C + B * S) - 33.f, V = std::abs(B * C - A * S) - 28.f;
+	const float Out = std::hypot(std::max(0.f, U), std::max(0.f, V));
+	return Out < 16.f ? KeepY - .04f + (H - KeepY + .04f) * Ease(Out / 16.f) : H;
+}
+float Deck(float X, float Z)
+{
+	if (X < -4.15f || X > 4.15f || Z < 622.8f || Z > 654.6f) return -1000.f;
+	return Z < 637.6f ? GateY : GateY - .1833f * (Z - 637.6f);
+}
+bool InBailey(float X, float Z)
+{
+	const float A = X - KeepX, B = Z - KeepZ, C = std::cos(KeepYaw * Radians), S = std::sin(KeepYaw * Radians);
+	return std::abs(A * C + B * S) < 24.6f * KeepScale && std::abs(B * C - A * S) < 18.6f * KeepScale;
+}
+
+bool Push(float& X, float& Z, float Radius, unsigned Open)
+{
+	if (!Near(X, Z)) return false;
+	const FTown& T = All(); bool bMoved = false;
+	for (int I : T.Cells[FTown::Row(Z) * FTown::NX + FTown::Col(X)])
+	{
+		const FSolid& B = T.Solids[I]; if (B.Portal >= 0 && Open >> B.Portal & 1u) continue;
+		if (B.R > 0)
+		{
+			const float A = X - B.X, D = Z - B.Z, R = B.R + Radius, L2 = A * A + D * D; if (L2 >= R * R) continue;
+			const float L = std::sqrt(std::max(L2, 1e-6f)); X = B.X + A / L * (R + 1e-3f); Z = B.Z + D / L * (R + 1e-3f); bMoved = true; continue;
+		}
+		float U, V; Local(B, X, Z, U, V); const float OU = B.HX + Radius - std::abs(U), OV = B.HZ + Radius - std::abs(V); if (OU <= 0 || OV <= 0) continue;
+		if (OU < OV) U += U < 0 ? -OU - 1e-3f : OU + 1e-3f; else V += V < 0 ? -OV - 1e-3f : OV + 1e-3f;
+		X = B.X + U * B.C - V * B.S; Z = B.Z + U * B.S + V * B.C; bMoved = true;
+	}
+	return bMoved;
+}
+bool Blocks(float X, float Y, float Z, float DX, float DY, float DZ, unsigned Open, float& Enter)
+{
+	const float X1 = X + DX, Z1 = Z + DZ; if (std::max(Z, Z1) < 590.f || std::max(X, X1) < -170.f || std::min(X, X1) > 170.f) return false;
+	const FTown& T = All(); Enter = 2.f;
+	for (int J = FTown::Row(std::min(Z, Z1)); J <= FTown::Row(std::max(Z, Z1)); ++J) for (int K = FTown::Col(std::min(X, X1)); K <= FTown::Col(std::max(X, X1)); ++K) for (int I : T.Cells[J * FTown::NX + K])
+	{
+		const FSolid& B = T.Solids[I]; if (B.Portal >= 0 && Open >> B.Portal & 1u) continue;
+		float A = 0.f, E = 1.f;
+		if (B.R > 0)
+		{
+			const float U = X - B.X, V = Z - B.Z, Q = DX * DX + DZ * DZ, M = U * DX + V * DZ, C = U * U + V * V - B.R * B.R; if (Q < 1e-8f) { if (C > 0) continue; }
+			else { const float Disc = M * M - Q * C; if (Disc < 0) continue; const float Root = std::sqrt(Disc); A = std::max(0.f, (-M - Root) / Q); E = std::min(1.f, (-M + Root) / Q); }
+		}
+		else
+		{
+			float U, V; Local(B, X, Z, U, V); const float DU = DX * B.C + DZ * B.S, DV = DZ * B.C - DX * B.S;
+			auto Clip = [&](float P, float D, float H) { if (std::abs(D) < 1e-7f) { if (std::abs(P) > H) A = 2.f; return; } const float S0 = (-H - P) / D, S1 = (H - P) / D; A = std::max(A, std::min(S0, S1)); E = std::min(E, std::max(S0, S1)); };
+			Clip(U, DU, B.HX); Clip(V, DV, B.HZ);
+		}
+		if (A > E) continue;
+		if (std::min(Y + DY * A, Y + DY * E) > B.Top) continue;
+		if (Y + DY * A > B.Top) A = (B.Top - Y) / DY;      // comes down onto the top
+		Enter = std::min(Enter, A);
+	}
+	return Enter <= 1.f;
+}
+float RoofAt(float X, float Z)
+{
+	if (!Near(X, Z)) return -1000.f;
+	const FTown& T = All(); float Top = -1000.f;
+	for (int I : T.Cells[FTown::Row(Z) * FTown::NX + FTown::Col(X)])
+	{
+		const FSolid& B = T.Solids[I]; float U, V; Local(B, X, Z, U, V);
+		if (B.R > 0 ? U * U + V * V < B.R * B.R : std::abs(U) < B.HX && std::abs(V) < B.HZ) Top = std::max(Top, B.Top + (B.R > 0 ? 8.f : 3.f));
+	}
+	return Top;
+}
+
+// ---------------------------------------------------------------- the streets
+const std::vector<unsigned char>& FWays::Ground(unsigned Open)
+{
+	std::vector<unsigned char>& F = Free[Open]; if (!F.empty()) return F;
+	F.assign(size_t(NX) * NZ, 1);
+	for (int J = 0; J < NZ; ++J) for (int I = 0; I < NX; ++I)
+	{
+		float X = (I + .5f) * Cell - ReachX, Z = NearZ + (J + .5f) * Cell; const float X0 = X, Z0 = Z;
+		if (HeightAt(X, Z) < -.2f) F[J * NX + I] = 0;
+		else if (Push(X, Z, .5f, Open) && std::hypot(X - X0, Z - Z0) > .55f) F[J * NX + I] = 0;
+		else if (X = X0, Z = Z0, Push(X, Z, .05f, Open)) F[J * NX + I] = 0;      // just inside a face, or where two lengths of wall push different ways
+		else if (std::abs(X0) > 167.f && Z0 > 640.f) F[J * NX + I] = 0;
+	}
+	return F;
+}
+const FWays::FMap* FWays::Get(float ToX, float ToZ, unsigned Open)
+{
+	constexpr int Coarse = 8; ++Clock;
+	const int KX = std::clamp(int((ToX + ReachX) / Coarse), 0, int(2 * ReachX) / Coarse - 1), KZ = std::clamp(int((ToZ - NearZ) / Coarse), 0, int(FarZ - NearZ) / Coarse - 1), Key = (KZ * 64 + KX) * 16 + int(Open);
+	for (FMap& M : Maps) if (M.Key == Key) { M.Used = Clock; return &M; }
+	if (Budget <= 0) return nullptr;
+	--Budget;
+	if (Maps.size() < 64) Maps.emplace_back();
+	FMap& M = Maps.back().Key < 0 ? Maps.back() : *std::min_element(Maps.begin(), Maps.end(), [](const FMap& A, const FMap& B) { return A.Used < B.Used; });
+	M.Key = Key; M.Used = Clock; M.Far.assign(size_t(NX) * NZ, 1e9f);
+	const auto& F = Ground(Open);
+	int From = -1; float Least = 1e9f; const float AtX = (KX + .5f) * Coarse - ReachX, AtZ = NearZ + (KZ + .5f) * Coarse;      // the nearest free ground to the place asked for
+	for (int J = std::max(0, (KZ - 1) * Coarse / Cell); J < std::min(NZ, (KZ + 2) * Coarse / Cell); ++J) for (int I = std::max(0, (KX - 1) * Coarse / Cell); I < std::min(NX, (KX + 2) * Coarse / Cell); ++I)
+		if (F[J * NX + I]) { const float D = std::hypot((I + .5f) * Cell - ReachX - AtX, NearZ + (J + .5f) * Cell - AtZ); if (D < Least) { Least = D; From = J * NX + I; } }
+	if (From < 0) return &M;
+	std::priority_queue<std::pair<float, int>, std::vector<std::pair<float, int>>, std::greater<>> Next; M.Far[From] = 0; Next.push({0.f, From});
+	while (!Next.empty())
+	{
+		const auto [D, At] = Next.top(); Next.pop(); if (D > M.Far[At]) continue;
+		const int I = At % NX, J = At / NX;
+		for (int B = -1; B <= 1; ++B) for (int A = -1; A <= 1; ++A)
+		{
+			if ((!A && !B) || I + A < 0 || I + A >= NX || J + B < 0 || J + B >= NZ) continue;
+			const int To = At + B * NX + A; if (!F[To] || (A && B && (!F[At + A] || !F[At + B * NX]))) continue;
+			const float Go = D + Cell * (A && B ? 1.414f : 1.f); if (Go < M.Far[To]) { M.Far[To] = Go; Next.push({Go, To}); }
+		}
+	}
+	return &M;
+}
+FWays::EAnswer FWays::Find(float X, float Z, float ToX, float ToZ, unsigned Open, float& DX, float& DZ)
+{
+	auto In = [](float A, float B) { return B > NearZ && B < FarZ && std::abs(A) < ReachX; };
+	if (!In(X, Z) || (ToZ < NearZ && Z < 596.f)) return EAnswer::Direct;
+	if (std::hypot(ToX - X, ToZ - Z) < 9.f) { float Enter; if (!Blocks(X, HeightAt(X, Z) + 1.f, Z, ToX - X, 0.f, ToZ - Z, Open, Enter)) return EAnswer::Direct; }
+	if (ToZ < NearZ + 6.f) { ToX = std::clamp(ToX, -FordHalf, FordHalf); ToZ = NearZ + 6.f; }
+	const FMap* M = Get(ToX, ToZ, Open); if (!M) return EAnswer::Direct;
+	const int I = std::clamp(int((X + ReachX) / Cell), 0, NX - 1), J = std::clamp(int((Z - NearZ) / Cell), 0, NZ - 1);
+	float Best = M->Far[J * NX + I]; int BI = I, BJ = J; const bool bLost = Best > 1e8f;      // pressed into a wall: any open neighbour will do
+	const int Look = bLost ? 2 : 1;
+	for (int B = -Look; B <= Look; ++B) for (int A = -Look; A <= Look; ++A)
+	{
+		if (I + A < 0 || I + A >= NX || J + B < 0 || J + B >= NZ) continue;
+		const float D = M->Far[(J + B) * NX + I + A] + (bLost ? 0.f : (A && B ? .414f * Cell : 0.f) * .99f); if (D < Best) { if (!bLost && A && B && (M->Far[J * NX + I + A] > 1e8f || M->Far[(J + B) * NX + I] > 1e8f)) continue; Best = D; BI = I + A; BJ = J + B; }
+	}
+	if (Best > 1e8f) return EAnswer::Closed;
+	if (BI == I && BJ == J) return EAnswer::Direct;
+	DX = (BI + .5f) * Cell - ReachX - X; DZ = NearZ + (BJ + .5f) * Cell - Z; const float L = std::max(.01f, std::hypot(DX, DZ)); DX /= L; DZ /= L;
+	return EAnswer::Go;
+}
+}

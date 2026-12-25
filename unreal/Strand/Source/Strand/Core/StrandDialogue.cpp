@@ -93,9 +93,9 @@ void FDialogue::Events(const FBattle& B)
 	{
 		if (E.Type == EEvent::PointTaken)
 		{
-			// Sept Hill, Stone Bridge, Mander Ford. Each mask addresses variants 1..5.
-			static constexpr int AtPoint[2][3] = {{0b11001, 0b01010, 0b11100}, {0b01001, 0b00100, 0b10010}};
-			if (E.Index >= 0 && E.Index < 3 && E.Side >= 0 && E.Side < 2)
+			// Sept Hill, Stone Bridge, Mander Ford, Market Square, The Castle. Each mask addresses variants 1..5.
+			static constexpr int AtPoint[2][5] = {{0b10001, 0b01010, 0b01100, 0b10000, 0b10000}, {0b10000, 0b00100, 0b10010, 0b00001, 0b01000}};
+			if (E.Index >= 0 && E.Index < 5 && E.Side >= 0 && E.Side < 2)
 				Offer(8 + (1 - E.Side), ECall::Ground, 5, AtPoint[1 - E.Side][E.Index]);
 		}
 		else if (E.Type == EEvent::Charge && std::hypot(E.X - B.EarX, E.Z - B.EarZ) < 145.f)

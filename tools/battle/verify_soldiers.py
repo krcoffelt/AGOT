@@ -57,7 +57,7 @@ def verify(project):
             for side in 'BF':
                 assert np.allclose(clips['Down'+side][-1],clips['Rise'+side][0],atol=.0002)
                 assert np.allclose(clips['Rise'+side][-1],clips['Ready'][0],atol=.0002)
-            for side in 'BFLR':
+            for side in [d+manner for d in 'BFLR' for manner in ('','2','3')]:
                 resting = clips['Death'+side][-1]
                 height = resting[0] @ [0,1,0,1]
                 assert .12 < height[1] < .26, (key,side,height)
@@ -72,9 +72,13 @@ def verify(project):
                     planted=phase<duty
                     assert abs(low[planted]).max()<.001 and low.max()>.06, (key,name,joint)
                     assert np.ptp((ankle[:,axis]+phase*stride)[planted])<.001, (key,name,joint)
-            for n in ('1','2','3','5','6','7'):
+            for n in ('1','2','3','5','6','7','8','9','10'):
                 hit,check=clips['Attack'+n],clips['Bind'+n]
                 assert not np.allclose(hit,check),key
+            guards=[clips['Parry'+n][round(.45*(len(clips['Parry'+n])-1))] for n in '1234']
+            for i in range(4):
+                for j in range(i):
+                    assert not np.allclose(guards[i],guards[j],atol=.03),(key,'parry',i+1,j+1)
             assert all(prefix+d in clips for prefix in ('Stagger','Heavy') for d in 'BFLR')
             assert np.allclose(np.linalg.det(poses[:,:17,:,:3]),1.,atol=.001)
             if kind=='archer':
