@@ -1493,6 +1493,15 @@ void AStrandBattle::DrawDragons(float Dt)
 		}
 	}
 	for (auto& Hand : Hands) Hand.Flush();
+	// The low sun throws a dragon's shadow three or four times its height away. What tells how high it flies is the sky it hides
+	// from the ground straight below: wide and faint from far up, dark and close as it comes down.
+	static const FName Under[2]={TEXT("Under0"),TEXT("Under1")};
+	for (int32 S=0; S<2 && Sand; ++S)
+	{
+		const FDragon& D=*Dragons[S];
+		const float Span=D.Side ? 17.f : 14.f, High=FMath::Max(0.f,D.Pos.Y-HeightAt(D.Pos.X,D.Pos.Z));
+		Sand->SetVectorParameterValue(Under[S],FLinearColor(D.Pos.X,D.Pos.Z,Span*.62f+High*.42f,.78f/(1.f+FMath::Square(High/26.f))));
+	}
 }
 // The ground fog thins away as the eye climbs out of the top of the cloud.
 void AStrandBattle::ClearFog()
@@ -1605,8 +1614,8 @@ void AStrandBattle::MoveCamera(float Dt)
 		// the view's up axis so a steep dive cannot bury the camera.
 		const FVec Up=Heading(Yaw,Pitch+UE_HALF_PI);
 		const float Walk=GroundView=FMath::Lerp(GroundView,D.bGrounded ? 1.f : 0.f,1.f-FMath::Exp(-1.8f*Dt));
-		const float Boom=((D.Side ? 47.f : 41.f)+D.Speed*.105f)*(1.f-.3f*Walk);
-		Want=D.Pos-Look*Boom+Up*(Boom*(.11f+.07f*Walk));
+		const float Boom=((D.Side ? 39.f : 34.f)+D.Speed*.105f)*(1.f-.3f*Walk);
+		Want=D.Pos-Look*Boom+Up*(Boom*(.24f-.04f*Walk));      // high enough to see the rider over the spine
 		Fov=61.f+D.Speed*.14f;
 		Follow=12.f;
 	}
