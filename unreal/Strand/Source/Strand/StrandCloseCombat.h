@@ -10,6 +10,7 @@
 #include "Core/StrandRecoil.h"
 #include "Core/StrandTumble.h"
 #include "Core/StrandCarriage.h"
+#include "Core/StrandTrail.h"
 
 // One row per fighter, shared by all material groups. An actor's simulation
 // state follows its battle id even when the near list changes order.
@@ -50,6 +51,53 @@ struct FStrandCloseCombat
 	bool HasViewHands=false;
 	Strand::FFootwork PlayerFeet;
 	int32 FighterIds[Capacity+1]={};
+	// Below the poses of this frame each palette holds the same men's poses of the frame before, for the motion vectors.
+	struct FStood { FVector4f At=FVector4f(0,0,0,0); bool Known=false; };
+	struct FTrail
+	{
+		struct FRow { int32 Id=-1; FVector4f At=FVector4f(0,0,0,0); float Tall=1.f; };
+		TArray<FRow> Now, Last;
+		TArray<float> Final;
+		TMap<int32,int32> Rows;
+		void Note(int32 Id,const FVector4f& At,float Tall) { Now.Add({Id,At,Tall}); }
+		void Reset() { Now.Reset(); Last.Reset(); Rows.Reset(); }
+		// Fill the lower half. Whoever was not in this palette a frame ago takes his present pose to where he stood.
+		void Write(float* Poses,int32 Width,int32 Half,const TArray<FStood>& Stood)
+		{
+			for (int32 Row=0; Row<Now.Num(); ++Row)
+			{
+				const FRow& Man=Now[Row];
+				const float* Mine=Poses+Row*Width;
+				const int32* Old=Rows.Find(Man.Id);
+				FVector4f Was=Man.At;
+				if (Old) Was=Last[*Old].At;
+				else if (Stood.IsValidIndex(Man.Id) && Stood[Man.Id].Known) Was=Stood[Man.Id].At;
+				FVector4f Step=Was-Man.At;
+				// He was put somewhere else; he did not travel there.
+				const bool Moved=FMath::Square(Step.X)+FMath::Square(Step.Y)+FMath::Square(Step.Z)<2.25f;
+				if (!Moved) Step=FVector4f(0,0,0,0);
+				Strand::TrailPose(Old && Moved ? Final.GetData()+*Old*Width : Mine,Poses+(Half+Row)*Width,Width/12,
+					Step.X,Step.Y,Step.Z,Man.At.W,Step.W,Man.Tall);
+			}
+			Final.SetNumUninitialized(Now.Num()*Width,EAllowShrinking::No);
+			if (Now.Num()) FMemory::Memcpy(Final.GetData(),Poses,Now.Num()*Width*sizeof(float));
+			Swap(Now,Last);
+			Now.Reset();
+			Rows.Reset();
+			for (int32 Row=0; Row<Last.Num(); ++Row) Rows.Add(Last[Row].Id,Row);
+		}
+	};
+	static constexpr int32 HandsId=-2;
+	FTrail Trail, MiddleTrail;
+	TArray<FStood> Stood;
+	// How far a man of the distant crowd has come since the last frame, in Unreal's axes and centimetres, backwards.
+	FVector3f Back(const Strand::FBattle& B,int32 I) const
+	{
+		if (!Stood.IsValidIndex(I) || !Stood[I].Known) return FVector3f::ZeroVector;
+		const FVector4f& W=Stood[I].At;
+		const FVector3f D(W.X-B.X[I],W.Z-B.Z[I],W.Y-B.Y[I]);
+		return D.SizeSquared()<2.25f ? D*100.f : FVector3f::ZeroVector;
+	}
 
 	void Open()
 	{
@@ -66,10 +114,10 @@ struct FStrandCloseCombat
 			T->UpdateResource();
 			Rig.Bones=T;
 		};
-		Make(Palette,Bones,Capacity+1); // reserve the last available row for the player's hands
-		Make(MiddlePalette,MiddleBones,MiddleCapacity);
+		Make(Palette,Bones,2*(Capacity+1)); // reserve the last available row for the player's hands
+		Make(MiddlePalette,MiddleBones,2*MiddleCapacity);
 		Matrices.SetNumZeroed(Palette.Rows*Stride);
-		MiddleMatrices.SetNumZeroed(MiddleCapacity*MiddleStride);
+		MiddleMatrices.SetNumZeroed(MiddlePalette.Rows*MiddleStride);
 		Actors.Reserve(Palette.Rows);
 	}
 	void Reset()
@@ -81,6 +129,9 @@ struct FStrandCloseCombat
 		Contact=Strand::FContact{};
 		HasViewHands=false;
 		PlayerFeet={};
+		Trail.Reset();
+		MiddleTrail.Reset();
+		Stood.Reset();
 		Count=MiddleCount=0;
 	}
 	void Event(const Strand::FBattleEvent& E)
@@ -175,21 +226,22 @@ struct FStrandCloseCombat
 	}
 	// A row for a soldier of the middle distance: the crowd's own pose, so
 	// that he does not move when the crowd's mesh takes over behind him.
-	int32 MiddleSoldier(const FStrandRig& Rig,float A,float C,float Mix)
+	int32 MiddleSoldier(const Strand::FBattle& B,int32 I,const FStrandRig& Rig,float A,float C,float Mix)
 	{
 		check(MiddleCount<MiddleCapacity && Rig.Joints<=MiddleBones);
 		float* M=MiddleMatrices.GetData()+MiddleCount*MiddleStride;
 		const FStrandSample First(Rig,A), Second(Rig,C);
 		for (int32 K=0; K<12*Rig.Joints; ++K) M[K]=FMath::Lerp(First[K],Second[K],Mix);
+		MiddleTrail.Note(I,FVector4f(B.X[I],B.Y[I],B.Z[I],B.Yaw[I]),Strand::DrawnTall(I,B.Seed[I]));
 		return MiddleCount++;
 	}
-	static void Send(UTexture2D* To,const float* From,int32 Joints,int32 Rows)
+	static void Send(UTexture2D* To,const float* From,int32 Joints,int32 First,int32 Rows)
 	{
 		if (!Rows) return;
 		const uint32 Pitch=Joints*12*sizeof(float);
-		const FUpdateTextureRegion2D* Region=new FUpdateTextureRegion2D(0,0,0,0,Joints*3,Rows);
+		const FUpdateTextureRegion2D* Region=new FUpdateTextureRegion2D(0,First,0,0,Joints*3,Rows);
 		uint8* Upload=static_cast<uint8*>(FMemory::Malloc(Rows*Pitch));
-		FMemory::Memcpy(Upload,From,Rows*Pitch);
+		FMemory::Memcpy(Upload,From+First*Joints*12,Rows*Pitch);
 		To->UpdateTextureRegions(0,1,Region,Pitch,16,Upload,
 			[](uint8* Data,const FUpdateTextureRegion2D* Area){FMemory::Free(Data); delete Area;});
 	}
@@ -203,6 +255,7 @@ struct FStrandCloseCombat
 		float* M=Layer(I,Rig,Row,Legs,A,C,Mix,Dt,Time,B.Yaw[I]);
 		const float Size=Strand::DrawnTall(I,B.Seed[I]);
 		Strand::FCombatant Lying{I,int(B.Arm[I]),int(B.Side[I]),{B.X[I],B.Y[I],B.Z[I]},B.Yaw[I],Size,M};
+		Trail.Note(I,FVector4f(B.X[I],B.Y[I],B.Z[I],B.Yaw[I]),Size);
 		Tumble(B,Lying,Dt,Time);
 		if (B.Dead[I]<=0.f && B.Act[I]!=Strand::EAct::Down && !(B.Act[I]==Strand::EAct::Rise && B.ActT[I]<.84f))
 		{
@@ -216,6 +269,7 @@ struct FStrandCloseCombat
 		const int32 Row=Count++;
 		FighterIds[Row]=B.Player;
 		float* M=Layer(B.Player,Rig,Row,Legs,A,C,Mix,Dt,Time,F.Yaw);
+		Trail.Note(B.Player,FVector4f(F.Pos.X,F.Pos.Y,F.Pos.Z,F.Yaw),1.05f);
 		if (!F.IsDown())
 		{
 			Strand::FCombatant Actor{B.Player,int(F.Hero.Kind),F.Hero.Side,F.Pos,F.Yaw,1.05f,M};
@@ -239,6 +293,8 @@ struct FStrandCloseCombat
 		if (Dt>.16f) Grip.Reset();
 		Grip.Sample(Pose,Dt,Left,Right,M,F);
 		Grip.Motion.Step(M,F,Dt,Heading,Pitch);
+		// The hands move with their component, and Unreal knows where that was.
+		Trail.Note(HandsId,FVector4f(0,0,0,0),1.f);
 		Actors.Add(Strand::FCombatant{B.Player,int(F.Hero.Kind),F.Hero.Side,At,Heading,1.05f,M,true,Pitch});
 		Pose[0]=Pose[1]=float(Row);
 		Pose[2]=0.f;
@@ -295,8 +351,15 @@ struct FStrandCloseCombat
 		}
 		for (auto It=Reactions.CreateIterator(); It; ++It)
 			if (Time-It.Value().LastSeen>.25f) It.RemoveCurrent();
-		Send(Palette.Bones,Matrices.GetData(),Bones,Count);
-		Send(MiddlePalette.Bones,MiddleMatrices.GetData(),MiddleBones,MiddleCount);
+		check(Trail.Now.Num()==Count && MiddleTrail.Now.Num()==MiddleCount);
+		Trail.Write(Matrices.GetData(),Stride,Capacity+1,Stood);
+		MiddleTrail.Write(MiddleMatrices.GetData(),MiddleStride,MiddleCapacity,Stood);
+		Send(Palette.Bones,Matrices.GetData(),Bones,0,Count);
+		Send(Palette.Bones,Matrices.GetData(),Bones,Capacity+1,Count);
+		Send(MiddlePalette.Bones,MiddleMatrices.GetData(),MiddleBones,0,MiddleCount);
+		Send(MiddlePalette.Bones,MiddleMatrices.GetData(),MiddleBones,MiddleCapacity,MiddleCount);
+		Stood.SetNum(B.Count);
+		for (int32 I=0; I<B.Count; ++I) Stood[I]={FVector4f(B.X[I],B.Y[I],B.Z[I],B.Yaw[I]),!B.Out[I]};
 		Actors.Reset();
 		HasViewHands=false;
 		Blows.Reset();

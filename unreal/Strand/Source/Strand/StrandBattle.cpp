@@ -196,6 +196,8 @@ UMaterialInstanceDynamic* AStrandBattle::Skinned(const FString& Set, const FStra
 	auto* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(Surface), this);
 	Keep.Add(M);
 	M->SetTextureParameterValue(TEXT("Bones"), Rig.Bones); M->SetScalarParameterValue(TEXT("BoneColumns"), float(Rig.Joints * 3)); M->SetScalarParameterValue(TEXT("BoneRows"), float(Rig.Rows));
+	// The palettes keep last frame's poses in their lower half; see FStrandCloseCombat::FTrail.
+	if (&Rig == &CloseCombat.Palette || &Rig == &CloseCombat.MiddlePalette) M->SetScalarParameterValue(TEXT("TrailRows"), float(Rig.Rows / 2));
 	const TCHAR* Kinds[3] = {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}; for (const TCHAR* Kind : Kinds) if (!(bTwoSided && Kind == Kinds[2])) if (UTexture2D* T = StrandAssets::Texture(FString::Printf(TEXT("T_%s_%s"), *Set, Kind))) M->SetTextureParameterValue(Kind, T);
 	return M;
 }
@@ -499,7 +501,7 @@ bool AStrandBattle::AddCrowd(const FString& Files, UMaterialInstanceDynamic* Mat
 			UStaticMesh* Mesh=StrandAssets::LoadMesh(this,{Name},Material);
 			if (!Mesh) return false;
 			Keep.Add(Mesh);
-			MakePool(C.Pools[L][V],Mesh,Material,FMath::CeilToInt(LodCap[L]*Share*(Suits>1 ? .45f : 1.f)),L<2);
+			MakePool(C.Pools[L][V],Mesh,Material,FMath::CeilToInt(LodCap[L]*Share*(Suits>1 ? .45f : 1.f)),L<2,9);
 		}
 	}
 	if (!Rig.Poses.IsEmpty() && Rig.Clip(TEXT("March")).Last>0.f && FPaths::FileExists(Dir / (Files+TEXT("_coat.smesh"))))
@@ -969,7 +971,8 @@ void AStrandBattle::ShowSoldier(int32 Crowd, int32 Lod, const FVector& Spot, flo
 	auto& C=Crowds[Crowd];
 	const int32 Suit=C.HasSuits ? int32(StyleOf(Who)%3u) : 0;
 	// The sixth number holds which face he has as well: twice its index, plus how badly he was just hurt.
-	const float D[6]={RowA,RowB,Blend,Heading,Seed,C.HasSuits ? 2.f*FaceOf(Who)+FMath::Clamp(Hurt,0.f,1.f) : Hurt};
+	const FVector3f Back=CloseCombat.Back(*Sim,Who);
+	const float D[9]={RowA,RowB,Blend,Heading,Seed,C.HasSuits ? 2.f*FaceOf(Who)+FMath::Clamp(Hurt,0.f,1.f) : Hurt,Back.X,Back.Y,Back.Z};
 	for (int32 L=Lod; L<4; ++L) if (C.Pools[L][L<3 ? Suit : 0].Add(Spot,D)) return;
 }
 // Beyond the last shadow-casting infantry LOD, project each standing
@@ -1161,7 +1164,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		FStrandStride Base;
 		Pose(Sets[Id],I,A,C,Mix,Base);
 		const float Hurt=B.Act[I]==EAct::Stagger ? .18f*FMath::Max(0.f,1.f-4.f*B.ActT[I]) : 0.f;
-		const float Row=float(CloseCombat.MiddleSoldier(Crowd.Rig,A,C,Mix));
+		const float Row=float(CloseCombat.MiddleSoldier(B,I,Crowd.Rig,A,C,Mix));
 		const float D[]={Row,Row,0.f,B.Yaw[I],B.Stamp[I],Hurt,Fade};
 		const uint32 Style=StyleOf(I);
 		const bool Solid=Fade>=1.f;
