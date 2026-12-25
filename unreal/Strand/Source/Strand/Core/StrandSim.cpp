@@ -77,6 +77,7 @@ const std::vector<float>& HeightGrid()
 }
 }
 
+constexpr float WallVolley = 2.5f;      // the men on the wall have sheaves of arrows stacked beside them
 const std::array<FArmy, 2> Armies{{
 	{"The Blacks", 12000, 1.f, 1.f, {0.5f, 0.3f, 0.2f}},
 	{"The Greens", 9000, -1.f, 1.25f, {0.42f, 0.34f, 0.24f}},
@@ -559,7 +560,7 @@ bool FBattle::UsePower(float AtX, float AtZ)
 void FBattle::Command(int Id, float Dt)
 {
 	FCompany& U = Companies[Id]; if (U.State == EState::Gone) return;
-	const FTouch Hand = U.Hand = Deeds.Touch({U.X, U.Z, U.Side, U.Arm == Bow, Deeds.Hero >= 0 && U.Side == Deeds.Side && int(U.Arm) == Deeds.Hero % 4, U.State == EState::Rout}); const float Grit = U.Grit = Armies[U.Side].Grit + Hand.Skill; U.Volley = Hand.Volley;
+	const FTouch Hand = U.Hand = Deeds.Touch({U.X, U.Z, U.Side, U.Arm == Bow, Deeds.Hero >= 0 && U.Side == Deeds.Side && int(U.Arm) == Deeds.Hero % 4, U.State == EState::Rout}); const float Grit = U.Grit = Armies[U.Side].Grit + Hand.Skill; U.Volley = Hand.Volley * (U.Side == Holder && U.Line == AtWalls && !U.bFalling ? WallVolley : 1.f);
 	if (U.State == EState::Rout)
 	{
 		if (Hand.bReturn && Winner < 0 && U.Alive > U.Men * 0.3f) { U.Morale = 0.45f; U.State = EState::Form; U.GoalX = U.X; U.GoalZ = U.Z; return; }
@@ -655,7 +656,8 @@ void FBattle::Guard(int Id, float Dt)
 	{
 		// Left outside when the gate shut, they turn and fight with their backs to the wall, but not for long.
 		if (U.Leash != 46.f) { U.Leash = 46.f; U.PostX = U.GoalX = U.X; U.PostZ = U.GoalZ = U.Line == InCastle && U.Z > 640.f ? U.Z : std::min(U.Z, 614.f); U.PostYaw = Armies[Attacker].Dir > 0.f ? Pi : 0.f; }
-		U.bFalling = false; U.Morale = std::min(U.Morale, .3f) - (U.State == EState::Form ? .022f : .01f) * Dt;
+		U.bFalling = false; const bool bSlope = U.Line == InCastle && U.Z > 640.f;      // those before the castle gate have their lord's eyes on them, and hold far longer
+		U.Morale = std::min(U.Morale, bSlope ? .8f : .3f) - (bSlope ? .006f : U.State == EState::Form ? .022f : .01f) * Dt;
 	}
 	if (U.bFalling && std::hypot(U.X - U.PostX, U.Z - U.PostZ) < 26.f) U.bFalling = false;
 	const float Sight = U.Arm == Bow ? 165.f : U.Leash; View = Seen; int Best = -1; float Score = 1e9f;
