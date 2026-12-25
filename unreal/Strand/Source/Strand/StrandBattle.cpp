@@ -230,7 +230,7 @@ void AStrandBattle::BeginPlay()
 	const bool Legacy=FParse::Param(Args,TEXT("StrandField")) || FParse::Value(Args,TEXT("StrandDemo="),Ignored) || FParse::Value(Args,TEXT("StrandMelee="),Ignored);
 	const bool Changed=ChosenBattle>=0;      // picked in the menu, which loads the level again
 	Town::SelectSiege(Changed ? ChosenBattle==1 : !Legacy);
-    BuildField(); BuildArmies(); Sound.Open(this, Keep); Dialogue = MakeUnique<FDialogue>(FPlatformTime::Cycles()); Muster();
+    BuildField(); BuildArmies(); Sound.Open(this, Keep); Telling.Open(); Dialogue = MakeUnique<FDialogue>(FPlatformTime::Cycles()); Muster();
 	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0)) PC->SetViewTargetWithBlend(this);
 	bDemo = FParse::Value(FCommandLine::Get(), TEXT("StrandDemo="), DemoHero);
 	if (bDemo && FParse::Param(FCommandLine::Get(),TEXT("StrandMotionFrames")))
@@ -261,6 +261,7 @@ void AStrandBattle::BeginPlay()
 void AStrandBattle::EndPlay(const EEndPlayReason::Type Reason) { Fighter.Reset(); Super::EndPlay(Reason); }
 void AStrandBattle::Muster()
 {
+	Telling.Reset();
 	bWallSaid=false; Fighter.Reset(); Story.Reset(); Troupe.Release();      // the fighter holds a reference to the old battle, so it goes first
 	int32 Seed=0;
 	if (bMelee) FParse::Value(FCommandLine::Get(),TEXT("StrandSeed="),Seed);
@@ -315,6 +316,8 @@ void AStrandBattle::Begin(int32 InHero)
 			int32(std::count(Sim->Arrows.On.begin(),Sim->Arrows.On.end(),1)),int32(!bDemo));
 	}
 	Dialogue->Begin(HeroIndex);
+	Telling.Begin(HeroIndex,Hero().Side,bDemo,bMelee || (Story && Story->Stage>1));
+	if (Telling.Director.HasCamera()) bAwaitControl=false;
 	Phase = EStrandPhase::Playing;
 	MessageLeft=0.f;      // the screen opens with the orders, see AStrandHUD::Opening
 }
@@ -974,15 +977,22 @@ void AStrandBattle::Tick(float Dt)
 	}
 	if (bDemo && !Story) Demo(Dt);
 	if (bAwaitControl) Dt=1.f/30.f;
-	Dt = FMath::Min(Dt, 0.05f); MessageLeft -= Dt; MarkLeft -= Dt; if (!Sim || !Dragons[0] || !Dragons[1]) return; Sound.Hold(Phase == EStrandPhase::Paused); if (Phase == EStrandPhase::Paused) return;
+	Dt = FMath::Min(Dt, 0.05f);
+	const float Real=Dt;
+	if (Phase==EStrandPhase::Playing) Dt*=Telling.Director.Slow;
+	MessageLeft -= Dt; MarkLeft -= Dt; if (!Sim || !Dragons[0] || !Dragons[1]) return; Sound.Hold(Phase == EStrandPhase::Paused); if (Phase == EStrandPhase::Paused) return;
 	Clock += Dt; Shake = FMath::Max(0.f, Shake - Dt * 1.6f); const bool bField = Phase != EStrandPhase::Menu, bPlaying = Phase == EStrandPhase::Playing, bRider = bField && Hero().Kind == EHeroKind::Rider;
-	Sim->EarX = float(Eye.X) / 100.f; Sim->EarZ = float(Eye.Y) / 100.f; const double T0 = FPlatformTime::Seconds(); if (bField) Sim->Step(Dt); else Troupe.Warm(); DemoCost[4] += (FPlatformTime::Seconds() - T0) * 1000.0;
+	Sim->EarX = float(Eye.X) / 100.f; Sim->EarZ = float(Eye.Y) / 100.f; const double T0 = FPlatformTime::Seconds();
+	const bool bHeld=bPlaying && Telling.Director.Holding();      // the scene before the horn: everybody stands and waits
+	if (!bField) Troupe.Warm(); else if (!bHeld) Sim->Step(Dt); DemoCost[4] += (FPlatformTime::Seconds() - T0) * 1000.0;
 	CaptionLeft -= Dt;
 	bool bSurge = false;
 	if (bPlaying)
 	{
 		SpokenOrder = EOrder::None;
-		FHeroInput In = bAwaitControl ? FHeroInput() : ReadInput(Dt); if(Story) SiegeInput(In,Dt);
+		const bool bScene=Telling.Holds(UGameplayStatics::GetPlayerController(this,0),bDemo);
+		FHeroInput In = bAwaitControl || bScene ? FHeroInput() : ReadInput(Real); if(Story && !bScene) SiegeInput(In,Dt);
+		if (Fighter && Telling.Director.Scene>=EScene::Won && !Fighter->IsDown()) Fighter->Health=Hero().Health;      // nobody dies after the end
 		if (Fighter && !bDemo)
 		{
 			// What he sees is what he aims at: the lens of the picture that is on the screen.
@@ -992,7 +1002,13 @@ void AStrandBattle::Tick(float Dt)
 			In.bEye=true;
 		}
 		bSurge = In.bRun && (!Fighter || In.Forward > 0.f);
-		if (Fighter)
+		if (bHeld)
+		{
+			// They come round to where the fight takes over, also when the scene is left early.
+			for (int32 S=0; S<2; ++S) FDirector::Fly(*Dragons[S],bRider && S==Hero().Side,Telling.Director.Holding() ? Telling.Director.Clock : FDirector::HornAt);
+			if (bRider) { Yaw=FMath::UnwindRadians(Dragons[Hero().Side]->Yaw); Pitch=-.1f; }
+		}
+		else if (Fighter)
 		{
 			const int32 WasFallen = Fighter->Falls; if (Fighter->Draw > 0.f) LastDraw = Fighter->Draw;
 			if(Story) Fighter->Update(Dt,In,*Dragons[1-Hero().Side]); else Cavalry->Play(*this, Dt, In);      // calls Fighter->Update while the player is on foot
@@ -1010,15 +1026,15 @@ void AStrandBattle::Tick(float Dt)
 		}
 		else if(!Story || !bDemo) PlayRider(Dt, In);
 	}
-	if(!Story) { for (int32 S = 0; S < 2; ++S) if (!(bRider && S == Hero().Side)) { if (bBeasts) StepBeast(S, Dt, bRider); else Dragons[S]->Pilot(*Sim, Dt, *Dragons[1 - S], bRider && S != Hero().Side); }
+	if(!Story && !bHeld) { for (int32 S = 0; S < 2; ++S) if (!(bRider && S == Hero().Side)) { if (bBeasts) StepBeast(S, Dt, bRider); else Dragons[S]->Pilot(*Sim, Dt, *Dragons[1 - S], bRider && S != Hero().Side); }
 		else if (!bPlaying) { if (bBeasts) { Ask = {}; Ask.WantYaw = Dragons[S]->Yaw; Ask.WantPitch = 0.1f; StepBeast(S, Dt, true); } else Dragons[S]->Fly(*Sim, Dt, Dragons[S]->Yaw, 0.1f, 0.5f, false, true); }
 	}
 	AdvanceFlight(Dt);
-	if(!Story) Scorpions->Step(*this, Dt, bField);      // before the dragons' bodies, which flinch when a bolt goes in
-	if(!Story) Cavalry->Step(*this, Dt, bField);
+	if(!Story) Scorpions->Step(*this, Dt, bField && !bHeld);      // before the dragons' bodies, which flinch when a bolt goes in
+	if(!Story) Cavalry->Step(*this, Dt, bField && !bHeld);
 	if (bBeasts) ShowBeasts(Dt, bRider);
 	const double S0 = FPlatformTime::Seconds();
-	if (bPlaying && !Story)
+	if (bPlaying && !Story && !bHeld)
 	{
 		const FUtterance Line = Dialogue->Update(Dt, *Sim, Fighter.Get(), *Dragons[0], *Dragons[1], bSurge, SpokenOrder);
 		if (Line.Speech)
@@ -1030,10 +1046,35 @@ void AStrandBattle::Tick(float Dt)
 			UE_LOG(LogTemp, Verbose, TEXT("Strand dialogue: %s (%.2fs)"), UTF8_TO_TCHAR(Line.Speech->Clip), Length);
 		}
 	}
+	Tell(Real,bField,bRider);
 	{ FEars Ears; Ears.Pos = {float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}; Ears.bField = bField; Ears.Fighter = bField ? Fighter.Get() : nullptr; Ears.Riding = bRider ? Hero().Side : -1; Ears.Mine = Hero().Side; Sound.Tick(Dt, *Sim, *Dragons[0], *Dragons[1], Ears); }      // hears the events before they are cleared
 	DemoCost[7] += (FPlatformTime::Seconds() - S0) * 1000.0; ReadEvents(); MoveCamera(Dt); const double T1 = FPlatformTime::Seconds(); DrawArmies(Dt); Cavalry->Draw(*this, Dt); const double T2 = FPlatformTime::Seconds(); DrawDragons(Dt); Gates.Show(*Sim, Dt); if(Story) DrawSiege(); else if(!Town::IsSiege()) { DrawStorm(); Scorpions->Draw(*this); } CloudLayer.Frame(*Sim, Dragons, 2, Eye); Effects.bBowView = bFirstPerson && Fighter && Hero().Kind == EHeroKind::Bow; Effects.Frame(*Sim, *Dragons[0], *Dragons[1], Eye, Camera->GetForwardVector(), Dt); DemoCost[5] += (T2 - T1) * 1000.0; DemoCost[6] += (FPlatformTime::Seconds() - T2) * 1000.0; if (Water) Water->SetWorldLocation(ToUnreal(0, Sim->Tide, 0)); if (Sand) Sand->SetScalarParameterValue(TEXT("Tide"), Sim->Tide);
-	if (bPlaying && Sim->Winner >= 0) Phase = EStrandPhase::Over;
+	if (bPlaying && Sim->Winner >= 0 && Telling.Director.bOver) Phase = EStrandPhase::Over;
 	if(bDemo && bField) Measure((T2-T1)*1000);
+}
+// What the scenes and the big moments need to know, and what changes while one is on.
+void AStrandBattle::Tell(float Real, bool bField, bool bRider)
+{
+	if (bField)
+	{
+		const FDragon& Mine=*Dragons[Hero().Side];
+		FPlayerView Me;
+		Me.Pos=Fighter ? Fighter->Pos : Mine.Pos;
+		Me.Yaw=Fighter ? Fighter->Yaw : Mine.Yaw;
+		Me.Side=Hero().Side;
+		Me.bRider=bRider;
+		Me.bDown=Fighter && Fighter->IsDown();
+		Me.Play=PlayView;
+		Telling.Frame(Real,*Sim,*Dragons[0],*Dragons[1],Me);
+		if (Telling.Director.bCut)
+			if (auto* PC=UGameplayStatics::GetPlayerController(this,0); PC && PC->PlayerCameraManager) PC->PlayerCameraManager->SetGameCameraCutThisFrame();
+	}
+	const bool bScene=bField && Telling.Director.HasCamera();
+	if (bScene==bInScene) return;
+	bInScene=bScene;
+	bSnap=true;
+	if (bScene) { bKeptFirst=bFirstPerson; bFirstPerson=bOrbit=false; }
+	else bFirstPerson=bKeptFirst;
 }
 static FString Capital(const char* Name) { FString S(ANSI_TO_TCHAR(Name)); if (!S.IsEmpty()) S[0] = FChar::ToUpper(S[0]); return S; }
 void AStrandBattle::ReadEvents()
@@ -1737,7 +1778,7 @@ void AStrandBattle::BlurFrame(float Dt)
 	S.Yaw=Yaw;
 	S.Pitch=Pitch;
 	FVec Spot;
-	if (Phase==EStrandPhase::Menu || bSnap || bAwaitControl || InspectingMount()) Blur.Reset();
+	if (Phase==EStrandPhase::Menu || bInScene || bSnap || bAwaitControl || InspectingMount()) Blur.Reset();
 	else
 	{
 		if (Fighter)
@@ -1772,7 +1813,7 @@ void AStrandBattle::MoveCamera(float Dt)
 	BlurFrame(Dt);
 	Post.bOverride_DepthOfFieldFocalDistance = bAtEyes;
 	Post.DepthOfFieldFocalDistance = 0.f;
-	FVec Want, Look; float Fov = 62.f, Follow = 22.f; const float Jolt = (Fighter ? Fighter->Shake * 0.32f : Shake * 1.4f);
+	FVec Want, Look; float Fov = 62.f, Follow = 22.f; const auto& Show=Telling.Director; const float Jolt = (Fighter ? FMath::Max(Fighter->Shake,Show.Jolt) * 0.32f : FMath::Max(Shake,.5f*Show.Jolt) * 1.4f);
 	if (Phase == EStrandPhase::Menu) { const float A = Clock * 0.035f; Want = {-262.f + FMath::Sin(A) * 26.f, HeightAt(-262.f, 30.f) + 6.2f, -78.f + FMath::Cos(A) * 20.f}; Look = (FVec{-120.f, 13.f, 62.f} - Want).Unit(); Fov = 46.f; Follow = 60.f; }
 	else if (InspectingMount())
 	{
@@ -1844,6 +1885,18 @@ void AStrandBattle::MoveCamera(float Dt)
 	}
 	if (Story) SiegeView(Want,Look,Fov);
 	Want.Y = FMath::Max3(Want.Y, HeightAt(Want.X, Want.Z) + 0.35f, Sim->Tide + 0.35f);
+	PlayView={Want,Look,Fov+10.f};
+	if (bInScene)
+	{
+		Telling.Look(Camera,Eye);
+		bSnap=false;
+		LastJolt=0.f;
+		ClearFog();
+		Post.bOverride_SceneColorTint=true;
+		Post.SceneColorTint=FLinearColor::White;
+		return;
+	}
+	Fov+=Show.Widen;
 	const FVector Goal=At(Want), Dir(Look.X,Look.Z,Look.Y);
 	if (bSnap || bAwaitControl)
 	{

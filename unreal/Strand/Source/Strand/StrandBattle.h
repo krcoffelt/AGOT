@@ -14,6 +14,7 @@
 #include "StrandEffects.h"
 #include "StrandField.h"
 #include "StrandSound.h"
+#include "StrandStory.h"
 #include "StrandTroupe.h"
 #include "StrandMounts.h"
 #include "Core/StrandSiege.h"
@@ -86,10 +87,11 @@ public:
 	bool IsDemo() const { return bDemo; }
 	bool IsMelee() const { return bMelee; }
 	bool AwaitingControl() const { return bAwaitControl; }
-	bool FirstPerson() const { return bFirstPerson; }
+	bool FirstPerson() const { return bInScene ? bKeptFirst : bFirstPerson; }
 	const UCameraComponent* View() const { return Camera; }
 	bool InspectingMount() const { return bOrbit && Phase == EStrandPhase::Playing; }
-	void ToggleView() { bFirstPerson = !bFirstPerson; bSnap = true; }
+	void ToggleView() { bool& Eyes=bInScene ? bKeptFirst : bFirstPerson; Eyes=!Eyes; bSnap = true; }
+	FStrandStory Telling;      // the opening, the moments and the last scene. Story is the siege
 	bool Grounded() const { return bBeasts && Dragons[Hero().Side] && Dragons[Hero().Side]->bGrounded; }
 	bool CanBite() const { return bBeasts; }
 	int32 LandingOffer() const { return bBeasts && !Fighter ? BeastOffer : 0; }      // what F or Circle would do for the player's dragon now: 1 land, 2 take off, 0 nothing
@@ -141,6 +143,9 @@ private:
 	bool bBeasts = false; Strand::FBeastRig Beasts[2]; FStrandLiveRig Live[2]; Strand::FClaws Claws[2]; std::vector<Strand::FClaws*> AllClaws; Strand::FBeastWorld BeastField; Strand::FClawInput Ask; int32 BeastOffer = 0; float OfferClock = 0;
 	void DrawDragons(float Dt);
 	void MoveCamera(float Dt);
+	void Tell(float Real, bool bField, bool bRider);
+	bool bInScene=false, bKeptFirst=false;      // a scene shows the player from outside. bKeptFirst: he looked out of his own eyes before it
+	Strand::FView PlayView;      // where the camera would be without a scene
 	void BlurFrame(float Dt);
 	Strand::FBlur Blur;
 	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> GroundFog;

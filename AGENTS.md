@@ -40,6 +40,7 @@ The rules for units, events, ground, models and frame time are in [TEAM.md](unre
 | Town, castle, bridge, camp | `Core/StrandTown`, `StrandTownKit`, `StrandPieces`, `Art/Town` |
 | Castle scorpions | `Core/StrandScorpion`, `StrandScorpions` |
 | Soldiers up close, faces, armour | `StrandTroupe`, `StrandCast.h`, `Core/StrandFigure.h`, `Core/StrandFaces.h` |
+| The scene before a battle, the big moments in it and the scene after it, in both battles | `Core/StrandDirector`, `StrandStory`, `AStrandHUD::Scene`, `Content/StrandData/story.csv` |
 | Screens and settings | `StrandScreens`, `StrandSettings` |
 | Sound and voices | `Core/StrandSoundscape`, `Core/StrandDialogue`, `StrandSound` |
 

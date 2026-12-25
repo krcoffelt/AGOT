@@ -373,7 +373,8 @@ void AStrandHUD::DrawHUD()
 	{
 		// The offscreen test previews the combat overlay on the same frozen camera.
 		if (B.AwaitingControl() && !(InspectUI && InterfaceFrame==35)) Entry(B);
-		else Display(B);
+		else if (B.Telling.Director.HasCamera()) Scene(B);
+		else { Display(B); Bands(B); }
 	}
 	else if (B.Phase==EStrandPhase::Paused) PauseMenu(B);
 	else Results(B,B.Sim->Winner);
@@ -839,6 +840,37 @@ void AStrandHUD::Opening(const AStrandBattle& B)
 	const TCHAR* Orders=Rider ? (Greens ? TEXT("Guard the skies above Tumbleton") : TEXT("Clear the walls. Beware the engines on the castle")) :
 		Greens ? TEXT("Hold Tumbleton until nightfall") : TEXT("Cross the Mander and take the castle");
 	Text(A ? ANSI_TO_TCHAR(A->Objective()) : Orders,Mid,Y+94*U,Fade(Bone,V),25,.5f);
+}
+void AStrandHUD::Bands(const AStrandBattle& B)
+{
+	const auto& D=B.Telling.Director;
+	const float W=Canvas->ClipX, H=Canvas->ClipY, Tall=FMath::Max(0.f,(H-W/2.39f)*.5f)*D.Bars;
+	if (Tall>.5f)
+	{
+		DrawRect(FLinearColor::Black,0,0,W,Tall);
+		DrawRect(FLinearColor::Black,0,H-Tall,W,Tall);
+	}
+	if (D.Dark>0.f) DrawRect(FLinearColor(0,0,0,D.Dark),0,0,W,H);
+}
+void AStrandHUD::Scene(const AStrandBattle& B)
+{
+	const auto& D=B.Telling.Director;
+	const float W=Canvas->ClipX, H=Canvas->ClipY, Mid=W*.5f, Low=H-FMath::Max(0.f,(H-W/2.39f)*.5f)*D.Bars;
+	SeenHero=-1;      // the orders and the keys come when the scene is over
+	Bands(B);
+	const float V=FMath::Clamp((D.WordsAge-.7f)/.8f,0.f,1.f)*FMath::Clamp(((D.Words>=EWords::Won ? 6.6f : 4.8f)-D.WordsAge)/.7f,0.f,1.f);
+	TArray<FString> Rows;
+	B.Telling.Words().ParseIntoArray(Rows,TEXT("\n"));
+	if (Rows.Num() && V>0.f)
+	{
+		const float Y=Low-(Rows.Num()>1 ? 150 : 112)*U;
+		Gradient(Mid-620*U,Y-20*U,620*U,132*U,Fade(Ink,0),Fade(Ink,.5f*V));
+		Gradient(Mid,Y-20*U,620*U,132*U,Fade(Ink,.5f*V),Fade(Ink,0));
+		Text(Rows[0],Mid,Y,Fade(Bone,V),46,.5f);
+		if (Rows.Num()>1) Text(Rows[1],Mid,Y+62*U,Fade(Gold,V),24,.5f);
+	}
+	else if (FStrandSettings::Get().ShowSubtitles() && B.CaptionLeft>0.f) Subtitle(B,Low-96*U);
+	if (D.Into()>2.f && !B.IsDemo()) Text(bUsingPad ? TEXT("Cross   Skip") : TEXT("Space   Skip"),W-40*U,H-46*U,Fade(Dim,.8f),19,1);
 }
 void AStrandHUD::SiegePage(const AStrandBattle& B)
 {
