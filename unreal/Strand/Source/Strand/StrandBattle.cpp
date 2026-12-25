@@ -1317,7 +1317,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		Pose(Sets[Id],I,A,C,Mix,Base);
 		float Heading=B.Yaw[I];
 		Loosen(Sets[Id],I,Spot,Heading,A,C,Mix);
-		if B.Climbing(I) Heading=0.f;      // both ladders stand square to the wall
+		if (B.Climbing(I)) Heading=0.f;      // both ladders stand square to the wall
 		const float Hurt=B.Act[I]==EAct::Stagger ? .18f*FMath::Max(0.f,1.f-4.f*B.ActT[I]) : 0.f;
 		const float Row=float(CloseCombat.MiddleSoldier(B,I,Crowd.Rig,A,C,Mix,Heading,Dt,Clock));
 		const float D[]={Row,Row,0.f,Heading,B.Stamp[I],Hurt,Fade};
@@ -1346,7 +1346,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		Pose(Sets[Id],I,A,C,Mix,Base);
 		float Heading=B.Yaw[I];
 		Loosen(Sets[Id],I,Spot,Heading,A,C,Mix);
-		if B.Climbing(I) Heading=0.f;      // both ladders stand square to the wall
+		if (B.Climbing(I)) Heading=0.f;      // both ladders stand square to the wall
 		const float Stamp=B.Stamp[I];
 		const float Hurt=B.Act[I]==EAct::Stagger ? .18f*FMath::Max(0.f,1.f-4.f*B.ActT[I]) : 0.f;
 		if (Detailed)
