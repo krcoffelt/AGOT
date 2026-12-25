@@ -1,4 +1,5 @@
 #include "StrandScreens.h"
+#include "Core/StrandPlanGround.h"
 #include "StrandGameMode.h"
 #include "Engine/Canvas.h"
 #include "Camera/CameraComponent.h"
@@ -31,8 +32,8 @@ const FLinearColor Bone(0.97f, 0.90f, 0.77f), Dim(0.62f, 0.56f, 0.46f), Ink(0.00
 FLinearColor Colours(int32 S) { return S ? Emerald : Crimson; }
 FLinearColor Fade(FLinearColor C, float A) { C.A = A; return C; }
 const TCHAR* Stories[2] = {
-	TEXT("Lord Ormund Hightower has taken Tumbleton for the Greens. Cross the Mander, break the gate and win back the castle for Queen Rhaenyra."),
-	TEXT("Hold Tumbleton for King Aegon II. Fight them at the bridge, the ford and the walls, and keep the castle until nightfall.")
+	TEXT("Lord Ormund Hightower has taken Tumbleton for the Greens. Advance from the north, break the gate and win back the castle for Queen Rhaenyra."),
+	TEXT("Hold Tumbleton for King Aegon II. Fight them in the north field and at the walls, and keep the castle until nightfall.")
 };
 // What the page keeps while the level is loaded again for the other battle. The HUD itself is made anew.
 struct FCrossing { bool bOn=false, bPad=false; int32 Pick=0; };
@@ -628,7 +629,7 @@ void AStrandHUD::Entry(const AStrandBattle& B)
 	Gradient(0,0,W,310*U,Fade(Ink,.88f),Fade(Ink,0),true);
 	Gradient(0,H-370*U,W,370*U,Fade(Ink,0),Fade(Ink,.99f),true);
 	Text(TEXT("T U M B L E T O N      /      1 3 0   A C"),Mid,45*U,Gold,21,.5f);
-	Text(B.Sim->Story ? TEXT("THE SIEGE") : TEXT("STONE BRIDGE"),Mid,74*U,Bone,71,.5f);
+	Text(B.Sim->Story ? TEXT("THE SIEGE") : TEXT("NORTH FIELD"),Mid,74*U,Bone,71,.5f);
 	Rule(Mid-300*U,161*U,600*U);
 	Text(TEXT("The battle waits for you"),Mid,182*U,Bone,26,.5f);
 
@@ -851,7 +852,7 @@ void AStrandHUD::Opening(const AStrandBattle& B)
 	Text(bBegun ? TEXT("T H E   B A T T L E   H A S   B E G U N") : TEXT("T H E   S I E G E   O F   T U M B L E T O N"),Mid,Y,Fade(Gold,V),19,.5f);
 	Text(A ? ANSI_TO_TCHAR(A->Title()) : ANSI_TO_TCHAR(Armies[Q.Side].Name),Mid,Y+27*U,Fade(Bone,V),50,.5f);
 	const TCHAR* Orders=Rider ? (Greens ? TEXT("Guard the skies above Tumbleton") : TEXT("Clear the walls. Beware the engines on the castle")) :
-		Greens ? TEXT("Hold Tumbleton until nightfall") : TEXT("Cross the Mander and take the castle");
+		Greens ? TEXT("Hold Tumbleton until nightfall") : TEXT("Advance from the north and take the castle");
 	Text(A ? ANSI_TO_TCHAR(A->Objective()) : Orders,Mid,Y+94*U,Fade(Bone,V),25,.5f);
 }
 void AStrandHUD::Bands(const AStrandBattle& B)
@@ -1108,24 +1109,26 @@ void AStrandHUD::TacticalMap(const AStrandBattle& B)
 	// Map the whole column of objectives, widening the scale when a
 	// mounted player flies beyond the army. Keep bearings consistent.
 	const float MW=204*U,MH=136*U,MX=W-240*U,MY=H-168*U;
-	// The attack runs left to right: camp, bridge, river, town. North of the river is up the page.
-	const float Span=FMath::Max3(1240.f,FMath::Abs(Me.X)*3.2f,(FMath::Abs(Me.Z-150.f)+20.f)*2.05f);
-	auto Map=[&](float X,float Z){ return FVector2D(MX+MW*.5f+(Z-150.f)*MW/Span,MY+MH*.5f-X*MW/Span); };
+    // North is up. Include the western crossing and the whole town.
+    const float Span=FMath::Max3(1440.f,(FMath::Abs(Me.X+130)+24)*2.1f,(FMath::Abs(Me.Z-638)+24)*3.1f);
+    auto Map=[&](float X,float Z){ return FVector2D(MX+MW*.5f+(X+130)*MW/Span,MY+MH*.5f+(Z-638)*MW/Span); };
 	Gradient(MX,MY-24*U,MW,MH+24*U,Fade(Ink,.86f),FLinearColor(.022f,.016f,.009f,.82f),true);
 	Frame(MX,MY-24*U,MW,MH+24*U,Fade(Gold,.38f),true);
 	for (int I=1; I<6; ++I) DrawRect(Fade(Dim,.10f),MX+I*MW/6,MY,U,MH);
 	for (int I=1; I<4; ++I) DrawRect(Fade(Dim,.10f),MX,MY+I*MH/4,MW,U);
-	const float Near=FMath::Clamp(float(Map(0,ShoreZ(S.Tide)).X),MX,MX+MW), Far=FMath::Clamp(float(Map(0,588.f).X),MX,MX+MW);
-	DrawRect(FLinearColor(.016f,.06f,.076f,.86f),Near,MY,Far-Near,MH);
 	auto Wall=[&](float X0,float Z0,float X1,float Z1,FLinearColor Tint)
 	{
 		const auto P=Map(X0,Z0),Q=Map(X1,Z1);
 		if (FMath::Min(P.X,Q.X)<MX || FMath::Max(P.X,Q.X)>MX+MW || FMath::Min(P.Y,Q.Y)<MY || FMath::Max(P.Y,Q.Y)>MY+MH) return;
 		DrawLine(P.X,P.Y,Q.X,Q.Y,Tint,2*U);
 	};
-	Wall(-161,641,161,641,Fade(Bone,.55f));
-	Wall(-161,641,-161,796,Fade(Bone,.55f));
-	Wall(161,641,161,796,Fade(Bone,.55f));
+    for(int I=0;I<72;++I) {
+        const float A=I*UE_TWO_PI/72, Next=A+UE_TWO_PI/72;
+        Wall(Town::MarketX+240*FMath::Cos(A),Town::MarketZ+192.5f*FMath::Sin(A),
+             Town::MarketX+240*FMath::Cos(Next),Town::MarketZ+192.5f*FMath::Sin(Next),Fade(Bone,.65f));
+        const float Z=785-14*I;
+        Wall(Plan::RiverX(Z)-20,825-Z,Plan::RiverX(Z-14)-20,839-Z,FLinearColor(.13f,.32f,.4f,.85f));
+    }
 	for (int I=0; I<Town::Portals; ++I)
 	{
 		const auto& G=Town::Portal[I];
@@ -1190,7 +1193,7 @@ void AStrandHUD::TacticalMap(const AStrandBattle& B)
 	}
 	const auto Here=Map(Me.X,Me.Z);
 	// The player is the one solid shape on the map: an arrowhead with a dark edge, lying over everything else.
-	const FVector2D Way(FMath::Cos(Facing),-FMath::Sin(Facing)), Flank(-Way.Y,Way.X), Centre(Here.X,Here.Y);
+	const FVector2D Way(FMath::Sin(Facing),FMath::Cos(Facing)), Flank(-Way.Y,Way.X), Centre(Here.X,Here.Y);
 	auto Arrow=[&](float Size,const FLinearColor& Tint)
 	{
 		const FVector2D Tip=Centre+Way*(Size*1.25f*U), Notch=Centre-Way*(Size*.35f*U);
@@ -1235,7 +1238,7 @@ void AStrandHUD::Chronicle()
 	{
 		const auto& Chapter=Strand::Scenes[StoryPage*2+I];
         const TCHAR* Head[]={TEXT("A town intact"),TEXT("The missing guard"),TEXT("The Winter Wolves"),TEXT("The concealed ditch"),TEXT("A side road"),TEXT("The mounted centre"),TEXT("False relief"),TEXT("The road out")};
-        const TCHAR* Note[]={TEXT("Hightower holds the market and the keep. The Blacks have orders to spare the streets. Their dragon circles while the Wolves prepare to scale the curtain."),TEXT("The defending rider is searching the town on foot. The wall watch has sent men to help. From the west stair you can see the gap in the ranks."),TEXT("Two files carry long ladders. The last man on a ladder can look down on the same ground he crossed with his shield raised."),TEXT("Flame moves along the ditch behind the first wave. A single wet break can carry a file of replacements to the foot of the wall."),TEXT("The southeast works draw out the garrison. Farther north the ram has a quieter target, the little postern on the long street."),TEXT("Even with the beam raised, horse must wait for the main doors to burn. Listen for the horn when the arch is clear."),TEXT("Look back towards the camp. The standards still stand where the reserves waited at muster. A rider approaches from the west."),TEXT("Remember the turns beside the inn. The stone shelter opens south. Both armies may yet need that road.")};
+        const TCHAR* Note[]={TEXT("Hightower holds the market and the keep. The Blacks have orders to spare the streets. Their dragon circles while the Wolves prepare to scale the curtain."),TEXT("The defending rider is searching the town on foot. The wall watch has sent men to help. From the west stair you can see the gap in the ranks."),TEXT("Two files carry long ladders. The last man on a ladder can look down on the same ground he crossed with his shield raised."),TEXT("Flame moves along the ditch behind the first wave. A single wet break can carry a file of replacements to the foot of the wall."),TEXT("The eastern wing draws out the garrison. To the west the ram has a quieter target, the little postern on the long street."),TEXT("Even with the beam raised, horse must wait for the main doors to burn. Listen for the horn when the arch is clear."),TEXT("Look back towards the camp. The standards still stand where the reserves waited at muster. A rider approaches from the west."),TEXT("Remember the turns beside the inn. The stone shelter opens south. Both armies may yet need that road.")};
         const int Leaf=StoryPage*2+I;
 		const float Left=X+I*662*U;
 		Text(Town::IsSiege()?Head[Leaf]:UTF8_TO_TCHAR(Chapter.Title),Left,Y+310*U,Gold,37);
@@ -1371,7 +1374,7 @@ void AStrandHUD::Results(AStrandBattle& B,int Winner)
         Text(FString::Printf(TEXT("%d companies recovered      %d routes open      %d of 6 districts saved"),A.Recovered,A.Exits,A.SavedBlocks()),X,Y+484*U,Bone,29);
         Rule(X,Y+570*U,Width);
         Text(A.Gap?TEXT("The wicket opened before the breach."):TEXT("The wicket stayed barred."),X,Y+619*U,Gold,27);
-        Text(A.RamWork>=1?TEXT("The ram opened the northeast road."):TEXT("The ram failed at the postern."),X,Y+668*U,Bone,25);
+        Text(A.RamWork>=1?TEXT("The ram opened the west road."):TEXT("The ram failed at the postern."),X,Y+668*U,Bone,25);
         Text(A.Dispersed?TEXT("The warning scattered the reserve."):TEXT("The reserve took the full weight of the first pass."),X,Y+713*U,Bone,25);
         Text(A.Family?TEXT("The rider found the family."):TEXT("The rider is still searching."),X,Y+758*U,Bone,25);
     }

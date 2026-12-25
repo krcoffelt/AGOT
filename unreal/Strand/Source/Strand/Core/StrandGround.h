@@ -103,6 +103,9 @@ struct FPlant
 };
 
 // The scene and the movement grid use exactly the same trunk and outcrop positions.
+// The renderer deposits the survey props here once when the level opens.
+void BeginSurvey();
+void SurveyProp(float X,float Z,float Radius,float Top,bool Fire=false);
 const std::vector<FPlant>& Landmarks();
 float Canopy(float X, float Z);
 bool Clear(float& X, float& Z, float Radius);

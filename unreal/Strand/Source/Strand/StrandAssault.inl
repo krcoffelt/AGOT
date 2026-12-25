@@ -73,9 +73,9 @@ void AStrandBattle::SiegeView(FVec& Want,FVec& Look,float& Fov)
     auto ShotAt=[&](FVec P,FVec To,float LensAngle=76.f){ Want=P; Look=(To-P).Unit(); Fov=LensAngle; };
     switch(S.Stage)
     {
-    case 1: if(S.Side) ShotAt({-42,22,640},{-34,12,601});else ShotAt({-45,4,469+A*.6f},{-38,2,492}); break;
+    case 1: if(S.Side) ShotAt({-42,22,640},{-34,12,601});else ShotAt({-45,16,469+A*.6f},{-38,14,492}); break;
     case 2: ShotAt({-44,HeightAt(-44,Z-8)+4,Z-8},{-37,HeightAt(-37,Z)+2,Z+3});break;
-    case 3: ShotAt({-47,10,551+A*.4f},{-33,4,579},67);break;
+    case 3: ShotAt({-47,19,551+A*.4f},{-33,12,579},67);break;
     case 4: {
         float H=FMath::Clamp(12+(A-5.f)*1.6f,12.f,20.f);
         if(Fighter && !S.Side && A<13) H=Fighter->Pos.Y+1.1f;
@@ -83,8 +83,8 @@ void AStrandBattle::SiegeView(FVec& Want,FVec& Look,float& Fov)
     }break;
     case 5: ShotAt({-25,24,599},{0,18,626});break;
     case 6: ShotAt({-2.1f,14,643+FMath::Clamp((A-16)*3,0.f,18.f)},{1,13,632},73);break;
-    case 7: ShotAt({9,17,353},{35,22,410},78);break;
-    case 8: ShotAt({-6,16,655+A*.19f},{3,16,692});break;
+    case 7: ShotAt({20,30,220},{107,24,270},78);break;
+    case 8: ShotAt({-18,15,810+A*.19f},{-14,16,826});break;
     default:
         if(Fighter) {auto P=Fighter->Pos; ShotAt(P+FVec{.8f,3.05f,4},P+FVec{0,1.15f,-5});}
         break;
@@ -203,7 +203,7 @@ void AStrandBattle::DrawSiege()
         if(Props[I].Mesh) Props[I].Add(ToUnreal(X,Y,Z),V,FQuat(FVector::UpVector,Angle)*FQuat(FVector::ForwardVector,Tilt));};
     if(!S.Broken) Put(PropBeam,0,12.55f+2*S.Lift,636);
     if(S.Built) Put(PropWreck,0,11,675);
-    if(S.Rubble) Put(PropWreck,-7,11,686);
+    if(S.Rubble) Put(PropWreck,-40,11,825);
     // timber screens along the wall, open where the ladders come up and before the wall engine
     // They stand still, so they are sent to the renderer only when they come or go, and the shadows they lie in are kept.
     const bool SameScreens=(Props[PropScreen].LastUsed>0)==(S.Timber>0);
@@ -216,8 +216,8 @@ void AStrandBattle::DrawSiege()
         Put(PropLadder,Foot.X,Foot.Y,Foot.Z,0,S.Tilt(L));
         Put(PropBlack,L.X+5,HeightAt(L.X+5,L.Z-5),L.Z-5,Windward);
     }
-    Put(PropRam,179,HeightAt(179,S.RamZ),S.RamZ,S.RamZ>727?1.57f:0);
-    Put(S.Flag>=1?PropBlack:PropGreen,2,11,688,Windward);
+    Put(PropRam,S.RamX,HeightAt(S.RamX,S.RamZ),S.RamZ,S.RamYaw);
+    Put(S.Flag>=1?PropBlack:PropGreen,Market.X+2,Market.Y,Market.Z,Windward);
     if(S.BoltLife>0) Put(PropBolt,S.Bolt.X,S.Bolt.Y,S.Bolt.Z,-FMath::Atan2(S.BoltV.X,S.BoltV.Z),FMath::Asin(S.BoltV.Unit().Y));
     for(auto& E:S.People) if(E.Status<2) Put(PropCivil,E.P.X,E.P.Y,E.P.Z,E.Group*.19f);
     if(S.Stage>=6 && !S.Family) { Put(PropCivil,S.Rider.X,S.Rider.Y,S.Rider.Z); Put(PropGreen,S.Rider.X+.5f,S.Rider.Y,S.Rider.Z,Windward); }

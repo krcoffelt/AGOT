@@ -474,72 +474,16 @@ void AStrandBattle::BuildField()
         return;
     }
 
-	// Fixed spacing across neighbouring tiles avoids LOD cracks and keeps the feet on the drawn surface.
-	UMaterialInterface* FieldMaterial = Sand = UMaterialInstanceDynamic::Create(StrandAssets::Material(TEXT("M_FieldSand")), this);
-	RankShadow = UTexture2D::CreateTransient(ShadowSize,ShadowSize,PF_G8);
-	RankShadow->SRGB = false;
-	RankShadow->NeverStream = true;
-	RankShadow->Filter = TF_Bilinear;
-	RankShadow->AddressX = RankShadow->AddressY = TA_Clamp;
-	RankShadow->UpdateResource();
-	Sand->SetTextureParameterValue(TEXT("RankShadow"),RankShadow);
-	Sand->SetScalarParameterValue(TEXT("RankSpan"),ShadowSpan);
-	Sand->SetScalarParameterValue(TEXT("Siege"),Town::IsSiege() ? 1.f : 0.f);
-	Sand->SetScalarParameterValue(TEXT("ShadowStart"),LodRange[1]);
-	constexpr int32 Tile = Ground::TileSize;
-	for (int32 TZ = -int32(HalfD); TZ < HalfD; TZ += Tile) for (int32 TX = -int32(HalfW); TX < HalfW; TX += Tile)
-	{
-		const int32 Step = Ground::CellSize * (Ground::InnerField(TX + Tile / 2, TZ + Tile / 2) ? 1 : 2);
-		const int32 N = Tile / Step, Row = N + 1;
-		TArray<TArray<FStrandVertex>> V; TArray<FStrandVertex>& Out = V.AddDefaulted_GetRef(); Out.Reserve(Row * Row);
-		TArray<TArray<uint32>> I; TArray<uint32>& Idx = I.AddDefaulted_GetRef(); Idx.Reserve(N * N * 6);
-		for (int32 J = 0; J <= N; ++J) for (int32 K = 0; K <= N; ++K)
-		{
-			const float X = TX + K * Step, Z = TZ + J * Step, E = Ground::CellSize;
-			FStrandVertex Q{}; Q.P = FVector3f(X, EarthAt(X, Z), Z);
-			Q.N = FVector3f(EarthAt(X - E, Z) - EarthAt(X + E, Z), 2.f * E, EarthAt(X, Z - E) - EarthAt(X, Z + E));
-			Q.N.Normalize(); Q.UV = FVector2f(X, Z) * 0.1f; Q.Shade = 1.f; Out.Add(Q);
-			if (K == N || J == N) continue;
-			const uint32 A = J * Row + K, B = A + 1, C = A + Row, D = C + 1;
-			Idx.Append({A, C, B, B, C, D});
-		}
-		UStaticMesh* M = StrandAssets::BuildMesh(this, V, I, FieldMaterial); Keep.Add(M); Place(M, FTransform::Identity)->bUseAsOccluder = false;
-	}
-	if (UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"))) { Water = Place(Plane, FTransform(FQuat::Identity, ToUnreal(0, TideLow, 0), FVector(9000.f, 9000.f, 1.f))); Water->SetMaterial(0, StrandAssets::Material(TEXT("M_FieldRiver"))); Water->SetCastShadow(false); }
-
-	StrandField::Open(this, Keep, Gates);
-
-	// the sea-bridge: a pier every 24 m, with a span between two whole piers unless it has fallen
-	auto Prop = [this](const TCHAR* Name, const TCHAR* Set, int32 Lods)
-	{
-		TArray<FString> Files;
-		for (int32 L = 0; L < Lods; ++L)
-			Files.Add(FString::Printf(TEXT("%s_lod%d.smesh"), Name, L));
-		const TCHAR* Surface = FCString::Strcmp(Set,TEXT("Masonry"))==0 ? TEXT("M_FieldArch") : TEXT("M_StrandProp");
-		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(Surface), this);
-		Keep.Add(M);
-		for (const TCHAR* Kind : {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}) if (UTexture2D* T = StrandAssets::Texture(FString::Printf(TEXT("T_%s_%s"), Set, Kind))) M->SetTextureParameterValue(Kind, T);
-		UStaticMesh* Mesh = StrandAssets::LoadMesh(this, Files, M); Keep.Add(Mesh); return Mesh;
-	};
-	UStaticMesh* Pier = Prop(TEXT("bridge_pier"), TEXT("Masonry"), 3); UStaticMesh* PierBroken = Prop(TEXT("bridge_pier_broken"), TEXT("Masonry"), 3); UStaticMesh* Span = Prop(TEXT("bridge_span"), TEXT("Masonry"), 3); UStaticMesh* SpanBroken = Prop(TEXT("bridge_span_broken"), TEXT("Masonry"), 3);
-	UStaticMesh* Rubble[2] = {Prop(TEXT("rubble_a"), TEXT("Masonry"), 3), Prop(TEXT("rubble_b"), TEXT("Masonry"), 3)}; UStaticMesh* Wreck[2] = {Prop(TEXT("wreck_long"), TEXT("Timber"), 1), Prop(TEXT("wreck_ribs"), TEXT("Timber"), 1)};
-	const TSet<int32> Fallen = {-8, -7, -1, 0, 8, 9, 10, 15, 19, 20, 22}; FRandomStream R(5); const int32 K0 = FMath::CeilToInt(BridgeZ0 / BridgeStep), K1 = FMath::FloorToInt((Town::IsSiege()?264.f:BridgeZ1) / BridgeStep);
-	auto Turned = [](float X, float Y, float Z, float Heading) { return FTransform(FRotator(0.f, Turns(Heading), 0.f), ToUnreal(X, Y, Z)); };
-	const bool bStone = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Strand/Town/SM_pier.SM_pier"), nullptr, LOAD_NoWarn | LOAD_Quiet) != nullptr;      // StrandTownKit.cpp lays the better one
-	for (int32 K = K0; K <= K1 && !bStone; ++K)
-	{
-		const float Z = K * BridgeStep; const bool bNext = K < K1 && !Fallen.Contains(K), bLast = K > K0 && !Fallen.Contains(K - 1);
-		if (UStaticMesh* M = bNext || bLast ? Pier : PierBroken) Place(M, Turned(0, 0, Z, 0)); if (K == K1) continue;
-		if (bNext) { if (Span) Place(Span, Turned(0, 0, Z + 12.f, 0)); }
-		else { if (SpanBroken && R.FRand() < 0.4f) Place(SpanBroken, Turned(0, 0, Z + 12.f, 0)); for (int32 Q = 0; Q < 2; ++Q) if (Rubble[Q]) { const float X = R.FRandRange(-5.f, 5.f), RZ = Z + 8.f + Q * 8.f; FTransform Stone=Turned(X,HeightAt(X,RZ),RZ,R.FRand()*6.28f);
-			// Both playable bridge gaps are walkable. Keep scattered debris
-			// below knee height in the path taken by infantry.
-			if (FMath::Abs(RZ)<22.f) Stone.SetScale3D(FVector(.51,.51,.24));
-			Place(Rubble[Q],Stone); } }
-	}
-	const float Wrecks[7][3] = {{52, 218, 0.5f}, {-48, 262, 2.2f}, {118, 300, 1.2f}, {-150, 330, 0.1f}, {330, 240, 2.6f}, {-420, 290, 1.f}, {560, 330, 0.7f}};
-	for (int32 I = 0; I < 7; ++I) if (UStaticMesh* M = Wreck[I % 2]) Place(M, Turned(Wrecks[I][0], HeightAt(Wrecks[I][0], Wrecks[I][1]), Wrecks[I][1], Wrecks[I][2]));
+    // Shift the survey's static scenery once. Dynamic doors and soldiers already
+    // use the battlefield frame. Do not move the camera or the sky with the town.
+    TInlineComponentArray<UStaticMeshComponent*> Previous(this);
+    StrandField::BuildPlan(this,Keep);
+    TInlineComponentArray<UStaticMeshComponent*> Built(this);
+    for(auto* Part:Built) if(!Previous.Contains(Part))
+        Part->AddWorldOffset(ToUnreal(Town::MarketX,Town::WaterY,Town::MarketZ));
+    StrandField::Open(this, Keep, Gates);
 }
+
 bool AStrandBattle::AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share)
 {
 	FStrandCrowd C; C.Rig = Rig; Keep.Add(Rig.Bones);
@@ -1275,8 +1219,8 @@ void AStrandBattle::ReadEvents()
 			}
 		{
 			const TCHAR* const Orders[2][5] = {
-				{TEXT(""), TEXT("The bridge is ours. On to the ford"), TEXT("The ford is ours. Break down the gate"), TEXT("Into the town. Take the market square"), TEXT("The square is ours. Take the castle")},
-				{TEXT(""), TEXT("The bridge is lost. Fall back to the ford"), TEXT("The ford is lost. Man the walls"), TEXT("They are through. Hold the market square"), TEXT("The square is lost. Back to the castle")}};
+				{TEXT(""), TEXT("North Field is ours. On to the gate road"), TEXT("The road is ours. Break down the gate"), TEXT("Into the town. Take the market square"), TEXT("The square is ours. Take the castle")},
+				{TEXT(""), TEXT("North Field is lost. Fall back to the gate road"), TEXT("The road is lost. Man the walls"), TEXT("They are through. Hold the market square"), TEXT("The square is lost. Back to the castle")}};
 			Say(Orders[Mine == Holder][FMath::Clamp(E.Index, 0, 4)], 4.f);
 			break;
 		}
@@ -1426,7 +1370,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		UE_LOG(LogTemp,Display,TEXT("StrandHide: %d of %d instanced meshes"),Hid,All.Num());
 	}
 	if (bNoSoldiers) return;
-	UpdateRankShadow(Dt);
+	if(RankShadow) UpdateRankShadow(Dt);
 	const FBattle& B = *Sim; using FClip = const FStrandClip*; using FSet = FStrandClipSet;
 	if (ClipSets.Num()!=2*Crowds.Num()) GatherClips();
 	auto SetOf=[&](int32 I)->const FSet& { const int32 Id=CrowdOf[I]; return ClipSets[2*Id+int32(Crowds[Id].HasLone && B.Bare(I))]; };
@@ -2210,7 +2154,7 @@ void AStrandBattle::MoveCamera(float Dt)
 	Post.bOverride_DepthOfFieldFocalDistance = bAtEyes;
 	Post.DepthOfFieldFocalDistance = 0.f;
 	FVec Want, Look; float Fov = 62.f, Follow = 22.f; const auto& Show=Telling.Director; const float Jolt = (Fighter ? FMath::Max(Fighter->Shake,Show.Jolt) * 0.32f : FMath::Max(Shake,.5f*Show.Jolt) * 1.4f);
-	if (Phase == EStrandPhase::Menu) { const float A = Clock * 0.035f; Want = {-262.f + FMath::Sin(A) * 26.f, HeightAt(-262.f, 30.f) + 6.2f, -78.f + FMath::Cos(A) * 20.f}; Look = (FVec{-120.f, 13.f, 62.f} - Want).Unit(); Fov = 46.f; Follow = 60.f; }
+	if (Phase == EStrandPhase::Menu) { const float A = Clock * 0.035f; Want = {-145.f + FMath::Sin(A)*35.f, 99.f, 491.f + FMath::Cos(A)*22.f}; Look = (FVec{22.f, 14.f, 735.f} - Want).Unit(); Fov = 56.f; Follow = 60.f; }
 	else if (InspectingMount())
 	{
 		const FDragon& D = *Dragons[Hero().Side];

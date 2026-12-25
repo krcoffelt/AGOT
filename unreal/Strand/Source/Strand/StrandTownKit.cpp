@@ -81,8 +81,14 @@ void FKit::Build(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bShadow)
 		C->SetGenerateOverlapEvents(false);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetAffectDynamicIndirectLighting(false);
-		C->SetWorldPositionOffsetDisableDistance(40000);
-		C->SetCastShadow(bShadow);
+		C->SetWorldPositionOffsetDisableDistance(17000);
+        const FString Key=Name.ToString();
+        if(Key.Contains(TEXT("sett")) || Key.Contains(TEXT("grit")) || Key.Contains(TEXT("weed")) ||
+           Key.Contains(TEXT("tuft")) || Key.Contains(TEXT("collar"))) {
+            C->SetCullDistances(6000,9500);
+            C->SetCastShadow(false);
+        }
+		if(!bShadow) C->SetCastShadow(false);
 		C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;      // a flag's shadow holds still
 		C->AddInstances(List, false, true);
 		C->RegisterComponent();
@@ -95,7 +101,7 @@ void FKit::Build(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bShadow)
 bool StoneTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates, std::vector<FHouse>& Houses)
 {
 	if (!Mesh(TEXT("gate")) || !Mesh(TEXT("wall_a")) || !Mesh(TEXT("castle_gate"))) return false;
-	FKit Kit; FRandomStream Rand(6142);
+	FKit Kit;
 	auto Single = [&](const TCHAR* Name, const FTransform& At, bool bShow) -> USceneComponent*
 	{
 		UStaticMesh* const M = Mesh(Name);
@@ -113,76 +119,21 @@ bool StoneTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates, 
 		C->SetVisibility(bShow);
 		return C;
 	};
-	auto Set = [&](const FPart& Part, const FTransform& At) { Kit.Add(Part.Mesh, FTransform(FRotator(0, Part.Yaw, 0), ToUnreal(Part.X, Part.Y, Part.Z)) * At); };
 	Gates.Doors.Reset(); Gates.Doors.SetNum(Town::Portals);
 	Houses.clear();
-	int32 Walls = 0, Towers = 0;
+
 	for (const Town::FPiece& P : Town::Pieces())
 	{
 		const FTransform At(FRotator(0, P.Yaw, 0), ToUnreal(P.X, P.Y, P.Z), FVector(P.Scale));
-		auto Near = [&](const TCHAR* Name, float X, float Y, float Z, float Yaw) { Set({Name, X, Y, Z, Yaw}, At); };
 		if (P.Kind <= Town::Home5)
 		{
 			const FLook& Look = Looks[P.Kind][P.Look];
-			Kit.Add(Look.Mesh, At);
 			const float A = FMath::DegreesToRadians(P.Yaw), S = FMath::Sin(A), C = FMath::Cos(A);
 			Houses.push_back({FVec{P.X, P.Y, P.Z}, Look.Half * P.Scale, Look.Side * P.Scale, Look.bAlong ? FMath::Atan2(-S, C) : FMath::Atan2(-C, -S), Look.Eaves * P.Scale, Look.Ridge * P.Scale});
-			// stores and firewood against the side walls, close enough that nobody has to walk through them
-			const float Pick = Rand.FRand(), Side = Rand.FRand() < .5f ? -1.f : 1.f, Back = Rand.FRandRange(-2.2f, 1.4f);
-			if (Pick < .55f)
-			{
-				const float LX = Side * (HalfWide[P.Kind] + .62f), X = P.X + P.Scale * (LX * C - Back * S), Z = P.Z + P.Scale * (LX * S + Back * C);
-				Kit.Stand(Pick < .2f ? TEXT("heap_a") : Pick < .38f ? TEXT("heap_b") : TEXT("logs"), X, Z, P.Yaw - Side * 90.f, Rand.FRandRange(.9f, 1.05f), .03f, true);
-			}
 			continue;
 		}
 		switch (P.Kind)
 		{
-		case Town::Keep:
-		{
-			const bool Footly = Town::IsSiege() && Mesh(TEXT("footly_hall"));
-			for (const FPart& Part : Castle)
-			{
-				if (Footly && (FCString::Strncmp(Part.Mesh,TEXT("hall_"),5)==0 ||
-				    (Part.Y==27.f && FCString::Strcmp(Part.Mesh,TEXT("flag"))==0))) continue;
-				Set(Part,At);
-			}
-			if (Footly) Near(TEXT("footly_hall"),0,0,0,0);
-			break;
-		}
-		case Town::Gate:
-		{
-			const bool Gallery = Town::IsSiege() && Mesh(TEXT("gate_gallery"));
-			for (const FPart& Part : TownGate)
-				if (!Gallery || FCString::Strcmp(Part.Mesh,TEXT("flag"))) Set(Part, At);
-			if (Gallery) Near(TEXT("gate_gallery"),0,0,0,0);
-			break;
-		}
-		case Town::Tower: Near(Towers % 3 ? TEXT("tower_a") : TEXT("tower_b"), 0, 0, 0, 47.f * (Towers + 1)); ++Towers; break;
-		case Town::RedStall: Near(TEXT("stall_a"), 0, 0, 0, 0); break;
-		case Town::BlueStall: Near(TEXT("stall_b"), 0, 0, 0, 0); break;
-		case Town::Cart: Near(TEXT("cart"), 0, 0, 0, 0); break;
-		case Town::Olive: Near(P.X<0 ? TEXT("olive_a") : TEXT("olive_b"),0,0,0,0); break;
-		case Town::Cross: Near(TEXT("cross"), 0, 0, 0, 0); break;
-		case Town::Wall:
-		{
-			if (P.Portal >= 0)
-			{
-				auto& Door = Gates.Doors[P.Portal];
-				Door.Whole.Add(Single(TEXT("wall_a"), At, true));
-				Door.Broken.Add(Single(TEXT("breach"), At, false));
-				break;
-			}
-			++Walls;
-            if (Town::IsSiege() && P.Z==633 && (P.X==136 || P.X==148) && Mesh(TEXT("works")))
-                Near(TEXT("works"),0,0,0,0);
-			Near(Walls % 2 ? TEXT("wall_a") : TEXT("wall_b"), 0, 0, 0, 0);
-			// timber galleries over the stretches that face the ford, as a town makes ready for a siege. The staged siege has screens of its own
-			const float Out = FMath::Abs(P.X);
-			if (!Town::IsSiege() && P.Z < 646.f && (Out < 46.f || (Out > 88.f && Out < 128.f)) && Walls % 5 != 0)
-				for (float X : {-3.03f, 3.03f}) Near(TEXT("hoarding"), X, 6.95f, -1.05f, 0);
-			break;
-		}
 		case Town::GateDoors: case Town::KeepDoors:
 		{
 			// Two leaves hung on the sides of the passage. They swing inward, toward the piece's own -Z.
@@ -202,13 +153,6 @@ bool StoneTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates, 
 		}
 		default: break;
 		}
-	}
-	if (Town::IsSiege() && Mesh(TEXT("market_refuge"))) Kit.Stand(TEXT("market_refuge"),-40,688,0);
-	if (Town::IsSiege() && Mesh(TEXT("market_inn")) && Mesh(TEXT("market_sept")) && Mesh(TEXT("market_forge")))
-	{
-		Kit.Stand(TEXT("market_inn"), -25,701,180);
-		Kit.Stand(TEXT("market_forge"),27,680,0);
-		Kit.Stand(TEXT("market_sept"),-60,675,180);
 	}
 	Kit.Build(Owner, Keep);
 	return true;

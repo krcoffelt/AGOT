@@ -96,7 +96,7 @@ void FStorm::Muster(const FBattle& B)
 }
 bool FStorm::Post(const FBattle& B, int Id, float& X, float& Z) const
 {
-	const int K = Task(Id); if (K < 0 || B.Front < AtWalls || B.Open() & 7u) return false;
+	const int K = Task(Id); if (K < 0 || B.Front < AtWalls || B.Open() & 3u) return false;
 	const FCompany& U = B.Companies[size_t(Id)];
 	if (K == Ram) { X = 0.f; Z = Town::Portal[Town::MainGate].Z - 9.f - U.Front * U.Open; return true; }
 	X = Places[K]; Z = FootZ[size_t(K)] - 1.5f - U.Front * U.Open; return true;
@@ -141,7 +141,7 @@ void FStorm::Carry(FBattle& B, float Dt)
 			int Best = -1; float Least = 1e9f; for (int V = 0; V < int(B.Companies.size()); ++V) { const FCompany& E = B.Companies[size_t(V)]; if (E.Side != Attacker || E.Arm == Bow || E.State >= EState::Rout || E.Counted < 60 || E.Zone || Task(V) >= 0) continue; const float D = std::hypot(E.X - AtX, E.Z - AtZ) + (E.State == EState::Melee ? 60.f : 0.f); if (D < Least) { Least = D; Best = V; } }
 			if (Best < 0) continue; Id = Best;
 		}
-		const FCompany& U = B.Companies[size_t(Id)]; const bool bWall = B.Front >= AtWalls && !(B.Open() & 7u);
+		const FCompany& U = B.Companies[size_t(Id)]; const bool bWall = B.Front >= AtWalls && !(B.Open() & 3u);
 		if (K < Many)
 		{
 			FLadder& L = Ladders[size_t(K)]; L.Pace = L.Drift = 0.f; Held[size_t(K)] = std::clamp(Held[size_t(K)] + (Lifted[size_t(K)] ? 2.4f : -2.4f) * Dt, 0.f, 1.f);
@@ -151,14 +151,16 @@ void FStorm::Carry(FBattle& B, float Dt)
 			}
 			if (L.Raise > 0.f || Held[size_t(K)] < 1.f) continue;
 			float X = U.X, Z = U.Z - 4.f; if (bWall && std::hypot(U.X - Places[K], U.Z - FootZ[size_t(K)]) < 55.f) { X = Places[K]; Z = L.Limit(Town::WallZ(X) - .8f, FootZ[size_t(K)], FLadder::Tall + Extra(K)); }
-			if (L.Z < BridgeZ1 + 6.f) { const float Hand = L.X < 0.f ? -1.f : 1.f; X = Hand * std::max(7.7f, Hand * X); }      // on its own side of the bridge, clear of the piers
 			const float A = X - L.X, C = Z - L.Z, D = std::hypot(A, C); if (D > .01f) { const float Go = std::min(D, Carried * Dt * std::min(1.f, .3f + D * .3f)); L.X += A / D * Go; L.Z += C / D * Go; L.Drift = A / D * Go / Dt; L.Pace = C / D * Go / Dt; }
 		}
 		else
 		{
-			// It is too wide for the arches, so it goes beside the bridge until it is past the last pier.
-			float X = std::fabs(U.X) < 14.f && RamZ < 588.f ? std::copysign(14.f, RamX) : U.X, Z = U.Z; const bool bNear = bWall && RamZ > 470.f;
-			if (bNear) { X = RamZ < 588.f ? std::copysign(14.f, RamX) : 0.f; Z = RamZ < 588.f ? 590.f : Town::Portal[Town::MainGate].Z - 6.6f; if (std::hypot(U.X - RamX, U.Z - RamZ) > 34.f) Z = RamZ; }
+			// The ram follows its company to the King's Road and then lines up with the arch.
+			float X = U.X, Z = U.Z;
+			if (bWall && RamZ > 470.f) {
+				X = 0.f;
+				Z = std::hypot(U.X - RamX, U.Z - RamZ) > 34.f ? RamZ : Town::Portal[Town::MainGate].Z - 6.6f;
+			}
 			const float A = X - RamX, C = Z - RamZ, D = std::hypot(A, C), Go = std::min(D, 3.4f * Dt * std::min(1.f, .3f + D * .3f)); if (D > .05f) { RamX += A / D * Go; RamZ += C / D * Go; PierPush(RamX, RamZ, 1.7f); }
 			const float Way = D > 2.f ? std::atan2(A, C) : 0.f; RamYaw += std::clamp(std::remainder(Way - RamYaw, 6.2831853f), -.7f * Dt, .7f * Dt);
 		}
@@ -166,7 +168,7 @@ void FStorm::Carry(FBattle& B, float Dt)
 }
 void FStorm::Step(FBattle& B, float Dt)
 {
-	Carry(B, Dt); const bool bEntry = (B.Open() & 7u) != 0u, bWall = B.Front >= AtWalls && !bEntry;
+	Carry(B, Dt); const bool bEntry = (B.Open() & 3u) != 0u, bWall = B.Front >= AtWalls && !bEntry;
 	// up the rungs, one behind the other
 	for (size_t N = 0; N < Climbs.size();)
 	{

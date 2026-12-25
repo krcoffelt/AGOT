@@ -66,7 +66,7 @@ int main()
             Place(30,19,635,EDeck::Walk);B.Time=2;
             Use(true,false,false,true);CHECK(S.Oil==2);
             B.Time=4;Use();CHECK(S.Stones==7);
-            S.Stage=6;Place(-40,11,688);Use();CHECK(S.Evacuating);
+            S.Stage=6;Place(Refuge.X,Refuge.Y,Refuge.Z);Use();CHECK(S.Evacuating);
         }
         Place(0,19,639,EDeck::Walk);
         B.X[0]=0;B.Z[0]=639;B.Y[0]=11;CHECK(!S.CanHit(B.Player,0));
@@ -75,7 +75,7 @@ int main()
         for(int J=0;J<110;++J) F.Update(.05f,{},R);
         CHECK(!F.IsDown() && F.Falls==1 && F.Pos.Z>640 && S.Trench[1].Safe && S.Stage==6);
         S.Stage=9;S.Age=115;S.InControl=true; S.Step(.05f);CHECK(!S.Done);
-        Place(157.5f,11,735);
+        Place(RamDoor.X+2,RamDoor.Y,RamDoor.Z);
         for(int J=0;J<145;++J) Use();
         CHECK((B.Open()&4) && S.RamWork>=1);
         Place(1,11,642);for(int J=0;J<250;++J) Use();

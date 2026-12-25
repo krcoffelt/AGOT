@@ -104,12 +104,7 @@ void FSiege::Array()
     }
     // Two companies of bowmen stand on the walk and on the roofs of the towers, clear of the ladders and of the engine.
     std::vector<FVec> Spots[2];
-    for(int S:{-1,1}) for(int T=0;T<3;++T)
-    {
-        Spots[S>0].push_back({S*(79.f+41*T),TowerDeck,RampartZ});
-        for(int K=0;K<13;++K) { const float A=K*2*HalfTurn/13+Dice.Next()*.3f; Spots[S>0].push_back({S*(79.f+41*T)+3.1f*std::sin(A),TowerDeck,RampartZ+3.1f*std::cos(A)}); }
-    }
-    for(int S:{-1,1}) for(int Row=0;Row<3;++Row) for(float X=16;X<70;X+=1.05f)
+    for(int S:{-1,1}) for(int Row=0;Row<4;++Row) for(float X=16;X<70;X+=1.05f)
     {
         const float A=S*(X+Dice.Around(.25f)+(Row&1)*.5f), Z=634.1f+Row*1.25f+Dice.Around(.3f);
         if(std::abs(X-38)<4.5f || (S>0 && std::abs(X-50)<5) || (S<0 && X<22) || (Row==2 && std::abs(X-27)<4)) continue;
@@ -139,7 +134,7 @@ void FSiege::Order(int Id)
         if(C.Kind==ECorps::Town)
         {      // once the doors are down they close in on the square
             U.Leash=Stage<6 ? 20 : Stage<8 ? 48 : 75;
-            if(Stage>=6) { U.PostX=C.X*.7f; U.PostZ=694+(C.Z-694)*.75f; }
+            if(Stage>=6) { U.PostX=Id%4==0?138.f:Market.X+(Id%7-3)*9.f; U.PostZ=Id%4==0?783.f:Market.Z; }
             return;
         }
         // the wings keep the attackers off the walls, and press after them when they turn for home
@@ -161,7 +156,7 @@ void FSiege::Order(int Id)
     }
     if(bEntry && (C.Kind==ECorps::Centre || bClear))
     {      // through the arch and out into the streets on both sides of the square
-        const auto& P=Yards[(Id*5)%12]; U.PostX=P[0]*.8f; U.PostZ=P[1]; U.Leash=60; U.Stride=3.9f; return;
+        U.PostX=Id%4==0 && Stage>=7?145.f:Market.X+(Id%7-3)*8.f; U.PostZ=U.PostX>100?781.f:Market.Z; U.Leash=60; U.Stride=3.9f; return;
     }
     if(C.Kind==ECorps::Wing) { U.PostZ=bClear ? 588.f-C.Row*14 : 560; U.Leash=95; return; }
     // the centre waits behind the burning ditch, clear of the lane that the horse will take

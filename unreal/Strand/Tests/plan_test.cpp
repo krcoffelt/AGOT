@@ -24,7 +24,7 @@ int main()
 {
     const auto Lots=Plots();
     std::printf("Lots %zu\n",Lots.size());
-    CHECK(Lots.size()==481 && Roads().size()==21 && CourtWays().size()==9);
+    CHECK(Lots.size()==474 && Roads().size()==21 && CourtWays().size()==9);
     float Gap=999.f;
     int Counts[6][2]={};
     for (const auto& P:Lots)
@@ -164,7 +164,9 @@ int main()
         const float Rise=Height(T.B.X,T.B.Z)-Height(T.A.X,T.A.Z);
         CHECK(Rise>.35f && Rise<1.1f);
     }
-    CHECK(Height(-118,364)-Height(-26,240)>6.f);
+    // The army now sees the north gate across a gently graded field.
+    for(int X=-120;X<=120;X+=20) for(int Z=220;Z<=480;Z+=10)
+        CHECK(Height(X,Z)<GateLevel+7 && std::abs(Height(X,Z)-Height(X,Z+1))<.25f);
     CHECK(Height(304,-265)-Height(200,-440)>9.f);
     std::printf("Keep %.1f m above square, steepest grade %.1f%%, %zu stair sections\n",
                 KeepLevel-Height(0,0),Grade*100,Footway().size());

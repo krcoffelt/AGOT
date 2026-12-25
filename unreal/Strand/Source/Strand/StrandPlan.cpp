@@ -1,4 +1,6 @@
 ﻿#include "StrandPlan.h"
+#include "Core/StrandTown.h"
+#include "Core/StrandGround.h"
 #include "StrandMeadow.h"
 #include "Core/StrandPlanStreets.h"
 #include "StrandAssets.h"
@@ -253,7 +255,7 @@ void MeadowCover(AActor* Owner,TArray<TObjectPtr<UObject>>& Keep)
         C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         C->SetCastShadow(false);
         C->SetAffectDynamicIndirectLighting(false);
-        C->SetCullDistances(12000,16200);
+        C->SetCullDistances(7500,11000);
         C->AddInstances(Patches,false,true);
         C->RegisterComponent();
     }
@@ -322,7 +324,14 @@ struct FSite
     FRandomStream Rand{1537};
     void Add(const TCHAR* Name,float X,float Z,float Yaw=0,float Scale=1,float Lift=0)
     {
-        Kit.Add(Name,FTransform(FRotator(0,Yaw,0),World(X,Z,Surface(X,Z)+Lift),FVector(Scale)));
+        const float H=Surface(X,Z)+Lift;
+        Kit.Add(Name,FTransform(FRotator(0,Yaw,0),World(X,Z,H),FVector(Scale)));
+        const bool Tent=!FCString::Strncmp(Name,TEXT("tent_"),5);
+        const bool Tree=!FCString::Strcmp(Name,TEXT("valley_elm")) || !FCString::Strcmp(Name,TEXT("orchard_oak"))
+            || !FCString::Strncmp(Name,TEXT("olive_"),6);
+        const bool Fire=!FCString::Strcmp(Name,TEXT("campfire"));
+        if(Tree || Tent || Fire)
+            Strand::Ground::SurveyProp(X-20,825-Z,Scale*(Tree?.42f:2.f),H+5+Scale*(Tree?14.f:4.f),Fire);
     }
     void Building(const TCHAR* Name,const FSitePlan& P)
     {
@@ -334,14 +343,15 @@ struct FSite
         struct FEntry { float X,Z,Half; };
         constexpr FEntry Gates[]={{20,192,11.7f},{-208,95,10.45f},{-239,-14,2.1f},{-40,-190,11.7f}};
         auto Angle=[](FEntry P){return FMath::Atan2(P.Z/192.5f,P.X/240.f);};
-        auto Edge=[](float A){return FVector2D(240*FMath::Cos(A),192.5*FMath::Sin(A));};
+        auto Edge=[](float A){float X=240*FMath::Cos(A);
+            return FVector2D(X,Strand::Town::North(Strand::Town::WallZ(X-20))*(FMath::Sin(A)>0?1:-1));};
         auto Rate=[](float A){return FMath::Sqrt(FMath::Square(240.f*FMath::Sin(A))+FMath::Square(192.5f*FMath::Cos(A)));};
         for(int G=0;G<4;++G)
         {
             const auto& Gate=Gates[G]; const auto& Next=Gates[(G+1)%4];
             float A=Angle(Gate),B=Angle(Next); if(B<A) B+=2*PI;
             FVector2D P=Edge(A);
-            const float Turn=FMath::RadiansToDegrees(FMath::Atan2(192.5f*FMath::Cos(A),240.f*FMath::Sin(A)));
+            const float Turn=G==0?0.f:FMath::RadiansToDegrees(FMath::Atan2(192.5f*FMath::Cos(A),240.f*FMath::Sin(A)));
             if(G!=2)
             {
                 const float Scale=Gate.Half/11.7f;
@@ -361,6 +371,17 @@ struct FSite
                 auto C=(U+V)*.5;
                 const FVector Along(V.X-U.X,U.Y-V.Y,Height(V.X,V.Y)-Height(U.X,U.Y));
                 auto T=Along.Rotation();
+                if(C.Y>180 && FMath::Abs(C.X-2)<6) {
+                    // Leave a small, lintelled wicket at the west shoulder of the gate.
+                    for(int Sign:{-1,1}) {
+                        double Outer=Sign<0?FMath::Min(U.X,V.X):FMath::Max(U.X,V.X);
+                        double Inner=2.+Sign*1.8;
+                        if((Outer-Inner)*Sign>.1)
+                            Kit.Add(TEXT("wall_a"),FTransform(T,World((Outer+Inner)*.5,C.Y,5.88f),FVector(FMath::Abs(Outer-Inner)/11.8,1,1.17)));
+                    }
+                    Kit.Add(TEXT("wall_a"),FTransform(T,World(2,C.Y,11),FVector(.34,1,.5)));
+                    continue;
+                }
                 Kit.Add(J%2?TEXT("wall_a"):TEXT("wall_b"),FTransform(T,World(C.X,C.Y,(Height(U.X,U.Y)+Height(V.X,V.Y))*.5f-.12f),FVector(Along.Size()/11.80,1.075,1.17)));
                 if(J%2==0)
                 {
@@ -370,7 +391,7 @@ struct FSite
                         if(Road(Foot.X,Foot.Y)>6) Add(TEXT("briar"),Foot.X,Foot.Y,J*57+K*71,.66f+.13f*(K%3),-.13f);
                     }
                 }
-                if(J%4==2 && J<Count-1)
+                if(J%4==2 && J<Count-1 && !(U.Y>150 && FMath::Abs(U.X-20)<75))
                     Kit.Add(J%3?TEXT("tower_a"):TEXT("tower_b"),FTransform(FRotator(0,T.Yaw,0),World(U.X,U.Y,Height(U.X,U.Y)-.28f),FVector(1.1,1.1,1.21)));
                 if(C.X>100 && C.X<141 && C.Y<0)
                     Kit.Add(TEXT("works"),FTransform(FRotator(-T.Pitch,T.Yaw+180,0),World(C.X,C.Y,Height(C.X,C.Y)),FVector(1,1,1.15)));
@@ -884,6 +905,7 @@ constexpr FLookout Stops[]={
 }
 void BuildPlan(AActor* Owner,TArray<TObjectPtr<UObject>>& Keep)
 {
+    Strand::Ground::BeginSurvey();
     Survey::Land(Owner,Keep);
     BuildRanges(Owner,Keep,true);
     Survey::MeadowCover(Owner,Keep);

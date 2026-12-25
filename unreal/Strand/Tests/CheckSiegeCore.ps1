@@ -9,7 +9,7 @@ $source=(Resolve-Path "$PSScriptRoot/../Source/Strand/Core").Path
 New-Item -ItemType Directory -Path $OutputFolder -Force | Out-Null
 Push-Location $OutputFolder
 try {
-    $opts=@('/nologo','/std:c++17','/permissive-','/O2','/EHsc','/utf-8',"/I$source",'/D_CRT_SECURE_NO_WARNINGS')
+    $opts=@('/nologo','/std:c++20','/permissive-','/O2','/EHsc','/utf-8',"/I$source",'/D_CRT_SECURE_NO_WARNINGS')
     $cpp=(Get-ChildItem "$source/Strand*.cpp").FullName
     & $compiler @opts /MP4 /c @cpp
     if($LASTEXITCODE) { throw "Core compilation failed" }
