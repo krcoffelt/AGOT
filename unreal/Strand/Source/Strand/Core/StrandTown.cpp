@@ -119,9 +119,10 @@ float WallZ(float X) { return GateZ + std::max(0.f, std::abs(X) - 16.f) * (.68f 
 float Shape(float X, float Z, float H)
 {
 	if (Z < FordZ0 - 60.f) return H;
-	const float Wide = std::abs(X), Side = Ease((FordHalf + 26.f - Wide) / 22.f);
+	const float Wide = std::abs(X), Side = Ease((FordHalf + 26.f + 32.f * Ease((Z - 545.f) / 35.f) - Wide) / 22.f);
 	// Shingle carried down by the river makes one broad crossing in front of the gate. It never floods over a man's knee.
-	if (Side > 0.f && Z < 612.f) { const float Along = Ease((Z - FordZ0 + 60.f) / 60.f); H += std::max(0.f, FordBed + .16f * std::sin(X * .21f + Z * .07f) * std::sin(Z * .13f) - H) * Side * Along; }
+	// Under the walls it spreads into a beach that reaches the bank everywhere, or the press at the east wall drowns in the gap.
+	if (Side > 0.f && Z < 660.f) { const float Along = Ease((Z - FordZ0 + 60.f) / 60.f); H += std::max(0.f, FordBed + .16f * std::sin(X * .21f + Z * .07f) * std::sin(Z * .13f) - H) * Side * Along; }
 	if (Z < 580.f) return H;
 	const float D = Z - WallZ(X);
 	if (D > 1.1f && D < 14.f && Wide > 16.f && Wide < 158.f)      // the bank that lets archers shoot over the wall, left out behind the two weak lengths
