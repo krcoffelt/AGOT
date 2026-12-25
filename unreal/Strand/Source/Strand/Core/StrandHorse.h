@@ -40,8 +40,8 @@ private:
 
 struct FRider
 {
-	FHorse Horse; float Health = 1, Seed = 0, Strike = 0, Cool = 0, Hooves = 0, Gone = 0;      // Strike runs 1 to 0 through a blow; Gone counts up once the rider has fallen
-	int Squad = 0, Slot = 0, Coat = 0; uint8_t Side = 0; bool bLeft = false, bLeader = false;
+	FHorse Horse; float Health = 1, Seed = 0, Strike = 0, Cool = 0, Hooves = 0, Knock = 0, Gone = 0;      // Strike runs 1 to 0 through a blow; Gone counts up once the rider has fallen
+	int Squad = 0, Slot = 0, Coat = 0; uint8_t Side = 0; bool bLeft = false, bLeader = false, bAway = false;      // bAway: the player took the horse and left none in its place
 	bool Fights() const { return Gone == 0.f && !Horse.IsDown(); }
 };
 
@@ -59,6 +59,7 @@ public:
 	void Step(FBattle& B, float Dt);
 	// The same wedge as FBattle::Arc, against riders and their horses
 	FHits Arc(float X, float Z, float Facing, float Range, float HalfAngle, float Damage, int BySide);
+	int Burn(float X, float Z, float Radius, float Damage, int BySide);      // dragonfire. Returns how many it kills
 	int GiveOrder(EOrder Order, int ForSide, float X, float Z, float Radius, float Until);
 	int Nearest(float X, float Z, int NotSide, float Radius) const;
 	std::vector<FRider> Riders; std::vector<FSquadron> Squadrons; std::vector<FRideEvent> Events;      // the renderer clears Events

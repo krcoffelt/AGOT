@@ -1,6 +1,6 @@
 // Rides the horses without Unreal:  c++ -std=c++17 -O2 -I../Source/Strand/Core horse_test.cpp ../Source/Strand/Core/*.cpp -o horse_test && ./horse_test
 // With no argument it checks one horse; with a seed it runs a mounted battle:  ./horse_test 1
-#include "StrandHorse.h"
+#include "StrandSaddle.h"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -43,6 +43,25 @@ static void OneHorse()
 	}
 }
 
+// a player who finds a horse, rides at the enemy, fights, gets down, and loses the horse
+static void Saddle(int Hero)
+{
+	auto P = std::make_unique<FBattle>(3u, 1.f); FBattle& B = *P; auto Foe = std::make_unique<FDragon>(1 - Heroes[Hero].Side); FFighter F(B, Heroes[Hero]); FCavalry C; C.Muster(60, 3); FSaddle S; S.Muster(F, 5); F.Pos.X = -60; F.Pos.Z = Heroes[Hero].Side == Attacker ? -150.f : 40.f; S.Horse.Place(F.Pos.X + 4, F.Pos.Z, 0);
+	FHeroInput In; FSaddleAsk Ask; const auto Run = [&](float Seconds, const auto& Each) { for (int I = 0; I < int(Seconds * 60); ++I) { S.Step(B, F, C, *Foe, In, Ask, Dt); Ask.bMount = Ask.bWhistle = false; In.bDodge = false; CHECK(std::isfinite(F.Pos.X + F.Pos.Z + F.LookYaw + S.Horse.Yaw)); Each(); } }; const auto None = [] {};
+	Ask.bWhistle = true; Run(2.f, None); CHECK(S.Offer == 0); if (S.Offer < 0) std::printf("  horse at %.1f %.1f, player %.1f %.1f\n", S.Horse.X, S.Horse.Z, F.Pos.X, F.Pos.Z);
+	Ask.bMount = true; FVec Was = F.Pos; float Leap = 0; Run(2.f, [&] { Leap = std::max(Leap, std::hypot(F.Pos.X - Was.X, F.Pos.Z - Was.Z)); Was = F.Pos; }); CHECK(S.InSaddle()); CHECK(Leap < .75f);
+	In.Forward = 1; Run(4.f, None); CHECK(S.Horse.Move == EHorseMove::Trot); In.bRun = true; Run(4.f, None); CHECK(S.Horse.Move == EHorseMove::Gallop && S.Horse.Speed > 9.f); std::printf("hero %d: gallops at %.1f m/s, ", Hero, S.Horse.Speed);
+	In.bRun = false; In.bDodge = true; float Top = 0; Run(1.2f, [&] { Top = std::max(Top, S.Horse.Up); }); CHECK(Top > .5f); In.Right = 1; const float Yaw = S.Horse.Yaw; Run(1.f, None); CHECK(std::sin(S.Horse.Yaw - Yaw) < -.2f); In.Right = 0;      // to the right is clockwise
+	In.Forward = -1; Run(4.f, None); CHECK(S.Horse.Speed < 0.f); In.Forward = 0; Run(1.f, None); CHECK(std::fabs(S.Horse.Speed) < .3f); Ask.bBrake = true; Run(.1f, None); CHECK(S.Horse.Move == EHorseMove::Rear); Ask.bBrake = false; Run(3.f, None);
+	// put an enemy at each side and strike
+	int Hits = 0; for (int Left = 0; Left < 2; ++Left) { int K = -1; for (int I = 0; I < B.Count && K < 0; ++I) if (B.Side[I] != F.Hero.Side && !B.Out[I] && B.Dead[I] == 0.f && B.Company[I] >= 0) K = I; const float To = S.Horse.Yaw + (Left ? 1.2f : -1.2f); B.X[K] = S.Horse.X + std::sin(To) * 1.9f; B.Z[K] = S.Horse.Z + std::cos(To) * 1.9f; B.Y[K] = HeightAt(B.X[K], B.Z[K]); B.Step(1e-4f); F.LookYaw = To; In.bAttack = true; bool bSide = false; Run(.7f, [&] { Hits += F.bLanded || F.bLoosed; bSide |= S.Strike > 0 && S.bLeft == bool(Left); }); In.bAttack = false; Run(.5f, [&] { Hits += F.bLoosed; }); if (F.Hero.Kind != EHeroKind::Bow) CHECK(bSide); }
+	std::printf("%d blows landed, ", Hits); CHECK(Hits >= 1);
+	Ask.bMount = true; Run(2.5f, None); CHECK(!S.Mounted()); CHECK(std::hypot(F.Pos.X - S.Horse.X, F.Pos.Z - S.Horse.Z) < 1.2f); In.Forward = 1; Was = F.Pos; Run(1.f, None); CHECK(std::hypot(F.Pos.X - Was.X, F.Pos.Z - Was.Z) > .8f); In.Forward = 0;
+	Ask.bWhistle = true; Run(3.f, None); Ask.bMount = true; Run(2.f, None); CHECK(S.InSaddle()); In.Forward = 1; In.bRun = true; Run(3.f, None); int Blows = 0; while (S.InSaddle() && F.Dead == 0.f && Blows < 60) { B.OnPlayerHit(.4f, 0.f, 1.f); F.Health = Heroes[Hero].Health; ++Blows; Run(.05f, None); } CHECK(S.State == EMount::Thrown && S.Horse.IsDown()); std::printf("horse down after %d blows, ", Blows); In = {}; Run(2.f, None); CHECK(!S.Mounted() && F.Dead == 0.f);
+	Ask.bWhistle = true; Run(9.f, None); CHECK(S.Offer == 0); Ask.bMount = true; Run(2.f, None); CHECK(S.InSaddle()); const int Falls = F.Falls; for (int I = 0; I < 80 && S.Mounted(); ++I) { S.Horse.Health = 1; B.OnPlayerHit(.5f, 1.f, 0.f); Run(.02f, None); } CHECK(!S.Mounted() && F.Falls == Falls + 1); Run(7.f, None); CHECK(F.Dead == 0.f && !S.Horse.IsDown()); std::puts("killed and back");
+	S.Leave(B);
+}
+
 static void Battle(uint32_t Seed)
 {
 	auto P = std::make_unique<FBattle>(Seed, 1.f); FBattle& B = *P; FCavalry C; C.Muster(60, Seed); int Did[6] = {}; double Spent = 0, Worst = 0, Foot = 0; int Frames = 0, Stuck = 0;
@@ -61,6 +80,6 @@ static void Battle(uint32_t Seed)
 
 int main(int ArgC, char** ArgV)
 {
-	if (ArgC < 2) OneHorse(); for (int I = 1; I < ArgC; ++I) Battle(uint32_t(std::atoi(ArgV[I])));
+	if (ArgC < 2) { OneHorse(); for (int H = 0; H < 8; ++H) if (Heroes[H].Kind != EHeroKind::Rider) Saddle(H); } for (int I = 1; I < ArgC; ++I) Battle(uint32_t(std::atoi(ArgV[I])));
 	std::puts(Failures ? "FAILED" : "all good"); return Failures != 0;
 }

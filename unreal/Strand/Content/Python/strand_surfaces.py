@@ -215,15 +215,17 @@ float2 orbit = (face-float2(31,0))*float2(.052,.089);
 float socket = exp2(-dot(orbit,orbit))*front;
 float roots = hair*smoothstep(.62,1.,ST.y);
 float variation = frac(Extra.y*43.9);
+// Everyone wears a helmet: its shade falls over the brow and the eyes and thins out down the cheeks.
+float shade = skin*(.42*brim+.26*(1-smoothstep(-38,34,face.y)));
 """
 
 PORTRAIT = HEAD + """
 // Two soldiers with one face still differ in how brown, how dirty and how grey they are.
-float3 tint = lerp(float3(.80,.76,.73),float3(1.07,1.06,1.06),variation);
+float3 tint = lerp(float3(.78,.77,.76),float3(1.07,1.06,1.05),variation);
 float3 flesh = Base*tint*(1+.16*G.x-.20*G.y);
 float grime = smoothstep(.085,.314,-G.x+.33*G.z)*(1-oil);
 flesh *= 1-(.35+.65*frac(Extra.y*71.3))*grime*float3(.27,.28,.31);
-flesh *= 1-.30*brim;
+flesh *= 1-shade;
 
 float3 locks = Base*lerp(.68,1.22,frac(Extra.y*21.7));
 locks *= lerp(float3(.90,.97,1.06),float3(1.08,.98,.90),frac(Extra.y*16.03));
@@ -244,7 +246,8 @@ return saturate(clamp(matte,.34,.85)*skin + clamp(Pack.g+.10*G.z+.06*roots,.34,.
 # Skin reflects a little less than the engine's default of .5, a wet eye a little more.
 PORTRAIT_SPECULAR = HEAD + "return .40*skin*lerp(.55,1,Pack.r)+.30*hair+.62*eye+.5*teeth;"
 
-PORTRAIT_SCATTER = HEAD + "return Base*(skin*float3(1.,.34,.22)+(hair+eye)*float3(.5,.42,.36));"
+# The engine adds this light on top of the base color, so it has to stay small or every face glows red.
+PORTRAIT_SCATTER = HEAD + "return Base*(skin*(1-shade)*float3(.24,.13,.10)+(hair+eye)*float3(.20,.17,.15));"
 
 # How much light the surface lets through: ears, nostrils and lids most, hair and eyes hardly any.
 PORTRAIT_THICKNESS = HEAD + """
@@ -256,12 +259,20 @@ PORTRAIT_HEIGHT = HEAD + "return skin*(.017*G.x-.022*G.y)*(1-.5*socket);"
 
 # Light from the ground and from other men under the helmet, so that no face goes black.
 PORTRAIT_WRAP = HEAD + """
-float3 warm = Base*float3(.040,.024,.018)*lerp(.5,1,Pack.r);
-return warm*skin*(1-.4*brim) + Base*float3(.022,.020,.019)*hair + Base*.035*eye;
+float3 low = Base*float3(.024,.021,.019)*lerp(.5,1,Pack.r);
+return low*skin*(1-shade) + Base*float3(.022,.020,.019)*hair + Base*.035*eye;
 """
 
 # Noise that changes every frame, which temporal anti-aliasing blends into a soft edge or a steady fade.
 DITHER = """
 float2 spot = Parameters.SvPosition.xy+float(View.StateFrameIndexMod8)*5.588238;
 float dither = frac(52.9829189*frac(dot(spot,float2(.06711056,.00583715))));
+"""
+
+# Further off, the smaller copies of the texture average hair and gaps to a grey that would mostly be cut away and leave
+# loose specks. Ask for less the smaller the copy, so that a beard keeps its mass.
+STRANDS = """
+float2 sx = ddx(ST)*float2(2048,1024), sy = ddy(ST)*float2(2048,1024);
+float smaller = max(0,.5*log2(max(dot(sx,sx),dot(sy,sy))+1e-6));
+return Pack.b > lerp(.20,.60,dither)/(1+.55*smaller) && Fade > dither ? 1 : 0;
 """

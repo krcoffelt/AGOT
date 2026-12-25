@@ -85,9 +85,11 @@ public:
 	void ToggleView() { bFirstPerson = !bFirstPerson; bSnap = true; }
 	bool Grounded() const { return bBeasts && Dragons[Hero().Side] && Dragons[Hero().Side]->bGrounded; }
 	bool CanBite() const { return bBeasts; }
+	const class FStrandCavalry* Horse() const { return Cavalry.Get(); }
 	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }
 
 private:
+	friend class FStrandCavalry; TSharedPtr<class FStrandCavalry> Cavalry;      // horses and riders, StrandCavalry.cpp
 	friend class FStrandScorpions; TSharedPtr<class FStrandScorpions> Scorpions;      // on the castle, StrandScorpions.cpp
 	bool bMenuShot=false;
 	bool bOrbit = false;
@@ -155,7 +157,7 @@ private:
 	FVector Eye = FVector::ZeroVector;
 	Strand::FResponse Stroke[2], Tempo[2], MouthOpen[2], Lens, CameraKick, CameraBob, CameraSide;
 	float LastJolt=0.f, GroundView=0.f;
-	void Demo(float Dt); bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames; double DemoCost[8] = {};
+	void Demo(float Dt); void FlyDemo(FHeroInput& In, float Dt); int32 DemoPrey = -1; float DemoAway = 0; bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames; double DemoCost[8] = {};
 	double ResolutionSum=0;
 	float MinResolution=100, MaxResolution=0; bool bDemoProfiled = false;      // unattended runs, see Demo()
 };

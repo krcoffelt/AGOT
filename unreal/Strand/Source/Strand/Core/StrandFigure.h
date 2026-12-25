@@ -46,6 +46,16 @@ inline FFigure FigureOf(int Soldier)
 	return F;
 }
 
+// What a man does while he stands with nobody to fight. The habits begin and end in the same stance, so each time one is over he
+// takes up another: most often he only looks about, some talk to the man beside them, some stretch.
+inline int HabitOf(int Soldier,float Clock,float Seconds,float& At)
+{
+	const float Turn=Clock*(.78f+.44f*LotOf(Soldier,21))/Seconds+LotOf(Soldier,22), Whole=std::floor(Turn);
+	At=Turn-Whole;
+	const float Lot=LotOf(Soldier,400u+std::uint32_t(std::int32_t(Whole)));
+	return Lot<.46f ? 0 : Lot<.73f ? 1 : 2;
+}
+
 // One number per soldier goes to the graphics card. It holds his height and build in sixteen steps each, and the rest is still
 // a lot of his own for the shade of his clothes. SKIN_POSITION in Content/Python/init_unreal.py takes it apart again.
 // 0 (nobody in particular) and 2 (the player) keep their old meaning.

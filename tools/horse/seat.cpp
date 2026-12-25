@@ -19,7 +19,7 @@ int main(int C, char** V)
 		std::vector<std::string> W(1); for (const char* P = V[A]; *P; ++P) { if (*P == ',') W.emplace_back(); else W.back() += *P; } const auto N = [&](size_t I, float D) { return I < W.size() ? float(std::atof(W[I].c_str())) : D; };
 		FHorse H; for (size_t I = 0; I < Names.size(); ++I) if (Names[I] == W[0]) H.Move = H.Was = EHorseMove(I);
 		H.At = H.WasAt = N(1, 0); H.Lean = N(7, 0); FSeat S; S.Arms = EArms(int(N(2, 0))); S.bLeft = N(3, 0) > 0; S.At = N(4, 0); S.Weight = S.Arms == EArms::Reins ? 0.f : 1.f; S.Look = N(5, 0); S.Mount = N(6, 1); S.bShield = true;
-		float Horse[HorseRig::Joints * 12], Rider[Man::Joints * 12]; PoseHorse(T, H, {}, Horse); PoseRider(H, Horse, S, Rider);
+		float Horse[HorseRig::Joints * 12], Rider[(Man::Joints + 2) * 12]; PoseHorse(T, H, {}, Horse); PoseRider(H, Horse, S, Rider); PoseBow(Rider, S.Arms == EArms::Draw ? S.At : 0.f, S.Arms == EArms::Draw);
 		for (float X : Rider) if (!std::isfinite(X)) { std::printf("%s: the rider came apart\n", V[A]); return 1; }
 		O.write(reinterpret_cast<char*>(Horse), sizeof Horse); O.write(reinterpret_cast<char*>(Rider), sizeof Rider);
 	}

@@ -26,6 +26,7 @@ HEAD = 'head_00'      # his skull stands in for all of them; from 20 m on only t
 NEARER, NEARER_SMALLEST = (420, 560, 1100, 560, 150), .055
 # level 2: one skin round the whole man, and the long things he carries
 SKIN, CARRIED = 460, 50
+FARTHEST = 120      # the same skin beyond 146 m, where a man is a few dozen pixels high
 
 
 def moved(v, to):
@@ -56,7 +57,7 @@ def simplified(name, budget, smallest, least=4):
     return LT.lighter(v, f, budget)
 
 
-def carried(kind, variant):
+def carried(kind, variant, budget=90):
     """The blade, shaft or bow and the shield, without hands, belts and scabbards."""
     out = []
     for name, to in parts(kind, variant)[3:]:
@@ -66,12 +67,43 @@ def carried(kind, variant):
             if '_archer' not in kind: f = f[v[f][:, :, 0].max(1) < -.3]      # the left hand holds the shield's straps, too small to see
             v, f = LT.lighter(v, f, CARRIED)
         else:
-            v, f = simplified(name, 90, .3)
+            v, f = simplified(name, budget, .3)
         out.append((moved(v, to), f))
     return out
 
 
-def wrap(v, f, target, cell, sheets):
+def paint(p, t, n, lay, cell, tree, real, sheets):
+    """Colours the skin's cell with what the real surface looks like at each place."""
+    x0, y0, w, h = cell
+    order = np.argsort(np.abs(p[t][:, :, 2].mean(1)))      # what is in front is painted last
+    who = np.full((h, w), -1)
+    spot, side = np.zeros((h, w, 3)), np.zeros((h, w, 3))
+    for i in order:
+        a = lay[i] - (x0, y0)
+        lo, hi = np.floor(a.min(0)).astype(int), np.ceil(a.max(0)).astype(int) + 1
+        gx, gy = np.meshgrid(np.arange(max(lo[0], 0), min(hi[0], w)), np.arange(max(lo[1], 0), min(hi[1], h)))
+        u, z = a[1] - a[0], a[2] - a[0]
+        det = u[0] * z[1] - u[1] * z[0]
+        if abs(det) < 1e-9: continue
+        dx, dy = gx + .5 - a[0, 0], gy + .5 - a[0, 1]
+        s, r = (dx * z[1] - dy * z[0]) / det, (dy * u[0] - dx * u[1]) / det
+        inside = (s >= -.01) & (r >= -.01) & (s + r <= 1.01)
+        k = np.stack([1 - s - r, s, r], -1)[inside]
+        yy, xx = gy[inside], gx[inside]
+        who[yy, xx], spot[yy, xx], side[yy, xx] = i, k @ p[t[i]], k @ n[t[i]]
+    on = who >= 0
+    d, i = tree.query(spot[on], k=12)
+    best = i[np.arange(len(i)), (d / .02 + 1.5 * (1 - (real[i][:, :, N] * side[on][:, None]).sum(-1))).argmin(1)]
+    at = (real[best][:, UV] * 2048).astype(int).clip(0, 2047)
+    filled = distance_transform_edt(~on, return_distances=False, return_indices=True)
+    for what, sheet in sheets.items():
+        if what == 'Normal': continue      # the real normals belong to another surface; the skin's own shape has to do
+        small = np.zeros((h, w, 3), np.uint8)
+        small[on] = sheet[at[:, 1], at[:, 0]]
+        sheet[y0:y0 + h, x0:x0 + w] = small[filled[0], filled[1]]
+
+
+def wrap(v, f, target, cell, sheets=None):
     """One closed skin round everything: the far crowd has no triangles to spare for what lies underneath.
     What the real thing looks like is painted into the skin's own cell of the texture, seen from the front and the back."""
     me = bpy.data.meshes.new('man')
@@ -109,32 +141,7 @@ def wrap(v, f, target, cell, sheets):
     x0, y0, w, h = cell
     lay = np.stack([x0 + (p[t][:, :, 0] / 1.52 + .5 + back[:, None]) * w / 2, y0 + (1.96 - p[t][:, :, 1]) / 2.0 * h], -1)
     lay = np.clip(lay, (x0 + .5, y0 + .5), (x0 + w - .5, y0 + h - .5))
-    order = np.argsort(np.abs(p[t][:, :, 2].mean(1)))      # what is in front is painted last
-    who = np.full((h, w), -1)
-    spot, side = np.zeros((h, w, 3)), np.zeros((h, w, 3))
-    for i in order:
-        a = lay[i] - (x0, y0)
-        lo, hi = np.floor(a.min(0)).astype(int), np.ceil(a.max(0)).astype(int) + 1
-        gx, gy = np.meshgrid(np.arange(max(lo[0], 0), min(hi[0], w)), np.arange(max(lo[1], 0), min(hi[1], h)))
-        u, z = a[1] - a[0], a[2] - a[0]
-        det = u[0] * z[1] - u[1] * z[0]
-        if abs(det) < 1e-9: continue
-        dx, dy = gx + .5 - a[0, 0], gy + .5 - a[0, 1]
-        s, r = (dx * z[1] - dy * z[0]) / det, (dy * u[0] - dx * u[1]) / det
-        inside = (s >= -.01) & (r >= -.01) & (s + r <= 1.01)
-        k = np.stack([1 - s - r, s, r], -1)[inside]
-        yy, xx = gy[inside], gx[inside]
-        who[yy, xx], spot[yy, xx], side[yy, xx] = i, k @ p[t[i]], k @ n[t[i]]
-    on = who >= 0
-    d, i = tree.query(spot[on], k=12)
-    best = i[np.arange(len(i)), (d / .02 + 1.5 * (1 - (real[i][:, :, N] * side[on][:, None]).sum(-1))).argmin(1)]
-    at = (real[best][:, UV] * 2048).astype(int).clip(0, 2047)
-    filled = distance_transform_edt(~on, return_distances=False, return_indices=True)
-    for what, sheet in sheets.items():
-        if what == 'Normal': continue      # the real normals belong to another surface; the skin's own shape has to do
-        small = np.zeros((h, w, 3), np.uint8)
-        small[on] = sheet[at[:, 1], at[:, 0]]
-        sheet[y0:y0 + h, x0:x0 + w] = small[filled[0], filled[1]]
+    if sheets: paint(p, t, n, lay, cell, tree, real, sheets)
     corner = t.ravel()
     near = LT.cKDTree(v[:, P]).query(p)[1]
     out = v[near][corner].copy()
@@ -151,8 +158,8 @@ def level(kind, variant, number, sheets):
         if name == HEAD:
             v, f = bare(v, f)
             v[:, JOINT] = np.where(v[:, JOINT] >= 19, 4, v[:, JOINT])
-        if number == 2 and '_board' in name: continue
-        if number == 2 and name.endswith('_kit'):
+        if number >= 2 and '_board' in name: continue
+        if number >= 2 and name.endswith('_kit'):
             # The skin needs forearms and hands but no weapon or shield. The right arm stands in for the left one.
             q = v[f]
             arm = (q[:, :, 0].max(1) < -.24) & (q[:, :, 1].min(1) > .76) & (np.abs(q[:, :, 2]).max(1) < .085)
@@ -165,6 +172,7 @@ def level(kind, variant, number, sheets):
     if number < 2: return merge(*meshes)
     place = KINDS.index(kind) % 3 * 3 + variant
     cell = (1024 + place % 3 * 341, 1024 + place // 3 * 341, 340, 340)
+    if number == 3: return merge(wrap(*merge(*meshes), FARTHEST, cell), *carried(kind, variant, 16))
     return merge(wrap(*merge(*meshes), SKIN, cell, sheets), *carried(kind, variant))
 
 
@@ -195,6 +203,5 @@ if __name__ == '__main__':
                     write(f'{kind}_crowd{number}_{variant}', v, f)
                     sizes.append(len(f))
                 print(kind, 'armour', variant, 'triangles', *sizes, flush=True)
-            v, f = read(f'{kind}_lod3')
-            write(f'{kind}_crowd3_0', moved(v, CLOTHES), f)
+            write(f'{kind}_crowd3_0', *level(kind, 0, 3, sheets))
         for what, sheet in sheets.items(): Image.fromarray(sheet).save(os.path.join(ART, f'T_{army}Crowd_{what}.jpg'), quality=93, subsampling=0)

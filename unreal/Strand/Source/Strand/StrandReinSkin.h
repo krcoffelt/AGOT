@@ -3,7 +3,8 @@
 #include "Engine/Texture2D.h"
 #include "StrandAssets.h"
 
-// One row of 3x4 transforms. The two ribbons share one upload, including
+// One row of 3x4 transforms, and below it the row of the frame before for
+// the motion vectors. The two ribbons share one upload, including
 // stitched edges and keepers. Sampling uses the ordinary equipment shader.
 struct FStrandReinSkin
 {
@@ -15,10 +16,11 @@ struct FStrandReinSkin
 	float Squeeze[2]={};
 	UTexture2D* Texture = nullptr;
 	FVector LastVelocity = FVector::ZeroVector;
+	TArray<float> Was;      // the row sent last; empty when the reins were not drawn a frame ago
 
 	FStrandRig Open()
 	{
-		Texture = UTexture2D::CreateTransient(Joints*3, 1, PF_A32B32G32R32F);
+		Texture = UTexture2D::CreateTransient(Joints*3, 2, PF_A32B32G32R32F);
 		Texture->SRGB = false;
 		Texture->NeverStream = true;
 		Texture->Filter = TF_Nearest;
@@ -27,10 +29,10 @@ struct FStrandReinSkin
 		FStrandRig Rig;
 		Rig.Bones = Texture;
 		Rig.Joints = Joints;
-		Rig.Rows = 1;
+		Rig.Rows = 2;
 		return Rig;
 	}
-	void Reset() { for (auto& Line : Lines) Line.Active = false; }
+	void Reset() { for (auto& Line : Lines) Line.Active = false; Was.Reset(); }
 
 	void Step(float Dt, const Strand::FDragon& D, const FQuat& Rotation, float Stroke, bool Mounted,
 		const FStrandRig& Rig, const FTransform& Seat, const float* Clips)
@@ -63,10 +65,10 @@ struct FStrandReinSkin
 	}
 private:
 	static FVector Raw(const FPoint& P) { return FVector(P.X,P.Y,P.Z); }
-	void Upload() const
+	void Upload()
 	{
 		constexpr uint32 Bytes = Joints*12*sizeof(float);
-		float* Values = new float[Joints*12];
+		float* Values = new float[Joints*24];
 		float* Write = Values;
 		for (const auto& Line : Lines)
 		{
@@ -83,7 +85,10 @@ private:
 				}
 			}
 		}
-		static const FUpdateTextureRegion2D Region(0,0,0,0,Joints*3,1);
+		FMemory::Memcpy(Values+Joints*12,Was.Num() ? Was.GetData() : Values,Bytes);
+		Was.SetNumUninitialized(Joints*12);
+		FMemory::Memcpy(Was.GetData(),Values,Bytes);
+		static const FUpdateTextureRegion2D Region(0,0,0,0,Joints*3,2);
 		Texture->UpdateTextureRegions(0,1,&Region,Bytes,16,reinterpret_cast<uint8*>(Values),
 			[](uint8* Buffer, const FUpdateTextureRegion2D*) { delete[] reinterpret_cast<float*>(Buffer); });
 	}

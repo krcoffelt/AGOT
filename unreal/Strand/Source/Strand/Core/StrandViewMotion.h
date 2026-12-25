@@ -134,11 +134,16 @@ struct FViewMotion
 			return;
 		}
 		if (!Pike && T>0.f) Cut(M,F.Combo,T);
+		// Between blocks the shield hangs low and turned aside, and the weapon waits at the lower right, so that the middle of the
+		// view belongs to the man in front. The guard brings the shield back up, just far enough to look over its rim.
+		const float Open=1.f-F.Guard, Wait=Open*(1.f-Effort);
+		const FVec Hang=Pike ? FVec{.075f*Open+.03f*F.Guard,-.115f*Open-.03f*F.Guard,-.02f*Open} : FVec{.075f*Open+.055f*F.Guard,-.150f*Open-.05f*F.Guard,-.02f*Open};
+		const FVec Aside=FVec{.10f*Open,.10f*Open,-.10f*Open};
 		const FVec L=FContact::Joint(M,5,{.195f,1.445f,-.005f});
 		auto Brace=[&](int J)
 		{
-			const FVec Offset{.039f*Effort,.026f*Effort,-.064f*Parry-.047f*Effort};
-			Move(M,J,L,Sway*.74f+FVec{-.14f*Effort,.124f*Parry,.114f*Parry},Drift*.78f+Offset);
+			const FVec Offset{.045f*Effort,-.030f*Effort,-.064f*Parry-.047f*Effort};
+			Move(M,J,L,Sway*.74f+Aside+FVec{-.14f*Effort,.124f*Parry,.114f*Parry},Drift*.78f+Offset+Hang);
 		};
 		for (int J : {5,6,7}) Brace(J);
 		for (int J=32; J<=46; ++J) Brace(J);
@@ -148,11 +153,12 @@ struct FViewMotion
 		const float Load=Ease(0,.23f,T)*(1-Ease(.23f,.48f,T));
 		const float Trail=Ease(.445f,.68f,T)*(1-Ease(.68f,1,T));
 		const FVec Wind=Pike ? FVec{-.064f*Load,.11f*Line*(Trail-Load),-.079f*Line*Effort} : FVec{};
-		const FVec Shift=Drift+FVec{0,0,-.037f*Kick};
-		const FVec JointTurn=Sway+Wind;
+		const FVec Low=Pike ? FVec{-.07f,-.12f,0}*Wait : FVec{-.045f,-.055f,0}*Wait;
+		const FVec Shift=Drift+Low+FVec{0,0,-.037f*Kick};
+		const FVec JointTurn=Sway+Wind+FVec{0,0,(Pike ? .22f : .07f)*Wait};
 		for (int J : {11,12}) Move(M,J,R,JointTurn,Shift);
 		const FVec W=FContact::Joint(M,12,Wrist);
-		const FVec Flex{.052f*Kick-.012f*Breath*Rest,.037f*Line*Kick,.066f*Kick+.019f*Breath*Rest};
+		const FVec Flex{.052f*Kick-.012f*Breath*Rest,.037f*Line*Kick,.066f*Kick+.019f*Breath*Rest+(Pike ? .34f : .16f)*Wait};
 		auto Grasp=[&](int J)
 		{
 			Move(M,J,R,JointTurn,Shift);

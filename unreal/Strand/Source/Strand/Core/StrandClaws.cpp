@@ -84,6 +84,7 @@ void FClaws::Rest(const FBeastWorld& World, float Dt, float Rate)
 {
 	FDragon& D = *Dragon; const float A = Length * 0.17f, B = Length * 0.09f, S = std::sin(D.Yaw), C = std::cos(D.Yaw), Front = World.Ground(D.Pos.X + S * A, D.Pos.Z + C * A), Rear = World.Ground(D.Pos.X - S * A, D.Pos.Z - C * A), Left = World.Ground(D.Pos.X + C * B, D.Pos.Z - S * B), Right = World.Ground(D.Pos.X - C * B, D.Pos.Z + S * B);
 	Ease(D.Pitch, std::atan2(Front - Rear, 2.f * A) * 0.85f, 5.f, Dt); Ease(D.Roll, std::atan2(Left - Right, 2.f * B) * 0.6f, 5.f, Dt); Ease(D.Pos.Y, (Front + Rear + Left + Right) * 0.25f + Body.Rig->Stand * Body.Size, Rate, Dt);
+	D.Pos.Y = std::max(D.Pos.Y, World.Ground(D.Pos.X, D.Pos.Z) + Body.Rig->Stand * Body.Size * 0.7f);      // running up a bank that steepens, the belly clears it
 }
 void FClaws::Tread(float Dt, const FClawInput& In, const FBeastWorld& World, const std::vector<FClaws*>& Everyone, const std::function<void(bool)>& Breathe)
 {
