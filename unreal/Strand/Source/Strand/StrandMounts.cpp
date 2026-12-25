@@ -16,13 +16,14 @@ using namespace Strand;
 
 void FStrandLiveRig::Open(UObject* Outer, int32 Joints)
 {
-	UTexture2D* T = UTexture2D::CreateTransient(Joints * 3, 1, PF_A32B32G32R32F); T->SRGB = false; T->Filter = TF_Nearest; T->AddressX = T->AddressY = TA_Clamp; T->NeverStream = true; T->CompressionSettings = TC_HDR_F32; T->UpdateResource(); T->Rename(nullptr, Outer);
-	Rig.Bones = T; Rig.Joints = Joints; Rig.Rows = 1; Rig.Poses.SetNumZeroed(Joints * 12); Region = FUpdateTextureRegion2D(0, 0, 0, 0, uint32(Joints) * 3, 1);
+	UTexture2D* T = UTexture2D::CreateTransient(Joints * 3, 2, PF_A32B32G32R32F); T->SRGB = false; T->Filter = TF_Nearest; T->AddressX = T->AddressY = TA_Clamp; T->NeverStream = true; T->CompressionSettings = TC_HDR_F32; T->UpdateResource(); T->Rename(nullptr, Outer);
+	Rig.Bones = T; Rig.Joints = Joints; Rig.Rows = 2; Rig.Poses.SetNumZeroed(Joints * 24); Region = FUpdateTextureRegion2D(0, 0, 0, 0, uint32(Joints) * 3, 2); bKnown = false;
 }
 void FStrandLiveRig::Set(const std::vector<float>& Row)
 {
-	if (!Rig.Bones || int32(Row.size()) != Rig.Poses.Num()) return; const uint32 Bytes = uint32(Row.size() * sizeof(float)); FMemory::Memcpy(Rig.Poses.GetData(), Row.data(), Bytes);
-	float* Copy = new float[Row.size()]; FMemory::Memcpy(Copy, Row.data(), Bytes);
+	if (!Rig.Bones || int32(Row.size()) * 2 != Rig.Poses.Num()) return; const uint32 Bytes = uint32(Row.size() * sizeof(float)); float* Poses = Rig.Poses.GetData();
+	FMemory::Memcpy(Poses + Row.size(), bKnown ? Poses : Row.data(), Bytes); FMemory::Memcpy(Poses, Row.data(), Bytes); bKnown = true;
+	float* Copy = new float[Row.size() * 2]; FMemory::Memcpy(Copy, Poses, Bytes * 2);
 	Rig.Bones->UpdateTextureRegions(0, 1, &Region, Bytes, 16, reinterpret_cast<uint8*>(Copy), [](uint8* Data, const FUpdateTextureRegion2D*) { delete[] reinterpret_cast<float*>(Data); });
 	if (Rig.Joints == 310 || Rig.Joints == 297)      // the saddle, as LoadRig finds it in the clips
 	{

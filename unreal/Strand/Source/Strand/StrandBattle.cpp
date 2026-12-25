@@ -199,6 +199,8 @@ UMaterialInstanceDynamic* AStrandBattle::Skinned(const FString& Set, const FStra
 	M->SetTextureParameterValue(TEXT("Bones"), Rig.Bones); M->SetScalarParameterValue(TEXT("BoneColumns"), float(Rig.Joints * 3)); M->SetScalarParameterValue(TEXT("BoneRows"), float(Rig.Rows));
 	// The palettes keep last frame's poses in their lower half; see FStrandCloseCombat::FTrail.
 	if (&Rig == &CloseCombat.Palette || &Rig == &CloseCombat.MiddlePalette) M->SetScalarParameterValue(TEXT("TrailRows"), float(Rig.Rows / 2));
+	// So do the living dragons. The dragons that fly by their clips have no such row.
+	for (const FStrandLiveRig& L : Live) if (&Rig == &L.Rig) M->SetScalarParameterValue(TEXT("TrailRows"), 1.f);
 	const TCHAR* Kinds[3] = {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}; for (const TCHAR* Kind : Kinds) if (!(bTwoSided && Kind == Kinds[2])) if (UTexture2D* T = StrandAssets::Texture(FString::Printf(TEXT("T_%s_%s"), *Set, Kind))) M->SetTextureParameterValue(Kind, T);
 	return M;
 }
@@ -691,6 +693,7 @@ void AStrandBattle::BuildArmies()
 		FStrandRig LineRig = HarnessSkin[S].Open();
 		Keep.Add(LineRig.Bones);
 		auto* Strap = Skinned(TEXT("Close"), LineRig, false, false, true);
+		Strap->SetScalarParameterValue(TEXT("TrailRows"),1.f);
 		const FString ReinFile = FString(DragonFiles[S]) + TEXT("_reins.smesh");
 		if (auto* Line = StrandAssets::LoadMesh(this, {ReinFile}, Strap))
 		{

@@ -29,6 +29,9 @@ private:
 	struct FParts { FStrandPool Coat, Kit, Boards[4], Armour[3], Head[Folk]; bool bOn = false, bBoards = false; };
 	struct FKind { FParts Near, Middle; FStrandPool Far[3][3], Last, Shade, Bare[3]; int32 Suits = 1; bool bOn = false; };      // one of the six kinds of soldier, in the saddle. Bare: his armour without the helmet, seen from inside it
 	struct FFallen { Strand::FTumble Body; float Mat[Men * 12]; Strand::FVec At; float Yaw = 0; bool bDown = false; };
+	// Where a horse or a rider was drawn a frame ago, and how he was posed: for the motion vectors, as FStrandCloseCombat::FTrail does it for men on foot.
+	struct FStep { FVector3f At = FVector3f::ZeroVector; float Yaw = 0, Tall = 1; bool bNow = false, bWas = false; FVector3f WasAt = FVector3f::ZeroVector; float WasYaw = 0; };
+	static void Trail(TArray<FStep>& Steps, TArray<float>& Mats, TArray<float>& Last, int32 Joints, int32 Used);
 	struct FBeat { Strand::EHorseMove Move = Strand::EHorseMove::Idle; float At = 0, Snort = 0; };
 	UMaterialInstanceDynamic* Skin(AStrandBattle& Game, const TCHAR* Surface, const FString& Set, const FStrandRig& Rig);
 	void OpenKind(AStrandBattle& Game, int32 K);
@@ -43,6 +46,7 @@ private:
 	FStrandRig Rows, Horses, Riders;      // the clips, kept on the processor; this frame's horses; this frame's riders
 	Strand::FHorseRows Clips; TArray<float> HorseMats, RiderMats, Aims, Moods;
 	FStrandPool Body_[Coats][BodyLods], Mane[Coats][Lods], Tail[Coats][Lods], Tack[Kits][Builds][Lods]; FKind Kinds[6];
+	TArray<FStep> HorseSteps, RiderSteps; TArray<float> HorseLast, RiderLast;
 	TArray<FFallen> Fallen; TArray<FBeat> Beats;
 	Strand::FV3 EyeAt; bool bEyeKnown = false; float Idle = 0, Clock = 0, Told = 0, Square = 0;
 };

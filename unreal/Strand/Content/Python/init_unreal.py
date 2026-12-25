@@ -419,11 +419,11 @@ def skinned(name, tex, wing, mount=False, close=False):
         m.set_editor_property('shading_model', unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
         # Extra.x is jaw opening, Extra.y is the offset to the matching open-jaw row.
         # The same phase runs through a breath, glide, wingbeat or dive.
-        def pose(value):
+        def pose(value, trail=''):
             return SKIN.replace('> 0.004', '> 0.0') + """
 float4 V = float4(""" + value + """);
-float3 A = K.Pose(Bones, BonesSampler, Clip.x, Size, V, J, W);
-float3 B = K.Pose(Bones, BonesSampler, Clip.y, Size, V, J, W);
+float3 A = K.Pose(Bones, BonesSampler, Clip.x""" + trail + """, Size, V, J, W);
+float3 B = K.Pose(Bones, BonesSampler, Clip.y""" + trail + """, Size, V, J, W);
 if (Extra.x > .001) {
     A = lerp(A, K.Pose(Bones, BonesSampler, Clip.x + Extra.y, Size, V, J, W), Extra.x);
     B = lerp(B, K.Pose(Bones, BonesSampler, Clip.y + Extra.y, Size, V, J, W), Extra.x);
@@ -432,7 +432,11 @@ float3 Q = lerp(A,B,Clip.z);
 """
         position = pose('Rest, 1') + 'return (Q.xzy - Rest.xzy) * 100.0;'
         direction = pose('N, 0') + 'return normalize(Q.xzy + 1e-6);'
-        out(world(custom(m, position, feed, y=1300)), P.MP_WORLD_POSITION_OFFSET)
+        # A living dragon's texture holds the last frame's skeleton TrailRows further down. It is turned with the place the whole
+        # component had then: each of these meshes is a component of its own, with its one instance at rest inside it.
+        before = custom(m, pose('Rest, 1', ' + TrailRows') + 'return (Q.xzy - Rest.xzy) * 100.0;',
+                        {**feed, 'TrailRows': node(m, unreal.MaterialExpressionScalarParameter, -900, 2000, parameter_name='TrailRows', default_value=0.0)}, y=1450)
+        out(moving(m, world(custom(m, position, feed, y=1300)), _to_world(m, before, unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_LOCAL)), P.MP_WORLD_POSITION_OFFSET)
         smooth = node(m, unreal.MaterialExpressionVertexInterpolator, 0, 1600)
         LIB.connect_material_expressions(world(custom(m, direction, feed, y=1600)), '', smooth, '')
         close_surface(m,tex,smooth,extra,True)
@@ -467,8 +471,8 @@ def moving(m, now, before):
     return e
 
 
-def _to_world(m, source):
-    t = node(m, unreal.MaterialExpressionTransform, -100, 1400, transform_source_type=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
+def _to_world(m, source, space=unreal.MaterialVectorCoordTransformSource.TRANSFORMSOURCE_INSTANCE):
+    t = node(m, unreal.MaterialExpressionTransform, -100, 1400, transform_source_type=space, transform_type=unreal.MaterialVectorCoordTransform.TRANSFORM_WORLD)
     LIB.connect_material_expressions(source, '', t, ''); return t
 
 
