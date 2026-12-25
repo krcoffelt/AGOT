@@ -504,9 +504,9 @@ bool AStrandBattle::AddCrowd(const FString& Files, UMaterialInstanceDynamic* Mat
 	}
 	if (!Rig.Poses.IsEmpty() && Rig.Clip(TEXT("March")).Last>0.f && FPaths::FileExists(Dir / (Files+TEXT("_coat.smesh"))))
 	{
-		const auto& Live=CloseCombat.Palette;
-		auto* Cloth=Skinned(Files.StartsWith(TEXT("wardens")) ? TEXT("Wardens") : TEXT("Levy"),Live,false);
-		auto* Steel=Skinned(TEXT("Close"),Live,false,false,true);
+		const auto& NearRig=CloseCombat.Palette;
+		auto* Cloth=Skinned(Files.StartsWith(TEXT("wardens")) ? TEXT("Wardens") : TEXT("Levy"),NearRig,false);
+		auto* Steel=Skinned(TEXT("Close"),NearRig,false,false,true);
 		// A single lower-detail, fully animated silhouette replaces four
 		// non-Nanite casters for every soldier at the front.
 		auto* Proxy=MakePool(C.Shadow,C.Pools[1][0].Mesh->GetStaticMesh(),Cloth,FStrandCloseCombat::Capacity+1,true);

@@ -153,17 +153,17 @@ struct FStrandCloseCombat
 		}
 		// Whoever already lies here is something to land on.
 		FTumble::FLump Lumps[FTumble::LumpsEach*4];
-		int Count=0;
+		int Lumped=0;
 		if (!T.Asleep) for (const auto& Other : Fallen)
 		{
-			if (Count>=FTumble::LumpsEach*4) break;
+			if (Lumped>=FTumble::LumpsEach*4) break;
 			const FTumble& O=Other.Value.Body;
 			if (Other.Key==I || !O.Active || !O.ForGood || (O.Body[0].P-T.Body[0].P).Length()>1.4f) continue;
 			// Of two who are falling at once, one gives way.
 			if (!O.Asleep && Other.Key>I) continue;
-			Count+=O.Lumps(Lumps+Count);
+			Lumped+=O.Lumps(Lumps+Lumped);
 		}
-		T.Step(A,Dt,Dead,Lumps,Count);
+		T.Step(A,Dt,Dead,Lumps,Lumped);
 	}
 	void Forget(float Time)
 	{
