@@ -150,10 +150,13 @@ inline float Height(float X, float Z)
     return H;
 }
 
-inline float Road(float X, float Z)
+// How far off the middle of the nearest road, and on which side of it: the wheel
+// ruts need the side, since a plain distance has a crease that the ground mesh
+// is too coarse to follow.
+inline float RoadSide(float X, float Z)
 {
     struct Point { float X, Z; };
-    float Best = 10000.f;
+    float Best = 10000.f, Side = 1.f;
     auto Path = [&](const auto& Points)
     {
         Point A = Points[0];
@@ -164,7 +167,11 @@ inline float Road(float X, float Z)
             if (L == 0) continue;
             const float T = Landform::Sat(((X-A.X)*DX + (Z-A.Z)*DZ) / L);
             const float U = X-A.X-DX*T, V = Z-A.Z-DZ*T;
-            if (U*U + V*V < Best) Best = U*U + V*V;
+            if (U*U + V*V < Best)
+            {
+                Best = U*U + V*V;
+                Side = (X-A.X)*DZ - (Z-A.Z)*DX < 0.f ? -1.f : 1.f;
+            }
             A = B;
         }
     };
@@ -185,7 +192,8 @@ inline float Road(float X, float Z)
     }
     Path(Kings); Path(Ridge); Path(North); Path(West); Path(Mill);
     Path(South); Path(Ford); Path(High); Path(Sally);
-    return std::sqrt(Best);
+    return Side*std::sqrt(Best);
 }
+inline float Road(float X, float Z) { return std::abs(RoadSide(X, Z)); }
 }
 

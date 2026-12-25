@@ -119,11 +119,13 @@ void Land(AActor* Owner,TArray<TObjectPtr<UObject>>& Keep)
             if(Ring>.90f && Ring<=1.12f) D=FMath::Min(D,Road(X,Z));
             FStrandVertex Q{};
             Q.P=FVector3f(X,H,-Z); Q.N=FVector3f(L-R,4,T-S).GetSafeNormal();
-            Q.UV=FVector2f(X,-Z)*.1f; Q.Shade=1;
+            Q.Shade=1;
             auto Crop=Ring>1.1f?Crops(X,Z):FVector2f::ZeroVector;
             Q.Joint=FVector4f(FMath::Min(D,12.f),FMath::Clamp((1.04f-Ring)*12.f,0.f,1.f),Crop.X,Crop.Y);
             auto Ways=Lanes(X,Z);
             Q.Weight=FVector4f(Ways.High,Ways.Cart,Ways.Foot,Ways.Square);
+            // The ground takes its texture coordinates from its place in the world.
+            Q.UV=FVector2f(FMath::Clamp(Ring>1.04f?RoadSide(X,Z):Ways.Side,-12.f,12.f),0);
             Out.Add(Q);
             if(K<N && J<N)
             {

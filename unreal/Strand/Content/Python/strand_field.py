@@ -397,7 +397,12 @@ def build(context, force=False):
     # The layout survey supplies distances in metres from real mapped roads on UV4.
     # It shares the scanned surfaces, without projecting the siege's old road mask.
     m = a.material('M_FieldPlanGround', tangent_space_normal=False)
-    fine, broad = tiled(3.1,0), tiled(.26,310)
+    def spread(repeats, y):
+        return a.custom(m, f'return WorldPos.xy*.001*{repeats};', {'WorldPos':pos()}, E.CustomMaterialOutputType.CMOT_FLOAT2, x=-1350, y=y)
+    fine, broad = spread(3.1,0), spread(.26,310)
+    # UV0 is the distance from the middle of the way, signed by side. It crosses
+    # zero in a straight line, so ruts stay parallel however coarse the mesh.
+    side = a.uv(m,0,560)
     lanes = a.uv(m,4,490)
     # UV6 holds High Street and cart-way distances, UV7 the footways and
     # signed market boundary. Keep the paving continuous across junctions.
@@ -410,19 +415,19 @@ def build(context, force=False):
         float wear = 1-smoothstep(-.58,.64,verge+1.22*edge);
         float lane = lerp(1-smoothstep(2.4,4.8,Path.x+1.8*edge),wear,Path.y);
         float dist = lerp(Path.x,Ways.y,Path.y);
-        float rut = 1-smoothstep(.055,.29,abs(dist-.86+.18*edge));
+        float rut = (1-smoothstep(.055,.29,abs(abs(Side.x)-.86+.18*edge)))*(1-smoothstep(3.,3.6,dist));
         float churn = .48*F.Value(.58*G)+.32*F.Value(G*2.3)+.20*F.Value(G*7.7);
         float damp = smoothstep(.48,.84,churn+.13*rut)*(1-smoothstep(1.5,2.52,dist));
         damp=max(damp,.57*smoothstep(.54,.74,churn)*(1-smoothstep(.48,1.4,Walk.x))*Path.y);
         return float3(lane,paving,damp*(1-paving)*lane);
-        """,{'WorldPos':surface_pos,'Path':lanes,'Ways':a.uv(m,6,720),'Walk':a.uv(m,7,810)},x=-790,y=-380)
+        """,{'WorldPos':surface_pos,'Path':lanes,'Ways':a.uv(m,6,720),'Walk':a.uv(m,7,810),'Side':side},x=-790,y=-380)
     detail = a.custom(m,a.NOISE + """
         // The limestone is instanced geometry. Keep a bed of worn fine
         // gravel underneath, also visible where a course has broken away.
         float grit=F.Value(G*22.)-.5;
-        float rut=1-smoothstep(.04,.29,abs(lerp(Path.x,Ways.y,Path.y)-.87+.18*(F.Value(G*.68)-.5)));
+        float rut=(1-smoothstep(.04,.29,abs(abs(Side.x)-.87+.18*(F.Value(G*.68)-.5))))*(1-smoothstep(3.,3.6,lerp(Path.x,Ways.y,Path.y)));
         return float3(grit,F.Value(G*4.7)-.5,rut*(1-Layer.y));
-        """,{'WorldPos':surface_pos,'Layer':cover,'Path':lanes,'Ways':a.uv(m,6,880)},x=-540,y=-170)
+        """,{'WorldPos':surface_pos,'Layer':cover,'Path':lanes,'Ways':a.uv(m,6,880),'Side':side},x=-540,y=-170)
     output(a.NOISE + """
         float2 p=G;
         float edge = F.Value(p*.79)-.5;
