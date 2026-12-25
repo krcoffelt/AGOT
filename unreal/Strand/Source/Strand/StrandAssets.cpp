@@ -67,6 +67,15 @@ UStaticMesh* StrandAssets::BuildMesh(UObject* Outer, const TArray<TArray<FStrand
 	return Mesh;
 }
 
+void StrandAssets::Contain(UStaticMesh* Mesh, const FBox& Room)
+{
+	if (!Mesh) return;
+	const FBox Rest = Mesh->GetBounds().GetBox();
+	Mesh->SetPositiveBoundsExtension((Room.Max - Rest.Max).ComponentMax(FVector::ZeroVector));
+	Mesh->SetNegativeBoundsExtension((Rest.Min - Room.Min).ComponentMax(FVector::ZeroVector));
+	Mesh->CalculateExtendedBounds();
+}
+
 UStaticMesh* StrandAssets::LoadMesh(UObject* Outer, const TArray<FString>& LodFiles, UMaterialInterface* Material, FStrandNeck* Neck)
 {
 	TArray<TArray<FStrandVertex>> Verts; TArray<TArray<uint32>> Indices;

@@ -714,15 +714,18 @@ void AStrandBattle::BuildArmies()
 		if (!DragonRigs[S].Bones) continue;
 		const TCHAR* Files[] = {TEXT("_hide.smesh"), TEXT("_wingskin.smesh"), TEXT("_knight.smesh")};
 		const TCHAR* Maps[] = {TEXT("_Hide"), TEXT("_WingSkin"), TEXT("_Knight")};
+		const FBeastRoom Most; const float Long = bBeasts ? Beasts[S].Long : 38.f;
+		const FBox Room(ToUnreal(Most.Low.X, Most.Low.Y, Most.Low.Z) * Long, ToUnreal(Most.High.X, Most.High.Y, Most.High.Z) * Long);
 		for (int32 Q = 0; Q < 3; ++Q)
 		{
 			const FString Stem(DragonFiles[S]), Part(Files[Q]);
 			UMaterialInstanceDynamic* M = Skinned(FString(S ? TEXT("Rust") : TEXT("Pale")) + Maps[Q], bBeasts ? Live[S].Rig : DragonRigs[S], false, true);
 			UStaticMesh* Mesh = StrandAssets::LoadMesh(this, {Stem + Part, Stem + TEXT("_lod1") + Part, Stem + TEXT("_lod2") + Part}, M, Q<2 ? &HarnessSkin[S].Neck : nullptr);
 			Keep.Add(Mesh);
-			MakePool(DragonPools[S][Q], Mesh, M, 1, true)->SetBoundsScale(Q == 2 ? 14.f : 3.f);
+			StrandAssets::Contain(Mesh, Room);      // one box for all three, so that head, body and rider are culled and change detail together
+			MakePool(DragonPools[S][Q], Mesh, M, 1, true)->SetBoundsScale(2.f);      // only so that full detail lasts as far out as it did
 			DragonPools[S][Q].bCarried=true;
-            if(Town::IsSiege()) MakePool(ExtraMount[S][Q],Mesh,Skinned(FString(S?TEXT("Rust"):TEXT("Pale"))+Maps[Q],DragonRigs[S],false,true),1,true)->SetBoundsScale(14.f);
+            if(Town::IsSiege()) MakePool(ExtraMount[S][Q],Mesh,Skinned(FString(S?TEXT("Rust"):TEXT("Pale"))+Maps[Q],DragonRigs[S],false,true),1,true)->SetBoundsScale(2.f);
 		}
 		const FString TackFile = FString(DragonFiles[S]) + TEXT("_tack.smesh");
 		UMaterialInstanceDynamic* Leather = UMaterialInstanceDynamic::Create(StrandAssets::Material(TEXT("M_StrandProp")), this);
@@ -743,7 +746,8 @@ void AStrandBattle::BuildArmies()
 		if (auto* Line = StrandAssets::LoadMesh(this, {ReinFile}, Strap))
 		{
 			Keep.Add(Line);
-			MakePool(Reins[S], Line, Strap, 1, false)->SetBoundsScale(2.f);
+			StrandAssets::Contain(Line, FBox(ToUnreal(-3.f, -4.f, -3.5f), ToUnreal(3.f, 4.f, 6.5f)));      // from hands well behind the saddle to a neck bent as far as it goes
+			MakePool(Reins[S], Line, Strap, 1, false);
 		}
 		const FString HandName = S ? TEXT("rider_right") : TEXT("rider_left");
 		FStrandRig Fingers;
