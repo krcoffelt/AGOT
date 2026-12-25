@@ -21,6 +21,7 @@ int main()
 		const auto T0 = std::chrono::steady_clock::now(); for (const FBattleEvent& E : B.Events) F.Event(B, E, Eye); F.Step(B, P, Eye, {0, 0, 1}, 1 / 30.f); const double Ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T0).count(); B.Events.clear(); F.Marks.clear(); Sum += Ms; Worst = std::max(Worst, Ms); ++N; Lights = std::max(Lights, F.Glows.size());
 		for (size_t S = 0; S < F.New.size(); ++S) { std::vector<float>& E = Ends[S]; E.resize(size_t(FFx::Room[S])); for (const FCard& C : F.New[S]) { float& Slot = E[size_t(F.Place(S, C))]; Cut[S] += Slot > F.Now; Slot = C.Birth + C.Life; ++Total[S]; } F.New[S].clear(); }
 	}
+	{ size_t Alive = 0; for (float E : Ends[0]) Alive += E > F.Now; std::printf("standing smoke at the end: %zu of %d\n", Alive, FFx::Room[0]); }
 	const char* Names[] = {"cards of standing smoke cut short, percent", "smoke", "fire", "drops", "sparks"}; for (size_t S = 0; S < Cut.size(); ++S) Check(Cut[S] * 100 <= Total[S] * 2, Names[S], 100. * double(Cut[S]) / double(std::max<size_t>(1, Total[S])));
 	Check(Lights <= size_t(FFx::MaxGlows), "lights", double(Lights)); std::printf("%.3f ms a frame on average, %.3f at worst\n", Sum / N, Worst); return Bad;
 }

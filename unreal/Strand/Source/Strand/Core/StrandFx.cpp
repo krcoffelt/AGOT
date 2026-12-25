@@ -30,7 +30,7 @@ float FCard::Size(float T) const { return Size0 + (Size1 - Size0) * std::sqrt(st
 
 void FFx::Reset()
 {
-	for (auto& N : New) N.clear(); Marks.clear(); Glows.clear(); Burning.clear(); WasPhase.clear(); WasDead.clear(); Fires.clear(); NextFire = OwedDust = OwedVeil = 0; OwedHaze = OwedMist = 0; bFirstMist = true; OwedPall = 0; OwedTown.clear(); Town.Reset(); Owed = OwedRoll = OwedSmoke = OwedWind = Heat = WasFlap = NextBed = {}; WasMouth = WasAim = Swing = {};
+	for (auto& N : New) N.clear(); Marks.clear(); Glows.clear(); Burning.clear(); WasPhase.clear(); WasDead.clear(); Fires.clear(); NextFire = OwedDust = OwedVeil = 0; OwedCamp.clear(); OwedHaze = OwedMist = 0; bFirstMist = true; OwedPall = 0; OwedTown.clear(); Town.Reset(); Owed = OwedRoll = OwedSmoke = OwedWind = Heat = WasFlap = NextBed = {}; WasMouth = WasAim = Swing = {};
 }
 int FFx::Place(size_t Sheet, const FCard& C)
 {
@@ -311,6 +311,19 @@ void FFx::Columns(const FBattle& B, float Dt)
 		}
 	}
 }
+// the cooking fires of the attackers' camp: a small flame and a thin pale thread of smoke that leans with the wind
+void FFx::CampFires(const FVec& Eye, float Dt)
+{
+	const std::vector<Ground::FCampItem>& Items = Ground::Camp(); if (OwedCamp.size() != Items.size()) { OwedCamp.resize(Items.size()); for (auto& Due : OwedCamp) Due = {1.f, Rand.Next()}; }
+	int Lit = 0;
+	for (size_t I = 0; I < Items.size(); ++I)
+	{
+		const Ground::FCampItem& Q = Items[I]; if (Q.Kind != Ground::ECamp::Fire) continue; const FVec At{Q.X, HeightAt(Q.X, Q.Z), Q.Z}; const float Far = (At - Eye).Length(), Wide = std::clamp(Q.Radius, 0.5f, 1.2f);
+		for (OwedCamp[I][0] += Dt * (Far < 250.f ? 1.6f : 0.8f); OwedCamp[I][0] >= 1.f; OwedCamp[I][0] -= 1.f) { FCard C; C.Look = ELook::Flame; C.Birth = Now; C.Life = Roll(1.4f, 2.2f); C.Size0 = C.Size1 = Wide * Roll(1.f, 1.6f); C.At = At + FVec{Roll(-0.2f, 0.2f), 0.1f, Roll(-0.2f, 0.2f)}; C.Seed = Rand.Next(); C.Tint = 0.6f; C.Strength = 0.8f; Add(C); }
+		if (Thick > 0.f) for (OwedCamp[I][1] += Dt * 1.3f; OwedCamp[I][1] >= 1.f; OwedCamp[I][1] -= 1.f) { FCard C; C.Look = ELook::Steam; C.Birth = Now; C.Life = Roll(10.f, 14.f); C.At = At + FVec{0, 0.8f, 0}; C.Vel = {Roll(0.7f, 1.f), Roll(1.7f, 2.1f), Roll(-0.5f, -0.3f)}; C.Drag = 0.04f; C.Size0 = 1.2f; C.Size1 = Roll(8.f, 12.f); C.Seed = Rand.Next(); C.Strength = std::min(0.4f, 0.24f * Thick); New[size_t(ESheet::Pall)].push_back(C); }
+		if (Far < 70.f && Lit < 2 && Glows.size() + 2 < size_t(MaxGlows)) { ++Lit; Glows.push_back({At + FVec{0, 1.f, 0}, 13.f, 0.05f * (0.85f + 0.15f * std::sin(Now * 12.f + Q.X) * std::sin(Now * 19.f)), 1.f}); }
+	}
+}
 // what a watcher on the hill sees: dust that marching men raise, and a veil over the fighting that grows with the day
 void FFx::Pall(const FBattle& B, const FVec& Eye, float Dt)
 {
@@ -323,8 +336,8 @@ void FFx::Pall(const FBattle& B, const FVec& Eye, float Dt)
 	}
 	for (OwedVeil += Dt * 5.f; OwedVeil >= 1.f; OwedVeil -= 1.f)
 	{
-		const FCompany& U = B.Companies[size_t(Rand.Next() * float(B.Companies.size())) % B.Companies.size()]; if (U.State != EState::Melee) continue; const float X = U.X + Roll(-20.f, 20.f), Z = U.Z + Roll(-20.f, 20.f), Far = std::hypot(X - Eye.X, Z - Eye.Z); if (Far < 80.f) continue;
-		FCard C; C.Look = Rand.Next() < 0.5f ? ELook::Smoke : ELook::Dust; C.Birth = Now; C.Life = Roll(18.f, 26.f); C.At = {X, Surface(B, X, Z) + 4.f, Z}; C.Vel = {1.3f, Roll(0.25f, 0.6f), -0.5f}; C.Size0 = Roll(14.f, 20.f); C.Size1 = Roll(30.f, 44.f); C.Seed = Rand.Next(); C.Strength = std::min(0.4f, Thick * (0.1f + 0.2f * Late(B)) * (0.5f + 0.5f * Ramp(80.f, 160.f, Far))); Hang.push_back(C);
+		const FCompany& U = B.Companies[size_t(Rand.Next() * float(B.Companies.size())) % B.Companies.size()]; const bool bFight = U.State == EState::Melee; if (U.State == EState::Gone || (!bFight && Rand.Next() < 0.6f)) continue; const float X = U.X + Roll(-20.f, 20.f), Z = U.Z + Roll(-20.f, 20.f), Far = std::hypot(X - Eye.X, Z - Eye.Z); if (Far < 80.f) continue;
+		FCard C; C.Look = Rand.Next() < 0.5f ? ELook::Smoke : ELook::Dust; C.Birth = Now; C.Life = Roll(18.f, 26.f); C.At = {X, Surface(B, X, Z) + 4.f, Z}; C.Vel = {1.3f, Roll(0.25f, 0.6f), -0.5f}; C.Size0 = Roll(14.f, 20.f); C.Size1 = Roll(30.f, 44.f); C.Seed = Rand.Next(); C.Strength = std::min(0.4f, Thick * (0.1f + 0.2f * Late(B)) * (bFight ? 1.f : 0.5f) * (0.5f + 0.5f * Ramp(80.f, 160.f, Far))); Hang.push_back(C);
 	}
 }
 // dust and smoke hang over the companies that are fighting, thin close to the eye so that the next man can always be seen
@@ -366,7 +379,7 @@ void FFx::Wind(const FBattle& B, const FDragon& D, int S, float Dt)
 
 void FFx::Step(const FBattle& B, const FDragon* const Dragons[2], const FVec& Eye, const FVec& Look, float Dt)
 {
-	Now += Dt; Glows.clear(); Feet(B, Eye, Look); Beds(B, Eye); Haze(B, Eye, Dt); Columns(B, Dt); Pall(B, Eye, Dt); Mist(B, Eye, Look, Dt); TownFires(Eye, Dt);
+	Now += Dt; Glows.clear(); Feet(B, Eye, Look); Beds(B, Eye); Haze(B, Eye, Dt); Columns(B, Dt); CampFires(Eye, Dt); Pall(B, Eye, Dt); Mist(B, Eye, Look, Dt); TownFires(Eye, Dt);
 	for (int S = 0; S < 2; ++S)
 	{
 		const FDragon& D = *Dragons[S]; Breath(B, D, S, Dt); Wind(B, D, S, Dt); if (Heat[S] <= 0.01f) continue; const float Waver = Heat[S] * (0.85f + 0.15f * std::sin(Now * 31.f) * std::sin(Now * 47.f + S)); const FVec M = D.Mouth(); const float Reach = D.bBreathing ? (D.Hit - M).Length() : 10.f;
