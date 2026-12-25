@@ -175,7 +175,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 			const bool bHigh=Foe.Pos.Y>200.f && !Foe.bGrounded && bFoeIsPlayer && FoeFar<460.f && Rand.Next()<.4f;
 			if (Foe.Down<=0.f && Health>MaxHealth*.4f && bSees && (bHigh || (FoeFar<225.f && (Foe.bBreathing || Rand.Next()<(bFoeIsPlayer ? .5f : .3f)))))
 				{ Mode=EMode::Duel; Clock=bHigh ? 24.f : 12.f; }
-			else if (Prey>=0 && Fuel>.28f) { Mode=EMode::Dive; Clock=15.f; }
+			else if (Prey>=0 && Fuel>.28f) { Mode=EMode::Dive; Clock=15.f+.05f*Pos.Y; }
 			else Clock=3.f;
 		}
 	}
@@ -196,7 +196,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 		if (bSees) Goal=Foe.Pos+Foe.Vel*std::clamp(Range/(Speed+25.f),.15f,1.55f); else Goal=SeenAt;
 		bAway=Range<15.f || Clock<=0.f || Foe.Down>0.f || Fuel<.02f || Lost>6.f;
 	}
-	if (bAway) { const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -600.f, 600.f), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, -420.f, 640.f)}; Mode = EMode::Climb; Clock = 14.f + Rand.Next() * 6.f; }      // a long turn between passes, so that the men below decide the day
+	if (bAway) { const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -600.f, 600.f), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, -420.f, 640.f)}; Mode = EMode::Climb; Clock = 14.f + Rand.Next() * 6.f; if (Rand.Next() < .4f) { Goal.Y = CloudBase + 30.f + Rand.Next() * (CloudTop - CloudBase); Clock += 5.f; } }      // a long turn between passes, so that the men below decide the day
 	const FVec To = Goal - Pos; const float D = std::max(0.01f, To.Length()), Ahead = Heading(Yaw, Pitch).Dot(To) / D; bool bFire = false; Aim = Heading(Yaw, Pitch);
 	if (Mode == EMode::Dive) { bFire = D < 88.f && Ahead > 0.72f; Aim = (FVec{Goal.X, Goal.Y - 15.f, Goal.Z} - Mouth()).Unit(); } else if (Mode == EMode::Duel) { bFire = bSees && D < 75.f && Ahead > 0.9f; Aim = (Foe.Pos - Mouth()).Unit(); }
 	float WantYaw = std::atan2(To.X, To.Z), WantPitch = std::atan2(To.Y, std::hypot(To.X, To.Z)), Throttle = Mode == EMode::Dive ? 0.75f : Mode == EMode::Hide ? 1.1f : 0.55f;
