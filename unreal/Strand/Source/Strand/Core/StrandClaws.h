@@ -36,6 +36,7 @@ struct FBeastWorld
 	std::function<int(float X, float Z, float Yaw, float Range, float HalfAngle, float Damage, float Push, bool bByPlayer, int Side)> Strike;      // hurts men, returns how many it killed
 	std::function<int(float X, float Z, float Radius, int Side)> Press;  // how many enemies of this side stand there
 	std::function<float(float X, float Z)> Roof;                         // the top of the house or wall that stands there, or a very low number
+	std::function<bool(float X, float Z, float Wing)> Low;               // may it come down as low as a man there, with wings this long
 	std::function<bool(const FVec& Near, float Radius, int Side, FVec& At)> Man;      // the enemy soldier of this side nearest to a place, if there is one
 	std::function<int(const FVec& At, float Radius, int Side)> Snatch;   // takes an enemy soldier of this side off the ground: who, or -1
 	std::function<bool(int Who, const FVec& At, const FVec& Vel, float Yaw, float Dt)> Carry;      // where he hangs now. False: he is gone
@@ -72,10 +73,11 @@ public:
 private:
 	void Land(float Dt, const FClawInput& In, const FBeastWorld& World, const std::function<void(bool)>& Breathe); void Tread(float Dt, const FClawInput& In, const FBeastWorld& World, const std::vector<FClaws*>& Everyone, const std::function<void(bool)>& Breathe); void Leap(float Dt, const FBeastWorld& World); void Tumble(float Dt, const FBeastWorld& World);
 	void StartBite(const std::vector<FClaws*>& Everyone, const FBeastWorld& World); bool Choose(FClaws* Q) const; void Follow(const FBeastWorld& World); void Bite(float Dt, const FClawInput& In, const FBeastWorld& World, bool bAir); void LetGo(bool bTorn); FVec Nearest(const FVec& To, float& Far, int* Which, bool bAny = false) const; void Note(EClawEvent What, const FVec& At, float Force, int Kills = 0) { Notes.push_back({What, At, Force, Kills}); }
+	void KeepOut(const FBeastWorld& World); bool FindPrey(const FBeastWorld& World, FVec& Out);
 	void StartClaw(const std::vector<FClaws*>& Everyone, const FBeastWorld& World); void ClawAir(float Dt, const FBeastWorld& World); void ClawGround(float Dt, const FBeastWorld& World); void Unhand(const FBeastWorld& World); void ShowClaws(FBeastWish& W, const FBeastWorld& World) const; bool Swoops() const { return ClawClock >= 0.f && bClawMen && !bClawed; }
 	bool Fits(const FBeastWorld& World, float X, float Z) const; void Rest(const FBeastWorld& World, float Dt, float Pace);
 	float Arm() const { return 0.80f * Body.Rig->Mouth.Z * Body.Size; }      // how far ahead of its middle the jaws come when they reach for the ground
 	std::vector<FClaws*> Others; FClawInput Seen; int GripJoint = 0; FVec Spot; float SnapAt = 0, Hold = 0, RollSpin = 0, Whirl = 0, LeapUp = 0, Crouch = 0, Bump = 0, Idea = 6, Stay = 0, Stagger = 0; FVec BiteAt; bool bAimed = false, bStoop = false, bWantUp = false; bool bSnapped = false, bGoing = false, bByPlayer = false; FVec Quarry; FRandom Rand{17};
-	float ClawClock = -1, ClawWait = 0, ClawEnd = 0, CarryFor = 0; FVec ClawAt; FClaws* ClawFoe = nullptr; bool bClawMen = false, bClawed = false, bHunt = false; unsigned Torn = 0; int SwipeLeg = -1, Swept = 0; float LastSide = 1; std::array<int, 4> Caught{{-1, -1, -1, -1}};
+	bool bChase = false; float ClawClock = -1, ClawWait = 0, ClawEnd = 0, CarryFor = 0; FVec ClawAt; FClaws* ClawFoe = nullptr; bool bClawMen = false, bClawed = false, bHunt = false; unsigned Torn = 0; int SwipeLeg = -1, Swept = 0; float LastSide = 1; std::array<int, 4> Caught{{-1, -1, -1, -1}};
 };
 }

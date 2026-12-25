@@ -5,6 +5,7 @@
 #include "Core/StrandCloud.h"
 #include "Core/StrandGround.h"
 #include "Core/StrandScorpion.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/Texture2D.h"
 #include "InputCoreTypes.h"
 #include "GameFramework/PlayerController.h"
@@ -99,12 +100,12 @@ void AStrandBattle::BuildRiders()
 	}
 }
 // False when the supplied knight is to be drawn in his place, as he is from far away.
-bool AStrandBattle::ShowRider(int32 S, const FVector& Spot, const FQuat& Turn, bool bHidden)
+bool AStrandBattle::ShowRider(int32 S, const FVector& Spot, const FQuat& Turn, bool bUnseen)
 {
 	FStrandRiderLook& Look = RiderLooks[S]; if (!Look.bReady) return false;
 	const FStrandPool& Knight = DragonPools[S][2]; const bool bKnight = Knight.Mesh && Knight.Mesh->GetStaticMesh();
 	const bool bNear = !bKnight || FVector::DistSquared(Spot, Eye) < FMath::Square(14000.0);
-	if (bNear && !bHidden)
+	if (bNear && !bUnseen)
 	{
 		TArray<float> Pose; RiderSeat.Pose(Live[S].Rig.Poses.GetData(), Pose); Look.Body.Fill(Pose.GetData(), Pose.Num());
 		// one pose, his army's own arms, no turn of his own, neither tall nor broad (1), unhurt, wholly there

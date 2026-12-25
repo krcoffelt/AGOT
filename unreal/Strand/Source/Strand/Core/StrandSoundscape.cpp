@@ -118,6 +118,7 @@ void FSoundscape::Events(const FBattle& B)
 		case EEvent::ArrowHit: Add(E.Met == EMet::Flesh ? ESound::Flesh : ESound::ArrowWood, At, 0.8f); if (E.bKilled && Rand.Next() < 0.6f) Add(ESound::Cry, At, 0.8f); break;
 		case EEvent::ArrowStuck: Add(ESound::ArrowGround, At); break;
 		case EEvent::PlayerArrow: break;
+		case EEvent::Kindled: Kindle(At, E.Index < 0 ? E.Strength : 1.5f); break;
 		case EEvent::Charge: if (!(B.Story && B.Story->Stage > 7) && HornRest[E.Side] <= Clock) { HornRest[E.Side] = Clock + 14.f + 8.f * Rand.Next(); Add(E.Side ? ESound::HornGreens : ESound::HornBlacks, Over); } Crowd(ESound::Shout, Over, 7, 24.f, 0.8f, 0, 1.8f); break;
 		case EEvent::PointTaken: Add(E.Side ? ESound::HornGreens : ESound::HornBlacks, Over); break;
 		case EEvent::Rout: Crowd(ESound::Shout, Over, 4, 20.f, 0.7f, 0, 1.f); break;
@@ -134,6 +135,7 @@ void FSoundscape::Player(const FBattle& B)
 	const bool bClimbs = B.Climbing(B.Player); if (F.Amp > 0.12f && PlayerPhase >= 0.f && (F.Phase < PlayerPhase || (PlayerPhase < Pi && F.Phase >= Pi))) { Add(bClimbs ? ESound::Rung : StepOn(B, At.X, At.Y, At.Z), At, 0.7f + 0.5f * F.Amp, 0, true); Add(ESound::Mail, At, 0.8f, 0, true); } PlayerPhase = F.Phase;
 	const bool bHeavy = F.Combo == 2; if (F.Attack > 0.f && (PlayerAttack == 0.f || F.Attack < PlayerAttack)) { Add(bHeavy ? ESound::SwingHeavy : ESound::Swing, At, 1.f, 0.05f, true); if (bHeavy) Add(ESound::Grunt, At, 0.7f, 0.02f, true); } PlayerAttack = F.Attack;
 	if (F.bBlocked && F.SinceHit > 0.f) Add(ESound::ClashHeavy, At, 0.7f, 0, true);      // a guard raised at the last moment rings
+	if (B.Archery.Burning()) Kindle(At, 0.8f);      // it crackles at his ear
 	if (F.bLoosed) Add(ESound::Bow, At, 1.6f, 0, true);
 }
 // a few of one kind of sound, spread over a place and a while

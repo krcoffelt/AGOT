@@ -160,7 +160,7 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 					const FVector3f P = U+W < 1 ? A+(B-A)*U+(C-A)*W : D+(C-D)*(1-U)+(B-D)*(1-W);
 					if (P.Y<2 || (bValley && Dist<135.f && Rain<.26f)) continue;
 					// oaks and limes on the low ground and along the edge, spruce above them
-					const float Low = 1-FMath::SmoothStep(16.f,74.f,P.Y+34*Rain+R.FRandRange(-16.f,16.f));
+					const float Low = 1-FMath::SmoothStep(16.f,74.f,P.Y+34*Rain+float(R.FRandRange(-16.f,16.f)));
 					const bool bOak = R.FRand() < .08f+.74f*Low;
 					const TCHAR* const Kind = bOak ? (R.FRand()<.55f ? TEXT("broadleaf_a") : TEXT("broadleaf_b"))
 						: R.FRand()<.42f ? TEXT("spruce_a") : R.FRand()<.5f ? TEXT("spruce_b") : TEXT("spruce_c");

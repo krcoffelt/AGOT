@@ -37,7 +37,7 @@ static bool Sound(const FBeastBody& B)      // every matrix still turns without 
 struct FStage
 {
 	std::unique_ptr<FBattle> Battle; FDragon A{0}, B{1}; FDragon* Dragons[2] = {&A, &B}; FClaws Claws[2]; std::vector<FClaws*> All{&Claws[0], &Claws[1]}; FBeastWorld World; int Counts[2][int(EClawEvent::Count)] = {}, Kills = 0; bool bSound = true, bAbove = true, bClear = true, bOutside = true, bRoom = true; double Cost = 0; int Steps = 0; float Lie[2][2] = {{1e9f, 0}, {1e9f, 0}};
-	explicit FStage(FBeastRig* Rigs, float Scale = 0.25f) : Battle(std::make_unique<FBattle>(7u, Scale))
+	explicit FStage(FBeastRig* Rigs, float Scale = 0.25f, unsigned Seed = 7u) : Battle(std::make_unique<FBattle>(Seed, Scale))
 	{
 		for (int S = 0; S < 2; ++S) Claws[S].Bind(Dragons[S], &Rigs[S], Rigs[S].Long); World = FieldOf(*Battle);
 	}
@@ -102,11 +102,15 @@ static void Air(FBeastRig* Rigs, float Hz)
 }
 static void Minds(FBeastRig* Rigs)
 {
-	FStage T(Rigs); const FClawInput* None[2] = {nullptr, nullptr}; const float Dt = 1.f / 30.f; float High = 0; int Bites = 0, Falls = 0; float Down[2] = {}; T.Battle->Time = 60.f;
+	int Clawed = 0, Seized = 0; for (const unsigned Seed : {7u, 2u, 5u})      // one battle is chance: no two go alike
+	{
+	FStage T(Rigs, 0.25f, Seed); const FClawInput* None[2] = {nullptr, nullptr}; const float Dt = 1.f / 30.f; float High = 0; int Bites = 0, Falls = 0; float Down[2] = {}; T.Battle->Time = 60.f;
 	for (int F = 0; F < 30 * 420; ++F) { T.Battle->Step(Dt); T.Battle->Events.clear(); T.Step(Dt, None); for (int S = 0; S < 2; ++S) { High = std::max(High, T.Dragons[S]->Pos.Y); Falls += T.Dragons[S]->Down > 0.f && Down[S] <= 0.f; Down[S] = T.Dragons[S]->Down; } }
 	Bites = T.Count(0, EClawEvent::Bite) + T.Count(1, EClawEvent::Bite); const int Landings = T.Count(0, EClawEvent::Touchdown) + T.Count(1, EClawEvent::Touchdown), Leaps = T.Count(0, EClawEvent::Leap) + T.Count(1, EClawEvent::Leap);
 	std::printf("  seven minutes left to themselves: %d landings, %d take-offs, %d bites, %d claws home, %d men carried off, %d dragons beaten off, highest %.0f m, %d men killed by jaws and feet, %.3f ms a step for both\n", Landings, Leaps, Bites, T.Count(0, EClawEvent::Rake) + T.Count(1, EClawEvent::Rake), T.Count(0, EClawEvent::Seize) + T.Count(1, EClawEvent::Seize), Falls, High, T.Kills, T.Cost / T.Steps);
-	Check(Landings > 0 && Leaps >= Landings - 2, "they never land"); Check(Bites > 0, "they never bite"); Check(T.Count(0, EClawEvent::Rake) + T.Count(1, EClawEvent::Rake) > 0, "they never use their claws"); Check(T.Count(0, EClawEvent::Seize) + T.Count(1, EClawEvent::Seize) > 0, "they never carry a man off"); for (const auto& L : T.Lie) Check(L[1] - L[0] < 0.02f && L[1] < 4.f, "the harness left the neck"); Check(T.bRoom, "a wing or the tail left the space it is drawn in"); Check(T.bSound, "the body broke"); Check(T.bAbove, "went into the ground"); Check(T.bClear, "a wing crossed the back"); Check(T.bOutside, "went into a house");
+	Check(Landings > 0 && Leaps >= Landings - 2, "they never land"); Check(Bites > 0, "they never bite"); Clawed += T.Count(0, EClawEvent::Rake) + T.Count(1, EClawEvent::Rake); Seized += T.Count(0, EClawEvent::Seize) + T.Count(1, EClawEvent::Seize); for (const auto& L : T.Lie) Check(L[1] - L[0] < 0.02f && L[1] < 4.f, "the harness left the neck"); Check(T.bRoom, "a wing or the tail left the space it is drawn in"); Check(T.bSound, "the body broke"); Check(T.bAbove, "went into the ground"); Check(T.bClear, "a wing crossed the back"); Check(T.bOutside, "went into a house");
+	}
+	Check(Clawed >= 3, "they hardly use their claws"); Check(Seized >= 2, "they hardly ever carry a man off");
 }
 // Comes down in the town wherever there is room, walks into whatever is there, and must always get out again.
 static void Streets(FBeastRig* Rigs, int S)

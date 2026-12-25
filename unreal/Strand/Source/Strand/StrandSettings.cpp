@@ -37,6 +37,7 @@ const FChoice Choices[]={
 	{TEXT("Stick"),TEXT("Right stick sensitivity"),25,225,5},
 	{TEXT("Invert"),TEXT("Invert vertical look"),0,1,1},
 	{TEXT("Blur"),TEXT("Motion blur"),0,150,25},
+	{TEXT("Sway"),TEXT("Bow sway on a long draw"),0,100,25},
 	{TEXT("Map"),TEXT("Tactical map"),0,1,1},
 	{TEXT("Subtitles"),TEXT("Dialogue subtitles"),0,1,1}
 };
@@ -66,7 +67,7 @@ FStrandSettings& FStrandSettings::Get()
 FStrandSettings::FStrandSettings()
 {
 	static_assert(UE_ARRAY_COUNT(Choices)==Count);
-	Defaults={0,0,1,0,2,2,2,0,100,100,0,100,1,1};
+	Defaults={0,0,1,0,2,2,2,0,100,100,0,100,100,1,1};
 	Current=Draft=Defaults;
 }
 
@@ -196,7 +197,7 @@ FString FStrandSettings::Value(int I) const
 	case Rate: return Caps[N] ? FString::Printf(TEXT("%d fps"),Caps[N]) : FString(TEXT("Uncapped"));
 	case Upscale: return Render[N];
 	case Shadows: case Lighting: case Effects: return Quality[N];
-	case Blur: if (!N) return TEXT("Off"); [[fallthrough]];
+	case Blur: case Sway: if (!N) return TEXT("Off"); [[fallthrough]];
 	case Mouse: case Stick: return FString::Printf(TEXT("%d%%"),N);
 	default: return N ? TEXT("On") : TEXT("Off");
 	}
@@ -277,8 +278,9 @@ void FStrandSettings::Draw(AStrandHUD& HUD)
 	if (Accept || Key(EKeys::Right)||Key(EKeys::Gamepad_DPad_Right)||Key(EKeys::Gamepad_LeftStick_Right)) Change(1);
 	for (int I=First; I<End; ++I)
 	{
-		const float Y=(248+65*(I-First))*U;
-		const bool Hover=HUD.Over(Left,Y,Inner,60*U);
+		const float Step=Page ? 56.f : 65.f, Tall=Step-5.f, Drop=(60.f-Tall)*.5f;      // the second page has a row more, above the list of keys
+		const float Y=(248+Step*(I-First))*U;
+		const bool Hover=HUD.Over(Left,Y,Inner,Tall*U);
 		const bool Disabled=I==Resolution && Draft[Display]==2;
 		const float A=Right-348*U, B=Right-52*U;
 		if (Hover && HUD.bClicked)
@@ -288,22 +290,22 @@ void FStrandSettings::Draw(AStrandHUD& HUD)
 		}
 		const bool Selected=Focus==I;
 		const auto Tint=Disabled ? Muted : Selected ? Brass : Bone;
-		if (Selected || Hover) HUD.Gradient(Left,Y,Inner,60*U,Selected ? Active : Idle,Idle);
-		if (Selected) HUD.Diamond(Left+6*U,Y+30*U,6,Brass,2);
-		HUD.Text(Choices[I].Name,Left+24*U,Y+17*U,Disabled ? Muted : Bone,25);
-		HUD.Text(Value(I),Right-174*U,Y+16*U,Tint,26,.5f);
+		if (Selected || Hover) HUD.Gradient(Left,Y,Inner,Tall*U,Selected ? Active : Idle,Idle);
+		if (Selected) HUD.Diamond(Left+6*U,Y+.5f*Tall*U,6,Brass,2);
+		HUD.Text(Choices[I].Name,Left+24*U,Y+(17-Drop)*U,Disabled ? Muted : Bone,25);
+		HUD.Text(Value(I),Right-174*U,Y+(16-Drop)*U,Tint,26,.5f);
 		if (!Disabled)
 		{
 			for (int Direction : {-1,1})
 			{
 				const float Edge=Direction<0 ? A : B;
 				if (Hover && HUD.Mouse.X>=Edge && HUD.Mouse.X<Edge+52*U)
-					HUD.DrawRect(Seam,Edge,Y+4*U,52*U,52*U);
+					HUD.DrawRect(Seam,Edge,Y+4*U,52*U,(Tall-8)*U);
 				const float CX=Edge+26*U;
-				for (int Sign : {-1,1}) HUD.DrawLine(CX+Direction*4*U,Y+30*U,CX-Direction*4*U,Y+(30+Sign*9)*U,Tint,2*U);
+				for (int Sign : {-1,1}) HUD.DrawLine(CX+Direction*4*U,Y+.5f*Tall*U,CX-Direction*4*U,Y+(.5f*Tall+Sign*9)*U,Tint,2*U);
 			}
 		}
-		HUD.DrawRect(Seam,Left,Y+61*U,Inner,U);
+		HUD.DrawRect(Seam,Left,Y+(Tall+1)*U,Inner,U);
 	}
 	if (Page)
 	{
@@ -332,7 +334,7 @@ void FStrandSettings::Draw(AStrandHUD& HUD)
 		else Save();
 		return;
 	}
-	const TCHAR* Hint=Focus==Blur ? TEXT("Blur rises when you sprint, are hit or fly fast, and stays low while you turn.") : Page ? TEXT("Look sensitivity affects both ground combat and flight.") :
+	const TCHAR* Hint=Focus==Blur ? TEXT("Blur rises when you sprint, are hit or fly fast, and stays low while you turn.") : Focus==Sway ? TEXT("A bow held at full draw begins to sway after two seconds. Off keeps it still.") : Page ? TEXT("Look sensitivity affects both ground combat and flight.") :
 		Focus==Upscale ? TEXT("Adaptive TSR varies internal resolution to keep the frame rate steady.") :
 		Focus==Resolution || Focus==Display ? TEXT("Borderless uses the desktop resolution. Confirm a new mode within 15 seconds.") :
 		TEXT("4K adaptive targets 60 fps at 3840 × 2160 with dynamic resolution.");

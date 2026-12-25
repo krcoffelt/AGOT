@@ -459,6 +459,33 @@ void FBattle::Plunge(float Dt)
 		Tell(EEvent::Fall, I, .1f, A, B, Side[I], EMet::Armour, 1.f, bKilled); Fling(X[I], Z[I], 2.6f, std::min(8.f, .4f * Hard), .05f * Hard, Was.By, Was.bMine);
 	}
 }
+// Some drop where they stand. Most run from it first, each his own way and as far as he gets.
+void FBattle::Inflame(int I, float From)
+{
+	const float Luck = Rand.Next(), Way = From + (Rand.Next() - .5f) * 2.6f, Pace = 2.f + 2.6f * Rand.Next();
+	Alight[I] = Act[I] == EAct::Down || Act[I] == EAct::Rise || Luck < .22f ? 0.f : .25f + 2.1f * Luck * Luck;
+	Yaw[I] += Wrap(Way - Yaw[I]) * (Alight[I] > 0.f ? .5f : 0.f); VX[I] = std::sin(Way) * Pace; VZ[I] = std::cos(Way) * Pace;
+}
+// A burning arrow. It scorches whoever stands close, goes on burning where it sticks, and eats at timber like any other fire, only less.
+void FBattle::Ignite(const FVec& At, int BySide, int Man, bool bMine)
+{
+	constexpr float Burns = 7.f; constexpr size_t MostEmbers = 12;
+	if (Man < 0)
+	{
+		if (Embers.size() >= MostEmbers) Embers.erase(Embers.begin()); Embers.push_back({At, Time + Burns, Time + .5f, BySide, bMine});
+		if (Story) Story->Ignite(At, BySide, .2f); else if (BySide == Attacker) Batter(At.X, At.Z, .6f, 40.f);
+	}
+	Emit(EEvent::Kindled, At.X, At.Y, At.Z, BySide, Man); Events.back().Strength = Burns;
+}
+// Men of the other side who stand in it get burnt. It is small: they are hurt by staying, not by crossing it.
+void FBattle::Smoulder()
+{
+	for (size_t E = Embers.size(); E-- > 0;)
+	{
+		const FEmber Q = Embers[E]; if (Time >= Q.Until) { Embers.erase(Embers.begin() + long(E)); continue; } if (Time < Q.Bite) continue; Embers[E].Bite = Time + .5f;
+		Near(Q.At.X, Q.At.Z, 1.1f, [&](int K, float) { if (Side[K] == Q.Side || Y[K] > Q.At.Y + 1.f || Y[K] < Q.At.Y - 2.f) return; if (Hurt(K, K == Player ? .03f : .12f, Q.bMine)) Inflame(K, std::atan2(X[K] - Q.At.X, Z[K] - Q.At.Z)); });
+	}
+}
 int FBattle::Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer)
 {
 	int Kills = 0; std::vector<int> Shaken;
@@ -469,11 +496,7 @@ int FBattle::Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, 
 		if (K != Player && std::find(Shaken.begin(), Shaken.end(), Company[K]) == Shaken.end()) Shaken.push_back(Company[K]);
 		if (Hurt(K, K == Player ? Damage * 0.5f : Damage, bByPlayer))
 		{
-			++Kills;
-			// Some drop where they stand. Most run from it first, each his own way and as far as he gets.
-			const float Luck = Rand.Next(), Way = std::atan2(X[K] - AtX, Z[K] - AtZ) + (Rand.Next() - .5f) * 2.6f, Pace = 2.f + 2.6f * Rand.Next();
-			Alight[K] = Act[K] == EAct::Down || Act[K] == EAct::Rise || Luck < .22f ? 0.f : .25f + 2.1f * Luck * Luck;
-			Yaw[K] += Wrap(Way - Yaw[K]) * (Alight[K] > 0.f ? .5f : 0.f); VX[K] = std::sin(Way) * Pace; VZ[K] = std::cos(Way) * Pace;
+			++Kills; Inflame(K, std::atan2(X[K] - AtX, Z[K] - AtZ));
 		}
 		else if (K != Player && Act[K] != EAct::Down && Rand.Next() < 0.2f) { const float A = X[K] - AtX, C = Z[K] - AtZ, L = std::max(0.3f, std::hypot(A, C)); Mark(K, A / L, .2f, C / L, 1.f, 1.2f, -1, EMet::Armour); Throw(K, A / L, C / L, 3.f, 0.7f); }
 	});
@@ -493,10 +516,11 @@ int FBattle::Maul(float AtX, float AtZ, float Facing, float Range, float HalfAng
 	for (int U : Shaken) Companies[U].Morale -= .02f / Armies[Companies[U].Side].Grit;
 	return Kills;
 }
-void FBattle::Shoot(float FromX, float FromY, float FromZ, float VelX, float VelY, float VelZ, int BySide, float Damage, bool bMine)
+int FBattle::Shoot(float FromX, float FromY, float FromZ, float VelX, float VelY, float VelZ, int BySide, float Damage, bool bMine, int Keen, bool bFlame)
 {
 	const int I = Arrows.Next; Arrows.Next = (I + 1) % MaxArrows;
 	Arrows.X[I] = FromX; Arrows.Y[I] = FromY; Arrows.Z[I] = FromZ; Arrows.VX[I] = VelX; Arrows.VY[I] = VelY; Arrows.VZ[I] = VelZ; Arrows.Side[I] = uint8_t(BySide); Arrows.Damage[I] = Damage; Arrows.Mine[I] = bMine; Arrows.On[I] = 1;
+	Arrows.Keen[I] = uint8_t(Keen); Arrows.Flame[I] = bFlame; Arrows.Told[I] = 0; return I;
 }
 // The first thing on a straight way: ground, stone or a man of the other side. Below 1 it is how far along, and Hit is the man or -1.
 float FBattle::Sweep(FVec From,FVec Way,int BySide,float Thick,int& Hit) const
@@ -596,14 +620,18 @@ void FBattle::MoveArrows(float Dt)
 			const float X0=A.X[I],Y0=A.Y[I],Z0=A.Z[I];
 			A.X[I] += A.VX[I] * H; A.Y[I] += (A.VY[I] - .5f * Gravity * H) * H; A.Z[I] += A.VZ[I] * H;
 			A.VY[I] -= Gravity * H;
+			if (A.Flame[I] && A.Y[I]<Tide) A.Flame[I]=0;      // the river puts it out
 			const float DX=A.X[I]-X0,DY=A.Y[I]-Y0,DZ=A.Z[I]-Z0;
 			int Hit;
 			const float Best=Sweep({X0,Y0,Z0},{DX,DY,DZ},A.Side[I],A.Mine[I] ? .41f : .34f,Hit);
 			if (Best>1.f) continue;
 			A.X[I]=X0+Best*DX; A.Y[I]=Y0+Best*DY; A.Z[I]=Z0+Best*DZ;
 			A.On[I]=0;
+			const FVec At{A.X[I],A.Y[I],A.Z[I]};
 			if (Hit<0)
 			{
+				if (A.Mine[I] && !A.Told[I]) Archery.Miss();
+				if (A.Flame[I]) Ignite(At,A.Side[I],-1,A.Mine[I]!=0);
 				Emit(EEvent::ArrowStuck,A.X[I],A.Y[I],A.Z[I]);
 				Events.back().VX=A.VX[I]; Events.back().VY=A.VY[I]; Events.back().VZ=A.VZ[I];
 				break;
@@ -615,7 +643,9 @@ void FBattle::MoveArrows(float Dt)
 			{
 				Mark(Hit,NX,-.2f,NZ,High,.4f,-1,EMet::Shield);
 				Tell(EEvent::Blow,Hit,High,NX,NZ,A.Side[I],EMet::Shield,.46f);
-				break;
+				if (A.Flame[I]) { Ignite(At,A.Side[I],Hit,A.Mine[I]!=0); A.Flame[I]=0; }
+				if (!A.Keen[I]) break;
+				A.Damage[I]*=.7f;      // it comes through the board, and most of it is left
 			}
 			if (Hit!=Player) Mark(Hit,NX,-.2f,NZ,High,A.Mine[I] ? .9f : .55f,-1,EMet::Armour);
 			if (Hit!=Player && Rand.Next()<.35f) Throw(Hit,NX,NZ,A.Mine[I] ? 2.4f : 1.2f,.25f);
@@ -625,8 +655,21 @@ void FBattle::MoveArrows(float Dt)
 				if (Hit==Player && OnPlayerHit) OnPlayerHit(A.Damage[I],NX,NZ);
 				else Killed=Hurt(Hit,A.Damage[I],A.Mine[I]!=0);
 			}
+			const bool Crown=High>1.52f && Act[Hit]!=EAct::Down;
+			if (A.Mine[I] && !A.Told[I]) { Archery.Hit(Crown); A.Told[I]=1; }
+			if (A.Flame[I] && Hit!=Player)
+			{
+				if (Killed) Inflame(Hit,std::atan2(NX,NZ));
+				Ignite(At,A.Side[I],Hit,A.Mine[I]!=0);
+			}
 			Tell(EEvent::ArrowHit,Hit,High,NX,NZ,A.Side[I],Killed ? EMet::Flesh : EMet::Armour,Killed ? 1.f : .5f,Killed);
-			if (A.Mine[I]) { Emit(EEvent::PlayerArrow,A.X[I],A.Y[I],A.Z[I]); Events.back().bKilled=Killed; }
+			if (A.Mine[I]) { Emit(EEvent::PlayerArrow,A.X[I],A.Y[I],A.Z[I]); Events.back().bKilled=Killed; Events.back().Strength=Crown; }
+			// At the height of a streak it goes through the man it kills, once.
+			if (Killed && A.Keen[I]>1)
+			{
+				A.On[I]=1; A.Keen[I]=0; A.Flame[I]=0;
+				A.VX[I]*=.75f; A.VY[I]*=.75f; A.VZ[I]*=.75f;
+			}
 		}
 	}
 }
@@ -1409,7 +1452,7 @@ void FBattle::Step(float Dt)
 		if (Act[I] == EAct::Swing && ActT[I] > 0.5f && !Struck[I]) { Struck[I] = 1; Strike(I); if (Act[I] != EAct::Swing) continue; }
 		if (ActT[I] >= 1.f) { if (Act[I] == EAct::Down) { Begin(I, EAct::Rise, 1.f + Rand.Next() * 0.3f); Cooldown[I] = 1.4f; } else { Act[I] = EAct::Ready; ActT[I] = 0.f; } }
 	}
-	MoveArrows(Dt);
+	MoveArrows(Dt); Smoulder();
 }
 void FBattle::ScorePoints(float Dt)
 {

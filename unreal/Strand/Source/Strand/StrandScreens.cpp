@@ -27,7 +27,7 @@ using namespace Strand;
 namespace
 {
 const FLinearColor Wash(.019f,.024f,.031f,.83f);
-const FLinearColor Bone(0.97f, 0.90f, 0.77f), Dim(0.62f, 0.56f, 0.46f), Ink(0.003f, 0.005f, 0.009f), Crimson(0.84f, 0.22f, 0.16f), Emerald(0.17f, 0.65f, 0.36f), Gold(0.79f, 0.56f, 0.26f), Alarm(1.f, 0.10f, 0.05f);
+const FLinearColor Bone(0.97f, 0.90f, 0.77f), Dim(0.62f, 0.56f, 0.46f), Ink(0.003f, 0.005f, 0.009f), Crimson(0.84f, 0.22f, 0.16f), Emerald(0.17f, 0.65f, 0.36f), Gold(0.79f, 0.56f, 0.26f), Flaming(1.f, 0.42f, 0.09f), Alarm(1.f, 0.10f, 0.05f);
 FLinearColor Colours(int32 S) { return S ? Emerald : Crimson; }
 FLinearColor Fade(FLinearColor C, float A) { C.A = A; return C; }
 const TCHAR* Stories[2] = {
@@ -750,6 +750,8 @@ void AStrandHUD::Display(AStrandBattle& B)
 	else
 	{
 		Text(ANSI_TO_TCHAR(Q.Role),Left,H-62*U,Bone,19);
+		if (Bow) Text(FString::Printf(TEXT("%s   %d fire arrow%s"),bUsingPad ? (S.Story ? TEXT("L2 + R1") : TEXT("R1")) : TEXT("G"),S.Archery.Brands,S.Archery.Brands==1 ? TEXT("") : TEXT("s")),
+			Left+Width,H-62*U,S.Archery.Lit ? Flaming : S.Archery.Brands ? Bone : Dim,18,1);
 		if (F->Hurt>.025f)
 		{
 			// View space +right is -X at a zero heading.
@@ -772,13 +774,22 @@ void AStrandHUD::Display(AStrandBattle& B)
 	if (S.Story) SiegePage(B);
 	else if (FStrandSettings::Get().ShowMap()) TacticalMap(B);
 
-	const float Gap=Bow ? 6+23*(1-F->Draw) : Rider ? 14 : 6;
+	const auto& Shot=S.Archery;
+	const float Gap=Bow ? 6+23*(1-F->Draw)+9*Shot.Tire()*FStrandSettings::Get().SwayScale() : Rider ? 14 : 6;      // it opens again as the arms tire
 	if (Bow || Rider || B.MarkLeft>0 || (F && F->Guard>.2f))
 	{
 		const auto Tint=B.MarkLeft>0 ? (B.MarkKind ? Crimson : FLinearColor::White) :
-			Rider && D.bScorching ? Gold : Fade(Bone,.88f);
+			Rider && D.bScorching ? Gold : Bow && Shot.Burning() ? Flaming : Fade(Bone,.88f);
 		for (int X : {-1,1}) for (int Y : {-1,1})
 			DrawLine(Mid+X*Gap*U,CY+Y*Gap*U,Mid+X*(Gap+6)*U,CY+Y*(Gap+6)*U,Tint,2*U);
+	}
+	if (Bow && Shot.Points>0 && !F->IsDown())
+	{
+		// One mark for each point of the streak. They go out all at once with a miss, and fade while nothing is hit.
+		const float V=FMath::Clamp((FArchery::Patience-Shot.Since)*.4f,.25f,1.f);
+		for (int I=0; I<FArchery::Most; ++I)
+			Diamond(Mid+(I-2.5f)*17*U,CY+66*U,3.5f,Fade(I<Shot.Points ? Gold : Dim,I<Shot.Points ? V : .35f),I<Shot.Points ? 3 : 1);
+		if (Shot.Level()) Text(Shot.Level()>1 ? TEXT("DEADLY AIM") : TEXT("TRUE AIM"),Mid,CY+78*U,Fade(Gold,V),19,.5f);
 	}
 	if (Rider && S.Engines && B.Phase==EStrandPhase::Playing) Scorpions(B);
 	DrawRect(Fade(Ink,.85f),Mid-3*U,CY-3*U,6*U,6*U);
@@ -802,14 +813,15 @@ void AStrandHUD::Display(AStrandBattle& B)
 		{
 			if (const auto* Horse=B.Horse(); Horse && Horse->Riding())
 			{
-				Hint(0,TEXT("LMB   Strike     RMB   Guard     E   Dismount"),TEXT("R2   Strike     L2   Guard     Square   Dismount"));
+				if (Bow) Hint(0,TEXT("Hold LMB   Draw     G   Fire arrow     E   Dismount"),TEXT("Hold R2   Draw     R1   Fire arrow     Square   Dismount"));
+				else Hint(0,TEXT("LMB   Strike     RMB   Guard     E   Dismount"),TEXT("R2   Strike     L2   Guard     Square   Dismount"));
 				Hint(1,TEXT("W A S D   Ride     Shift   Urge on"),TEXT("Left stick   Ride     L3   Urge on"));
 				Hint(2,TEXT("Space   Jump     Ctrl   Rein in, rear"),TEXT("Circle   Jump     Stick back   Rein in"));
 			}
 			else
 			{
-				Hint(0,Bow ? TEXT("Hold LMB   Draw     RMB   Aim") : TEXT("LMB   Strike     RMB   Guard"),
-					Bow ? TEXT("Hold R2   Draw     L2   Aim") : TEXT("R2   Strike     L2   Guard"));
+				Hint(0,Bow ? TEXT("Hold LMB   Draw     RMB   Aim     G   Fire") : TEXT("LMB   Strike     RMB   Guard"),
+					Bow ? (S.Story ? TEXT("Hold R2   Draw     L2   Aim, then R1   Fire") : TEXT("Hold R2   Draw     L2   Aim     R1   Fire")) : TEXT("R2   Strike     L2   Guard"));
 				Hint(1,TEXT("Shift   Run     Space   Dodge"),TEXT("L3   Run     Circle   Dodge"));
 				if (S.Story) Hint(2,S.Story->Stage==1 ? TEXT("R   Act     Tab   Change post") : TEXT("R   Act     X   Let go     Q  F  E   Orders"),
 					S.Story->Stage==1 ? TEXT("Cross   Act     Triangle   Change post") : TEXT("Cross   Act     Square   Let go     D-pad   Orders"));
@@ -1322,7 +1334,8 @@ void AStrandHUD::PauseMenu(AStrandBattle& B)
 		if (B.Sim->Story) Row(7,TEXT("Act     Let go"),TEXT("Cross     Square   /   R     X"));
 		else Row(7,TEXT("Inspect in first person"),TEXT("L1   /   C"));
 	}
-	Row(Air ? 7 : 8,TEXT("Change view"),TEXT("R3   /   V"));
+	if (Archer) Row(8,TEXT("Light a fire arrow"),B.Sim->Story ? TEXT("L2 + R1   /   G") : TEXT("R1   /   G"));
+	Row(Air ? 7 : Archer ? 9 : 8,TEXT("Change view"),TEXT("R3   /   V"));
 	Text(bUsingPad ? TEXT("D-pad to select     Cross to confirm     Circle to resume") :
 		TEXT("Arrows to select     Enter to confirm     Esc to resume"),X+530*U,Y+670*U,Dim,21,.5f);
 }

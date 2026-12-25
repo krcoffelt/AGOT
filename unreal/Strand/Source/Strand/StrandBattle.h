@@ -154,6 +154,7 @@ private:
 	Strand::FHeroInput ReadInput(float Dt);
 	void PlayRider(float Dt, const Strand::FHeroInput& In);
 	void ReadEvents();
+	void LightArrow(float Dt);
 	void GatherClips();
 	TArray<FStrandClipSet> ClipSets;      // two for each of Crowds: with a shield, and without
 	void DrawArmies(float Dt);
@@ -187,7 +188,7 @@ private:
 	void BuildHeads();
 	void BuildHeroLooks();
 	void BuildRiders();
-	bool ShowRider(int32 S, const FVector& Spot, const FQuat& Turn, bool bHidden);
+	bool ShowRider(int32 S, const FVector& Spot, const FQuat& Turn, bool bUnseen);
 	void HideRider(int32 S);      // ends the frame for his parts: what was not added since the last time is not drawn
 	int32 HouseOf(int32 Who, float Seed) const;
 	void ShowSoldier(int32 Crowd, int32 Lod, const FVector& At, float Yaw, float RowA, float RowB, float Blend, float Seed, float Hurt, int32 Who);

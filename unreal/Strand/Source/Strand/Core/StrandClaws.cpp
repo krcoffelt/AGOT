@@ -1,4 +1,5 @@
 #include "StrandClaws.h"
+#include "StrandGround.h"
 
 namespace Strand
 {
@@ -16,7 +17,7 @@ constexpr float CoilFor = 0.28f, StrikeFor = 0.17f, RecoverFor = 0.45f;      // 
 
 void FClaws::Bind(FDragon* InDragon, const FBeastRig* Rig, float InLength)
 {
-	Dragon = InDragon; Length = InLength; Body.Reset(Rig, InLength); Stance = EStance::Air; Notes.clear(); Fold = GroundAmount = BiteWait = GroundSpeed = Clock = Hold = RollSpin = Whirl = LeapUp = Crouch = Bump = Stay = Stagger = 0.f; bAimed = bStoop = bWantUp = bLed = bOut = false; BiteClock = ClawClock = -1.f; ClawWait = CarryFor = 0.f; ClawFoe = nullptr; bClawMen = bClawed = bHunt = false; Caught.fill(-1); Prey = Holder = nullptr; Knock = {}; bSnapped = bGoing = bByPlayer = false; Idea = 6.f + 5.f * Rand.Next();
+	Dragon = InDragon; Length = InLength; bChase = bHunt = false; Body.Reset(Rig, InLength); Stance = EStance::Air; Notes.clear(); Fold = GroundAmount = BiteWait = GroundSpeed = Clock = Hold = RollSpin = Whirl = LeapUp = Crouch = Bump = Stay = Stagger = 0.f; bAimed = bStoop = bWantUp = bLed = bOut = false; BiteClock = ClawClock = -1.f; ClawWait = CarryFor = 0.f; ClawFoe = nullptr; bClawMen = bClawed = bHunt = false; Caught.fill(-1); Prey = Holder = nullptr; Knock = {}; bSnapped = bGoing = bByPlayer = false; Idea = 6.f + 5.f * Rand.Next();
 }
 FBeastWorld FieldOf(FBattle& B)
 {
@@ -31,6 +32,11 @@ FBeastWorld FieldOf(FBattle& B)
 	W.Snatch = [Battle](const FVec& At, float Radius, int Side) { return Battle->Snatch(At, Radius, Side); };
 	W.Carry = [Battle](int Who, const FVec& At, const FVec& Vel, float Yaw, float Dt) { return Battle->Carry(Who, At, Vel, Yaw, Dt); };
 	W.Drop = [Battle](int Who, const FVec& Vel, bool bByPlayer) { Battle->Drop(Who, Vel, bByPlayer); };
+	W.Low = [Battle](float X, float Z, float Wing)
+	{      // the wings pass over the bridge and the trees, so a man beside them is out of reach
+		if (std::fabs(X) < Wing + 36.f && Z > BridgeZ0 - Wing && Z < (Battle->Story ? 264.f : BridgeZ1) + Wing) return false;
+		const float G = HeightAt(X, Z); for (int I = 0; I < 8; ++I) for (const float Out : {0.5f, 1.f}) { const float Px = X + std::sin(I * 0.7853982f) * Wing * Out, Pz = Z + std::cos(I * 0.7853982f) * Wing * Out; if (std::max(HeightAt(Px, Pz), Ground::Canopy(Px, Pz)) > G + 3.f) return false; } return true;
+	};
 	return W;
 }
 
@@ -121,6 +127,12 @@ void FClaws::Rest(const FBeastWorld& World, float Dt, float Rate)
 	Ease(D.Pitch, std::atan2(Front - Rear, 2.f * A) * 0.85f, 5.f, Dt); Ease(D.Roll, std::atan2(Left - Right, 2.f * B) * 0.6f, 5.f, Dt); Ease(D.Pos.Y, (Front + Rear + Left + Right) * 0.25f + Body.Rig->Stand * Body.Size, Rate, Dt);
 	D.Pos.Y = std::max(D.Pos.Y, World.Ground(D.Pos.X, D.Pos.Z) + Body.Rig->Stand * Body.Size * 0.7f);      // running up a bank that steepens, the belly clears it
 }
+// walls and houses push the length of its body back
+void FClaws::KeepOut(const FBeastWorld& World)
+{
+	FDragon& D = *Dragon;
+	if (World.Block) for (const float Along : {0.20f, -0.16f, 0.f, 0.20f, -0.16f, 0.f}) { const FVec H = Heading(D.Yaw, 0.f) * (Length * Along); const float Px = D.Pos.X + H.X, Pz = D.Pos.Z + H.Z; float X = Px, Z = Pz; if (World.Block(X, Z, Length * (Along == 0.f ? 0.11f : 0.085f))) { D.Pos.X += X - Px; D.Pos.Z += Z - Pz; } }
+}
 void FClaws::Tread(float Dt, const FClawInput& In, const FBeastWorld& World, const std::vector<FClaws*>& Everyone, const std::function<void(bool)>& Breathe)
 {
 	FDragon& D = *Dragon; const float Slow = std::sqrt(Length / 20.f), Turn = ClawTuning.TurnRate / Slow, Ask = std::min(1.f, std::hypot(In.Forward, In.Right)); bWantUp |= In.bLand; if (bWantUp && Clock > 0.5f) { bWantUp = false; Stance = EStance::Leap; Clock = LeapUp = 0.f; BiteClock = ClawClock = -1.f; return; }
@@ -140,7 +152,7 @@ void FClaws::Tread(float Dt, const FClawInput& In, const FBeastWorld& World, con
 		const FVec H = Heading(D.Yaw, 0.f); const float Fx = X + H.X * Length * 0.2f, Fz = Z + H.Z * Length * 0.2f, G = World.Ground(Fx, Fz); return !(World.Roof && World.Roof(Fx, Fz) > G + 1.f) && !(World.Water && World.Water(Fx, Fz) - G > ClawTuning.WadeMost * Length) && G - World.Ground(X, Z) < Length * 0.2f * (ClawTuning.SteepMost + 0.15f);
 	};
 	const float Nx = D.Pos.X + Go.X * Dt, Nz = D.Pos.Z + Go.Z * Dt; if (Open(Nx, Nz) || !Open(D.Pos.X, D.Pos.Z)) { D.Pos.X = Nx; D.Pos.Z = Nz; } else GroundSpeed *= std::exp(-8.f * Dt);
-	if (World.Block) for (const float Along : {0.20f, -0.16f, 0.f, 0.20f, -0.16f, 0.f}) { const FVec H = Heading(D.Yaw, 0.f) * (Length * Along); const float Px = D.Pos.X + H.X, Pz = D.Pos.Z + H.Z; float X = Px, Z = Pz; if (World.Block(X, Z, Length * (Along == 0.f ? 0.11f : 0.085f))) { D.Pos.X += X - Px; D.Pos.Z += Z - Pz; } }
+	KeepOut(World);
 	for (FClaws* Q : Everyone) if (Q != this && Q->Dragon && Q->Stance == EStance::Ground) { const float A = D.Pos.X - Q->Dragon->Pos.X, B = D.Pos.Z - Q->Dragon->Pos.Z, R = std::max(0.01f, std::hypot(A, B)), Room = (ClawFoe == Q || Q->ClawFoe == this || ClawWait > 0.f ? 0.17f : 0.24f) * (Length + Q->Length) - R; if (Room > 0.f) { const float Mine = Q->Mass() / (Mass() + Q->Mass()) * Room * Near(12.f, Dt) / R; D.Pos.X += A * Mine; D.Pos.Z += B * Mine; } }
 	const float Moved = Dt > 0.f ? std::hypot(D.Pos.X - Was[0], D.Pos.Z - Was[1]) / Dt : 0.f; if (Moved < GroundSpeed * 0.5f && !bStriking) Ease(GroundSpeed, Moved, 6.f, Dt); D.Speed = GroundSpeed; const float WasY = D.Pos.Y; Rest(World, Dt, 9.f); D.Vel = Dt > 0.f ? FVec{(D.Pos.X - Was[0]) / Dt, (D.Pos.Y - WasY) / Dt, (D.Pos.Z - Was[1]) / Dt} : FVec{};
 	Breathe(In.bFire && !bBiting); if (bBiting) Bite(Dt, In, World, false); if (ClawClock >= 0.f) ClawGround(Dt, World);
@@ -150,7 +162,7 @@ void FClaws::Tread(float Dt, const FClawInput& In, const FBeastWorld& World, con
 void FClaws::Leap(float Dt, const FBeastWorld& World)
 {
 	FDragon& D = *Dragon; const float Slow = std::sqrt(Length / 20.f), Gather = 0.34f * Slow; Crouch = Clock < Gather ? std::sin(Clock / Gather * 1.5707963f) : 0.f;
-	if (Clock < Gather) { GroundSpeed *= std::exp(-1.5f * Dt); const float Y = D.Pos.Y; D.Pos = D.Pos + Heading(D.Yaw, 0.f) * (GroundSpeed * Dt); Rest(World, Dt, 9.f); D.Vel = Heading(D.Yaw, 0.f) * GroundSpeed; D.Vel.Y = (D.Pos.Y - Y) / std::max(Dt, 1e-4f); Ease(D.YawRate, 0.f, 6.f, Dt); return; }
+	if (Clock < Gather) { GroundSpeed *= std::exp(-1.5f * Dt); const float Y = D.Pos.Y; D.Pos = D.Pos + Heading(D.Yaw, 0.f) * (GroundSpeed * Dt); KeepOut(World); Rest(World, Dt, 9.f); D.Vel = Heading(D.Yaw, 0.f) * GroundSpeed; D.Vel.Y = (D.Pos.Y - Y) / std::max(Dt, 1e-4f); Ease(D.YawRate, 0.f, 6.f, Dt); return; }
 	float Over = 0.f; const FVec To = Heading(D.Yaw, 0.f); if (World.Roof) for (const float Along : {-0.2f, 0.f, 0.35f, 0.7f, 1.1f, 1.5f}) Over = std::max(Over, World.Roof(D.Pos.X + To.X * Length * Along, D.Pos.Z + To.Z * Length * Along) + Body.Rig->Stand * Body.Size - D.Pos.Y);      // houses in the way: straight up between them, and forward only once above
 	if (LeapUp <= 0.f) { LeapUp = 0.001f; D.Vel = Heading(D.Yaw, 0.f) * (Over > 0.f ? 1.f : std::max(GroundSpeed, 7.f * Slow)) + FVec{0, 9.5f * Slow, 0}; Note(EClawEvent::Leap, {D.Pos.X, World.Ground(D.Pos.X, D.Pos.Z), D.Pos.Z}, 1.f); Body.Jolt({0, 3.f, 0}); }
 	LeapUp += Dt; const FVec H = Heading(D.Yaw, 0.f); const float Beat = 0.5f + 0.5f * std::sin(LeapUp * 9.f / Slow - 1.f); D.Vel = D.Vel + H * ((Over > 0.f ? 0.f : 13.f) * Dt) + FVec{0, (Beat * 15.f - (Over > 0.f ? 1.f : 5.f)) * Dt, 0}; if (Over > 0.f) { D.Vel.X *= std::exp(-3.f * Dt); D.Vel.Z *= std::exp(-3.f * Dt); D.Vel.Y = std::min(D.Vel.Y, 15.f); } D.Pos = D.Pos + D.Vel * Dt; if (World.Block && World.Roof && World.Roof(D.Pos.X, D.Pos.Z) > D.Pos.Y - Body.Rig->Stand * Body.Size * 0.6f) { float X = D.Pos.X, Z = D.Pos.Z; if (World.Block(X, Z, Length * 0.1f)) { D.Pos.X = X; D.Pos.Z = Z; } } Ease(D.Pitch, 0.42f, 4.f / Slow, Dt); Ease(D.Roll, 0.f, 4.f, Dt); D.Pos.Y = std::max(D.Pos.Y, World.Ground(D.Pos.X, D.Pos.Z) + Body.Rig->Stand * Body.Size);
@@ -327,6 +339,16 @@ void FClaws::LetGo(bool bTorn)
 }
 
 // ---------------------------------------------------------------- a dragon's own ideas
+// an enemy in the open, where it can come down low enough to take him
+bool FClaws::FindPrey(const FBeastWorld& World, FVec& Out)
+{
+	if (!World.Man) return false; const FDragon& D = *Dragon; const float From = 6.2831853f * Rand.Next(); float Best = 1e9f; FVec At;
+	for (const float Far : {90.f, 150.f, 220.f}) for (int I = 0; I < 12; ++I)
+	{      // rather one that lies ahead
+		const float A = From + I * 0.5235988f, X = D.Pos.X + std::sin(A) * Far, Z = D.Pos.Z + std::cos(A) * Far, Cost = Far + 70.f * std::fabs(Wrap(A - D.Yaw)); if (Cost < Best && World.Man({X, 0.f, Z}, 20.f, D.Side, At) && (!World.Low || World.Low(At.X, At.Z, Length * 1.3f))) { Best = Cost; Out = At; }
+	}
+	return Best < 1e8f;
+}
 FClawInput FClaws::Think(float Dt, const FBeastWorld& World, const std::vector<FClaws*>& Everyone, const std::function<bool(FVec&)>& MenAt, bool bBusy)
 {
 	FClawInput In; FDragon& D = *Dragon; In.WantYaw = D.Yaw; In.WantPitch = 0.f; Idea -= Dt; FVec Men; const bool bMen = MenAt && MenAt(Men); if (!World.Ground) return In;
@@ -335,11 +357,22 @@ FClawInput FClaws::Think(float Dt, const FBeastWorld& World, const std::vector<F
 	{
 		if (Foe && Foe->Flies() && ClawClock < 0.f && BiteWait <= 0.f && BiteClock < 0.f && Near1 < Length * 0.8f + Foe->Length && (Foe->Dragon->Pos - D.Pos).Dot(Heading(D.Yaw, D.Pitch)) > Near1 * 0.72f && Rand.Next() < 1.8f * Dt) { if (ClawWait <= 0.f && !Carrying() && Rand.Next() < 0.45f) In.bClaw = true; else In.bBite = true; }
 		if (Carrying() && CarryFor > 3.f && (CarryFor > 9.f || (D.Pos.Y - World.Ground(D.Pos.X, D.Pos.Z) > 40.f && Rand.Next() < 0.8f * Dt))) In.bClaw = true;
-		if (!bGoing && Idea <= 0.f) { Idea = 14.f + 16.f * Rand.Next(); if (!bBusy && bMen && D.Health > D.MaxHealth * 0.55f && Rand.Next() < 0.6f) { bGoing = true; Quarry = Men; Stay = 0.f; Clock = 0.f; bHunt = Rand.Next() < 0.45f && !Carrying(); } }
+		if (!bGoing && !bChase && Idea <= 0.f)
+		{
+			Idea = 14.f + 16.f * Rand.Next(); const bool bFit = !bBusy && D.Health > D.MaxHealth * 0.55f, bNear = Foe && Foe->Flies() && Near1 < 320.f; const float Whim = Rand.Next(); Clock = 0.f;
+			if (bFit && bNear && Whim < 0.3f) bChase = true;
+			else if (bFit && !Carrying() && Whim < 0.65f && FindPrey(World, Quarry)) bGoing = bHunt = true;
+			else if (bFit && bMen && Whim < 0.8f) { bGoing = true; bHunt = false; Quarry = Men; Stay = 0.f; }
+		}
+		if (bChase)
+		{      // after the other dragon, with the feet or the jaws
+			if (Clock > 9.f || !Foe || !Foe->Flies() || Carrying() || D.Health < D.MaxHealth * 0.4f || ClawWait > 0.f || BiteWait > 0.f) bChase = false;
+			else if (ClawClock < 0.f && BiteClock < 0.f) { const FVec To = Foe->Dragon->Pos + Foe->Dragon->Vel * std::min(2.f, Near1 / 60.f) - D.Pos; In.bOwn = true; In.WantYaw = std::atan2(To.X, To.Z); In.WantPitch = std::atan2(To.Y, std::hypot(To.X, To.Z)); In.Throttle = 1.2f; if (!In.bBite && Near1 < Length * 0.8f + Foe->Length && std::fabs(Wrap(In.WantYaw - D.Yaw)) < 0.6f) In.bClaw = true; return In; }
+		}
 		if (bGoing)
 		{      // comes round and down beside the crowd it picked
 			if (Clock > 22.f || bBusy) { bGoing = false; return In; } const FVec To = Quarry - D.Pos; const float Far = std::hypot(To.X, To.Z), Up = D.Pos.Y - World.Ground(D.Pos.X, D.Pos.Z), Off = std::fabs(Wrap(std::atan2(To.X, To.Z) - D.Yaw)); In.bOwn = true; In.WantYaw = std::atan2(To.X, To.Z); In.WantPitch = Far > 60.f ? std::atan2(28.f + Length * 0.5f - Up, std::max(60.f, Far)) : 0.f; In.Throttle = 0.45f; if (Off > 1.6f && Far < 110.f) In.WantYaw = D.Yaw;
-			if (bHunt) { if (Up < ClawTuning.SwoopFrom && Off < 0.3f && Far < ClawTuning.SwoopRange && Far > Length) { In.bClaw = In.bAt = true; In.At = Quarry; bGoing = false; } else if (Far < Length) bGoing = false; return In; }      // not to land, but to take someone away
+			if (bHunt) { if (Up < ClawTuning.SwoopFrom && Off < 0.3f && Far < ClawTuning.SwoopRange && Far > Length) { In.bClaw = In.bAt = true; In.At = Quarry; bGoing = false; } else if (Far < Length) { bGoing = false; Idea = std::min(Idea, 3.f); } return In; }      // not to land, but to take someone away
 			if (Up < ClawTuning.LandFrom && Off < 0.5f && Far < Up * 1.1f + D.Speed * 0.7f + Length * 1.6f) { FVec Where; if (CanLand(World, Where)) { In.bLand = true; Stay = 9.f + 7.f * Rand.Next(); } else if (Far < Length) bGoing = false; }
 		}
 		return In;

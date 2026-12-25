@@ -19,12 +19,13 @@ public:
 	float StickScale() const { return Current[Stick]*.01f; }
 	float InvertSign() const { return Current[Invert] ? -1.f : 1.f; }
 	float BlurScale() const { return Current[Blur]*.01f; }
+	float SwayScale() const { return Current[Sway]*.01f; }      // of a bow held drawn for long
 	bool ShowMap() const { return Current[Map]!=0; }
 	bool ShowSubtitles() const { return Current[Subtitles]!=0; }
 
 private:
 	enum ERow { Display, Resolution, Rate, Upscale, Shadows, Lighting, Effects, Sync,
-		Mouse, Stick, Invert, Blur, Map, Subtitles, Count };
+		Mouse, Stick, Invert, Blur, Sway, Map, Subtitles, Count };
 	using FValues=std::array<int32,Count>;
 	FStrandSettings();
 	void Save();
