@@ -30,7 +30,8 @@ struct FCloud
 MARCH = '''
 FCloud C; C.Base = Layer.x; C.Top = Layer.y; C.Now = Time;
 float Up = abs(Dir.y) < 0.0005 ? 0.0005 : Dir.y, A = (C.Base - Eye.y) / Up, B = (C.Top - Eye.y) / Up, T = max(0.0, min(A, B)), End = min(max(A, B), Far); if (T >= End || T > 24000.0) return float4(0.0, 0.0, 0.0, 0.0);
-End = min(End, min(T * 1.5 + 5000.0, lerp(4700.0, 30000.0, Above)));      // seen from the ground, everything farther off melts away below float First = T, Clear = 1.0, Lit = 0.0, Day = 0.0, Deep = 0.0, Cos = dot(Dir, Sun), Close = 26.0 / Count; int Empty = 99;
+End = min(End, min(T * 1.5 + 5000.0, lerp(4700.0, 30000.0, Above)));      // seen from the ground, everything farther off melts away below
+float First = T, Clear = 1.0, Lit = 0.0, Day = 0.0, Deep = 0.0, Cos = dot(Dir, Sun), Close = 26.0 / Count; int Empty = 99;
 float3 Key = normalize(Sun + float3(0.0, 0.42, 0.0));      // the billows are modelled by a light somewhat higher than the low sun, or each would stand in the next one's shade
 float Silver = 0.9 * pow(saturate(Cos * 0.5 + 0.5), 14.0) + 2.6 * pow(saturate(Cos), 60.0);
 float Inner = 0.16 * pow(saturate(Cos * 0.6 + 0.4), 5.0);      // deep inside, one still sees which way the sun is
