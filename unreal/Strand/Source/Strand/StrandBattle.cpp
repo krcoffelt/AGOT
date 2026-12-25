@@ -772,6 +772,15 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 	if (bDemo) { In = FHeroInput(); In.Forward = 1.f; if (Hero().Kind == EHeroKind::Rider) In.LookYaw = Dt * 0.35f;
 		else if (Fighter) { const int32 Foe = Sim->NearestFoe(Fighter->Pos.X, Fighter->Pos.Z, Hero().Side, 45.f); const bool bShoot = Hero().Kind == EHeroKind::Bow; if (Foe >= 0) { const float A = Sim->X[Foe] - Fighter->Pos.X, C = Sim->Z[Foe] - Fighter->Pos.Z; In.LookYaw = FMath::UnwindRadians(FMath::Atan2(A, C) - Fighter->LookYaw) * FMath::Min(1.f, Dt * 5.f); In.Forward = FMath::Sqrt(A * A + C * C) > (bShoot ? 20.f : 2.f) ? 1.f : 0.f; } In.LookPitch = (-0.08f - Fighter->LookPitch) * Dt * 3.f; if (Sim->Time < 90.f && Foe < 0) In.Right = 0.35f; }
 		 In.bRun = FMath::Frac(Clock * 0.1f) < 0.5f; In.bAttack = FMath::Frac(Clock * 0.7f) < 0.75f; return In; }
+	if ((PC->WasInputKeyJustPressed(EKeys::R) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)) && Sim->Deeds.Hero >= 0)
+	{
+		// What he can do for his own side, at the place he is looking at
+		const FGift& Gift = Gifts[Sim->Deeds.Hero];
+		const FVec From = Fighter ? Fighter->Pos : Dragons[Hero().Side]->Pos;
+		const float Look = Fighter ? Fighter->LookYaw : Yaw, Ahead = Hero().Kind == EHeroKind::Bow ? 95.f : 35.f;
+		if (Sim->UsePower(From.X + FMath::Sin(Look) * Ahead, From.Z + FMath::Cos(Look) * Ahead)) { Say(ANSI_TO_TCHAR(Gift.Name), 3.f); Shake = FMath::Max(Shake, .12f); }
+		else if (Sim->Deeds.bUp) Say(Sim->Deeds.Working() ? FString(TEXT("Already at work")) : FString::Printf(TEXT("%s: not ready. Fight on to earn it."), ANSI_TO_TCHAR(Gift.Name)));
+	}
 	if (!Fighter && bBeasts) AskBeast(*PC);
 	Order(EKeys::Gamepad_DPad_Up, EOrder::Charge, TEXT("Charge"));
 	Order(EKeys::Gamepad_DPad_Left, EOrder::Follow, TEXT("Form on me"));
@@ -1406,8 +1415,12 @@ void AStrandBattle::DrawArmies(float Dt)
 		}
 		if (U.State >= EState::Rout) continue;
 		const float D[6] = {float(U.Side), Id * .37f, 0, 0, 0, 0};
-		const FRotator Turn(0.f,25.f+12.f*FMath::Sin(Id*1.73f),0.f);
-		FlagPool.Add(ToUnreal(U.X,HeightAt(U.X,U.Z),U.Z),D,Turn.Quaternion());
+		// The banner goes with the man who carries it, and with the next one when he falls. No two poles are the same height or quite upright.
+		float X = U.X, Z = U.Z;
+		for (int32 M = U.First, End = FMath::Min(U.First + 12, U.First + U.Men); M < End; ++M) if (B.Dead[M] == 0.f && !B.Out[M]) { X = B.X[M]; Z = B.Z[M]; break; }
+		const float Tall = 1.f + .24f*FMath::Sin(Id*2.39f);
+		const FRotator Turn(5.f*FMath::Sin(Id*3.1f),25.f+12.f*FMath::Sin(Id*1.73f),6.f*FMath::Sin(Id*4.7f+.4f*B.Time));
+		FlagPool.Add(ToUnreal(X,HeightAt(X,Z),Z),D,Turn.Quaternion(),FVector(.85f+.15f*Tall,.85f+.15f*Tall,Tall));
 	}
 	FlagPool.Flush();
 	DustPool.Flush();
