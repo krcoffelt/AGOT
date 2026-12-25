@@ -1,4 +1,4 @@
-"""What the nine-phase siege is fought with: ladders, walkways, the ram, the wall engine, screens, the lined ditch and the houses round the market.
+"""What the nine-phase siege is fought with: ladders, walkways, the ram, the wall engine, screens, and the lined ditch. The houses round the market are in market.py and refuge.py.
 
 Made with the rest by siege_town.py. Metres, y up, +z towards the town. DrawSiege in StrandAssault.inl places each one, and the rules in
 Core/StrandSiege.cpp know where it is, so sizes that men stand on or climb must stay: the ladder's rungs, the walk's top at 0, the steps' rise.
@@ -180,22 +180,6 @@ def barricade():
 def bolt():
     """A bolt of the wall engine, as long as two men. Its head is at +z."""
     s = Piece(418); s.bar([(0, 0, -1.55), (0, 0, 1.4)], .1, .1, square=2, sides=12, rough=.003, tone=.9, taper=(.85, 1.1)); s.bar([(0, 0, 1.3), (0, 0, 1.55), (0, 0, 2.)], .2, .07, IRON, square=1.4, sides=8, seg=.08, taper=(1.1, .04), tone=.6); s.bar([(0, 0, 1.2), (0, 0, 1.42)], .125, .125, IRON, square=2, sides=12, tone=.45); [s.bar([(0, 0, -1.5), (0, 0, -.95)], .36, .012, WOOD, up=u, sides=6, square=3, taper=(1, .5), tone=1.2) for u in ((1, 0, 0), (0, 1, 0))]; return s
-
-
-def refuge():
-    """The stone storehouse where the families shelter: 12 m square under a slate roof, its wide door towards the wall at -z."""
-    s = Piece(419); r = s.r; W, H = 6., 4.9
-    leaf(s, (W, -W), (-W, -W), -2.5, H, .55, (0, -1), None, [(W, -1., 1.75, 4.9), (2.2, 2.2, .3, 1.2), (9.8, 2.2, .3, 1.2)], wear=.035, **CHEAP); leaf(s, (-W, W), (W, W), -2.5, H, .55, (0, 1), None, [(u, 2.4, .16, 1.4) for u in (2.5, 6, 9.5)], wear=.035, **CHEAP)
-    for q in (-1, 1): a, b = (q * W, W), (q * W, -W); a, b = (a, b) if q > 0 else (b, a); leaf(s, a, b, -2.5, H, .55, (q, 0), None, [(u, 2.4, .16, 1.4) for u in (2.5, 6, 9.5)], wear=.035, **CHEAP); panel(s, (q * (W - .56), -.2, q * W * .98), (0, 0, -q * 1.96 * W), (0, H, 0), .42, STONE, .02, .5); [s.block((q * (W + .3), y, z), (.36 - .05 * k, .52, .42), wear=.045) for z in (-4.2, 0, 4.2) for k, y in enumerate((-.3, .7, 1.7, 2.7))]
-    panel(s, (W * .98, -.2, W - .56), (-1.96 * W, 0, 0), (0, H, 0), .42, STONE, .02, .5)
-    for q in (-1, 1): leaf(s, (-1.85, -W - .05) if q < 0 else (1.85, -W + 1.), (-1.85, -W + 1.) if q < 0 else (1.85, -W - .05), -.4, 3.9, .4, (-q, 0), wear=.035, **CHEAP); d = Piece(430 + q); planks(d, 0, 1.75, .05, 3.7, 0, .24, .08); [d.bar([(0, y, .06), (1.6, y, .06)], .03, .14, IRON, sides=6, tone=.42) for y in (.5, 3.1)]; s.join(d, heading((np.pi + .5) if q > 0 else -.5), (q * 1.8, 0, -W - .1))
-    s.bar([(-2.3, 4.08, -W - .02), (2.3, 4.08, -W - .02)], .62, .36, tone=.55, rough=.02)
-    for z in np.arange(-W + .8, W, 1.7): s.bar([(-W + .3, H - .1, z), (W - .3, H - .1, z)], .26, .3, tone=.5, rough=.016)
-    for x in np.arange(-W + .4, W - .2, .42): s.bar([(x, .01, -W + .4), (x, .01, W - .5)], .41, .05, sides=6, seg=1.5, tone=r.uniform(.4, .7))
-    tiled(s, 12.2, W, H, 3.6, A(.4, .42, .47), .45, .03)
-    for q in (-1, 1): F = np.array([[0, 1, 2]]) if q > 0 else np.array([[1, 0, 2]]); P = np.array([(-W, H, q * (W - .3)), (W, H, q * (W - .3)), (0, H + 3.55, q * (W - .3))], float); s.add(P, P[:, :2], F, STONE, .75); s.bar([(-W, H, q * W), (W, H, q * W)], .4, .3, tone=.5); [s.bar([(x, H, q * W), (x, H + 3.5 * (1 - abs(x) / W), q * W)], .22, .22, up=(0, 0, 1), tone=.5) for x in (-3, -1.5, 0, 1.5, 3)]
-    for p in ((-4.6, .45, 4.6), (-3.9, .45, 4.9), (4.7, .45, 4.5)): barrel(s, p, np.eye(3))
-    litter_straw(s, 700, 5.); return s
 
 
 def quartered(u, v):
