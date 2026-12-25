@@ -252,15 +252,18 @@ void AStrandHUD::DrawHUD()
 	float MX=-1, MY=-1;
 	PC->GetMousePosition(MX,MY);
 	Mouse=FVector2D(MX,MY);
-	if (bClicked || Press(EKeys::Escape) || Press(EKeys::Enter) || Press(EKeys::W) || Press(EKeys::Tab)
-		|| Press(EKeys::G) || Press(EKeys::C) || Press(EKeys::V) || Press(EKeys::P)
-		|| Press(EKeys::Up) || Press(EKeys::Down) || Press(EKeys::Left) || Press(EKeys::Right)) bUsingPad=false;
+	if (bClicked) bUsingPad=false;
+	for (const FKey& Key : {EKeys::RightMouseButton,EKeys::Escape,EKeys::Enter,EKeys::Tab,EKeys::LeftShift,EKeys::SpaceBar,
+		EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::Q,EKeys::E,EKeys::R,EKeys::F,EKeys::G,EKeys::C,EKeys::V,EKeys::P,
+		EKeys::Up,EKeys::Down,EKeys::Left,EKeys::Right})
+		if (Press(Key)) bUsingPad=false;
 	for (const FKey& Key : {EKeys::Gamepad_Special_Right,EKeys::Gamepad_FaceButton_Bottom,EKeys::Gamepad_FaceButton_Right,
 		EKeys::Gamepad_Special_Left,EKeys::Gamepad_LeftTrigger,EKeys::Gamepad_RightTrigger,
 		EKeys::Gamepad_LeftStick_Left,EKeys::Gamepad_LeftStick_Right,
 		EKeys::Gamepad_FaceButton_Top,EKeys::Gamepad_FaceButton_Left,EKeys::Gamepad_LeftStick_Up,EKeys::Gamepad_LeftStick_Down,
 		EKeys::Gamepad_DPad_Left,EKeys::Gamepad_DPad_Right,EKeys::Gamepad_DPad_Down,EKeys::Gamepad_DPad_Up,
-		EKeys::Gamepad_LeftShoulder,EKeys::Gamepad_RightShoulder,EKeys::Gamepad_RightThumbstick})
+		EKeys::Gamepad_LeftShoulder,EKeys::Gamepad_RightShoulder,EKeys::Gamepad_RightThumbstick,
+		EKeys::Gamepad_LeftThumbstick,EKeys::Gamepad_RightStick_Left,EKeys::Gamepad_RightStick_Right})
 		if (Press(Key)) bUsingPad=true;
 	auto& Settings=FStrandSettings::Get();
 	if (Settings.IsOpen()) { Settings.Draw(*this); return; }
@@ -329,6 +332,7 @@ void AStrandHUD::DrawHUD()
 		if (Cursor) PC->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false));
 		else PC->SetInputMode(FInputModeGameOnly());
 	}
+	bAsking=!B.IsDemo() && (PC->IsInputKeyDown(EKeys::Tab) || PC->GetInputKeyTimeDown(EKeys::Gamepad_FaceButton_Left)>.25f);      // a tap on Square mounts a horse
 	if (B.InspectingMount()) return;
 	if (B.Phase==EStrandPhase::Menu || bChoosing) Menu(B);
 	else if (B.Phase==EStrandPhase::Playing)
@@ -561,8 +565,8 @@ void AStrandHUD::Display(AStrandBattle& B)
 
 	// Keep the middle of the sightline clear. The two pennants deplete
 	// towards the clock as the armies lose resolve.
-	Gradient(0,0,W,178*U,Fade(Ink,.80f),Fade(Ink,0),true);
-	Gradient(0,H-218*U,W,218*U,Fade(Ink,0),Fade(Ink,.66f),true);
+	Gradient(0,0,W,140*U,Fade(Ink,.72f),Fade(Ink,0),true);
+	Gradient(0,H-170*U,W,170*U,Fade(Ink,0),Fade(Ink,.5f),true);
 	const float Wing=FMath::Min(316.f*U,W*.20f);
 	for (int Team=0; Team<2; ++Team)
 	{
@@ -578,23 +582,36 @@ void AStrandHUD::Display(AStrandBattle& B)
 	for (int Sign : {-1,1})
 		DrawLine(Mid+Sign*60*U,71*U,Mid,79*U,Brass,1.5f*U);
 	Text(FString::Printf(TEXT("%d:%02d"),int32(S.Time)/60,int32(S.Time)%60),Mid,24*U,Bone,35,.5f);
-	Gradient(Mid-540*U,86*U,540*U,38*U,Fade(Ink,0),Fade(Ink,.47f));
-	Gradient(Mid,86*U,540*U,38*U,Fade(Ink,.47f),Fade(Ink,0));
+	Remember(B);
+	// Five small marks say who holds what. A name joins its mark for a while when the place changes hands, and all five while the player asks.
+	if (bAsking)
+	{
+		Gradient(Mid-540*U,86*U,540*U,38*U,Fade(Ink,0),Fade(Ink,.47f));
+		Gradient(Mid,86*U,540*U,38*U,Fade(Ink,.47f),Fade(Ink,0));
+	}
 	for (int I=0; I<int(S.Points.size()); ++I)
 	{
 		const auto& P=S.Points[I];
-		const float X=Mid+(I-2)*186*U+8*U;
 		const auto Tint=P.bFlooded ? FLinearColor(.36f,.65f,.9f) : P.Owner<0 ? Dim : Colours(P.Owner);
-		Diamond(X-76*U,105*U,7,Fade(Ink,.8f),4);
-		Diamond(X-76*U,105*U,7,Tint,2);
-		Text(P.bFlooded ? TEXT("Flooded") : ANSI_TO_TCHAR(P.Name),X-58*U,94*U,Bone,21);
+		const TCHAR* State=P.bFlooded ? TEXT("Flooded") : P.Owner<0 ? TEXT("Contested") : P.Owner ? TEXT("Greens") : TEXT("Blacks");
+		const float News=FMath::Clamp(PlaceNews[I],0.f,1.f);
+		const float X=bAsking ? Mid+((I-2)*186-68)*U : Mid+(I-2)*34*U, Mark=bAsking ? 7 : 5+2.5f*News;
+		Diamond(X,(bAsking ? 105 : 99)*U,Mark,Fade(Ink,.8f),4);
+		Diamond(X,(bAsking ? 105 : 99)*U,Mark,Tint,2);
+		if (bAsking) Text(P.bFlooded ? TEXT("Flooded") : ANSI_TO_TCHAR(P.Name),X+18*U,94*U,Bone,21);
+		else if (I==LastPlace && News>0.f)
+		{
+			Gradient(Mid-190*U,109*U,190*U,25*U,Fade(Ink,0),Fade(Ink,.55f*News));
+			Gradient(Mid,109*U,190*U,25*U,Fade(Ink,.55f*News),Fade(Ink,0));
+			Text(FString::Printf(TEXT("%s   %s"),ANSI_TO_TCHAR(P.Name),State),Mid,111*U,Fade(FMath::Lerp(Tint,Bone,.45f),News),20,.5f);
+		}
 	}
 
 	// What is left of the gates and the weak walls, once they are shut in the attackers' faces.
 	int Shown=0;
 	for (int I=0; I<Town::Portals; ++I) if (S.Front>=AtWalls && S.Portal[I]>0.f && !(S.Open()>>I&1u) && (I==Town::CastleGate ? S.Front>=InMarket : S.Front==AtWalls || S.Portal[I]<1.f))
 	{
-		const float Row=(132+27*Shown++)*U;
+		const float Row=(144+27*Shown++)*U;
 		Text(FString(ANSI_TO_TCHAR(Town::Portal[I].Name)).ToUpper(),Mid-12*U,Row-9*U,Fade(Bone,.85f),16,1);
 		Bar(Mid+4*U,Row,150*U,5*U,S.Portal[I],Gold);
 	}
@@ -612,6 +629,15 @@ void AStrandHUD::Display(AStrandBattle& B)
 	Bar(Left,H-79*U,Width,6*U,F ? F->Stamina : D.Fuel,Gold);
 	for (int I=1;I<4;++I)
 		DrawRect(Fade(Ink,.66f),Left+Width*I*.25f,H-95*U,2*U,10*U);
+	if (S.Deeds.Hero>=0)
+	{
+		// His power fills as he fights, and drains while it works.
+		const FGift& Gift=Gifts[S.Deeds.Hero];
+		const bool bNow=S.Deeds.Working(), bCan=S.Deeds.CanUse();
+		Bar(Left,H-69*U,Width,4*U,bNow ? S.Deeds.Left/Gift.Lasts : S.Deeds.Ready,bNow ? Crimson : bCan ? Bone : Fade(Bone,.42f));
+		if (bNow || bCan)
+			Text(bNow ? FString(ANSI_TO_TCHAR(Gift.Name)) : FString::Printf(TEXT("%s   %s"),bUsingPad ? TEXT("Triangle") : TEXT("R"),ANSI_TO_TCHAR(Gift.Name)),Left,H-36*U,bNow ? Gold : Bone,18);
+	}
 	if (Rider)
 	{
 		const float AGL=Me.Y-FMath::Max(S.Tide,HeightAt(Me.X,Me.Z));
@@ -653,19 +679,20 @@ void AStrandHUD::Display(AStrandBattle& B)
 	DrawRect(Fade(Ink,.85f),Mid-3*U,CY-3*U,6*U,6*U);
 	DrawRect(Bone,Mid-1.6f*U,CY-1.6f*U,3.2f*U,3.2f*U);
 	if (B.Phase!=EStrandPhase::Playing) return;
-	if ((S.Time<40.f || B.Grounded()) && W>1650*U)
+	const float Keys=bAsking ? 1.f : FMath::Clamp(KeysLeft,0.f,1.f);
+	if (Keys>0.f && W>1650*U)
 	{
-		Gradient(W-425*U,21*U,425*U,122*U,Fade(Ink,0),Fade(Ink,.73f));
-		auto Hint=[&](int I,const TCHAR* Keys,const TCHAR* Pad){ Text(bUsingPad ? Pad : Keys,W-42*U,(30+28*I)*U,Bone,20,1); };
+		Gradient(W-425*U,21*U,425*U,150*U,Fade(Ink,0),Fade(Ink,.73f*Keys));
+		auto Hint=[&](int I,const TCHAR* Board,const TCHAR* Pad){ Text(bUsingPad ? Pad : Board,W-42*U,(30+28*I)*U,Fade(Bone,Keys),20,1); };
 		if (Rider)
 		{
 			const bool Walking=B.Grounded();
 			Hint(0,TEXT("LMB   Dragonfire     RMB   Orbit"),TEXT("R2   Dragonfire     L2   Orbit"));
 			Hint(1,Walking ? TEXT("WASD   Walk     Shift   Run") : TEXT("W / S   Speed     Shift   Surge"),
 				Walking ? TEXT("Left stick   Walk     L3   Run") : TEXT("Left stick   Speed     L3   Surge"));
-			if (B.CanBite()) Hint(2,Walking ? TEXT("E   Bite     F   Take off") : TEXT("E   Bite     F   Land"),
-				Walking ? TEXT("R1   Bite     Circle   Take off") : TEXT("R1   Bite     Circle   Land"));
-			else Hint(2,TEXT("Scroll   Zoom"),TEXT("L1 / R1   Zoom while orbiting"));
+			if (B.CanBite()) Hint(2,Walking ? TEXT("E   Bite     F   Take off     R   Power") : TEXT("E   Bite     F   Land     R   Power"),
+				Walking ? TEXT("R1   Bite     Circle   Take off     Triangle   Power") : TEXT("R1   Bite     Circle   Land     Triangle   Power"));
+			else Hint(2,TEXT("R   Power     Scroll   Zoom"),TEXT("Triangle   Power     L1 / R1   Zoom"));
 		}
 		else
 		{
@@ -677,17 +704,42 @@ void AStrandHUD::Display(AStrandBattle& B)
 			}
 			else
 			{
-			Hint(0,Bow ? TEXT("Hold LMB   Draw     RMB   Aim") : TEXT("LMB   Strike     RMB   Guard"),
-				Bow ? TEXT("Hold R2   Draw     L2   Aim") : TEXT("R2   Strike     L2   Guard"));
-			Hint(1,TEXT("Shift   Run     Space   Dodge"),TEXT("L3   Run     Circle   Dodge"));
-			Hint(2,TEXT("Q   Charge     F   Follow     E   Hold"),TEXT("D-pad   Orders"));
+				Hint(0,Bow ? TEXT("Hold LMB   Draw     RMB   Aim") : TEXT("LMB   Strike     RMB   Guard"),
+					Bow ? TEXT("Hold R2   Draw     L2   Aim") : TEXT("R2   Strike     L2   Guard"));
+				Hint(1,TEXT("Shift   Run     Space   Dodge"),TEXT("L3   Run     Circle   Dodge"));
+				Hint(2,TEXT("R   Power     Q   Charge     F   Follow     E   Hold"),TEXT("Triangle   Power     D-pad   Orders"));
 			}
 		}
 		Hint(3,TEXT("V   View     Esc   Pause"),TEXT("R3   View     Options   Pause"));
+		Hint(4,TEXT("Hold Tab   Places and keys"),TEXT("Hold Square   Places and buttons"));
 	}
 	if (const auto* Horse=B.Horse(); Horse && Horse->Offer()>=0) Prompt(bUsingPad ? TEXT("Square") : TEXT("E"),Horse->Offer()==1 ? TEXT("Take this horse") : TEXT("Mount"),Mid-95*U,H*.62f,190*U);
 	if (B.MessageLeft>0.f) Text(B.Message,Mid,H*.245f,Fade(Bone,FMath::Min(1.f,B.MessageLeft*2.f)),32,.5f);
-	if (FStrandSettings::Get().ShowSubtitles() && B.CaptionLeft>0.f) Subtitle(B,W>=1750*U ? H-129*U : 125*U);
+	if (FStrandSettings::Get().ShowSubtitles() && B.CaptionLeft>0.f) Subtitle(B,W>=1500*U ? H-104*U : 142*U);
+}
+
+// What the display has to notice for itself: a new battle, a place that has changed hands, a new set of keys to learn.
+void AStrandHUD::Remember(const AStrandBattle& B)
+{
+	const FBattle& S=*B.Sim;
+	const bool Fresh=S.Time<SeenTime || B.HeroIndex!=SeenHero;
+	const float Step=GetWorld()->GetDeltaSeconds();
+	const bool Walking=B.Grounded() || (B.Horse() && B.Horse()->Riding());
+	KeysLeft=FMath::Max(0.f,KeysLeft-Step);
+	if (Fresh) KeysLeft=60.f;
+	else if (Walking!=bSeenWalking || bUsingPad!=bSeenPad) KeysLeft=FMath::Max(KeysLeft,15.f);
+	for (int I=0; I<int(S.Points.size()) && I<Places; ++I)
+	{
+		const auto& P=S.Points[I];
+		const int32 Now=P.bFlooded ? 2 : P.Owner;
+		PlaceNews[I]=Fresh ? 0.f : FMath::Max(0.f,PlaceNews[I]-Step);
+		if (!Fresh && Now!=PlaceSeen[I]) { PlaceNews[I]=7.f; LastPlace=I; }
+		PlaceSeen[I]=Now;
+	}
+	SeenTime=S.Time;
+	SeenHero=B.HeroIndex;
+	bSeenWalking=Walking;
+	bSeenPad=bUsingPad;
 }
 // Four corners close on a scorpion while its crew aims and turn red when it is about to loose. One outside the view is pointed at from a ring
 // round the reticle, and a bolt in the air is marked until it has gone by.
@@ -770,13 +822,12 @@ void AStrandHUD::TacticalMap(const AStrandBattle& B)
 	const auto Brass=Fade(Gold,.8f);
 	// Map the whole column of objectives, widening the scale when a
 	// mounted player flies beyond the army. Keep bearings consistent.
-	const float MW=264*U,MH=176*U,MX=W-300*U,MY=H-208*U;
+	const float MW=204*U,MH=136*U,MX=W-240*U,MY=H-168*U;
 	// The attack runs left to right: camp, bridge, river, town. North of the river is up the page.
 	const float Span=FMath::Max3(1240.f,FMath::Abs(Me.X)*3.2f,(FMath::Abs(Me.Z-150.f)+20.f)*2.05f);
 	auto Map=[&](float X,float Z){ return FVector2D(MX+MW*.5f+(Z-150.f)*MW/Span,MY+MH*.5f-X*MW/Span); };
-	Gradient(MX,MY-28*U,MW,MH+28*U,Fade(Ink,.86f),FLinearColor(.022f,.016f,.009f,.82f),true);
-	Frame(MX,MY-28*U,MW,MH+28*U,Fade(Gold,.38f),true);
-	Text(TEXT("M A N D E R"),MX+10*U,MY-24*U,Gold,17);
+	Gradient(MX,MY-24*U,MW,MH+24*U,Fade(Ink,.86f),FLinearColor(.022f,.016f,.009f,.82f),true);
+	Frame(MX,MY-24*U,MW,MH+24*U,Fade(Gold,.38f),true);
 	for (int I=1; I<6; ++I) DrawRect(Fade(Dim,.10f),MX+I*MW/6,MY,U,MH);
 	for (int I=1; I<4; ++I) DrawRect(Fade(Dim,.10f),MX,MY+I*MH/4,MW,U);
 	const float Near=FMath::Clamp(float(Map(0,ShoreZ(S.Tide)).X),MX,MX+MW), Far=FMath::Clamp(float(Map(0,588.f).X),MX,MX+MW);
@@ -813,7 +864,7 @@ void AStrandHUD::TacticalMap(const AStrandBattle& B)
 	for (const auto& Point:S.Points)
 	{
 		const auto P=Map(Point.X,Point.Z);
-		Diamond(P.X,P.Y,6,Point.bFlooded ? FLinearColor(.36f,.65f,.9f) : Point.Owner<0 ? Bone : Colours(Point.Owner),2);
+		Diamond(P.X,P.Y,5,Point.bFlooded ? FLinearColor(.36f,.65f,.9f) : Point.Owner<0 ? Bone : Colours(Point.Owner),2);
 	}
 	if (S.Engines) for (const auto& Bow:S.Engines->All)
 	{
@@ -830,22 +881,46 @@ void AStrandHUD::TacticalMap(const AStrandBattle& B)
 		{
 			const float A0=I*UE_TWO_PI/40, A1=(I+1)*UE_TWO_PI/40;
 			const FVector2D Q0(P.X+R*FMath::Sin(A0),P.Y+R*FMath::Cos(A0)), Q1(P.X+R*FMath::Sin(A1),P.Y+R*FMath::Cos(A1));
+			// Where the rings overlap, only the outer edge matters.
+			const FVector2D Half=(Q0+Q1)*.5;
+			bool Inside=false;
+			for (const auto& Other:S.Engines->All)
+			{
+				if (&Other==&Bow || Other.State==EEngine::Wrecked) continue;
+				const auto O=Map(Other.Deck.X,Other.Deck.Z);
+				Inside|=FVector2D::Distance(Half,FVector2D(O.X,O.Y))<R-U;
+			}
+			if (Inside) continue;
 			if (FMath::Min(Q0.X,Q1.X)<MX || FMath::Max(Q0.X,Q1.X)>MX+MW || FMath::Min(Q0.Y,Q1.Y)<MY || FMath::Max(Q0.Y,Q1.Y)>MY+MH) continue;
 			DrawLine(Q0.X,Q0.Y,Q1.X,Q1.Y,Fade(Crimson,.34f),U);
 		}
 	}
 	for (const auto& Mount:B.Dragons)
 	{
+		if (!F && Mount->Side==B.Hero().Side) continue;      // the player's own mark stands for the two of them
 		const auto P=Map(Mount->Pos.X,Mount->Pos.Z);
 		if (P.X<MX || P.X>MX+MW || P.Y<MY || P.Y>MY+MH) continue;
 		DrawLine(P.X-8*U,P.Y-5*U,P.X,P.Y,Colours(Mount->Side)*1.75f,3*U);
 		DrawLine(P.X+8*U,P.Y-5*U,P.X,P.Y,Colours(Mount->Side)*1.75f,3*U);
 	}
 	const auto Here=Map(Me.X,Me.Z);
-	DrawLine(Here.X,Here.Y,Here.X+17*U*FMath::Cos(Facing),Here.Y-17*U*FMath::Sin(Facing),Bone,2.5f*U);
-	Diamond(Here.X,Here.Y,5,FLinearColor::White,4);
-	Text(FString::Printf(TEXT("Nightfall in %d min"),FMath::Max(0,FMath::CeilToInt((Nightfall-S.Time)/60.f))),MX+MW-10*U,MY-24*U,Bone,17,1);
-
+	// The player is the one solid shape on the map: an arrowhead with a dark edge, lying over everything else.
+	const FVector2D Way(FMath::Cos(Facing),-FMath::Sin(Facing)), Flank(-Way.Y,Way.X), Centre(Here.X,Here.Y);
+	auto Arrow=[&](float Size,const FLinearColor& Tint)
+	{
+		const FVector2D Tip=Centre+Way*(Size*1.25f*U), Notch=Centre-Way*(Size*.35f*U);
+		for (const float A : {-1.f,1.f})
+		{
+			const FVector2D Barb=Centre-Way*(Size*.85f*U)+Flank*(A*Size*.8f*U);
+			FCanvasTriangleItem Item(A<0 ? Barb : Tip,A<0 ? Tip : Barb,Notch,GWhiteTexture);      // both halves wind the same way
+			Item.SetColor(Tint);
+			Item.BlendMode=SE_BLEND_Translucent;
+			Canvas->DrawItem(Item);
+		}
+	};
+	Arrow(14,Fade(Ink,.92f));
+	Arrow(9.5f,FLinearColor(1.f,.86f,.35f));
+	Text(FString::Printf(TEXT("Nightfall in %d min"),FMath::Max(0,FMath::CeilToInt((Nightfall-S.Time)/60.f))),MX+MW*.5f,MY-21*U,Bone,16,.5f);
 }
 void AStrandHUD::PauseAction(AStrandBattle& B,int Index)
 {
@@ -898,18 +973,20 @@ void AStrandHUD::Subtitle(const AStrandBattle& B, float Y)
 	const FUtterance& Line = B.Caption;
 	if (!Line.Speech) return;
 	const float Mid = Canvas->ClipX / 2;
-	const float Width = FMath::Min(850 * U, Canvas->ClipX - 90 * U);
 	const float A = B.Phase == EStrandPhase::Over ? 1.f : FMath::Clamp(B.CaptionLeft * 4.f, 0.f, 1.f);
-	const float Edge=Width*.15f;
-	Gradient(Mid-Width/2,Y,Edge,86*U,Fade(Ink,0),Fade(Ink,.7f*A));
-	DrawRect(Fade(Ink,.7f*A),Mid-Width/2+Edge,Y,Width-2*Edge,86*U);
-	Gradient(Mid+Width/2-Edge,Y,Edge,86*U,Fade(Ink,.7f*A),Fade(Ink,0));
-	Text(UTF8_TO_TCHAR(Line.Name()), Mid, Y + 9 * U, Fade(Colours(Line.Side()) * 1.55f, A), 24, 0.5f);
 	const FString Caption = UTF8_TO_TCHAR(Line.Speech->Text);
 	float TW = 0.f, TH = 0.f;
 	GetTextSize(Caption, TW, TH, GEngine->GetLargeFont(), 1.f);
-	const float Size = FMath::Min(29.f, (Width / U - 38.f) * TH / FMath::Max(1.f, TW));
-	Text(Caption, Mid, Y + 41 * U, Fade(Bone, A), Size, 0.5f);
+	const float Most = FMath::Min(760 * U, Canvas->ClipX - 90 * U), Shape = TW / FMath::Max(1.f, TH);
+	const float Size = FMath::Min(23.f, Most / U / FMath::Max(1.f, Shape));
+	// The shade is only as wide as the words.
+	const float Half = FMath::Max(Shape * Size * U, 170 * U) * .5f, Edge = 60 * U, High = 58 * U;
+	const FLinearColor Shade = Fade(Ink, .6f * A);
+	Gradient(Mid - Half - Edge, Y, Edge, High, Fade(Ink, 0), Shade);
+	DrawRect(Shade, Mid - Half, Y, 2 * Half, High);
+	Gradient(Mid + Half, Y, Edge, High, Shade, Fade(Ink, 0));
+	Text(UTF8_TO_TCHAR(Line.Name()), Mid, Y + 5 * U, Fade(Colours(Line.Side()) * 1.55f, A), 17, 0.5f);
+	Text(Caption, Mid, Y + 27 * U, Fade(Bone, A), Size, 0.5f);
 }
 
 void AStrandHUD::PauseMenu(AStrandBattle& B)

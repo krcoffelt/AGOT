@@ -257,6 +257,12 @@ int FCavalry::Burn(float X, float Z, float Radius, float Damage, int BySide)
 void FCavalry::Step(FBattle& B, float Dt)
 {
 	const int Kills = B.PlayerKills; Time += Dt; for (FSquadron& U : Squadrons) Command(U, B, Dt);
+	// companies see them come: spears brace, bowmen give ground
+	for (int S = 0; S < int(Squadrons.size()) && S < 12; ++S)
+	{
+		const FSquadron& U = Squadrons[S]; if (!U.Alive) continue; float VX = 0, VZ = 0; for (int M = 0; M < U.Men; ++M) { const FRider& R = Riders[U.First + M]; if (R.Fights()) { VX += R.Horse.VX(); VZ += R.Horse.VZ(); } }
+		FDanger D; D.X = U.X; D.Z = U.Z; D.VX = VX / U.Alive; D.VZ = VZ / U.Alive; D.Weight = float(U.Alive) / U.Men; D.Side = U.Side; D.bHorse = true; B.Warn(4 + S, D);
+	}
 	for (int I = 0; I < int(Riders.size()); ++I) Ride(I, B, Dt);
 	B.PlayerKills = Kills;      // FBattle::Arc counts every blow it is asked for as the player's
 	// arrows find horses easily

@@ -108,7 +108,7 @@ void FSaddle::Step(FBattle& B, FFighter& F, FCavalry& C, FDragon& Foe, const FHe
 	F.Stamina = std::clamp(F.Stamina + Dt * (F.Guard > .5f ? .05f : .24f), 0.f, 1.f); F.LookPitch = std::clamp(F.LookPitch + In.LookPitch, -1.2f, .75f); F.LookYaw = Wrap(F.LookYaw + In.LookYaw); F.Phase = 0; F.Amp = 0;
 	if (F.Health <= 0.f)
 	{      // out of the saddle for good; the horse goes on without its rider
-		F.Health = 0; F.Dead = .001f; F.Wait = 5.f; ++F.Falls; B.RemovePlayer(); B.Drain(F.Hero.Side, 2.5f); bKilled = true; const FVec P = Stirrup(); F.Pos = P; F.Yaw = Horse.Yaw; ToFoot(B, F, true); WasDead = F.Dead; return;
+		F.Health = 0; F.Dead = .001f; F.Wait = 5.f; ++F.Falls; B.Presence(F.Pos.X, F.Pos.Z, 1.f, false); B.RemovePlayer(); B.Drain(F.Hero.Side, 2.5f); bKilled = true; const FVec P = Stirrup(); F.Pos = P; F.Yaw = Horse.Yaw; ToFoot(B, F, true); WasDead = F.Dead; return;
 	}
 	if (Horse.Health <= 0.f && !Horse.IsDown())
 	{
@@ -136,7 +136,7 @@ void FSaddle::Step(FBattle& B, FFighter& F, FCavalry& C, FDragon& Foe, const FHe
 	default: break;
 	}
 	if (State == EMount::Up || State == EMount::Riding || State == EMount::Off) F.Pos = {Horse.X, Horse.Y, Horse.Z};
-	B.PlacePlayer(F.Pos.X, F.Pos.Z, F.Hero.Side); B.Yaw[B.Player] = F.LookYaw; B.VX[B.Player] = Horse.VX(); B.VZ[B.Player] = Horse.VZ(); B.Ready[B.Player] = F.Guard;
+	B.PlacePlayer(F.Pos.X, F.Pos.Z, F.Hero.Side); B.Presence(F.Pos.X, F.Pos.Z, 1.f - F.Health / F.Hero.Health, true); B.Yaw[B.Player] = F.LookYaw; B.VX[B.Player] = Horse.VX(); B.VZ[B.Player] = Horse.VZ(); B.Ready[B.Player] = F.Guard;
 }
 
 void FSaddle::Ride(FBattle& B, FFighter& F, FCavalry& C, FDragon& Foe, const FHeroInput& In, const FSaddleAsk& Ask, float Dt)

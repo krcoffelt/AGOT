@@ -129,7 +129,9 @@ void FStrandCavalry::Play(AStrandBattle& Game, float Dt, const FHeroInput& In)
 	FSaddleAsk Ask; Ask.bAhead = Game.bFirstPerson;
 	if (auto* PC = UGameplayStatics::GetPlayerController(&Game, 0); PC && !Game.bDemo && !Game.bAwaitControl)
 	{
-		const bool bSquare = PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Left); Ask.bMount = bSquare || PC->WasInputKeyJustPressed(EKeys::E); Ask.bWhistle = PC->WasInputKeyJustPressed(EKeys::H) || (bSquare && Saddle.Offer < 0 && !Saddle.Mounted());
+		// a tap on Square is for the horse; held down it shows the places and buttons, see AStrandHUD
+		const bool bDown = PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left), bSquare = !bDown && Square > 0.f && Square < .25f; Square = bDown ? Square + Dt : 0.f;
+		Ask.bMount = bSquare || PC->WasInputKeyJustPressed(EKeys::E); Ask.bWhistle = PC->WasInputKeyJustPressed(EKeys::H) || (bSquare && Saddle.Offer < 0 && !Saddle.Mounted());
 		Ask.bBrake = PC->IsInputKeyDown(EKeys::LeftControl);
 	}
 	if (Game.bDemo && FParse::Param(FCommandLine::Get(), TEXT("StrandRide")))

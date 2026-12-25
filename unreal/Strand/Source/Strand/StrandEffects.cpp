@@ -92,6 +92,7 @@ void FStrandEffects::Event(const FBattle& Battle, const FBattleEvent& E)
 	{
 		if (Impacts.Num()<16)
 		{
+			Fx.Scuff(Battle, {E.X,E.Y,E.Z}, FVec{E.VX,0,E.VZ}.Unit(), 0.f);
 			auto& Queued = Impacts.Add_GetRef(E);
 			if (E.Index==Battle.Player && bGuarded)
 			{
@@ -202,14 +203,14 @@ void FStrandEffects::Touches(FCombatant* Actors, int32 Count)
 			Flecks.push_back(C);
 		}
 		if (!bMetal) continue;
-		const int32 N = 2+int32(Energy*(bWood ? 3.f : bPlate ? 5.f : 10.f));
+		const int32 N = 5+int32(Energy*(bWood ? 5.f : bPlate ? 11.f : 18.f));
 		for (int32 I=0; I<N; ++I)
 		{
 			FCard S;
 			S.At=P; S.Seed=Scatter.Next(); S.Birth=Fx.Now + Roll(.006f,.024f);
 			S.Vel=(Out*Roll(.42f,2.3f) + Tangent*(Shear*Roll(-.9f,3.6f))
 				+ FVec{0,Roll(-1.7f,2.5f),0})*(.5f+.66f*Energy);
-			S.Size0=Roll(.004f,.011f); S.Size1=.0015f;
+			S.Size0=Roll(.006f,.015f); S.Size1=.002f;
 			S.Drag=Roll(2.5f,5.f); S.Lift=-Gravity; S.Tint=Roll(.06f,.93f);
 			S.Life=Roll(.105f,.295f);
 			Sparks.push_back(S);
@@ -280,12 +281,13 @@ void FStrandEffects::Arrows(const FBattle& Battle, const FVector& Look)
 	const FBattle::FArrows& A = Battle.Arrows; int32 Used = 0;
 	for (int32 I = 0; I < FBattle::MaxArrows; ++I)
 	{
-		if (!A.On[I]) continue; const FVector Spot = ToUnreal(A.X[I], A.Y[I], A.Z[I]), To = Spot - Eye; const double Far = To.Size(); if (Far > 45000.0 || (Far > 600.0 && FVector::DotProduct(To, Look) < Far * 0.3)) continue;
+		if (!A.On[I]) continue; const FVector Spot = ToUnreal(A.X[I], A.Y[I], A.Z[I]), To = Spot - Eye; const double Far = To.Size(); if (Far > 90000.0 || (Far > 600.0 && FVector::DotProduct(To, Look) < Far * 0.3)) continue;
 		// The nocked first-person arrow owns the first few milliseconds of flight.
 		// Avoid a second full-size fletching appearing directly in front of the eye.
 		if (bBowView && A.Mine[I] && Far < 460.0 && FVector::DotProduct(To, Look) > 0.) continue;
-		const float Thick = FMath::Clamp(float(Far) * 0.01f * 0.0004f / ArrowHalf, 1.f, 7.f);      // far arrows are drawn thicker, or a volley would shimmer away between pixels
-		Shafts[Used++] = FTransform(FRotationMatrix::MakeFromZ(Way({A.VX[I], A.VY[I], A.VZ[I]})).ToQuat(), Spot, FVector(Thick, Thick, 1.f));
+		const float Thick = FMath::Clamp(float(Far) * 0.01f * 0.0004f / ArrowHalf, 1.f, 34.f);      // far arrows are drawn thicker, or a volley would shimmer away between pixels
+		const float Long = 1.f + FMath::Clamp((float(Far) - 6000.f) / 20000.f, 0.f, 2.2f);      // and longer, so that a volley reads as a flight of strokes from the air
+		Shafts[Used++] = FTransform(FRotationMatrix::MakeFromZ(Way({A.VX[I], A.VY[I], A.VZ[I]})).ToQuat(), Spot, FVector(Thick, Thick, Long));
 	}
 	const int32 Touch = FMath::Max(Used, WereFlying); for (int32 I = Used; I < Touch; ++I) Shafts[I] = Parked; WereFlying = Used; if (Touch) Flying->BatchUpdateInstancesTransforms(0, MakeArrayView(Shafts.GetData(), Touch), true, true, true);
 	if (bStuckMoved) { Stuck->MarkRenderInstancesDirty(); bStuckMoved = false; }

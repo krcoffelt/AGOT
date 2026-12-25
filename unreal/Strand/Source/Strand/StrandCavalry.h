@@ -44,5 +44,5 @@ private:
 	Strand::FHorseRows Clips; TArray<float> HorseMats, RiderMats, Aims, Moods;
 	FStrandPool Body_[Coats][BodyLods], Mane[Coats][Lods], Tail[Coats][Lods], Tack[Kits][Builds][Lods]; FKind Kinds[6];
 	TArray<FFallen> Fallen; TArray<FBeat> Beats;
-	Strand::FV3 EyeAt; bool bEyeKnown = false; float Idle = 0, Clock = 0, Told = 0;
+	Strand::FV3 EyeAt; bool bEyeKnown = false; float Idle = 0, Clock = 0, Told = 0, Square = 0;
 };
