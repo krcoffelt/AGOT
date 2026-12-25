@@ -536,7 +536,7 @@ void FSiege::Front(float Dt)
 {
     if(Stage==1)
     {
-        if(int(Age*2)>Drum) { Drum=float(int(Age*2)); B.Emit(EEvent::Blow,B.EarX,HeightAt(B.EarX,B.EarZ)+1.65f,B.EarZ,0,0); B.Events.back().Met=EMet::Shield; B.Events.back().Strength=.7f; }
+        if(int(Age*2)>Drum) { Drum=float(int(Age*2)); }      // heard by the soundscape
         Signal+=Dt*(Ready>0?2.2f:1.f);
         if(Signal>=11) Advance(2);
         return;

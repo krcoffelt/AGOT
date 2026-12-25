@@ -1,9 +1,9 @@
 """Hooves, snorts, neighs, saddle leather and the rider's whistle. The voices are real horses: CC0 clips from Freesound, listed in recordings.csv.
 
-    python3 fetch.py /tmp/fsd/clips && python3 horses.py
+build.py writes them.
 """
 import numpy as np
-from recorded import CLIPS, Pool, cuts, speed, tight
+from recorded import USED, Pool, cuts, speed, tight
 from synth import *
 
 CLICK = Pool('345656', 250, longest=.12); CLOMP = Pool('343165', 60, longest=.45); BLOW = Pool('397236 400702', 90); LEATHER = Pool('97167', 500, longest=1.7)
@@ -22,7 +22,7 @@ def snort(r): return finish(room(r, tight(BLOW.pick(r, .86, 1.05), .9, .1), .4, 
 
 
 def neigh(k):
-    def make(r): i, a, b, s = NEIGH[k]; x = max((c for c in cuts(i, 260) if a <= len(c) / SR), key=lambda c: -abs(len(c) / SR - b)); return finish(room(r, speed(tight(x, b, .25), s), 1.1, .10), .9)
+    def make(r): i, a, b, s = NEIGH[k]; USED.add(i); x = max((c for c in cuts(i, 260) if a <= len(c) / SR), key=lambda c: -abs(len(c) / SR - b)); return finish(room(r, speed(tight(x, b, .25), s), 1.1, .10), .9)
     return make
 
 
@@ -42,8 +42,3 @@ def whistle(r):
 
 
 SOUNDS = {'hoof': (hoof, 10), 'horse_snort': (snort, 5), 'saddle': (saddle, 6), 'whistle': (whistle, 2)}
-
-if __name__ == '__main__':
-    import build
-    for name, (make, count) in SOUNDS.items(): print(name, [build.save(f'{name}_{i + 1}', make(build.seed(f'{name}{i}'))) for i in range(count)][-1])
-    for i in range(len(NEIGH)): print(build.save(f'horse_neigh_{i + 1}', neigh(i)(build.seed(f'neigh{i}'))))

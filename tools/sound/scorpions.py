@@ -1,6 +1,5 @@
 """The scorpions on the castle: winding, aiming, loosing, and what their bolts do. All made from noise and tones.
-
-    python3 tools/sound/scorpions.py        writes only these (build.py writes them with everything else)
+build.py writes them.
 """
 import numpy as np
 from synth import SR, band, finish, hit, modes, noise, place, seconds, wander
@@ -78,7 +77,3 @@ def ruin(r):
 
 
 SOUNDS = {'scorpion_pawl': (pawl, 6), 'scorpion_aim': (aim, 3), 'scorpion_lock': (lock, 2), 'scorpion_loose': (loose, 4), 'bolt_past': (past, 4), 'bolt_strike': (strike, 3), 'bolt_earth': (earth, 4), 'scorpion_ruin': (ruin, 2)}
-
-if __name__ == '__main__':
-    import build
-    for name in SOUNDS: print(name, len(build.shorts(name)))
