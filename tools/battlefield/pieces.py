@@ -8,7 +8,7 @@ Every stone and timber is real geometry; the tiling surfaces from surfaces.py li
 import os, sys, struct, zlib
 import numpy as np
 
-STONE, WOOD, IRON, CLOTH, GRASS, PLASTER, THATCH, GLOW = range(8); SLOTS = ['Stone', 'Wood', 'Iron', 'Cloth', 'Grass', 'Plaster', 'Thatch', 'Glow']; TILE = [4.0, 2.0, 1.0, 1.0, 1.0, 2.5, 2.0, 1.0]
+STONE, WOOD, IRON, CLOTH, GRASS, PLASTER, THATCH, GLOW, LEAF = range(9); SLOTS = ['Stone', 'Wood', 'Iron', 'Cloth', 'Grass', 'Plaster', 'Thatch', 'Glow', 'Leaf']; TILE = [4.0, 2.0, 1.0, 1.0, 1.0, 2.5, 2.0, 1.0, 1.0]
 BACK = ((2, -1),)      # the hidden side of a facing stone
 A = lambda *v: np.array(v, float)
 sat = lambda x: np.clip(x, 0, 1)

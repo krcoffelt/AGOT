@@ -102,7 +102,7 @@ private:
 	void BuildField();
 	void BuildArmies();
     TUniquePtr<Strand::FSiege> Story;
-    FStrandPool Props[24], ExtraMount[2][3];
+    FStrandPool Props[13], ExtraMount[2][3];
     void BuildSiege();
     void SiegeInput(Strand::FHeroInput& In,float Dt);
     void SiegeView(Strand::FVec& Want,Strand::FVec& Look,float& Fov);

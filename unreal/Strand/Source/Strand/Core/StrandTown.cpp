@@ -176,7 +176,10 @@ float Shape(float X, float Z, float H)
         Floor+=(11.f-Floor)*Ease((Z-548.f)/76.f);
         const float Spur=std::hypot(std::max(0.f,std::abs(X-83)-39),std::max(0.f,std::abs(Z-751)-33));
         Floor+=(KeepY-Floor)*Ease((42-Spur)/41)*Ease((786-Z)/5);
-        return H+(Floor-H)*Plain;
+        H+=(Floor-H)*Plain;
+        // The fire ditch: a wedge 1.7 m deep whose bottom and lips lie on lines of the height grid, with the spoil thrown up on the town's side.
+        const float Ends=std::clamp((66.f-std::abs(X))*.25f,0.f,1.f);
+        return H+Ends*(.55f*std::max(0.f,1.f-std::abs(Z-580.f)*.25f)-1.7f*std::max(0.f,1.f-std::abs(Z-572.f)*.25f));
     }
 	if (Z < FordZ0 - 60.f) return H;
 	const float Wide = std::abs(X), Side = Ease((FordHalf + 26.f + 32.f * Ease((Z - 545.f) / 35.f) - Wide) / 22.f);

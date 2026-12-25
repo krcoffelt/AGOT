@@ -13,6 +13,12 @@ ASSETS = E.EditorAssetLibrary
 NAMES = ['M_FieldSand', 'M_FieldSlate', 'M_FieldPine', 'M_FieldGorse', 'M_FieldMarram',
          'M_FieldHighland', 'M_FieldTown', 'M_FieldRiver', 'M_FieldFern', 'M_FieldBramble', 'M_FieldHeather']
 
+# The far air over the ridges and their woods, warmer towards the sun. In: C, Depth, WorldPos, Eye. The woods in strand_town.py share it.
+HAZE = """
+float3 Away = normalize(WorldPos - Eye); float Sunward = pow(saturate(dot(Away, float3(.728,-.632,.267))), 5);
+float Dist = Depth * .01, Mist = .74 * (1 - exp(-pow(max(0, Dist - 260) / 2100, 1.25)));
+return lerp(C, lerp(float3(.158,.202,.252), float3(.36,.30,.235), Sunward * .7), Mist);"""
+
 WIND = """
 float phase = dot(Pos.xy, float2(0.0018, 0.0031)) - Now * 2.2;
 float gust = sin(phase) + 0.35*sin(2.7*phase + Now*1.3);
@@ -37,19 +43,36 @@ struct FWear
         float T = smoothstep(470,570,G.y);
         return abs(G.x-(27+9*sin(.017*G.y)+4*sin(.041*G.y))*(1-T));
     }
+    float LadderWay(float2 G)
+    {
+        float bend = (6*sin(.023*G.y+1)+2*sin(.057*G.y))*(1-smoothstep(470,600,G.y));
+        return min(abs(G.x+38+bend),abs(G.x-38+.8*bend));
+    }
+    float PosternWay(float2 G) { return abs(G.x-179-1.2*sin(.03*G.y)); }
     float Trod(float2 G)
     {
         float fray = 1.5*sin(.31*G.x+.23*G.y)+.8*sin(.83*G.y-.57*G.x);
         float road = (1-smoothstep(2.4,7.5,Road(G)+fray))*smoothstep(-16,-6,G.y)*(1-smoothstep(618,630,G.y));
-        float gate = 1-smoothstep(34,98,length(float2(G.x,(G.y-600)*.9))+9*sin(.09*G.x+.05*G.y)+5*sin(.21*G.y-.13*G.x));
+        float ways = max((1-smoothstep(1.1,4.2,LadderWay(G)+.7*fray))*(1-smoothstep(626,634,G.y)),(1-smoothstep(1.8,4.6,PosternWay(G)+.7*fray))*(1-smoothstep(730,742,G.y)))*smoothstep(300,350,G.y);
+        float brink = .85*(1-smoothstep(1,4.2,abs(G.y-563+2*sin(.05*G.x))+.7*fray))*(1-smoothstep(70,104,abs(G.x)));
+        float cut = (1-smoothstep(6,11,abs(G.y-574)+.5*fray))*(1-smoothstep(62,70,abs(G.x)));
+        float tuft = sin(.061*G.x+1.3*sin(.047*G.y))*sin(.067*G.y+1.1*sin(.053*G.x+2))+.3*sin(.19*G.x+.13*G.y);
+        float gate = (1-.85*smoothstep(.02,.5,tuft))*(1-smoothstep(34,98,length(float2(G.x,(G.y-600)*.9))+9*sin(.09*G.x+.05*G.y)+5*sin(.21*G.y-.13*G.x)));
         float worn = sin(.043*G.x+1.7*sin(.031*G.y))*sin(.05*G.y+1.3*sin(.037*G.x))+.25*sin(.29*G.x-.17*G.y)+.12*sin(.71*G.x+.63*G.y);
         float field = .6*smoothstep(.12,.62,worn)*(1-smoothstep(220,340,abs(G.x)))*smoothstep(-470,-330,G.y)*(1-smoothstep(560,600,G.y));
-        return max(max(road,gate),field);
+        return max(max(max(road,gate),field),max(ways,max(brink,cut)));
     }
     float Flood(float2 G)
     {
         float off = abs(G.x+10*sin(.019*G.y))+12*sin(.047*G.y+.6)*sin(.039*G.x)+5*sin(.13*G.x+.1*G.y);
         return (1-smoothstep(18,64,off))*smoothstep(-330,-140,G.y)*(1-smoothstep(560,590,G.y));
+    }
+    // wheel ruts, wandering a little, on the road to the gate and the ways to the wall
+    float Ruts(float2 G, float Wander)
+    {
+        float road = (1-smoothstep(.07,.3,abs(Road(G)+Wander-.86)))*smoothstep(-14,-4,G.y)*(1-smoothstep(600,622,G.y));
+        float ways = max((1-smoothstep(.07,.28,abs(LadderWay(G)+Wander-.8)))*(1-smoothstep(560,572,G.y)),(1-smoothstep(.07,.32,abs(PosternWay(G)+Wander-1.5)))*(1-smoothstep(726,740,G.y)))*smoothstep(330,370,G.y);
+        return max(road,ways);
     }
     float Pool(float2 G) { return Flood(G)*sin(.11*G.x+1.2*sin(.07*G.y))*sin(.083*G.y+1.1*sin(.09*G.x)); }
     // the mud of the town: the market square, the streets and the way up to the castle
@@ -181,13 +204,18 @@ def build(context, force=False):
         float pool = (1-smoothstep(.04,.81,margin))*smoothstep(.31,.53,grit);
         float seep = runnel*(1-smoothstep(1.5,4.6,margin)) * smoothstep(.38,.57,grit);
         // Under the bridge the river comes and goes: drying silt between sheets of standing water.
-        float wetland = Wear.Flood(G), sheet = Wear.Pool(G)+.14*(grit-.5);
+        // In the siege the town side of it is a dry terrace (Town::Shape), and nothing stands there.
+        float land = 1-Siege*smoothstep(236,268,G.y);
+        float wetland = Wear.Flood(G)*land, sheet = Wear.Pool(G)*land+.14*(grit-.5);
         silt = max(silt,wetland*smoothstep(-.12,.2,sheet)*.93);
         pool = max(pool,smoothstep(.27,.36,sheet));
         // Hoofprints and ruts hold rain where the ground is trampled bare.
         float print = smoothstep(.70,.80,F.Value(G*1.15)*.7+F.Value(G*3.3)*.3)*smoothstep(.55,.9,Wear.Trod(G));
         return float3(dry*(1-.57*max(sedge,wetland)),max(silt,runnel*.79),max(max(pool,seep),.8*print));
-        """,wet,x=-1120,y=-540)
+        """,{**wet,'Siege':a.node(m,E.MaterialExpressionScalarParameter,-1320,-400,parameter_name='Siege',default_value=0.)},x=-1120,y=-540)
+    gravel = a.custom(m, a.NOISE + """
+        float margin = H-Tide+1.1*(F.Value(G*float2(.09,.05))-.5);
+        return float3((1-smoothstep(.5,1.9,margin))*smoothstep(.34,.6,F.Value(G*float2(.035,.075)+11)+.2*(F.Value(G*.9)-.5)),0,0);""",wet,x=-1120,y=-700)
     masks = a.custom(m, a.NOISE + TRODDEN + cart + """
         float verge = F.Value(G*.53);
         float bend = G.y+242-(G.x+57)*.58-1.08*sin((G.x+57)*.36)+3.7*exp(-pow(abs((G.x+74)*.19),2));
@@ -281,8 +309,11 @@ def build(context, force=False):
         albedo *= lerp(1,.38+1.24*tuft,.8*mid);
         albedo = lerp(albedo,albedo*float3(1.16,1.05,.8),mid*smoothstep(.55,.75,tuft)*.7);
         // the baggage road to the ford
-        rut = max(rut,.9*(1-smoothstep(.07,.3,abs(Wear.Road(G)+(F.Value(G*.78)-.5)*.2-.86)))
-                    *smoothstep(-14,-4,G.y)*(1-smoothstep(600,622,G.y)));
+        rut = max(rut,.9*Wear.Ruts(G,(F.Value(G*.78)-.5)*.2));
+        // The river's edge: wet gravel in bars, each stone with its own shade.
+        float gravel = Gravel.x*(1-smoothstep(2500,9000,Depth)*.75);
+        float stone = F.Value(G*7.3), chips = F.Value(G*19+3);
+        albedo = lerp(albedo,lerp(float3(.052,.05,.045),float3(.19,.178,.15),smoothstep(.2,.85,stone*.68+chips*.32))*(.62+.76*Earth.r),gravel);
         albedo *= 1-.2*smoothstep(.4,.9,Wear.Trod(G))*F.Value(G*.37);
         float2 projection = G/Span;
         float shade = Texture2DSampleLevel(Ranks,RanksSampler,projection+.5,0).r;
@@ -292,9 +323,8 @@ def build(context, force=False):
         float2 away0 = (G-Under0.xy)/Under0.z, away1 = (G-Under1.xy)/Under1.z;
         albedo *= (1-Under0.w*exp(-dot(away0,away0)))*(1-Under1.w*exp(-dot(away1,away1)));
         return albedo*(1-.42*rut)*lerp(.42,1.,Layer.z);""",
-        {**layers,'Detail':micro,'WorldPos':wet['WorldPos'],'Habitat':habitat})
-    output(a.NOISE + TRODDEN + cart + """rut = max(rut,.9*(1-smoothstep(.07,.3,abs(Wear.Road(G)+(F.Value(G*.78)-.5)*.2-.86)))
-                    *smoothstep(-14,-4,G.y)*(1-smoothstep(600,622,G.y)));
+        {**layers,'Detail':micro,'WorldPos':wet['WorldPos'],'Habitat':habitat,'Gravel':gravel})
+    output(a.NOISE + TRODDEN + cart + """rut = max(rut,.9*Wear.Ruts(G,(F.Value(G*.78)-.5)*.2));
         float grain = lerp(Earth.g,Cover.g,Layer.x);
         float rough = lerp(lerp(.71,.88,Layer.x),clamp(grain,.43,.96),Layer.y);
         rough = lerp(.41,rough,Layer.z);
@@ -408,8 +438,7 @@ def build(context, force=False):
             continue
         if name == 'M_FieldHighland':
             m = a.material(name, shading_model=E.MaterialShadingModel.MSM_UNLIT, two_sided=True)
-            # Ridge terrain uses .003 UV units per metre. The simplified trees
-            # sharing this material are identified by their vertex brightness.
+            # Ridge terrain uses .003 UV units per metre.
             ridge_uv = tiled(3.75,980)
             output(a.NOISE + """
                 float3 n = normalize(Smooth);
@@ -436,15 +465,11 @@ def build(context, force=False):
                 float sun = saturate(dot(light,facet)*.79+.1);
                 float3 tint = float3(.007,.014,.021) + rock*float3(.57,.69,.82)
                             + rock*sun*float3(2.04,1.68,1.34);
-                if (Shade < .95)
-                    tint = float3(.008,.02,.021)+Shade*float3(.054,.102,.057)
-                           *(.41+1.41*saturate(dot(n,light))+.48*canopy);
-                float mist = smoothstep(760,4380,Depth*.01);
-                return lerp(tint,float3(.13,.187,.247),.48*mist);""",
+                float3 C = tint;""" + HAZE,
                    {'WorldPos': pos(), 'Smooth': normal(),
                     'Turf':(sample('Meadow_BaseColor',740,ridge_uv),'RGB'),
                     'Grain':(sample('Meadow_Normal',970,ridge_uv),'RGB'),
-                    'Shade': (a.node(m,E.MaterialExpressionVertexColor,-1140,180),'R'),
+                    'Eye': a.node(m, E.MaterialExpressionCameraPositionWS, -960, 720),
                     'Depth': a.node(m, E.MaterialExpressionPixelDepth, -960, 610)}, P.MP_EMISSIVE_COLOR)
             a.finish(m,ISM)
             continue

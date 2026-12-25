@@ -3,6 +3,7 @@
 #include "StrandField.h"
 #include "StrandScorpions.h"
 #include "StrandSettings.h"
+#include "StrandTownKit.h"
 #include "Core/StrandMelee.h"
 #include "Core/StrandGround.h"
 #include "Camera/CameraComponent.h"
@@ -180,7 +181,7 @@ AStrandBattle::AStrandBattle()
 }
 UInstancedStaticMeshComponent* AStrandBattle::MakePool(FStrandPool& Pool, UStaticMesh* Mesh, UMaterialInterface* Material, int32 Count, bool bShadow, int32 Floats)
 {
-	UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this); C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(RootComponent); C->SetStaticMesh(Mesh); C->SetMaterial(0, Material);
+	UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this); C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(RootComponent); C->SetStaticMesh(Mesh); if (Material) C->SetMaterial(0, Material);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(bShadow); C->SetNumCustomDataFloats(Floats); C->SetCanEverAffectNavigation(false); C->SetGenerateOverlapEvents(false);
 	C->SetAffectDynamicIndirectLighting(false);      // thousands of moving soldiers made Lumen capture their surfaces again every frame, 5.6 ms of it
 	Pool.Mesh = C; Pool.Floats = Floats; Pool.Where.Init(FTransform(FQuat::Identity, FVector(0, 0, -1e5), FVector::ZeroVector), Count); Pool.Data.SetNumZeroed(Count * Floats); C->AddInstances(Pool.Where, false, true); C->RegisterComponent(); return C;
@@ -457,6 +458,7 @@ void AStrandBattle::BuildField()
 	RankShadow->UpdateResource();
 	Sand->SetTextureParameterValue(TEXT("RankShadow"),RankShadow);
 	Sand->SetScalarParameterValue(TEXT("RankSpan"),ShadowSpan);
+	Sand->SetScalarParameterValue(TEXT("Siege"),Town::IsSiege() ? 1.f : 0.f);
 	Sand->SetScalarParameterValue(TEXT("ShadowStart"),LodRange[1]);
 	constexpr int32 Tile = Ground::TileSize;
 	for (int32 TZ = -int32(HalfD); TZ < HalfD; TZ += Tile) for (int32 TX = -int32(HalfW); TX < HalfW; TX += Tile)

@@ -20,7 +20,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogStrandPieces, Log, All);
 
 namespace
 {
-const TCHAR* const SlotNames[] = {TEXT("Stone"), TEXT("Wood"), TEXT("Iron"), TEXT("Cloth"), TEXT("Grass"), TEXT("Plaster"), TEXT("Thatch"), TEXT("Glow")};
+const TCHAR* const SlotNames[] = {TEXT("Stone"), TEXT("Wood"), TEXT("Iron"), TEXT("Cloth"), TEXT("Grass"), TEXT("Plaster"), TEXT("Thatch"), TEXT("Glow"), TEXT("Leaf")};
 struct FPieceMesh
 {
 	TArray<FVector3f> P, N;                      // Unreal's axes and centimetres
@@ -127,6 +127,15 @@ bool Save(const FString& Name, const FPieceMesh& R)
 	{
 		FMeshNaniteSettings* N = P->ContainerPtrToValuePtr<FMeshNaniteSettings>(Mesh);
 		N->bEnabled = true; N->FallbackPercentTriangles = T > 20000 ? 0.04f : 0.3f;
+		// leaves grow as they are merged, so that a crown stays closed however far off it is. This setting too has had two names
+		if (R.Slots.ContainsByPredicate([](const TPair<int32, int32>& S) { return FCString::Strcmp(SlotNames[S.Key], TEXT("Leaf")) == 0; }))
+		{
+			const FEnumProperty* const Keeps = FindFProperty<FEnumProperty>(P->Struct, TEXT("ShapePreservation")); const FBoolProperty* const Kept = FindFProperty<FBoolProperty>(P->Struct, TEXT("bPreserveArea"));
+			const int64 Area = Keeps ? Keeps->GetEnum()->GetValueByNameString(TEXT("PreserveArea")) : INDEX_NONE;
+			if (Area != INDEX_NONE) Keeps->GetUnderlyingProperty()->SetIntPropertyValue(Keeps->ContainerPtrToValuePtr<void>(N), Area);
+			else if (Kept) Kept->SetPropertyValue_InContainer(N, true);
+			else UE_LOG(LogStrandPieces, Warning, TEXT("%s: no way to keep the leaves' area in this engine; the crown thins out far away"), *Asset);
+		}
 	}
 	else UE_LOG(LogStrandPieces, Error, TEXT("No Nanite settings on static meshes in this engine"));
 	Mesh->Build(true); Mesh->PostEditChange();

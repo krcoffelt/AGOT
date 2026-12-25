@@ -39,8 +39,8 @@ for (int I = 0; I < int(Count * 2.6); I++)
 {
     if (T >= End) break;
     float Long = 16.0 + T * 0.05, Short = min((3.2 + T * 0.016) * Close, Long), Step = min(Short, End - T); float3 P = Eye + Dir * (T + Step * 0.5);
-    // from the ground the cloud thins out far away, so that the sky and the low sun still show; from above it is a sea to the horizon
-    float D = C.At(P, lerp(-1.1, 0.45, Above) * smoothstep(1500.0, 4200.0, T), T < 5000.0);
+    // from above it is a sea to the horizon
+    float D = C.At(P, lerp(-0.1, 0.45, Above) * smoothstep(1500.0, 4200.0, T), T < lerp(2600.0, 5000.0, Above));
     if (Empty > 5) { if (D <= 0.0) { T += Long; continue; } Empty = 0; T = max(T - Long + Short * (1.0 + Grain), First); continue; }
     if (D <= 0.0) { Empty++; T += Short; continue; }
     Empty = 0; float Wisp = 1.0; if (T < 420.0) { Wisp = smoothstep(0.22, 0.82, NOISE3((P + float3(-Time * 4.0, 0.0, -Time * 1.2)) / 34.0).g); D *= lerp(0.25 + 1.35 * Wisp, 1.0, smoothstep(160.0, 420.0, T)); }
@@ -51,7 +51,9 @@ for (int I = 0; I < int(Count * 2.6); I++)
     Lit += Clear * Took * (Reach + Silver * exp(-Shade * 1.3) * (1.0 - 0.75 * Body) + Inner * exp(-Shade * 0.12) * lerp(0.6, 1.0, Wisp)); Day += Clear * Took * lerp(0.5, 0.95, High) * lerp(0.5, 1.1, exp(-Shade * 0.35)) * (1.25 - 0.5 * Body) * lerp(0.7, 1.1, Wisp) * (1.0 + 0.3 * Dir.y);
     Deep += Clear * Took * T; Clear *= 1.0 - Took; if (Clear < 0.015) { Clear = 0.0; break; } T += Short;
 }
-return float4(Lit, 1.0 - Clear, Day, Deep / max(1.0 - Clear, 0.001));
+// From the ground the cloud melts into the far air, whole banks at a time. Thinning its shape instead would tear the last of it into level strips above the horizon.
+float Away = Deep / max(1.0 - Clear, 0.001), Melt = lerp(1.0 - smoothstep(1300.0, 4600.0, Away), 1.0, Above);
+return float4(Lit * Melt, (1.0 - Clear) * Melt, Day * Melt, Away);
 '''
 # In: Back (the picture), Cloud (from MARCH), Lamp0 to 2 (a dragon's mouth and how bright), LampTint0 to 2, SunTint, DayTint, HorizonTint (the far air), IsSky (1 where nothing stands).
 OVER = '''
@@ -62,7 +64,7 @@ for (int I = 0; I < 3; I++)
 {   // a flame seen through cloud: the light that reaches this line of sight from beside it
     if (Lamps[I].w <= 0.0) continue; float3 To = Lamps[I].xyz - Eye; float Near = clamp(dot(To, Dir), 0.0, Far), Off = length(To - Dir * Near) + 5.0; In += Tints[I] * Lamps[I].w * Cloud.y * exp(-Off * 0.05 - Near * 0.009) * 9.0 / Off;
 }
-In = lerp(In, Air * Cloud.y, 1.0 - exp(-Cloud.w / 9000.0)); C = C * (1.0 - Cloud.y) + In;
+In = lerp(In, Air * Cloud.y, 1.0 - exp(-Cloud.w / lerp(4200.0, 9000.0, Above))); C = C * (1.0 - Cloud.y) + In;
 // the far edge of the sea of cloud, too distant to look through step by step
 float Sea = Above * max(IsSky, smoothstep(6000.0, 12000.0, Far)) * (1.0 - smoothstep(-0.001, 0.003, Dir.y)) * (1.0 - Cloud.y); return max(lerp(C, Air, Sea), 0.0);
 '''

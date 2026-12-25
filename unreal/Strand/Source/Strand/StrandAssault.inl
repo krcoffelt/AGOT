@@ -133,16 +133,46 @@ void AStrandBattle::Measure(double Crowd)
     if(N==10 && ++EndAge>=30) FPlatformMisc::RequestExit(false);
 }
 
+namespace
+{
+// What moves or comes and goes during the siege. Everything that stays put is one FKit, built once.
+enum ESiegeProp { PropHorse, PropLeg, PropCivil, PropClimber, PropLimb, PropLadder, PropRam, PropBeam, PropWreck, PropBolt, PropScreen, PropBlack, PropGreen, PropCount };
+struct FSiegeProp { const TCHAR* Name; int32 Most; };
+constexpr FSiegeProp SiegeProps[] = {
+    {TEXT("horse"),64},{TEXT("leg"),248},{TEXT("civil"),74},{TEXT("climber"),8},{TEXT("limb"),64},      // tools/field/siege.py
+    {TEXT("siege_ladder"),2},{TEXT("siege_ram"),1},{TEXT("siege_beam"),1},{TEXT("siege_wreck"),2},{TEXT("siege_bolt"),1},{TEXT("siege_screen"),20},{TEXT("flag_black"),12},{TEXT("flag"),2}};      // tools/battlefield/siege_works.py
+static_assert(UE_ARRAY_COUNT(SiegeProps)==PropCount,"One line for each moving piece of the siege");
+constexpr float Windward=3.55f;      // which way the flags stream
+}
 void AStrandBattle::BuildSiege()
 {
-    const TCHAR* Pieces[]={TEXT("ladder"),TEXT("steps"),TEXT("walk"),TEXT("ram"),TEXT("horse"),TEXT("leg"),TEXT("shelter"),TEXT("engine"),TEXT("black"),TEXT("green"),TEXT("beam"),TEXT("civil"),TEXT("ditch"),TEXT("tent"),TEXT("wall"),TEXT("wreck"),TEXT("bolt"),TEXT("inn"),TEXT("forge"),TEXT("sept"),TEXT("stakes"),TEXT("cover"),TEXT("climber"),TEXT("limb")};
-    constexpr int Caps[]={2,2,1,1,64,248,1,1,32,20,1,74,9,32,12,2,1,1,1,1,9,2,8,64};
     auto* M=StrandAssets::Material(TEXT("M_FieldTown"));
-    for(int K=0;K<UE_ARRAY_COUNT(Pieces);++K)
+    for(int K=0;K<PropCount;++K)
     {
-        auto* Asset=StrandAssets::LoadMesh(this,{FString::Printf(TEXT("field_siege_%s_lod0.smesh"),Pieces[K])},M);
-        Keep.Add(Asset); if(Asset) MakePool(Props[K],Asset,M,Caps[K],K!=12);
+        const bool Simple=K<=PropLimb;
+        auto* Asset=Simple ? StrandAssets::LoadMesh(this,{FString::Printf(TEXT("field_siege_%s_lod0.smesh"),SiegeProps[K].Name)},M) : StrandField::TownPiece(SiegeProps[K].Name);
+        Keep.Add(Asset); if(Asset) MakePool(Props[K],Asset,Simple?M:nullptr,SiegeProps[K].Most,true);      // the built pieces bring their own materials
     }
+    StrandField::FKit Kit;
+    auto Set=[&](const TCHAR* Name,float X,float Y,float Z,float Yaw=0,float Pitch=0){ Kit.Add(Name,FTransform(FQuat(FVector::UpVector,Yaw)*FQuat(FVector::ForwardVector,Pitch),ToUnreal(X,Y,Z))); };
+    Set(TEXT("siege_walk"),0,19,637); Set(TEXT("siege_shelter"),-40,11,688); Set(TEXT("siege_engine"),50,19,635);
+    Set(TEXT("siege_inn"),-25,11,701); Set(TEXT("siege_forge"),27,11,680); Set(TEXT("siege_sept"),-60,11,675);
+    for(int I:{-1,1})
+    {
+        Set(TEXT("siege_steps"),I*27,11,658);
+        const float X=I<0?-33:35, Z=I<0?538:550; Set(TEXT("siege_cover"),X,HeightAt(X,Z),Z);
+        for(int K=0;K<4;++K) Set(TEXT("flag"),I*(19+K*13),19,639,Windward+.09f*FMath::Sin(K*2.f+I));
+        const TCHAR* const Tents[]={TEXT("tent_b"),TEXT("tent_a"),TEXT("tent_c")};
+        for(int K=0;K<10;++K) Kit.Stand(Tents[(K*2+(I>0))%3],I*(17+K*9),419+1.6f*FMath::Sin(K*2.7f+I),23.f*FMath::Sin(K*4.1f+I),1,.04f,true);
+    }
+    for(int K=0;K<9;++K)
+    {
+        // The ground rises towards the wall, and the ditch lies in that slope. Town::Shape leaves the ground whole at these two lines.
+        const float X=-56+K*14, Front=HeightAt(X,568), Behind=HeightAt(X,576);
+        Set(K%2?TEXT("siege_ditch_b"):TEXT("siege_ditch_a"),X,Front+(Behind-Front)*.375f,Ditch,0,FMath::Atan((Behind-Front)*.125f));
+        Kit.Stand(TEXT("stakes"),94+8*K,627.5f+.5f*FMath::Sin(K*2.f),90.f+5*FMath::Sin(K*3.f),1,.1f,true);
+    }
+    Kit.Build(this,Keep);
 }
 void AStrandBattle::DrawSiege()
 {
@@ -150,42 +180,30 @@ void AStrandBattle::DrawSiege()
     static const float V[6]={};
     auto Put=[&](int I,float X,float Y,float Z,float Angle=0,float Tilt=0){
         if(Props[I].Mesh) Props[I].Add(ToUnreal(X,Y,Z),V,FQuat(FVector::UpVector,Angle)*FQuat(FVector::ForwardVector,Tilt));};
-    Put(2,0,19,637); Put(6,-40,11,688); Put(7,50,19,635);
-    Put(17,-25,11,701); Put(18,27,11,680); Put(19,-60,11,675);
-    if(!S.Broken) Put(10,0,12.55f+2*S.Lift,636);
-    if(S.Built) Put(15,0,11,675);
-    if(S.Rubble) Put(15,-7,11,686);
-    Put(21,-33,HeightAt(-33,538),538);Put(21,35,HeightAt(35,550),550);
-    for(int K=0;K<9;++K)
-    {
-        float X=-56+K*14;
-        Put(12,X,HeightAt(X,Ditch)+.055f,Ditch);
-        Put(20,94+8*K,11,631);
-    }
-    for(int I:{-1,1})
-    {
-        Put(1,I*27,11,658);
-        for(int K=0;K<5 && S.Timber>0;++K) Put(14,I*(20+K*11),19,633);
-        for(int K=0;K<4;++K) Put(9,I*(19+K*13),19,639);
-        for(int K=0;K<10;++K) Put(13,I*(17+K*9),HeightAt(I*(17+K*9),419),419);
-    }
-    for(int I=0;I<8;++I) if(!S.Camp) Put(8,6+I*9,HeightAt(6+I*9,405),405);
+    if(!S.Broken) Put(PropBeam,0,12.55f+2*S.Lift,636);
+    if(S.Built) Put(PropWreck,0,11,675);
+    if(S.Rubble) Put(PropWreck,-7,11,686);
+    // timber screens along the wall, open where the ladders come up and before the wall engine
+    // They stand still, so they are sent to the renderer only when they come or go, and the shadows they lie in are kept.
+    const bool SameScreens=(Props[PropScreen].LastUsed>0)==(S.Timber>0);
+    if(S.Timber>0 && !SameScreens) for(int I:{-1,1}) for(float X:{17.f,22.3f,27.6f,32.9f,43.2f,56.8f,62.1f,67.4f}) Put(PropScreen,I*X,19,633);
+    for(int I=0;I<8;++I) if(!S.Camp) Put(PropBlack,6+I*9,HeightAt(6+I*9,405),405,Windward+.09f*FMath::Sin(I*2.f));
     for(auto& L:S.Ladders)
     {
-        Put(0,L.X,HeightAt(L.X,L.Z)+(1-L.Raise)*(L.Recover>0?.15f:1.37f),L.Z,0,L.Raise*1.1605f);
-        Put(8,L.X+5,HeightAt(L.X-4,L.Z-5),L.Z-5);
+        Put(PropLadder,L.X,HeightAt(L.X,L.Z)+(1-L.Raise)*(L.Recover>0?.15f:1.37f),L.Z,0,L.Raise*1.1605f);
+        Put(PropBlack,L.X+5,HeightAt(L.X+5,L.Z-5),L.Z-5,Windward);
     }
-    Put(3,179,HeightAt(179,S.RamZ),S.RamZ,S.RamZ>727?1.57f:0);
-    Put(S.Flag>=1?8:9,2,11,688);
-    if(S.BoltLife>0) Put(16,S.Bolt.X,S.Bolt.Y,S.Bolt.Z,-FMath::Atan2(S.BoltV.X,S.BoltV.Z),FMath::Asin(S.BoltV.Unit().Y));
-    for(auto& E:S.People) if(E.Status<2) Put(11,E.P.X,E.P.Y,E.P.Z,E.Group*.19f);
-    if(S.Stage>=6 && !S.Family) { Put(11,S.Rider.X,S.Rider.Y,S.Rider.Z); Put(9,S.Rider.X+.5f,S.Rider.Y,S.Rider.Z); }
+    Put(PropRam,179,HeightAt(179,S.RamZ),S.RamZ,S.RamZ>727?1.57f:0);
+    Put(S.Flag>=1?PropBlack:PropGreen,2,11,688,Windward);
+    if(S.BoltLife>0) Put(PropBolt,S.Bolt.X,S.Bolt.Y,S.Bolt.Z,-FMath::Atan2(S.BoltV.X,S.BoltV.Z),FMath::Asin(S.BoltV.Unit().Y));
+    for(auto& E:S.People) if(E.Status<2) Put(PropCivil,E.P.X,E.P.Y,E.P.Z,E.Group*.19f);
+    if(S.Stage>=6 && !S.Family) { Put(PropCivil,S.Rider.X,S.Rider.Y,S.Rider.Z); Put(PropGreen,S.Rider.X+.5f,S.Rider.Y,S.Rider.Z,Windward); }
     auto Horse=[&](FVec P,float H,float Rate){
-        Put(4,P.X,P.Y,P.Z,-H);
+        Put(PropHorse,P.X,P.Y,P.Z,-H);
         for(int A:{-1,1}) for(int C:{-1,1})
         {
             float X=.21f*A,Z=.61f*C;
-            Put(5,P.X+X*FMath::Cos(H)+Z*FMath::Sin(H),P.Y+1.05f,P.Z-X*FMath::Sin(H)+Z*FMath::Cos(H),-H,.53f*Rate*A*C*FMath::Sin(Clock*13+P.X));
+            Put(PropLeg,P.X+X*FMath::Cos(H)+Z*FMath::Sin(H),P.Y+1.05f,P.Z-X*FMath::Sin(H)+Z*FMath::Cos(H),-H,.53f*Rate*A*C*FMath::Sin(Clock*13+P.X));
         }
     };
     if(!Cavalry->Horsemen()) for(int I=300;I<360;++I) if(!Sim->Out[I] && !Sim->Dead[I]) Horse({Sim->X[I],Sim->Y[I],Sim->Z[I]},Sim->Yaw[I],S.Charge?1:.07f);
@@ -198,10 +216,10 @@ void AStrandBattle::DrawSiege()
         auto Rung=[&](float Along){return FVec{X,11+.9165f*Along,628+.399f*Along};};
         FVec Root=Rung(U)+FVec{0,0,-.31f+1.72f*FMath::Clamp((F.Rung-.88f)/.12f,0.f,1.f)};
         const bool First=I==Sim->Player && bFirstPerson && !bDemo;
-        if(!First) Put(22,X,Root.Y,Root.Z+.31f,0,-.29f);
+        if(!First) Put(PropClimber,X,Root.Y,Root.Z+.31f,0,-.29f);
         auto Segment=[&](FVec A,FVec B){
             FVector D=At(B)-At(A);
-            Props[23].Add(At(A),V,FQuat::FindBetweenNormals(FVector::UpVector,D.GetSafeNormal()),FVector(1,1,D.Size()*.01));
+            Props[PropLimb].Add(At(A),V,FQuat::FindBetweenNormals(FVector::UpVector,D.GetSafeNormal()),FVector(1,1,D.Size()*.01));
         };
         for(int Side:{-1,1}) for(int Arm=0;Arm<2;++Arm)
         {
@@ -218,7 +236,7 @@ void AStrandBattle::DrawSiege()
     for(int I:S.Active) Climber(I);
     Climber(Sim->Player);
     if(S.Mounted && Fighter && !Cavalry->Horsemen()) Horse(Fighter->Pos,Fighter->Yaw,Fighter->Amp);
-    for(auto& P:Props) if(P.Mesh) P.Flush();
+    for(auto& P:Props) if(P.Mesh && !(SameScreens && &P==&Props[PropScreen])) P.Flush();
     for(int I=0;I<2;++I)
     {
         const auto& Flight=S.Sky[3-I]; const auto& R=DragonRigs[I];
