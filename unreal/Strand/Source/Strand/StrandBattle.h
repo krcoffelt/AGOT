@@ -116,6 +116,7 @@ public:
 	FStrandStory Telling;      // the opening, the moments and the last scene. Story is the siege
 	bool Grounded() const { return bBeasts && Dragons[Hero().Side] && Dragons[Hero().Side]->bGrounded; }
 	bool CanBite() const { return bBeasts; }
+	bool Carrying() const;                                 // the player's dragon has someone in its claws
 	int32 LandingOffer() const { return bBeasts && !Fighter ? BeastOffer : 0; }      // what F or Circle would do for the player's dragon now: 1 land, 2 take off, 0 nothing
 	const class FStrandCavalry* Horse() const { return Cavalry.Get(); }
 	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }

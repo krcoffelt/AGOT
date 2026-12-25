@@ -11,7 +11,7 @@ float Dist(float X,float Z,float A,float C) { return std::hypot(A-X,C-Z); }
 float Range(FVec A,FVec D) { return Dist(A.X,A.Z,D.X,D.Z); }
 FVec At(const FBattle& B,int I) { return {B.X[I],B.Y[I],B.Z[I]}; }
 FVec Ground(float X,float Z) { return {X,HeightAt(X,Z),Z}; }
-bool Live(const FBattle& B,int I) { return !B.Out[I] && B.Dead[I]<=0; }
+bool Live(const FBattle& B,int I) { return !B.Out[I] && B.Dead[I]<=0 && !B.Aloft(I); }
 float WallFront(float X) { return Town::OnWalk(X,633) ? 633.f : 637.f; }
 bool Inside(float X,float Z,float A,float C,float W,float D) { return std::abs(X-A)<W && std::abs(Z-C)<D; }
 struct FBox {float X,Z,W,D,Low,High;};

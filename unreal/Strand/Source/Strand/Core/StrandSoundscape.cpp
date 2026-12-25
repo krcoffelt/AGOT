@@ -78,6 +78,7 @@ void FSoundscape::Soldiers(const FBattle& B)
 		const float A = B.X[I] - EX, C = B.Z[I] - EZ, D2 = A * A + C * C; if (D2 > Near * Near || B.Out[I] || B.Dead[I] > 0.f) continue;
 		const FVec Foot{B.X[I], B.Y[I], B.Z[I]}, Chest = Foot + FVec{0, 1.4f, 0};
 		// two footfalls to a stride: where the phase passes half a turn and a whole one
+		if (B.Aloft(I)) continue;
 		if (B.Climbing(I)) { if (D2 < 900.f && Rand.Next() < 0.02f) Add(ESound::Rung, Foot, 0.8f); continue; }
 		if (D2 < 900.f && B.Amp[I] > 0.12f && (Phase < OldPhase || (OldPhase < Pi && Phase >= Pi))) { Add(StepOn(B, Foot.X, Foot.Y, Foot.Z), Foot, 0.5f + 0.5f * B.Amp[I]); if (D2 < 200.f && Rand.Next() < 0.3f) Add(ESound::Mail, Chest); }
 		if (B.Act[I] == EAct::Swing && (ActT < OldAct || OldAct == 0.f) && ActT > 0.f && Rand.Next() < 0.2f) Add(Rand.Next() < 0.2f ? ESound::Shout : ESound::Grunt, Chest, 0.5f + 0.35f * Rand.Next(), 0.1f);

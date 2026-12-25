@@ -192,7 +192,7 @@ FBattle::FBattle(uint32_t InSeed, float Scale) : Points{{{"Sept Hill", -10.f, -2
 	Alive = Fielded = Initial; Player = Count; const size_t N = size_t(Count) + 1;
 	for (auto* V : {&X, &Y, &Z, &VX, &VZ, &WantX, &WantZ, &Yaw, &Health, &Cooldown, &Dead, &Phase, &Amp, &Ready, &Seed, &ActT, &ActRate, &Poise, &Breath, &Fall, &PlaceRight, &PlaceAhead}) V->assign(N, 0.f);
 	TurnRate.assign(N, 0.f);
-	LastSwing.assign(N, 255); Alight.assign(N, 0.f);
+	LastSwing.assign(N, 255); Alight.assign(N, 0.f); Lifted.assign(N, 0);
 	for (auto* V : {&Side, &Arm, &Out, &Struck, &Move, &Pressed, &Swinging}) V->assign(N, 0);
 	Act.assign(N, EAct::Ready); Taken.assign(N, FTaken{}); std::fill(Poise.begin(), Poise.end(), 1.f); std::fill(Breath.begin(), Breath.end(), 1.f);
 	Legs.assign(N, 1.f); for (int I = 0; I < Count; ++I) Legs[I] = FigureOf(I).Stride;
@@ -279,7 +279,7 @@ int FBattle::CellOf(float AtX, float AtZ) const { return std::clamp(int((AtZ + H
 void FBattle::BuildGrid()
 {
 	std::fill(Head.begin(), Head.end(), -1);
-	for (int I = 0; I <= Count; ++I) { if (Out[I] || Dead[I] > 0.f) continue; const int C = CellOf(X[I], Z[I]); NextIn[I] = Head[C]; Head[C] = I; }
+	for (int I = 0; I <= Count; ++I) { if (Out[I] || Dead[I] > 0.f || Lifted[size_t(I)]) continue; const int C = CellOf(X[I], Z[I]); NextIn[I] = Head[C]; Head[C] = I; }
 }
 int FBattle::NearestFoe(float AtX, float AtZ, int ForSide, float Radius) const
 {
@@ -425,6 +425,39 @@ void FBattle::Unseat(int I, float AtX, float AtZ, float Facing, float SpeedX, fl
 	if (Time - Taken[I].Time > .1f) Mark(I, A, .1f, B, 1.4f, .3f, -1, EMet::Armour);
 	Throw(I, A, B, 0.f, 2.f);
 	Hurt(I, Damage);
+}
+int FBattle::Snatch(const FVec& At, float Radius, int BySide)
+{
+	int Who = -1; float Best = 1e9f; Near(At.X, At.Z, Radius, [&](int K, float D)
+	{
+		if (K == Player || Side[K] == BySide || Dead[K] > 0.f || Out[K] || Lifted[size_t(K)] || Climbing(K) || Holding(K) || (Story && Story->Cohort[K] == 3) || std::fabs(Y[K] + 1.f - At.Y) > Radius + 1.2f || D >= Best) return; Best = D; Who = K;
+	});
+	if (Who < 0) return -1;
+	Lifted[size_t(Who)] = 1; Airborne.push_back({Who, BySide, {X[Who], Y[Who] + 1.2f, Z[Who]}, {}, Yaw[Who]}); Act[Who] = EAct::Ready; ActT[Who] = 0.f; Target[Who] = -1; VX[Who] = VZ[Who] = WantX[Who] = WantZ[Who] = 0.f;
+	for (int K = 0; K < Count; ++K) if (Target[K] == Who) Target[K] = -1;      // nobody fights a man who is no longer there
+	Companies[Company[Who]].Morale -= .03f / Armies[Side[Who]].Grit; Tell(EEvent::Blow, Who, 1.2f, 0.f, 0.f, BySide, EMet::Armour, .8f); return Who;
+}
+bool FBattle::Carry(int I, const FVec& At, const FVec& Speed, float Facing, float Dt)
+{
+	for (FCarried& C : Airborne) if (C.Man == I && C.bHeld)
+	{      // he is drawn up into the claws, not moved there in one jump
+		C.Kept += Dt; const float Near = C.Kept < .3f ? 1.f - std::exp(-22.f * Dt) : 1.f; C.At = C.At + Speed * (Near < 1.f ? Dt : 0.f); C.At = C.At + (At - C.At) * Near; C.Vel = Speed; C.Facing = Facing; X[I] = C.At.X; Y[I] = C.At.Y; Z[I] = C.At.Z; Yaw[I] = Facing; return true;
+	}
+	return false;
+}
+void FBattle::Drop(int I, const FVec& Speed, bool bByPlayer) { for (FCarried& C : Airborne) if (C.Man == I && C.bHeld) { C.bHeld = false; C.Vel = Speed; C.bMine = bByPlayer; } }
+void FBattle::Plunge(float Dt)
+{
+	for (size_t N = 0; N < Airborne.size();)
+	{
+		FCarried& C = Airborne[N]; const int I = C.Man; if (C.bHeld) { ++N; continue; }
+		C.Vel.Y -= Gravity * Dt; C.Vel = C.Vel * std::exp(-.05f * Dt); C.Turned += Dt * (2.2f + 2.f * std::fmod(Seed[I] * 31.f, 1.f)); C.At = C.At + C.Vel * Dt; C.At.X = std::clamp(C.At.X, 1.f - HalfW, HalfW - 1.f); C.At.Z = std::clamp(C.At.Z, 1.f - HalfD, HalfD - 1.f); const float Low = HeightAt(C.At.X, C.At.Z);
+		if (C.At.Y > Low + .4f) { X[I] = C.At.X; Y[I] = C.At.Y; Z[I] = C.At.Z; ++N; continue; }
+		const FCarried Was = C; Airborne[N] = Airborne.back(); Airborne.pop_back(); Lifted[size_t(I)] = 0; X[I] = Was.At.X; Z[I] = Was.At.Z; PierPush(X[I], Z[I], .35f); Town::Push(X[I], Z[I], .35f, OpenNow); Y[I] = HeightAt(X[I], Z[I]);
+		const float Hard = Was.Vel.Length(), Flat = std::max(.1f, std::hypot(Was.Vel.X, Was.Vel.Z)), A = Was.Vel.X / Flat, B = Was.Vel.Z / Flat; VX[I] = Was.Vel.X * .25f; VZ[I] = Was.Vel.Z * .25f; Yaw[I] = Was.Facing; Mark(I, A, -.3f, B, 1.f, .35f * Hard, -1, EMet::Armour);
+		Poise[I] = 0.f; Throw(I, A, B, 0.f, 2.f); const bool bKilled = Hurt(I, Story || Hard > 9.f ? 99.f : .07f * Hard, Was.bMine); if (bKilled) Dead[I] = .6f;      // he is down already: no time to fall over
+		Tell(EEvent::Fall, I, .1f, A, B, Side[I], EMet::Armour, 1.f, bKilled); Fling(X[I], Z[I], 2.6f, std::min(8.f, .4f * Hard), .03f * Hard, Was.By, Was.bMine);
+	}
 }
 int FBattle::Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer)
 {
@@ -872,6 +905,7 @@ bool FBattle::Holding(int I) const
 FVec FBattle::Stands(int I) const { return Story ? Story->Stands(I) : FVec{X[I], Y[I], Z[I]}; }
 bool FBattle::PoseClimber(int I, float* M, float Tall) const
 {
+	if (Aloft(I)) { for (const FCarried& C : Airborne) if (C.Man == I) { FDangle::Pose(M, Time + Seed[I] * 40.f, C.Facing, C.Turned, std::min(1.f, C.Kept * 4.f), !C.bHeld); return true; } return false; }
 	FRungs R; if (!OnRungs(I, R)) return false;
 	FClimb::Pose(M, std::clamp(R.Rung, 0.f, 1.f), Tall, R.Long); return true;
 }
@@ -1304,13 +1338,14 @@ void FBattle::Step(float Dt)
 	// can cancel a selected attack before the player ever sees it.
 	for (int I=0; I<Count; ++I)
 		if (Act[I]==EAct::Swing && Move[I]!=3) LastSwing[I]=Move[I];
-	for (int I = Frame % Slices; I < Count; I += Slices) if (Dead[I] == 0.f && !Out[I] && !(Story ? Story->Cohort[I] >= 0 : Storm.State[I] == FStorm::Climbing)) Think(I, Dt * Slices);
+	for (int I = Frame % Slices; I < Count; I += Slices) if (Dead[I] == 0.f && !Out[I] && !Lifted[size_t(I)] && !(Story ? Story->Cohort[I] >= 0 : Storm.State[I] == FStorm::Climbing)) Think(I, Dt * Slices);
 	// a man on his feet can choose where he goes; one who has been knocked off balance slides on until friction stops him
 	const float Firm = 1.f - std::exp(-Dt * 7.f), Loosely = 1.f - std::exp(-Dt * 3.2f);
 	const float Response = 1.f - std::exp(-Dt * 12.f);
+	Plunge(Dt);
 	for (int I = 0; I < Count; ++I)
 	{
-		if (Out[I]) continue;
+		if (Out[I] || Lifted[size_t(I)]) continue;
 		if (Dead[I] > 0.f && Alight[I] > 0.f)
 		{
 			// Blind with fire he runs on, reeling from side to side, until his legs go.

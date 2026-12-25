@@ -120,6 +120,13 @@ public:
 	void Unseat(int I, float AtX, float AtZ, float Facing, float SpeedX, float SpeedZ, float Damage = 0.f);
 	int Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer);
 	int Maul(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push, bool bByPlayer);      // a dragon's jaws, feet or body: strikes everyone it reaches
+	// A man in a dragon's claws. Snatch takes the nearest enemy of BySide off the ground and returns who he is, or -1. Whoever holds him says
+	// every frame where he is; if that stops, or he is let go, he falls, and strikes whoever stands where he comes down.
+	int Snatch(const FVec& At, float Radius, int BySide);
+	bool Carry(int I, const FVec& At, const FVec& Speed, float Facing, float Dt);      // false if he is no longer there to be carried
+	void Drop(int I, const FVec& Speed, bool bByPlayer);
+	bool Aloft(int I) const { return Lifted[size_t(I)] != 0; }
+	bool Posed(int I) const { return Climbing(I) || Aloft(I); }      // his whole body is posed by PoseClimber, and he is drawn square to the field
 	float Sweep(FVec From, FVec Way, int BySide, float Thick, int& Hit) const;
 	float Sight(FVec From, FVec Way, float Far, int BySide) const;      // how far one sees along Way before something stands there
 	static FVec Lob(FVec From, FVec To, float Speed);      // the velocity that brings an arrow from one to the other, on the flatter way
@@ -178,6 +185,9 @@ public:
 	bool Busy(int I) const { return Act[I] != EAct::Ready; }
 
 private:
+	struct FCarried { int Man, By; FVec At, Vel; float Facing, Turned = 0, Kept = 0; bool bHeld = true, bMine = false; };
+	std::vector<FCarried> Airborne; std::vector<uint8_t> Lifted;
+	void Plunge(float Dt);
 	static constexpr float Cell = 2.5f;
 	static constexpr int GX = 960, GZ = 640, Slices = 4;
 	void Muster(uint32_t InSeed);

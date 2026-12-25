@@ -133,10 +133,11 @@ void AStrandBattle::BindBeasts()
 	for (int32 S = 0; S < 2; ++S) { Claws[S].Bind(Dragons[S].Get(), &Beasts[S], Beasts[S].Long); AllClaws.push_back(&Claws[S]); }
 	BeastField = FieldOf(*Sim); BeastOffer = 0; OfferClock = 0.f;
 }
-// the buttons only a rider has. Both are kept until the next step, so that a press is never lost
+// the buttons only a rider has. All are kept until the next step, so that a press is never lost
 void AStrandBattle::AskBeast(const APlayerController& PC)
 {
 	Ask.bBite |= PC.WasInputKeyJustPressed(EKeys::E) || PC.WasInputKeyJustPressed(EKeys::MiddleMouseButton) || (!bOrbit && PC.WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder));
+	Ask.bClaw |= PC.WasInputKeyJustPressed(EKeys::Q) || (!bOrbit && PC.WasInputKeyJustPressed(EKeys::Gamepad_LeftShoulder));
 	Ask.bLand |= PC.WasInputKeyJustPressed(EKeys::F) || PC.WasInputKeyJustPressed(EKeys::SpaceBar) || PC.WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right);
 }
 void AStrandBattle::StepBeast(int32 S, float Dt, bool bRider)
@@ -144,7 +145,7 @@ void AStrandBattle::StepBeast(int32 S, float Dt, bool bRider)
 	// In the siege the story flies the other dragon. It is prey only once it has turned on its own side, and then it can be bitten but not held.
 	if (Story) { FClaws& Other = Claws[1 - S]; const FMountState& M = Story->Sky[1 - S]; Other.bLed = true; Other.bOut = !M.Flying || M.Allegiance == S; Other.Notes.clear(); }
 	FDragon& D = *Dragons[S]; FDragon& Foe = *Dragons[1 - S]; const bool bMine = bRider && Hero().Side == S; FClawInput In;
-	if (bMine) { In = Ask; In.bPlayer = In.bOwn = true; Ask.bBite = Ask.bLand = false;
+	if (bMine) { In = Ask; In.bPlayer = In.bOwn = true; Ask.bBite = Ask.bClaw = Ask.bLand = false;
 		// for the screen: is there something for the landing button to do?
 		OfferClock -= Dt; const EStance Now = Claws[S].Stance; if (Now != EStance::Air) BeastOffer = Now == EStance::Ground ? 2 : 0; else if (OfferClock <= 0.f) { FVec Room; OfferClock = 0.3f; BeastOffer = D.Down <= 0.f && D.Pos.Y - HeightAt(D.Pos.X, D.Pos.Z) < 45.f && Claws[S].CanLand(BeastField, Room) ? 1 : 0; }
 	}
@@ -174,6 +175,14 @@ void AStrandBattle::ShowBeasts(float Dt, bool bRider)
 			case EClawEvent::Bite:
 				Sound.Ask(ESound::DragonBite, N.At); Shake = FMath::Max(Shake, 0.45f * Felt); if (C.Prey) Sound.Ask(S ? ESound::RoarPale : ESound::RoarRust, N.At, 1.f, 0.12f); if (bMine) { MarkKind = 1; MarkLeft = 0.3f; if (Story && C.Prey && Story->Stage == 8) Story->Passed = true; }
 				if (C.Prey && bTheirs) { Say(FString::Printf(TEXT("%s has you in its jaws"), ANSI_TO_TCHAR(DragonNames[S])), 1.6f); DragonHurt = 0.6f; } break;
+			case EClawEvent::Rake:
+			{
+				const bool bBeast = N.Kills == 0 && C.Rival(); Sound.Ask(ESound::DragonBite, N.At, bBeast ? 0.9f : 0.6f); Shake = FMath::Max(Shake, 0.40f * Felt); if (!bBeast) { Sound.Ask(ESound::Cry, N.At); break; }
+				Sound.Ask(S ? ESound::RoarPale : ESound::RoarRust, N.At, 0.9f, 0.1f); if (bMine) { MarkKind = 1; MarkLeft = 0.3f; if (Story && Story->Stage == 8) Story->Passed = true; } if (bTheirs) { Say(FString::Printf(TEXT("%s tears at you with its claws"), ANSI_TO_TCHAR(DragonNames[S])), 1.6f); DragonHurt = 0.6f; } break;
+			}
+			case EClawEvent::Swipe: Sound.Ask(ESound::SwingHeavy, N.At, 1.4f); break;
+			case EClawEvent::Seize: Sound.Ask(ESound::ClashHeavy, N.At, 0.7f); Sound.Ask(ESound::Cry, N.At, 1.2f, 0.1f); Shake = FMath::Max(Shake, 0.18f * Felt); if (bMine) { MarkKind = 1; MarkLeft = 0.3f; } break;
+			case EClawEvent::Drop: Sound.Ask(ESound::Cry, N.At, 1.2f); break;
 			case EClawEvent::LetGo: Sound.Ask(Roar, N.At, 0.9f, 0.1f); break;
 			case EClawEvent::Pierced: Sound.Ask(Roar, N.At, 1.f); Sound.Ask(ESound::ArrowWood, N.At, 1.6f); if (bMine) { Shake = FMath::Max(Shake, 0.5f); DragonHurt = 0.6f; } break;
 			case EClawEvent::NoRoom: if (bMine) Say(TooHighToLand(S) ? TEXT("Too high to land. Come lower") : TEXT("No room to land here"), 1.8f); break;
@@ -181,4 +190,5 @@ void AStrandBattle::ShowBeasts(float Dt, bool bRider)
 		}
 	}
 }
+bool AStrandBattle::Carrying() const { return bBeasts && !Fighter && Claws[Hero().Side].Carrying(); }
 bool AStrandBattle::TooHighToLand(int32 S) const { const FVec& P = Dragons[S]->Pos; return P.Y - HeightAt(P.X, P.Z) > ClawTuning.LandFrom; }
