@@ -7,7 +7,7 @@ The shape is CloudAt in Core/StrandCloud.cpp, word for word: change both togethe
 import hashlib
 
 ROOT = '/Game/Strand'
-NAMES = ('M_CloudLayer', 'M_CloudShade')
+NAMES = ('M_FarAir', 'M_CloudLayer', 'M_CloudShade')
 # Metres, y up. NOISE3(P) reads the noise from Core/StrandCloud: billows in r, fine billows in g.
 SHAPE = '''
 struct FCloud
@@ -94,6 +94,25 @@ SIGHT = SETUP + '''
 float3 Eye = EyeAt.xzy * 0.01, Dir = normalize(Along.xzy * 1e-16); float Far = Depth.r * 0.01 / max(dot(Dir.xzy, View.ViewForward), 0.05), IsSky = Far > 60000.0 ? 1.0 : 0.0;
 float4 Lamp0 = float4(LampAt0, Glow0), Lamp1 = float4(LampAt1, Glow1), Lamp2 = float4(LampAt2, Glow2), Wake0 = float4(WakeAt0, Half0), Wake1 = float4(WakeAt1, Half1), Wake2 = float4(WakeAt2, Half2);
 '''
+# The far air: what stands a long way off is softer, dimmer and mistier. It is laid on before the cloud.
+# Eight looks round the pixel, and only at things that are far off themselves, so that a near man keeps his edge against a far hill. Near pixels leave at once.
+FAR = '''
+float Off = Depth.r * 0.01; float3 C = Picture.rgb;
+if (Off < 140.0 || Off > 60000.0) return C;
+float2 UV = GetViewportUV(Parameters), Pixel = View.ViewSizeAndInvSize.zw * (View.ViewSizeAndInvSize.y / 2160.0);
+float Wide = Soft * smoothstep(140.0, 1100.0, Off); float4 Sum = float4(C, 1.0);
+static const float2 Ring[8] = {float2(1.0, 0.0), float2(-1.0, 0.0), float2(0.0, 1.0), float2(0.0, -1.0), float2(0.46, 0.46), float2(-0.46, 0.46), float2(0.46, -0.46), float2(-0.46, -0.46)};
+LOOP for (int I = 0; I < 8; I++)
+{
+    float2 At = UV + Ring[I] * Wide * Pixel;
+    float There = SceneTextureLookup(ClampSceneTextureUV(ViewportUVToSceneTextureUV(At, 1), 1), 1, false).r * 0.01;
+    float Weight = smoothstep(0.45, 0.8, There / Off);
+    Sum += float4(min(SceneTextureLookup(ClampSceneTextureUV(ViewportUVToSceneTextureUV(At, 14), 14), 14, false).rgb, C * 4.0 + 1.0), 1.0) * Weight;
+}
+C = Sum.rgb / Sum.w;
+float Mist = Deep * (1.0 - exp(-pow((Off - 140.0) / 900.0, 1.25)));
+return lerp(C * lerp(1.0, 0.84, saturate(Mist * 2.0)), HorizonTint * float3(0.70, 0.73, 0.78), Mist);
+'''
 GRAIN = 'float Grain = frac(52.9829189 * frac(dot(floor(Parameters.SvPosition.xy) + 5.588238 * float(View.StateFrameIndexMod8), float2(0.06711056, 0.00583715))));'
 
 
@@ -116,14 +135,18 @@ def build(context, force=False):
     def noise(m): return a.node(m, E.MaterialExpressionTextureObjectParameter, -1300, -200, parameter_name='Noise', texture=blank, sampler_type=E.MaterialSamplerType.SAMPLERTYPE_COLOR if blank.get_editor_property('srgb') else E.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
     def shared(m): return {'Noise': noise(m), 'Base': number(m, 'Base', 240, 0), 'Top': number(m, 'Top', 470, 80), 'Now': number(m, 'Now', 0, 160), 'Sun': triple(m, 'Sun', (0.73, 0.27, -0.63), 240)}
 
-    m = a.material(NAMES[0], material_domain=E.MaterialDomain.MD_POST_PROCESS, blendable_location=E.BlendableLocation.BL_SCENE_COLOR_BEFORE_DOF)
     def picture(kind, y): return (a.node(m, E.MaterialExpressionSceneTexture, -1300, y, scene_texture_id=kind), 'Color')
+    m = a.material(NAMES[0], material_domain=E.MaterialDomain.MD_POST_PROCESS, blendable_location=E.BlendableLocation.BL_SCENE_COLOR_BEFORE_DOF, blendable_priority=-10)
+    a.out(a.custom(m, FAR.replace('LOOP', '[unroll]'), {'Picture': picture(E.SceneTextureId.PPI_POST_PROCESS_INPUT0, 0), 'Depth': picture(E.SceneTextureId.PPI_SCENE_DEPTH, 200), 'HorizonTint': triple(m, 'HorizonTint', (1, 1, 1), 400),
+        'Soft': number(m, 'Soft', 2.4, 500), 'Deep': number(m, 'Deep', 0.42, 600)}), a.P.MP_EMISSIVE_COLOR); a.finish(m)
+
+    m = a.material(NAMES[1], material_domain=E.MaterialDomain.MD_POST_PROCESS, blendable_location=E.BlendableLocation.BL_SCENE_COLOR_BEFORE_DOF)
     feed = {**shared(m), 'Thick': number(m, 'Thick', 0.042, 320), 'Above': number(m, 'Above', 0, 400), 'EyeAt': a.node(m, E.MaterialExpressionCameraPositionWS, -1300, 480), 'Along': a.node(m, E.MaterialExpressionWorldPosition, -1300, 560, world_position_shader_offset=E.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE), 'Depth': picture(E.SceneTextureId.PPI_SCENE_DEPTH, 640)}
     for i in range(3): feed.update({f'LampAt{i}': triple(m, f'LampAt{i}', (0, -9000, 0), 800 + i * 400), f'Glow{i}': number(m, f'Glow{i}', 0, 880 + i * 400), f'WakeAt{i}': triple(m, f'WakeAt{i}', (0, -9000, 0), 960 + i * 400), f'Half{i}': number(m, f'Half{i}', 1, 1040 + i * 400)})
     cloud = a.custom(m, hlsl(SIGHT + GRAIN + SHAPE + MARCH), {**feed, 'Count': number(m, 'Count', 26, 720)}, E.CustomMaterialOutputType.CMOT_FLOAT4)
     over = {**feed, **{n: triple(m, n, (1, 1, 1), 2100 + i * 90) for i, n in enumerate(('SunTint', 'DayTint', 'HorizonTint', 'LampTint0', 'LampTint1', 'LampTint2'))}, 'Cloud': cloud, 'Picture': picture(E.SceneTextureId.PPI_POST_PROCESS_INPUT0, 2700)}
     a.out(a.custom(m, SIGHT + 'float3 Back = Picture.rgb;' + OVER, over, y=500), a.P.MP_EMISSIVE_COLOR); a.finish(m)
 
-    m = a.material(NAMES[1], material_domain=E.MaterialDomain.MD_LIGHT_FUNCTION)
+    m = a.material(NAMES[2], material_domain=E.MaterialDomain.MD_LIGHT_FUNCTION)
     a.out(a.custom(m, hlsl(SETUP + 'float3 P = WorldPos.xzy * 0.01;' + SHAPE + SHADE), {**shared(m), 'Strength': number(m, 'Strength', 0.5, 320), 'WorldPos': a.node(m, E.MaterialExpressionWorldPosition, -1300, 400)}, a.FLOAT1), a.P.MP_EMISSIVE_COLOR); a.finish(m)
     a.ASSETS.set_metadata_tag(m, 'StrandClouds', stamp); a.ASSETS.save_loaded_asset(m)

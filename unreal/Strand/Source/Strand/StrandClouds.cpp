@@ -17,6 +17,7 @@ namespace
 TAutoConsoleVariable<int32> CloudQuality(TEXT("Strand.CloudQuality"), -1, TEXT("The cloud the dragons fight in. -1 follows the Effects setting, 0 off, 1 fastest to 4 finest."));
 TAutoConsoleVariable<float> CloudBright(TEXT("Strand.CloudBright"), 1.f, TEXT("How bright the cloud is."));
 TAutoConsoleVariable<float> CloudShade(TEXT("Strand.CloudShade"), 0.55f, TEXT("How much sunlight the cloud takes from the ground, 0 to 1."));
+TAutoConsoleVariable<float> FarAir(TEXT("Strand.FarAir"), 1.f, TEXT("Softness, dimness and mist in the distance, 0 none to 2 twice as strong. Read when a battle opens."));
 FLinearColor Colour(const FVec& V) { return FLinearColor(V.X, V.Y, V.Z, 0.f); }
 
 UVolumeTexture* MakeNoise()
@@ -30,6 +31,13 @@ UVolumeTexture* MakeNoise()
 
 void FStrandClouds::Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, UDirectionalLightComponent* InSun, USceneComponent* InHighClouds)
 {
+	// The far air has a pass of its own, since it is there whether or not the clouds are.
+	if (UMaterialInterface* Air = StrandAssets::Material(TEXT("M_FarAir")); Air && Air->GetMaterial()->MaterialDomain == MD_PostProcess && InSun && FarAir.GetValueOnGameThread() > 0.f)
+	{
+		const float Much = FMath::Min(FarAir.GetValueOnGameThread(), 2.f); Far = UMaterialInstanceDynamic::Create(Air, Owner); Keep.Add(Far);
+		Far->SetScalarParameterValue(TEXT("Soft"), 2.4f * Much); Far->SetScalarParameterValue(TEXT("Deep"), .42f * Much); Far->SetVectorParameterValue(TEXT("HorizonTint"), FLinearColor(.079f, .085f, .0945f) * (InSun->Intensity * CloudBright.GetValueOnGameThread()));
+		auto* Distance = NewObject<UPostProcessComponent>(Owner); Distance->SetupAttachment(Owner->GetRootComponent()); Distance->bUnbound = true; Distance->Settings.AddBlendable(Far, 1.f); Distance->RegisterComponent(); Keep.Add(Distance);
+	}
 	Sun = InSun; HighClouds = InHighClouds; UMaterialInterface *Over = StrandAssets::Material(TEXT("M_CloudLayer")), *Under = StrandAssets::Material(TEXT("M_CloudShade")); UVolumeTexture* Noise = MakeNoise(); const auto Is = [](const UMaterialInterface* M, EMaterialDomain Domain) { return M && M->GetMaterial() && M->GetMaterial()->MaterialDomain == Domain; };
 	if (!Is(Over, MD_PostProcess) || !Is(Under, MD_LightFunction) || !Noise || !Sun) { UE_LOG(LogTemp, Warning, TEXT("No cloud: its materials are missing. Open the project in the editor once to make them.")); return; }
 	Layer = UMaterialInstanceDynamic::Create(Over, Owner); Shade = UMaterialInstanceDynamic::Create(Under, Owner); Keep.Add(Noise); Keep.Add(Layer); Keep.Add(Shade);
