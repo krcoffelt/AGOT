@@ -34,6 +34,7 @@ struct FCroft
     float Tint;
     FRoad Boundary;
 };
+// None lies in the north field: the Blacks' army has fed its horses there for days.
 const FCroft Farms[]={
     // South gate and the high path from Bitterbridge.
     {.62f,{{-84,-228},{-185,-205},{-227,-260},{-137,-316},{-100,-286}}},
@@ -48,11 +49,6 @@ const FCroft Farms[]={
     {.12f,{{288,-83},{375,-92},{427,-63},{400,-9},{293,-21}}},
     {.74f,{{296,7},{385,18},{368,105},{272,133}}},
     {.39f,{{265,150},{398,122},{435,204},{265,213}}},
-    {.94f,{{191,201},{242,255},{210,319},{118,292},{87,231}}},
-    {.69f,{{-26,226},{-148,190},{-208,232},{-165,281},{-27,303}}},
-    {.28f,{{-38,324},{-159,310},{-204,381},{-119,405},{-14,374}}},
-    {.53f,{{134,358},{310,335},{348,395},{152,399}}},
-    {.31f,{{209,448},{409,418},{454,484},{287,512}}},
     // Bridge road, mill meadows and the west ford.
     {.51f,{{-434,191},{-486,199},{-632,261},{-589,330},{-446,300}}},
     {.83f,{{-466,104},{-544,71},{-605,169},{-524,182}}},
@@ -407,19 +403,14 @@ struct FSite
         Line(TEXT("fence"),{-61,-226},{-73,-262},7.6f,.87f,false,-.06f);
         Line(TEXT("fence"),{-77,-273},{-89,-316},7.6f,.87f,false,-.06f);
         Line(TEXT("hawthorn"),{-58,-291},{-47,-245},12,.79f,false,-.15f);
-        Line(TEXT("fence"),{16,225},{25,269},7.6f,.86f,false,-.08f);
-        Line(TEXT("fence"),{27,278},{44,318},7.6f,.86f,false,-.08f);
-        Line(TEXT("hawthorn"),{48,253},{69,303},12,.75f,false,-.18f);
         Line(TEXT("fence"),{-250,116},{-224,95},7.6f,.8f,false,-.1f);
         Line(TEXT("hawthorn"),{-251,144},{-223,128},12,.76f,false,-.15f);
         for (int I=0; I<64; ++I)
         {
-            const float North=219+I*1.8f,South=-221-I*1.79f;
-            const float A=20+.19f*(North-192)+.24f*FMath::Max(0.f,North-263);
+            const float South=-221-I*1.79f;
             const float B=-40+.27f*(South+190);
             const float S=I%5<2?-1.f:1.f;
             const float K=.4f+.39f*std::sin(I*.15f)*std::sin(I*.15f);
-            if (I%7!=3) Add(TEXT("briar"),A+S*(11.5f+3*std::sin(.24f*I)),North,I*59,K,-.14f);
             if (I%6!=0) Add(TEXT("briar"),B-S*(11.f+3*std::sin(.23f*I)),South,I*79,.88f*K,-.13f);
         }
         // A small orchard in the shelter of the north wall, and a wagon
@@ -433,8 +424,6 @@ struct FSite
         Add(TEXT("wagon"),-242,106,-43,.86f,-.12f);
         Add(TEXT("rick"),-94,-271,-16,.85f,-.17f);
         Add(TEXT("rick"),-101,-276,31,.68f,-.14f);
-        Add(TEXT("rick"),3,281,16,.92f,-.16f);
-        Add(TEXT("cart"),-6,273,82,.86f);
     }
     void Parish()
     {
@@ -454,7 +443,7 @@ struct FSite
             ++Id;
         }
         struct FStead{float X,Z,Yaw;};
-        for(auto P:{FStead{-258,-391,16},FStead{326,-129,107},FStead{-528,343,33},FStead{243,370,-81},FStead{-90,311,-17}})
+        for(auto P:{FStead{-258,-391,16},FStead{326,-129,107},FStead{-528,343,33}})
         {
             Add(TEXT("barn"),P.X,P.Z,P.Yaw,.86f,-.22f);
             Add(TEXT("home0b"),P.X+15,P.Z-3,P.Yaw+18,.9f,-.25f);
@@ -468,7 +457,6 @@ struct FSite
         constexpr FGrove Woods[]={
             {-370,-329,86,52,41},{-510,-392,93,53,58},{-312,-540,84,93,64},
             {342,-351,65,95,66},{534,-168,108,201,180},{479,156,61,191,126},
-            {230,276,65,40,29},{-178,333,54,82,39},{-114,471,58,64,28},
             {-492,232,111,96,60},{-684,70,84,120,59},{-48,741,206,63,117}};
         for(const auto& G:Woods) for(int I=0;I<G.Count;++I)
         {
