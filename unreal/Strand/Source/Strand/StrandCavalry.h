@@ -17,6 +17,7 @@ public:
 	void Step(AStrandBattle& Game, float Dt, bool bField);   // the squadrons, before the sounds and the effects read the events
 	bool View(AStrandBattle& Game, float Dt, Strand::FVec& Want, Strand::FVec& Look, float& Fov, float& Follow);      // false: the camera is not ours now
 	void Draw(AStrandBattle& Game, float Dt);
+	bool Horsemen() const { return bReady; }      // the siege's riders have real horses. Without the models it puts simple ones under them
 	bool HidesPlayer() const { return bReady && (Saddle.State > Strand::EMount::Reach || bBody); }      // drawn here, on the horse or thrown from it
 	int32 Offer() const { return bReady ? Saddle.Offer : -1; }
 	bool Riding() const { return bReady && Saddle.Mounted(); }

@@ -30,6 +30,8 @@ private:
 	void Opening(const AStrandBattle& B);       // what has begun and what to do, for the first seconds of a battle and of each phase of the siege
 	void SiegePage(const AStrandBattle& B);     // phase, goal, calls and the task at hand
 	void Loading(bool bSiege,float Alpha);
+	void Scene(const AStrandBattle& B);         // the dark bands and the words of the opening and of the last scene
+	void Bands(const AStrandBattle& B);
 	void Results(AStrandBattle& B,int Winner);
 	void Diamond(float X,float Y,float Radius,const FLinearColor& Colour,float Thickness=1.6f);
 	void Insignia(int RoleIndex,float X,float Y,const FLinearColor& Tint);
