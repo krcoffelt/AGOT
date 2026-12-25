@@ -39,11 +39,13 @@ UStaticMesh* CardMesh(UObject* Outer, UMaterialInterface* Material)
 	const FVector Field(HalfW * 110.f, HalfD * 130.f, 45000.f); M->SetPositiveBoundsExtension(Field); M->SetNegativeBoundsExtension(Field); M->CalculateExtendedBounds(); return M;
 }
 // 0.8 m, pointing along the battle's y: a shaft, a head and three feathers. The whole number in UV.x tells the material which.
-UStaticMesh* ArrowMesh(UObject* Outer, UMaterialInterface* Material)
+// Bare is only the shaft, a stroke for arrows so far away that head and feathers are smaller than a pixel.
+UStaticMesh* ArrowMesh(UObject* Outer, UMaterialInterface* Material, bool bBare = false)
 {
 	TArray<TArray<FStrandVertex>> V; TArray<TArray<uint32>> I; TArray<FStrandVertex>& Out = V.AddDefaulted_GetRef(); TArray<uint32>& Idx = I.AddDefaulted_GetRef();
 	auto Add = [&](float X, float Y, float Z, const FVector3f& N, float Part, float Along) { FStrandVertex Q{}; Q.P = FVector3f(X, Y, Z); Q.N = N; Q.UV = FVector2f(Part + 0.5f, Along); Q.Shade = 1.f; return uint32(Out.Add(Q)); };
 	auto Tube = [&](float Y0, float R0, float Y1, float R1, float Part) { constexpr int32 Sides = 5; const uint32 First = Out.Num(); for (int32 K = 0; K <= Sides; ++K) { const float A = K * UE_TWO_PI / Sides, S = FMath::Sin(A), C = FMath::Cos(A); Add(S * R0, Y0, C * R0, FVector3f(S, 0, C), Part, 0.f); Add(S * R1, Y1, C * R1, FVector3f(S, 0, C), Part, 1.f); } for (uint32 K = 0; K < Sides; ++K) { const uint32 A = First + K * 2; Idx.Append({A, A + 1, A + 2, A + 2, A + 1, A + 3}); } };
+	if (bBare) { Tube(-0.4f, ArrowHalf * 0.4f, 0.1f, ArrowHalf, 0); Tube(0.1f, ArrowHalf, 0.4f, ArrowHalf, 0); return StrandAssets::BuildMesh(Outer, V, I, Material); }
 	Tube(-0.4f, ArrowHalf, 0.36f, ArrowHalf, 0); Tube(0.33f, 0.006f, 0.355f, 0.011f, 1); Tube(0.355f, 0.011f, 0.42f, 0.0005f, 1);
 	for (int32 K = 0; K < 3; ++K) { const float A = K * UE_TWO_PI / 3, S = FMath::Sin(A), C = FMath::Cos(A); const FVector3f N(C, 0, -S); const uint32 F = Add(S * 0.004f, -0.385f, C * 0.004f, N, 2, 0.f); Add(S * 0.021f, -0.375f, C * 0.021f, N, 2, 0.1f); Add(S * 0.018f, -0.29f, C * 0.018f, N, 2, 0.8f); Add(S * 0.004f, -0.255f, C * 0.004f, N, 2, 1.f); Idx.Append({F, F + 1, F + 2, F, F + 2, F + 3}); }
 	return StrandAssets::BuildMesh(Outer, V, I, Material);
@@ -65,6 +67,7 @@ void FStrandEffects::Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& Keep)
 		Cards[S] = Pool(Mesh, M, FFx::Room[S], Floats); Cards[S]->SetTranslucentSortPriority(10 + S); TArray<float> Never; Never.SetNumZeroed(Floats); Never[6] = -1e6f; Never[7] = 1.f; for (int32 I = 0; I < FFx::Room[S]; ++I) Cards[S]->SetCustomData(I, Never, I == FFx::Room[S] - 1);      // born long ago, so not drawn
 	}
 	UMaterialInterface* Skin = StrandAssets::Material(TEXT("M_FxArrow")); UStaticMesh* Arrow = ArrowMesh(Owner, Skin); Keep.Add(Arrow); Flying = Pool(Arrow, Skin, FBattle::MaxArrows, 0); Stuck = Pool(Arrow, Skin, MaxStuck, 0); Shafts.Init(Parked, FBattle::MaxArrows);
+	UStaticMesh* Stroke = ArrowMesh(Owner, Skin, true); Keep.Add(Stroke); Streaks = Pool(Stroke, Skin, FBattle::MaxArrows, 0); Strokes.Init(Parked, FBattle::MaxArrows);
 	for (int32 I = 0; I < FFx::MaxGlows; ++I) { UPointLightComponent* L = NewObject<UPointLightComponent>(Owner); L->SetMobility(EComponentMobility::Movable); L->SetupAttachment(Owner->GetRootComponent()); L->SetIntensityUnits(ELightUnits::Candelas); L->SetCastShadows(false); L->SetSourceRadius(120.f); L->SetVisibility(false); L->RegisterComponent(); Lights.Add(L); }
 	for (int32 K = 0; K < 2; ++K) for (int32 I = 0; I < (K ? MaxBlood : MaxMarks); ++I)
 	{
@@ -278,17 +281,19 @@ void FStrandEffects::Leave(const FScorch& Mark)
 }
 void FStrandEffects::Arrows(const FBattle& Battle, const FVector& Look)
 {
-	const FBattle::FArrows& A = Battle.Arrows; int32 Used = 0;
+	const FBattle::FArrows& A = Battle.Arrows; int32 Used = 0, Drawn = 0; constexpr double TrueSize = 6000.0;
 	for (int32 I = 0; I < FBattle::MaxArrows; ++I)
 	{
 		if (!A.On[I]) continue; const FVector Spot = ToUnreal(A.X[I], A.Y[I], A.Z[I]), To = Spot - Eye; const double Far = To.Size(); if (Far > 90000.0 || (Far > 600.0 && FVector::DotProduct(To, Look) < Far * 0.3)) continue;
 		// The nocked first-person arrow owns the first few milliseconds of flight.
 		// Avoid a second full-size fletching appearing directly in front of the eye.
 		if (bBowView && A.Mine[I] && Far < 460.0 && FVector::DotProduct(To, Look) > 0.) continue;
-		const float Thick = FMath::Clamp(float(Far) * 0.01f * 0.0004f / ArrowHalf, 1.f, 34.f);      // far arrows are drawn thicker, or a volley would shimmer away between pixels
-		const float Long = 1.f + FMath::Clamp((float(Far) - 6000.f) / 20000.f, 0.f, 2.2f);      // and longer, so that a volley reads as a flight of strokes from the air
-		Shafts[Used++] = FTransform(FRotationMatrix::MakeFromZ(Way({A.VX[I], A.VY[I], A.VZ[I]})).ToQuat(), Spot, FVector(Thick, Thick, Long));
+		const FQuat Turn = FRotationMatrix::MakeFromZ(Way({A.VX[I], A.VY[I], A.VZ[I]})).ToQuat(); if (Far <= TrueSize) { Shafts[Used++] = FTransform(Turn, Spot); continue; }
+		// Farther off it becomes a stroke along its path, about one pixel wide at 4K, or a volley would shimmer away between the pixels.
+		const float Pixel = float(Far) * 0.01f * 0.0002f / ArrowHalf, Thick = FMath::Max(1.f, FMath::Lerp(1.f, Pixel, FMath::SmoothStep(6000.f, 11000.f, float(Far)))), Long = 1.f + FMath::Clamp((float(Far) - 6000.f) / 16000.f, 0.f, 2.6f);
+		Strokes[Drawn++] = FTransform(Turn, Spot, FVector(Thick, Thick, Long));
 	}
+	const int32 Over = FMath::Max(Drawn, WereStrokes); for (int32 I = Drawn; I < Over; ++I) Strokes[I] = Parked; WereStrokes = Drawn; if (Over) Streaks->BatchUpdateInstancesTransforms(0, MakeArrayView(Strokes.GetData(), Over), true, true, true);
 	const int32 Touch = FMath::Max(Used, WereFlying); for (int32 I = Used; I < Touch; ++I) Shafts[I] = Parked; WereFlying = Used; if (Touch) Flying->BatchUpdateInstancesTransforms(0, MakeArrayView(Shafts.GetData(), Touch), true, true, true);
 	if (bStuckMoved) { Stuck->MarkRenderInstancesDirty(); bStuckMoved = false; }
 }
