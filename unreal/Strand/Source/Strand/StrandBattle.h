@@ -79,6 +79,9 @@ struct FStrandHeroLook
 	static bool Helmeted(int32 Hero) { return Hero==1; }      // Pate has kept his kettle hat; the others fight bareheaded
 };
 
+// A playable dragon rider in the saddle, in his own clothes: coat, hands, armour, dress, cloak and head.
+struct FStrandRiderLook { FStrandLiveRig Body; FStrandPool Parts[6], Saddle; bool bReady = false; };
+
 UCLASS()
 class AStrandBattle : public AActor
 {
@@ -180,6 +183,9 @@ private:
 	bool AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share);
 	void BuildHeads();
 	void BuildHeroLooks();
+	void BuildRiders();
+	bool ShowRider(int32 S, const FVector& Spot, const FQuat& Turn, bool bHidden);
+	void HideRider(int32 S);      // ends the frame for his parts: what was not added since the last time is not drawn
 	int32 HouseOf(int32 Who, float Seed) const;
 	void ShowSoldier(int32 Crowd, int32 Lod, const FVector& At, float Yaw, float RowA, float RowB, float Blend, float Seed, float Hurt, int32 Who);
 
@@ -199,6 +205,7 @@ private:
 	FStrandPool Heads[Strand::FaceCount], MiddleHeads[Strand::FaceCount];
 	bool HasHeads=false;
 	FStrandHeroLook HeroLooks[8];
+	FStrandRiderLook RiderLooks[2]; FStrandSeat RiderSeat;
 	float MiddleEdge=0.f;      // metres; how far out the middle distance reaches just now
 	float BowRecovery = 0.f, BowZoom = 0.f, LastDraw = 0.f;
 	StrandField::FGates Gates;

@@ -196,7 +196,7 @@ UMaterialInstanceDynamic* AStrandBattle::Skinned(const FString& Set, const FStra
 {
 	const TCHAR* Surface = bClose ? (bFade ? TEXT("M_FirstPersonSteelFade") : TEXT("M_FirstPersonSteel")) : bMount ? TEXT("M_SaddleScales") :
 		bTwoSided ? TEXT("M_StrandWing") : Set.StartsWith(TEXT("Face")) ? TEXT("M_StrandPortrait") :
-		&Rig == &CloseCombat.Palette || &Rig == &CloseCombat.MiddlePalette ? (bFade ? TEXT("M_StrandClothFade") : TEXT("M_StrandCloth")) : TEXT("M_StrandSkinned");
+		&Rig == &CloseCombat.Palette || &Rig == &CloseCombat.MiddlePalette || &Rig == &RiderLooks[0].Body.Rig || &Rig == &RiderLooks[1].Body.Rig ? (bFade ? TEXT("M_StrandClothFade") : TEXT("M_StrandCloth")) : TEXT("M_StrandSkinned");
 	auto* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(Surface), this);
 	Keep.Add(M);
 	M->SetTextureParameterValue(TEXT("Bones"), Rig.Bones); M->SetScalarParameterValue(TEXT("BoneColumns"), float(Rig.Joints * 3)); M->SetScalarParameterValue(TEXT("BoneRows"), float(Rig.Rows));
@@ -204,6 +204,7 @@ UMaterialInstanceDynamic* AStrandBattle::Skinned(const FString& Set, const FStra
 	if (&Rig == &CloseCombat.Palette || &Rig == &CloseCombat.MiddlePalette) M->SetScalarParameterValue(TEXT("TrailRows"), float(Rig.Rows / 2));
 	// So do the living dragons. The dragons that fly by their clips have no such row.
 	for (const FStrandLiveRig& L : Live) if (&Rig == &L.Rig) M->SetScalarParameterValue(TEXT("TrailRows"), 1.f);
+	for (const FStrandRiderLook& L : RiderLooks) if (&Rig == &L.Body.Rig) M->SetScalarParameterValue(TEXT("TrailRows"), 1.f);
 	const TCHAR* Kinds[3] = {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}; for (const TCHAR* Kind : Kinds) if (!(bTwoSided && Kind == Kinds[2])) if (UTexture2D* T = StrandAssets::Texture(FString::Printf(TEXT("T_%s_%s"), *Set, Kind))) M->SetTextureParameterValue(Kind, T);
 	return M;
 }
@@ -721,13 +722,15 @@ void AStrandBattle::BuildHeroLooks()
 {
 	const FString Data=FPaths::ProjectContentDir()/TEXT("StrandData");
 	const FStrandRig& Rig=CloseCombat.Palette;
+	const bool bSiege=Town::IsSiege();      // where Aethan Flowers fights on foot
 	for (int32 I=0; I<8 && HasHeads; ++I)
 	{
 		auto& Look=HeroLooks[I];
 		auto File=[I](const TCHAR* Part){ return FString::Printf(TEXT("hero_%d_%s.smesh"),I,Part); };
 		if (!FPaths::FileExists(Data/File(TEXT("head"))) || !FPaths::FileExists(Data/File(TEXT("armour")))) continue;
-		const int32 Kind=Heroes[I].Side*3+int32(Heroes[I].Kind);
-		if (Heroes[I].Kind==EHeroKind::Rider || KindCrowds[Kind].IsEmpty() || !Crowds[KindCrowds[Kind][0]].Detailed) continue;
+		const FHero& Who=bSiege ? SiegeHero(I) : Heroes[I];
+		const int32 Kind=Who.Side*3+int32(Who.Kind);
+		if (Who.Kind==EHeroKind::Rider || KindCrowds[Kind].IsEmpty() || !Crowds[KindCrowds[Kind][0]].Detailed) continue;
 		auto Part=[&](FStrandPool& Pool,const TCHAR* Name,UMaterialInstanceDynamic* Mat)
 		{
 			auto* Mesh=StrandAssets::LoadMesh(this,{File(Name)},Mat);
@@ -839,6 +842,7 @@ void AStrandBattle::BuildArmies()
 			}
 		}
 	}
+	BuildRiders();
 	Effects.Open(this, Keep);
 	Scorpions = MakeShared<FStrandScorpions>(); Scorpions->Open(*this);
 	Cavalry = MakeShared<FStrandCavalry>(); Cavalry->Open(*this);
@@ -1832,7 +1836,7 @@ void AStrandBattle::DrawDragons(float Dt)
 	{
 		if(Story && !Story->Sky[S].Flying) {
             for(auto& Pool:DragonPools[S]) Pool.Flush();
-            Tack[S].Flush(); Reins[S].Flush(); Troupe.HideStar(StarDragon+S); Troupe.HideStar(StarRider+S);
+            Tack[S].Flush(); Reins[S].Flush(); Troupe.HideStar(StarDragon+S); Troupe.HideStar(StarRider+S); HideRider(S);
             continue;
         }
         const FDragon& D = *Dragons[S]; const FStrandRig& R = DragonRigs[S]; const FStrandRig& Now = bBeasts ? Live[S].Rig : R; FStrandBody* Body = Troupe.Star(StarDragon + S, DragonFiles[S]); if (!R.Bones && !Body) continue;
@@ -1888,10 +1892,12 @@ void AStrandBattle::DrawDragons(float Dt)
 			Reins[S].Flush();
 			Tack[S].Flush();
 		}
+		const bool bEyes = bFirstPerson && !InspectingMount() && !Fighter && Phase != EStrandPhase::Menu && Hero().Side == S;
+		const bool bOwn = ShowRider(S, Spot, Turn, bEyes);
 		for (int32 Q = 0; Q < 3; ++Q)
 		{
 			FStrandPool& Pool = DragonPools[S][Q];
-			const bool HideKnight = Q == 2 && bFirstPerson && !InspectingMount() && !Fighter && Phase != EStrandPhase::Menu && Hero().Side == S;
+			const bool HideKnight = Q == 2 && (bEyes || bOwn);
 			if (!HideKnight) Pool.Add(Spot, V, Turn);
 			Pool.Flush();
 		}

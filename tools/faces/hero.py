@@ -18,8 +18,8 @@ from build import *
 CHEST = 2
 ROPE = (1280 + 4 * 96, 1280 + 5 * 96)      # pixels across; hair above row 984, cord below
 
-SCALP.update(straw=(.270, .185, .095), copper=(.250, .082, .026), sable=(.034, .022, .0155))
-HAIR_COLOR.update(straw=HAIR_COLOR['fair'], copper=HAIR_COLOR['red'], sable=HAIR_COLOR['dark'])
+SCALP.update(flax=(.345, .250, .140), straw=(.270, .185, .095), copper=(.250, .082, .026), sable=(.034, .022, .0155))
+HAIR_COLOR.update(flax=HAIR_COLOR['fair'], straw=HAIR_COLOR['fair'], copper=HAIR_COLOR['red'], sable=HAIR_COLOR['dark'])
 
 HEROES = dict(
     jeyne=dict(index=0, person=P(.14, .62, .38, 'oval fine fulllip', 'mane', 'sable', 'none', 'hazel', male=0, freckles=.35),
@@ -31,6 +31,8 @@ HEROES = dict(
     ellyn=dict(index=2, person=P(.08, .55, .36, 'oval fine snub', 'mane', 'copper', 'none', 'green', male=0, freckles=2.2),
                look=dict(rough_skin=.35, dirt=1.0, line=dict(up=-.006, peak=0.)), bones={'cheek/cheek-bones-incr': .6, 'chin/chin-width-decr': .2}, weather=(.95, .86, .80),
                mane=dict(gather=(-.020, 1.580, -.080), body=.024, wave=.0105, curl=10.5, stray=120), fall=dict(side=-1, end=1.255, count=230), loose=(420, .20, .30)),
+    gaemon=dict(index=3, person=P(.05, .68, .36, 'oval fine jut highbrow', 'free', 'flax', 'none', 'bluegreen'),
+                look=dict(rough_skin=.6, dirt=.8), weather=(.93, .82, .74), free=dict(length=.215, wave=.0115, curl=10., back=.42, part=.026)),
     alys=dict(index=4, person=P(.22, .60, .36, 'oval fine highbrow heavybrow', 'mane', 'black', 'none', 'dark', male=0),
               look=dict(rough_skin=.35, dirt=1.0, line=dict(up=-.004, peak=.003)), bones={'cheek/cheek-bones-incr': .7, 'chin/chin-width-incr': .3, 'chin/chin-height-incr': .2}, weather=(.88, .76, .68),
               mane=dict(gather=(.004, 1.588, -.100), body=.021, wave=.0085, curl=9., stray=170), loose=(380, .20, .30),
@@ -41,6 +43,8 @@ HEROES = dict(
              look=dict(rough_skin=.35, dirt=1.0, line=dict(up=-.006, peak=0.)), bones={'cheek/cheek-bones-incr': .5, 'nose/nose-point-up': .2}, weather=(.94, .82, .74),
              cut=[(.038, 1.650), (.044, 1.641), (.050, 1.632), (.056, 1.622)],
              mane=dict(gather=(.026, 1.575, -.096), body=.026, wave=.0095, curl=9.5, stray=170), braid=dict(side=1, end=1.270, radius=.0250), loose=(360, .18, .32)),
+    aethan=dict(index=7, person=P(.24, .85, .55, 'square broad heavybrow deepset', 'free', 'sable', 'goatee', 'brown'),
+                look=dict(dirt=1.5), weather=(.80, .64, .53), free=dict(length=.165, wave=.0150, curl=19., back=.50, part=-.030), stubble=(.0050, 15000), trim=dict(moust=.55, beard=.72)),
 )
 for _name, _h in HEROES.items(): FOLK[_name] = _h['person']
 
@@ -82,6 +86,63 @@ def mane(s, gather, body, wave, curl, stray=0, n=26000):
         up = (rng.uniform(.004, .017, (stray, 1)) * free + .010 * np.sin(t * rng.uniform(6, 15, (stray, 1)) + rng.uniform(0, 6, (stray, 1))) * free)
         side = rng.normal(0, .013, (stray, 1)) * np.sin(t * rng.uniform(3, 8, (stray, 1))) * free
         HR.curves('stray', None, B(q[i] + out[i] * up[..., None] + across[i] * side[..., None]))
+
+
+def free(s, length, wave, curl, back, part, n=26000, steps=26):
+    """A man's hair, long and untied: it lies over the skull away from the parting, clears the brow and the ears, and hangs."""
+    rng = s.rng
+    dens = sstep(-.004, .014, s.hairline()) ** 1.3 * (.6 + .4 * sstep(-.3, .3, noise(s.v, 40, 2)))
+    p, nn, _ = scatter(s.v, s.f, dens, n, rng)
+    lock = noise(p + 31, 34, 2)[:, None]
+    tint = noise(p + 77, 60, 2)
+    top = sstep(1.70, 1.79, p[:, 1])
+    side = np.where(p[:, 0] > part, 1., -1.)
+    L = length * (.80 + .30 * top) * (1 + .16 * lock[:, 0] + rng.uniform(-.12, .10, n))
+    lift = .003 + rng.uniform(0, 1, n) ** .8 * (.012 + .012 * top)
+    d = nrm(np.c_[side * (.25 + .75 * top), .15 * top, -back - .7 * sstep(.02, .07, p[:, 2])] + .35 * nn)
+    q = p.copy()
+    out = [p - nn * .0006]
+    step = L / (steps - 1)
+    for i in range(1, steps):
+        hang = sstep(1.745, 1.655, q[:, 1])[:, None]
+        aim = nrm(np.c_[side * .55, np.full(n, -.55), np.full(n, -back)]) * (1 - hang) + np.array([0, -1., -.10]) * hang
+        turn = .24 + .30 * hang
+        d = nrm(d * (1 - turn) + aim * turn)
+        q = q + d * step[:, None]
+        # outside the skull above, outside ears, cheeks and neck below
+        u = q - s.sc.C
+        r = np.linalg.norm(u, axis=1)
+        need = s.sc.rad(u / r[:, None]) + lift * min(1, i / 5)
+        far = need + .010 + .03 * sstep(1.72, 1.64, q[:, 1])
+        k = np.where(q[:, 1] > 1.655, np.clip(1, need / r, np.maximum(far, need) / r), 1)
+        q = s.sc.C + u * k[:, None]
+        flat = np.hypot(q[:, 0], q[:, 2] + .012)
+        least = np.interp(q[:, 1], [1.53, 1.57, 1.61, 1.66, 1.70], [.080, .078, .084, .088, .070]) + .7 * lift
+        k = np.where(q[:, 1] < 1.70, np.maximum(1, least / np.maximum(flat, 1e-3)), 1)
+        q = np.c_[q[:, 0] * k, q[:, 1], (q[:, 2] + .012) * k - .012]
+        # close to the head: hair this long has weight
+        flat = np.hypot(q[:, 0], q[:, 2] + .012)
+        most = np.interp(q[:, 1], [1.53, 1.60, 1.66, 1.72], [.098, .100, .102, .108]) + .8 * lift
+        k = 1 - .5 * sstep(1.74, 1.69, q[:, 1]) * (1 - np.minimum(1, most / flat))
+        q = np.c_[q[:, 0] * k, q[:, 1], (q[:, 2] + .012) * k - .012]
+        # never across the face
+        q[:, 2] = np.where((q[:, 1] < 1.715) & (q[:, 2] > .030), .030 + (q[:, 2] - .030) * .55, q[:, 2])
+        out.append(q.copy())
+    q = np.stack(out, 1)
+    t = np.linspace(0, 1, steps)[None]
+    out = nrm(q - s.sc.C)
+    across = nrm(np.cross(np.gradient(q, axis=1), out))
+    # neighbours gather into locks, and each lock waves in its own time
+    c = rng.choice(n, n // 70, False)
+    own = c[cKDTree(p[c]).query(p)[1]]
+    q = q + (q[own] - q[:, :1] * 0 - q) * (.72 * sstep(.15, .8, t))[..., None]
+    phase = (rng.uniform(0, 6.28, n)[own])[:, None]
+    pace = curl * rng.uniform(.8, 1.25, n)[own][:, None]
+    q = q + across * (wave * np.sin(t * pace + phase) * sstep(.06, .5, t))[..., None] + out * (.8 * wave * (1 + np.cos(t * pace + phase)) * sstep(.06, .5, t))[..., None]
+    HR.curves('mane', None, B(q))
+    i = rng.choice(n, 240, False)
+    w = sstep(.2, 1, t)
+    HR.curves('stray', None, B(q[i] + out[i] * (rng.uniform(.004, .022, (240, 1)) * w)[..., None] + across[i] * (rng.normal(0, .012, (240, 1)) * w)[..., None]))
 
 
 def tresses(s, count, length, spread):
@@ -238,7 +299,17 @@ def capture_hero(name):
     HR.curves = hold
     cropped(s, [(1., None)], .020, 40000, stand=.05, clump=.5)
     strands['comb'] = np.concatenate([v for k, x in keep.items() if k.startswith('comb') for v in x])
+    if 'stubble' in h:
+        # short hairs over the whole jaw, under a longer beard on the chin
+        keep.clear()
+        beard(s, [(1., None)], *h['stubble'], 1.)
+        q = np.concatenate([v for x in keep.values() for v in x])
+        k = strands['comb'].shape[1]
+        strands['comb'] = np.concatenate([strands['comb'], q[:, np.linspace(0, q.shape[1] - 1, k).round().astype(int)]])
+    for k, much in h.get('trim', {}).items():
+        if k in strands: strands[k] = strands[k][:, :1] + (strands[k] - strands[k][:, :1]) * much
     if 'mane' in h: mane(s, **h['mane'])
+    if 'free' in h: free(s, **h['free'])
     if 'loose' in h: tresses(s, *h['loose'])
     for k in ('mane', 'loose', 'stray'):
         if k in keep: strands[k] = np.concatenate(keep[k])
@@ -257,6 +328,7 @@ def head(name):
         if 'weather' in h: weather(tag, h['weather'])
         if 'grizzle' in h: grizzle(tag, h['grizzle'], index)
         ropes(tag, name, index)
+        if FOLK[name]['color'] in ('black', 'sable'): matte(tag)
         if 'cut' in h: wound(s, tag, h['cut'])
     v, f = meshes(s, strands, False, 1.8)
     rng = np.random.default_rng(40 + index)
@@ -276,7 +348,7 @@ def head(name):
         order = np.argsort(far)
         shells = np.array_split(order, 3)
         for part, count, width, dark in zip(shells, (330, 330, 360), (.017, .014, .0105), (.45, .62, .80)):
-            lay_cards(q[part], count, width, 9, [0, 1, 2, 3], around, on_head, dark)
+            lay_cards(q[part], count, width, 13 if 'free' in h else 9, [0, 1, 2, 3], around, on_head, dark)
     if 'stray' in strands: lay_cards(strands['stray'], 170, .0060, 10, [3, 5, 6], around, on_head, .75)
     if 'loose' in strands:
         lay_cards(strands['loose'], 72, .0095, 9, [0, 2, 3, 5], around, lambda p, a, r: hair_weights(p, a, np.eye(64)[np.full(len(p), HEAD)], 'hair'))
@@ -302,6 +374,15 @@ def weather(tag, tone):
     im = (np.asarray(Image.open(path), np.float32) / 255) ** 2.2
     im[:, :SKIN_W] *= np.array(tone, np.float32)
     Image.fromarray((np.clip(im, 0, 1) ** (1 / 2.2) * 255 + .5).astype(np.uint8)).save(path, quality=92, subsampling=0)
+
+
+def matte(tag):
+    """Dusty dark hair: a wide flat lock near the skin must not shine like a cap."""
+    path = os.path.join(ART, f'T_Face{tag}_ORM.jpg')
+    im = np.asarray(Image.open(path)).copy()
+    cell = im[320:, 1280:1952, 1]
+    cell[:] = np.clip(cell * .45 + 118, 0, 235).astype(np.uint8)
+    Image.fromarray(im).save(path, quality=91, subsampling=0)
 
 
 def grizzle(tag, share, index):

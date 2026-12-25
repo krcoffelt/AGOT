@@ -23,16 +23,100 @@ void FStrandLiveRig::Open(UObject* Outer, int32 Joints)
 static FTransform Laid(const float* M) { return FTransform(FRotationMatrix::MakeFromXY(FVector(M[0], M[8], M[4]), FVector(M[2], M[10], M[6])).ToQuat(), ToUnreal(M[3], M[7], M[11])); }
 void FStrandLiveRig::Set(const FBeastBody& Body)
 {
-	const std::vector<float>& Row = Body.Rows();
-	if (!Rig.Bones || int32(Row.size()) * 2 != Rig.Poses.Num()) return; const uint32 Bytes = uint32(Row.size() * sizeof(float)); float* Poses = Rig.Poses.GetData();
-	FMemory::Memcpy(Poses + Row.size(), bKnown ? Poses : Row.data(), Bytes); FMemory::Memcpy(Poses, Row.data(), Bytes); bKnown = true;
-	float* Copy = new float[Row.size() * 2]; FMemory::Memcpy(Copy, Poses, Bytes * 2);
-	Rig.Bones->UpdateTextureRegions(0, 1, &Region, Bytes, 16, reinterpret_cast<uint8*>(Copy), [](uint8* Data, const FUpdateTextureRegion2D*) { delete[] reinterpret_cast<float*>(Data); });
+	const std::vector<float>& Row = Body.Rows(); if (!Fill(Row.data(), int32(Row.size()))) return;
 	if (Rig.Joints == 310 || Rig.Joints == 297)      // the saddle, as LoadRig finds it in the clips
 	{
 		Rig.Saddle.SetNum(1); Rig.Saddle[0] = Laid(Row.data() + 291 * 12); float M[12]; Collar = Body.Collar(M) ? Laid(M) : Rig.Saddle[0];
 	}
 }
+
+bool FStrandLiveRig::Fill(const float* Row, int32 Count)
+{
+	if (!Rig.Bones || Count * 2 != Rig.Poses.Num()) return false;
+	const uint32 Bytes = uint32(Count * sizeof(float)); float* Poses = Rig.Poses.GetData();
+	FMemory::Memcpy(Poses + Count, bKnown ? Poses : Row, Bytes); FMemory::Memcpy(Poses, Row, Bytes); bKnown = true;
+	float* Copy = new float[Count * 2]; FMemory::Memcpy(Copy, Poses, Bytes * 2);
+	Rig.Bones->UpdateTextureRegions(0, 1, &Region, Bytes, 16, reinterpret_cast<uint8*>(Copy), [](uint8* Data, const FUpdateTextureRegion2D*) { delete[] reinterpret_cast<float*>(Data); });
+	return true;
+}
+
+// ---------------------------------------------------------------- the riders
+bool FStrandSeat::Load(const FString& File)
+{
+	Joints.Reset(); TArray<FString> Lines; if (!FFileHelper::LoadFileToStringArray(Lines, *File)) return false;
+	for (const FString& Line : Lines)
+	{
+		TArray<FString> Words; if (Line.ParseIntoArrayWS(Words) != 16) continue;
+		if (FCString::Atoi(*Words[0]) != Joints.Num()) return false;
+		FJoint J; J.A = FCString::Atoi(*Words[1]); J.B = FCString::Atoi(*Words[2]); J.Share = FCString::Atof(*Words[3]);
+		if (J.A < 0 || J.A >= Riders || J.B < 0 || J.B >= Riders) return false;
+		for (int32 K = 0; K < 12; ++K) J.M[K] = FCString::Atof(*Words[4 + K]);
+		Joints.Add(J);
+	}
+	return Joints.Num() > 17;
+}
+void FStrandSeat::Pose(const float* Dragon, TArray<float>& Out) const
+{
+	Out.SetNumUninitialized(Joints.Num() * 12);
+	for (int32 I = 0; I < Joints.Num(); ++I)
+	{
+		const FJoint& J = Joints[I]; const float* A = Dragon + (First + J.A) * 12; const float* B = Dragon + (First + J.B) * 12; float* To = Out.GetData() + I * 12;
+		for (int32 R = 0; R < 3; ++R)
+		{
+			float C[4]; for (int32 K = 0; K < 4; ++K) C[K] = FMath::Lerp(A[R * 4 + K], B[R * 4 + K], J.Share);
+			for (int32 K = 0; K < 4; ++K) To[R * 4 + K] = C[0] * J.M[K] + C[1] * J.M[4 + K] + C[2] * J.M[8 + K] + (K == 3 ? C[3] : 0.f);
+		}
+	}
+}
+void AStrandBattle::BuildRiders()
+{
+	// They need the full skeleton, which has the rider's joints, and a body that is posed here and not by a clip in the material.
+	const FString Data = FPaths::ProjectContentDir() / TEXT("StrandData"); if (!bBeasts || !RiderSeat.Load(Data / TEXT("rider_seat.txt"))) return;
+	for (int32 S = 0; S < 2; ++S)
+	{
+		FStrandRiderLook& Look = RiderLooks[S]; if (DragonRigs[S].Joints != FStrandSeat::First + FStrandSeat::Riders) continue;
+		const int32 Who = S * 4 + 3; const FString Army = S ? TEXT("levy_swordsman") : TEXT("wardens_swordsman");
+		Look.Body.Open(this, RiderSeat.Joints.Num()); Keep.Add(Look.Body.Rig.Bones);
+		const FBeastRoom Most; const float Long = Beasts[S].Long; const FBox Room(ToUnreal(Most.Low.X, Most.Low.Y, Most.Low.Z) * Long, ToUnreal(Most.High.X, Most.High.Y, Most.High.Z) * Long);
+		auto Part = [&](FStrandPool& Pool, const FString& File, UMaterialInstanceDynamic* Mat)
+		{
+			UStaticMesh* Mesh = StrandAssets::LoadMesh(this, {File + TEXT(".smesh")}, Mat); if (!Mesh) return false;
+			Keep.Add(Mesh); StrandAssets::Contain(Mesh, Room); MakePool(Pool, Mesh, Mat, 1, true, 7)->SetBoundsScale(2.f); Pool.bCarried = true; return true;
+		};
+		auto Own = [Who](const TCHAR* Name) { return FString::Printf(TEXT("hero_%d_%s"), Who, Name); };
+		const FStrandRig& Rig = Look.Body.Rig;
+		UMaterialInstanceDynamic* Skin = Skinned(FString::Printf(TEXT("FaceHero%d"), Who), Rig, false); Skin->SetScalarParameterValue(TEXT("Helmet"), 0.f);
+		UMaterialInstanceDynamic* Steel = Skinned(TEXT("Close"), Rig, false, false, true); UMaterialInstanceDynamic* Cloth = Skinned(TEXT("HeroCloth"), Rig, false);
+		bool bAll = Part(Look.Parts[0], Own(TEXT("coat")), Skinned(S ? TEXT("Levy") : TEXT("Wardens"), Rig, false));
+		bAll = bAll && Part(Look.Parts[1], Army + TEXT("_hands"), Steel) && Part(Look.Parts[2], Own(TEXT("armour")), Steel);
+		bAll = bAll && Part(Look.Parts[3], Own(TEXT("dress")), Cloth) && Part(Look.Parts[4], Own(TEXT("cape")), Cloth) && Part(Look.Parts[5], Own(TEXT("head")), Skin);
+		UMaterialInstanceDynamic* Leather = UMaterialInstanceDynamic::Create(StrandAssets::Material(TEXT("M_StrandProp")), this); Keep.Add(Leather);
+		for (const TCHAR* Kind : {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}) Leather->SetTextureParameterValue(Kind, StrandAssets::Texture(FString(TEXT("T_Close_")) + Kind));
+		if (UStaticMesh* Mesh = bAll ? StrandAssets::LoadMesh(this, {FString(TEXT("rider_saddle.smesh"))}, Leather) : nullptr)
+		{
+			Keep.Add(Mesh); MakePool(Look.Saddle, Mesh, Leather, 1, true); Look.Saddle.bCarried = true; Look.bReady = true;
+		}
+	}
+}
+// False when the supplied knight is to be drawn in his place, as he is from far away.
+bool AStrandBattle::ShowRider(int32 S, const FVector& Spot, const FQuat& Turn, bool bHidden)
+{
+	FStrandRiderLook& Look = RiderLooks[S]; if (!Look.bReady) return false;
+	const FStrandPool& Knight = DragonPools[S][2]; const bool bKnight = Knight.Mesh && Knight.Mesh->GetStaticMesh();
+	const bool bNear = !bKnight || FVector::DistSquared(Spot, Eye) < FMath::Square(14000.0);
+	if (bNear && !bHidden)
+	{
+		TArray<float> Pose; RiderSeat.Pose(Live[S].Rig.Poses.GetData(), Pose); Look.Body.Fill(Pose.GetData(), Pose.Num());
+		// one pose, his army's own arms, no turn of his own, neither tall nor broad (1), unhurt, wholly there
+		const float V[7] = {0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 1.f};
+		const bool bAway = S == 1 && Fighter && HeroIndex == 7;      // in the siege he has left his mount
+		if (!bAway) for (FStrandPool& Pool : Look.Parts) Pool.Add(Spot, V, Turn);
+		const FTransform Sits = SeatOf(S); const float None[6] = {}; Look.Saddle.Add(Spot + Turn.RotateVector(Sits.GetTranslation()), None, Turn * Sits.GetRotation());
+	}
+	HideRider(S);
+	return bNear;
+}
+void AStrandBattle::HideRider(int32 S) { for (FStrandPool& Pool : RiderLooks[S].Parts) Pool.Flush(); RiderLooks[S].Saddle.Flush(); }
 
 bool AStrandBattle::OpenBeast(int32 S, const FString& Name)
 {
