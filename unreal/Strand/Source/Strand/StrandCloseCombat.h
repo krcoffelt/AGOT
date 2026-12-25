@@ -11,6 +11,7 @@
 #include "Core/StrandTumble.h"
 #include "Core/StrandCarriage.h"
 #include "Core/StrandTrail.h"
+#include "Core/StrandSiege.h"
 
 // One row per fighter, shared by all material groups. An actor's simulation
 // state follows its battle id even when the near list changes order.
@@ -88,6 +89,21 @@ struct FStrandCloseCombat
 		}
 	};
 	static constexpr int32 HandsId=-2;
+	// The siege's ladders. A climber's whole pose follows the rungs; a man who carries one keeps his legs and takes hold of it.
+	static bool Climb(const Strand::FBattle& B,int32 I,float* M,int32 Joints,float Tall)
+	{
+		if (!B.Story || !B.Story->PoseClimber(I,M,Tall)) return false;
+		for (int32 K=17; K<Joints; ++K) FMemory::Memcpy(M+12*K,M+48,12*sizeof(float));
+		return true;
+	}
+	static bool Bear(const Strand::FBattle& B,int32 I,float* M,float Tall)
+	{
+		return B.Story && B.Story->PoseBearer(I,M,Tall);
+	}
+	static Strand::FVec Stands(const Strand::FBattle& B,int32 I)
+	{
+		return B.Story ? B.Story->Stands(I) : Strand::FVec{B.X[I],B.Y[I],B.Z[I]};
+	}
 	FTrail Trail, MiddleTrail;
 	TArray<FStood> Stood;
 	// How far a man of the distant crowd has come since the last frame, in Unreal's axes and centimetres, backwards.
@@ -232,7 +248,10 @@ struct FStrandCloseCombat
 		float* M=MiddleMatrices.GetData()+MiddleCount*MiddleStride;
 		const FStrandSample First(Rig,A), Second(Rig,C);
 		for (int32 K=0; K<12*Rig.Joints; ++K) M[K]=FMath::Lerp(First[K],Second[K],Mix);
-		MiddleTrail.Note(I,FVector4f(B.X[I],B.Y[I],B.Z[I],Heading),Strand::DrawnTall(I,B.Seed[I]));
+		const float Tall=Strand::DrawnTall(I,B.Seed[I]);
+		if (!Climb(B,I,M,Rig.Joints,Tall)) Bear(B,I,M,Tall);
+		const Strand::FVec P=Stands(B,I);
+		MiddleTrail.Note(I,FVector4f(P.X,P.Y,P.Z,Heading),Tall);
 		return MiddleCount++;
 	}
 	static void Send(UTexture2D* To,const float* From,int32 Joints,int32 First,int32 Rows)
@@ -255,7 +274,11 @@ struct FStrandCloseCombat
 		float* M=Layer(I,Rig,Row,Legs,A,C,Mix,Dt,Time,B.Yaw[I]);
 		const float Size=Strand::DrawnTall(I,B.Seed[I]);
 		Strand::FCombatant Lying{I,int(B.Arm[I]),int(B.Side[I]),{B.X[I],B.Y[I],B.Z[I]},B.Yaw[I],Size,M};
-		Trail.Note(I,FVector4f(B.X[I],B.Y[I],B.Z[I],B.Yaw[I]),Size);
+		const Strand::FVec P=Stands(B,I);
+		const bool Climbing=Climb(B,I,M,Bones,Size);
+		Trail.Note(I,FVector4f(P.X,P.Y,P.Z,Climbing ? 0.f : B.Yaw[I]),Size);
+		// His weapon is slung and both hands are busy: nothing for the fighting to touch.
+		if (Climbing || Bear(B,I,M,Size)) return Row;
 		Tumble(B,Lying,Dt,Time);
 		if (!B.Falling(I) && B.Act[I]!=Strand::EAct::Down && !(B.Act[I]==Strand::EAct::Rise && B.ActT[I]<.84f))
 		{
@@ -269,8 +292,16 @@ struct FStrandCloseCombat
 		const int32 Row=Count++;
 		FighterIds[Row]=B.Player;
 		float* M=Layer(B.Player,Rig,Row,Legs,A,C,Mix,Dt,Time,F.Yaw);
+		if (Climb(B,B.Player,M,Bones,1.05f))
+		{
+			const Strand::FVec P=Stands(B,B.Player);
+			Trail.Note(B.Player,FVector4f(P.X,P.Y,P.Z,0.f),1.05f);
+			PlayerFeet={};
+			return Row;
+		}
+		const bool Carries=Bear(B,B.Player,M,1.05f);
 		Trail.Note(B.Player,FVector4f(F.Pos.X,F.Pos.Y,F.Pos.Z,F.Yaw),1.05f);
-		if (!F.IsDown())
+		if (!F.IsDown() && !Carries)
 		{
 			Strand::FCombatant Actor{B.Player,int(F.Hero.Kind),F.Hero.Side,F.Pos,F.Yaw,1.05f,M};
 			PlayerFeet.Step(Actor,Dt,F.Dodging()<=0.f,F.Velocity(),F.Amp,F.Phase);
@@ -359,7 +390,11 @@ struct FStrandCloseCombat
 		Send(MiddlePalette.Bones,MiddleMatrices.GetData(),MiddleBones,0,MiddleCount);
 		Send(MiddlePalette.Bones,MiddleMatrices.GetData(),MiddleBones,MiddleCapacity,MiddleCount);
 		Stood.SetNum(B.Count);
-		for (int32 I=0; I<B.Count; ++I) Stood[I]={FVector4f(B.X[I],B.Y[I],B.Z[I],B.Yaw[I]),!B.Out[I]};
+		for (int32 I=0; I<B.Count; ++I)
+		{
+			const Strand::FVec P=Stands(B,I);
+			Stood[I]={FVector4f(P.X,P.Y,P.Z,B.Yaw[I]),!B.Out[I]};
+		}
 		Actors.Reset();
 		HasViewHands=false;
 		Blows.Reset();
