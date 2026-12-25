@@ -719,6 +719,37 @@ void AStrandBattle::BuildArmies()
 }
 
 // ---------------------------------------------------------------- every frame
+// The rider who flies by himself: he lines up on a company, breathes on the way in, passes over it and comes round for another.
+void AStrandBattle::FlyDemo(FHeroInput& In, float Dt)
+{
+	const FVec At = Dragons[Hero().Side]->Pos;
+	const float Over = At.Y - HeightAt(At.X, At.Z);
+	DemoAway -= Dt;
+	auto Worth = [&](const FCompany& U) { return U.Side != Hero().Side && U.State < EState::Rout && U.Alive >= 24; };
+	if (!Sim->Companies.empty() && (DemoPrey < 0 || !Worth(Sim->Companies[DemoPrey])))
+	{
+		DemoPrey = -1;
+		float Best = 1e6f;
+		for (int32 I = 0; I < int32(Sim->Companies.size()); ++I)
+		{
+			const FCompany& U = Sim->Companies[I];
+			const float Off = FMath::Abs(FMath::UnwindRadians(FMath::Atan2(U.X - At.X, U.Z - At.Z) - Yaw));
+			const float Cost = FMath::Abs(FMath::Sqrt(FMath::Square(U.X - At.X) + FMath::Square(U.Z - At.Z)) - 260.f) + 90.f * Off;
+			if (Worth(U) && Cost < Best) { Best = Cost; DemoPrey = I; }
+		}
+	}
+	if (DemoPrey < 0 || DemoAway > 0.f) { In.LookPitch = (FMath::Clamp((60.f - Over) * .012f, -.2f, .3f) - Pitch) * FMath::Min(1.f, Dt * 1.5f); return; }
+	const FCompany& Prey = Sim->Companies[DemoPrey];
+	const float A = Prey.X - At.X, C = Prey.Z - At.Z, Range = FMath::Sqrt(A * A + C * C);
+	const float Turn = FMath::UnwindRadians(FMath::Atan2(A, C) - Yaw);
+	const bool bNear = Range < 140.f && FMath::Abs(Turn) < .3f;
+	const float Aim = bNear ? -FMath::Atan2(At.Y - HeightAt(Prey.X, Prey.Z), Range) : FMath::Clamp((45.f - Over) * .012f, -.3f, .3f);
+	In.LookYaw = Turn * FMath::Min(1.f, Dt * 1.6f);
+	In.LookPitch = (Aim - Pitch) * FMath::Min(1.f, Dt * 2.5f);
+	In.bAttack = bNear;
+	if (Range < 30.f) { DemoPrey = -1; DemoAway = 5.f; }
+}
+
 FHeroInput AStrandBattle::ReadInput(float Dt)
 {
 	FHeroInput In; APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0); if (!PC) return In; auto Down = [PC](const FKey& K) { return PC->IsInputKeyDown(K); }; float DX = 0, DY = 0; PC->GetInputMouseDelta(DX, DY);
@@ -772,7 +803,7 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 		In.bRun=DemoClock<4.8f;
 		return In;
 	}
-	if (bDemo) { In = FHeroInput(); In.Forward = 1.f; if (Hero().Kind == EHeroKind::Rider) In.LookYaw = Dt * 0.35f;
+	if (bDemo) { In = FHeroInput(); In.Forward = 1.f; if (Hero().Kind == EHeroKind::Rider) { FlyDemo(In, Dt); return In; }
 		else if (Fighter) { const int32 Foe = Sim->NearestFoe(Fighter->Pos.X, Fighter->Pos.Z, Hero().Side, 45.f); const bool bShoot = Hero().Kind == EHeroKind::Bow; if (Foe >= 0) { const float A = Sim->X[Foe] - Fighter->Pos.X, C = Sim->Z[Foe] - Fighter->Pos.Z; In.LookYaw = FMath::UnwindRadians(FMath::Atan2(A, C) - Fighter->LookYaw) * FMath::Min(1.f, Dt * 5.f); In.Forward = FMath::Sqrt(A * A + C * C) > (bShoot ? 20.f : 2.f) ? 1.f : 0.f; } In.LookPitch = (-0.08f - Fighter->LookPitch) * Dt * 3.f; if (Sim->Time < 90.f && Foe < 0) In.Right = 0.35f; }
 		 In.bRun = FMath::Frac(Clock * 0.1f) < 0.5f; In.bAttack = FMath::Frac(Clock * 0.7f) < 0.75f; return In; }
 	if ((PC->WasInputKeyJustPressed(EKeys::R) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)) && Sim->Deeds.Hero >= 0)
