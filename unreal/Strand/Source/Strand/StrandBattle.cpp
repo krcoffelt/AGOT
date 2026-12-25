@@ -1550,8 +1550,8 @@ void AStrandBattle::BlurFrame(float Dt)
 			const FDragon& D=*Dragons[Hero().Side];
 			Spot=D.Pos;
 			S.bFlying=true;
-			S.Walk=13.f;
-			S.Run=46.f;
+			S.Walk=20.f;
+			S.Run=64.f;
 			S.Hurt=FMath::Max(Shake,DragonHurt);
 		}
 		S.X=Spot.X; S.Y=Spot.Y; S.Z=Spot.Z;
@@ -1559,7 +1559,7 @@ void AStrandBattle::BlurFrame(float Dt)
 	}
 	FPostProcessSettings& Post=Camera->PostProcessSettings;
 	Post.bOverride_MotionBlurAmount=Post.bOverride_MotionBlurMax=true;
-	Post.MotionBlurMax=Fighter ? 4.f : 8.f;      // no smear longer than this share of the picture's width, in percent
+	Post.MotionBlurMax=Fighter ? 4.f : 5.f;      // no smear longer than this share of the picture's width, in percent
 	Post.MotionBlurAmount=FMath::Clamp(Blur.Amount*FStrandSettings::Get().BlurScale()*CVarBlur.GetValueOnGameThread(),0.f,1.f);
 }
 void AStrandBattle::MoveCamera(float Dt)
