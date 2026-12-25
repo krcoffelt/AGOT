@@ -37,11 +37,20 @@ struct FWear
         float T = smoothstep(470,570,G.y);
         return abs(G.x-(27+9*sin(.017*G.y)+4*sin(.041*G.y))*(1-T));
     }
+    // Branch for the ram and a lateral supply track between the tent rows.
+    float Lane(float2 G)
+    {
+        float crossRoad = abs(G.y-414-1.8*sin(.062*G.x)-.7*sin(.19*G.x))
+                         + max(abs(G.x)-178,0);
+        float ramRoad = abs(G.x-179-2.6*sin(.034*G.y)) + max(max(410-G.y,G.y-733),0);
+        return min(min(crossRoad,ramRoad),Road(G)+max(0,G.y-620));
+    }
     float Trod(float2 G)
     {
         float fray = 1.5*sin(.31*G.x+.23*G.y)+.8*sin(.83*G.y-.57*G.x);
         float road = (1-smoothstep(2.4,7.5,Road(G)+fray))*smoothstep(-16,-6,G.y)*(1-smoothstep(618,630,G.y));
-        float gate = 1-smoothstep(34,98,length(float2(G.x,(G.y-600)*.9))+9*sin(.09*G.x+.05*G.y)+5*sin(.21*G.y-.13*G.x));
+        road = max(road,(1-smoothstep(1.55,4.9,Lane(G)+fray*.48))*smoothstep(332,362,G.y));
+        float gate = 1-smoothstep(20,65,length(float2(G.x,(G.y-600)*.9))+9*sin(.09*G.x+.05*G.y)+5*sin(.21*G.y-.13*G.x));
         float worn = sin(.043*G.x+1.7*sin(.031*G.y))*sin(.05*G.y+1.3*sin(.037*G.x))+.25*sin(.29*G.x-.17*G.y)+.12*sin(.71*G.x+.63*G.y);
         float field = .6*smoothstep(.12,.62,worn)*(1-smoothstep(220,340,abs(G.x)))*smoothstep(-470,-330,G.y)*(1-smoothstep(560,600,G.y));
         return max(max(road,gate),field);
@@ -112,7 +121,7 @@ def build(context, force=False):
     for path in sorted([*folder.glob('*.png'), *folder.glob('*.jpg')]):
         stamp.update(path.read_bytes())
     stamp.update((a.GROUND_COLOUR + a.GROUND_ROUGH + a.WET + a.BUMP + RELIEF).encode())
-    paths = [a.SURFACES + '/' + n for n in NAMES]
+    paths = [a.SURFACES + '/' + n for n in ['M_FieldPlanGround', 'M_FieldPlanGrass', *NAMES]]
     if not force and all(map(ASSETS.does_asset_exist, paths)):
         if ASSETS.get_metadata_tag(E.load_asset(paths[-1]), 'StrandField') == stamp.hexdigest():
             return
@@ -181,11 +190,20 @@ def build(context, force=False):
         float pool = (1-smoothstep(.04,.81,margin))*smoothstep(.31,.53,grit);
         float seep = runnel*(1-smoothstep(1.5,4.6,margin)) * smoothstep(.38,.57,grit);
         // Under the bridge the river comes and goes: drying silt between sheets of standing water.
-        float wetland = Wear.Flood(G), sheet = Wear.Pool(G)+.14*(grit-.5);
+        float wetland = Wear.Flood(G)*(1-smoothstep(265,360,G.y));
+        float sheet = Wear.Pool(G)*(1-smoothstep(265,360,G.y))+.14*(grit-.5);
         silt = max(silt,wetland*smoothstep(-.12,.2,sheet)*.93);
         pool = max(pool,smoothstep(.27,.36,sheet));
         // Hoofprints and ruts hold rain where the ground is trampled bare.
         float print = smoothstep(.70,.80,F.Value(G*1.15)*.7+F.Value(G*3.3)*.3)*smoothstep(.55,.9,Wear.Trod(G));
+        // Water gathers in the deeper wheel grooves and broken puddles beside them.
+        float lane = Wear.Lane(G);
+        float lateral = lane + .16*(F.Value(G*1.23)-.5);
+        float groove = 1-smoothstep(.06,.29,abs(lateral-.86));
+        float churn = .7*F.Value(G*.57)+.3*F.Value(G*2.63);
+        float rain = max(groove*smoothstep(.26,.56,churn),smoothstep(.54,.69,churn));
+        rain *= (1-smoothstep(1.7,3.4,lane))*smoothstep(305,360,G.y);
+        pool = max(pool,rain);
         return float3(dry*(1-.57*max(sedge,wetland)),max(silt,runnel*.79),max(max(pool,seep),.8*print));
         """,wet,x=-1120,y=-540)
     masks = a.custom(m, a.NOISE + TRODDEN + cart + """
@@ -259,6 +277,14 @@ def build(context, force=False):
                     * smoothstep(.23,.69,strips+.21*(broad-1));
         float dry = saturate(Habitat.x+.22*(field-.5)+plots*(.09+.038*plough));
         float3 grass = lerp(float3(.043,.087,.039),float3(.179,.144,.065),dry);
+        // Harvest plots separated by narrow green verges beyond both siege flanks.
+        float2 parcel = float2((G.x+.17*G.y+3*sin(.039*G.y))/78,(G.y-.08*G.x+2*sin(.052*G.x))/55);
+        float2 margin = abs(frac(parcel)-.5);
+        float cultivated = smoothstep(102,248,abs(G.x))*smoothstep(270,412,G.y)
+                         *(1-smoothstep(.43,.496,max(margin.x,margin.y)))*(1-Habitat.y);
+        float crop = smoothstep(.26,.74,F.Value(floor(parcel)*5.4));
+        float drills = cos(5.2*(G.x+.17*G.y))*(1-smoothstep(.22,.65,fwidth(G.x)+fwidth(G.y)));
+        grass = lerp(grass,lerp(float3(.057,.134,.029),float3(.372,.237,.066),crop)*(1+.115*drills),cultivated);
         float3 soil = lerp(float3(.124,.089,.056),float3(.079,.066,.054),Habitat.y);
         float3 base = lerp(soil,grass,Layer.x);
         base *= lerp(1.,broad,.42)*lerp(1.,patch,.53)*(.92+.16*field);
@@ -284,6 +310,22 @@ def build(context, force=False):
         rut = max(rut,.9*(1-smoothstep(.07,.3,abs(Wear.Road(G)+(F.Value(G*.78)-.5)*.2-.86)))
                     *smoothstep(-14,-4,G.y)*(1-smoothstep(600,622,G.y)));
         albedo *= 1-.2*smoothstep(.4,.9,Wear.Trod(G))*F.Value(G*.37);
+        float lane = Wear.Lane(G);
+        float scar = 1-smoothstep(.09,.32,abs(lane-.86+.21*(F.Value(G*1.5)-.5)));
+        float approach = smoothstep(315,365,G.y);
+        rut = max(rut,scar*approach);
+        float churn = approach*(1-smoothstep(1.8,3.5,lane+.9*(field-.5)));
+        albedo = lerp(albedo,lerp(float3(.118,.069,.033),Mud*float3(.88,.68,.50),.7*Layer.y)
+                *(.72+.56*field+.23*Detail.x),.89*churn);
+        // Sun-bleached limestone in the market square with irregular mortar seams.
+        float square = smoothstep(631,642,G.y)*(1-smoothstep(755,769,G.y))
+                       *(1-smoothstep(1.9,5.1,Wear.Street(G)+field));
+        float2 cobble = G*float2(1.7,2.85)+.085*(F.Value(G*3.2)-.5);
+        cobble.x += .5*fmod(floor(cobble.y),2);
+        float2 edge = abs(frac(cobble)-.5);
+        float joint = smoothstep(.423,.496,max(edge.x,edge.y))*(1-smoothstep(.08,.36,fwidth(cobble.y)));
+        float block = F.Value(floor(cobble)*3.72);
+        albedo = lerp(albedo,float3(.246,.188,.124)*(.62+.47*block+.31*field-.29*joint+.34*Detail.x),square);
         float2 projection = G/Span;
         float shade = Texture2DSampleLevel(Ranks,RanksSampler,projection+.5,0).r;
         float blend = smoothstep(Cutoff-8,Cutoff+6,Depth*.01);
@@ -302,9 +344,12 @@ def build(context, force=False):
         return lerp(rough,.23,rut*.84);""",
         {k:layers[k] for k in ('Layer','Earth','Cover')} | {'WorldPos':wet['WorldPos'],'Habitat':habitat},
         P.MP_ROUGHNESS,220,a.FLOAT1)
-    soil = a.custom(m,a.NOISE + cart + """float3 grain = lerp(MudN,LeafN,Layer.x);
+    soil = a.custom(m,a.NOISE + TRODDEN + cart + """float3 grain = lerp(MudN,LeafN,Layer.x);
         float2 n = grain.xy*Layer.y*1.13 + HillN.xy*(.28+.25*Layer.x);
         n.y -= sign(G.y+12-.104*G.x-13*sin(G.x*.020)-2.6*sin(G.x*.049))*rut*(wear-.84)*3*Layer.y;
+        float offset = Wear.Lane(G)-.86 + .08*(F.Value(G*1.4)-.5);
+        float2 gradient = float2(Wear.Lane(G+float2(.04,0)),Wear.Lane(G+float2(0,.04)))-Wear.Lane(G);
+        n -= gradient*offset*64*(1-smoothstep(.13,.38,abs(offset)))*Layer.y*smoothstep(316,360,G.y);
         float3 bed = normalize(Smooth + float3(n*(.22+.78*Layer.z),0));
         return normalize(lerp(bed,float3(0,0,1),Habitat.z*.92));""",
         {'Smooth':normal(), 'Layer':masks,'WorldPos':wet['WorldPos'],'MudN':(sample('Trail_Normal',1080,dirt),'RGB'),
@@ -320,7 +365,85 @@ def build(context, force=False):
            {k:layers[k] for k in ('Layer','Earth','Cover')},P.MP_AMBIENT_OCCLUSION,720,a.FLOAT1)
     a.finish(m)
 
-    for name in NAMES[1:]:
+    # The layout survey supplies distances in metres from real mapped roads on UV4.
+    # It shares the scanned surfaces, without projecting the siege's old road mask.
+    m = a.material('M_FieldPlanGround', tangent_space_normal=False)
+    fine, broad = tiled(3.1,0), tiled(.26,310)
+    lanes = a.uv(m,4,490)
+    # UV6 holds High Street and cart-way distances, UV7 the footways and
+    # signed market boundary. Keep the paving continuous across junctions.
+    surface_pos = pos()
+    cover = a.custom(m,a.NOISE + """
+        float edge = F.Value(.45*G)-.5+.54*(F.Value(2.2*G)-.5)+.31*(F.Value(G*9)-.5);
+        float stone = min(Ways.x-1.92,Walk.y+2.4);
+        float paving = (1-smoothstep(-.54,.46,stone+1.18*edge))*Path.y;
+        float verge = min(min(Ways.x-2.96,Walk.y),min(Ways.y-1.91,Walk.x-.87));
+        float wear = 1-smoothstep(-.58,.64,verge+1.22*edge);
+        float lane = lerp(1-smoothstep(2.4,4.8,Path.x+1.8*edge),wear,Path.y);
+        float dist = lerp(Path.x,Ways.y,Path.y);
+        float rut = 1-smoothstep(.055,.29,abs(dist-.86+.18*edge));
+        float churn = .48*F.Value(.58*G)+.32*F.Value(G*2.3)+.20*F.Value(G*7.7);
+        float damp = smoothstep(.48,.84,churn+.13*rut)*(1-smoothstep(1.5,2.52,dist));
+        damp=max(damp,.57*smoothstep(.54,.74,churn)*(1-smoothstep(.48,1.4,Walk.x))*Path.y);
+        return float3(lane,paving,damp*(1-paving)*lane);
+        """,{'WorldPos':surface_pos,'Path':lanes,'Ways':a.uv(m,6,720),'Walk':a.uv(m,7,810)},x=-790,y=-380)
+    detail = a.custom(m,a.NOISE + """
+        // The limestone is instanced geometry. Keep a bed of worn fine
+        // gravel underneath, also visible where a course has broken away.
+        float grit=F.Value(G*22.)-.5;
+        float rut=1-smoothstep(.04,.29,abs(lerp(Path.x,Ways.y,Path.y)-.87+.18*(F.Value(G*.68)-.5)));
+        return float3(grit,F.Value(G*4.7)-.5,rut*(1-Layer.y));
+        """,{'WorldPos':surface_pos,'Layer':cover,'Path':lanes,'Ways':a.uv(m,6,880)},x=-540,y=-170)
+    output(a.NOISE + """
+        float2 p=G;
+        float edge = F.Value(p*.79)-.5;
+        // UV5 carries the actual enclosed plot and its crop. The hedge meshes
+        // follow the same edges. Outside those parcels keep rolling pasture.
+        float2 compass = float2(.4,.92);
+        float ragged = F.Value(p*.36)-.5;
+        float seed = F.Fbm(.029*p+float2(.6,0));
+        float grain = Crop.y;
+        float rural = smoothstep(1.,1.17,length(p/float2(240,192.5)));
+        float crop = smoothstep(.03,.83,Crop.x+ragged*.16)*smoothstep(4.3,7.,Path.x)*smoothstep(1.,3.,H);
+        float3 sod = lerp(float3(.025,.050,.015),float3(.102,.123,.034),smoothstep(.31,.75,seed));
+        float3 harvest=lerp(float3(.046,.105,.025),float3(.286,.185,.057),smoothstep(.1,.69,grain));
+        harvest=lerp(harvest,float3(.097,.058,.027),smoothstep(.80,.94,grain));
+        float across=dot(p,compass)+4*sin(.043*p.x+.012*p.y);
+        float rows=cos(5.55*across)*(1-smoothstep(.12,.54,fwidth(across)));
+        sod=lerp(sod, harvest*(.73+.44*seed+.15*rows+.06*sin(1.15*across)),crop);
+        sod *= clamp(dot(Meadow,float3(1.7,4,1.3)),.49,1.56)*(.73+.52*F.Value(p*.13));
+        float apron=(1-smoothstep(3.4,8.8,Path.x+1.3*ragged))*(1-rural);
+        float moss=smoothstep(.18,.76,F.Value(.69*p)+.29*ragged+.28*(F.Value(p*5)-.5));
+        sod=lerp(sod,float3(.045,.093,.014)*(.56+1.1*F.Value(p*4.3)),.59*(1-rural)*moss);
+        sod=lerp(sod,Loam*.29+.018*seed,.055*(1-rural)+.19*apron*(1-moss));
+        sod=lerp(sod,Loam*.46,1-smoothstep(.28,3.3,H));
+        float dry = smoothstep(.19,.79,F.Fbm(p*.23)+.2*edge);
+        float3 dirt = lerp(Loam*float3(.46,.37,.31),Mud*.55+float3(.093,.058,.027),dry);
+        dirt *= (.81+.45*F.Value(4.7*p)+.24*edge)*(1-.29*Cut.z);
+        dirt=lerp(dirt,dirt*.34+float3(.012,.009,.005),Layer.z);
+        float3 bed=lerp(dirt,dirt*.53+float3(.056,.043,.025),.66+.28*Cut.y);
+        bed*=.91+.35*Cut.x+.21*Cut.y;
+        return lerp(sod,lerp(dirt,bed,Layer.y),Layer.x);""",
+        {'WorldPos':surface_pos,'Path':lanes,'Crop':a.uv(m,5,630),'Layer':cover,'Cut':detail,
+         'Mud':(sample('Trail_BaseColor',50,fine),'RGB'),'Loam':(sample('Loam_BaseColor',220,fine),'RGB'),
+         'Meadow':(sample('Meadow_BaseColor',390,broad),'RGB')})
+    output('return lerp(.91-.17*Layer.y,.154,smoothstep(.21,.93,Layer.z));',
+           {'Layer':cover},P.MP_ROUGHNESS,300,a.FLOAT1)
+    soil = a.custom(m,"""float3 dirt=lerp(Turf,Clay,Layer.x);
+        float3 local=normalize(N+float3(dirt.xy*(.79-.32*Layer.y),0));
+        return normalize(lerp(local,float3(0,0,1),smoothstep(.57,.94,Layer.z)*.95));""",
+        {'N':normal(),'Layer':cover,'Clay':(sample('Trail_Normal',560,fine),'RGB'),
+         'Turf':(sample('Meadow_Normal',740,fine),'RGB')},y=510)
+    relief = a.custom(m,a.NOISE+"""
+        float crown=Layer.y*(.62*Cut.y+.45*Cut.x);
+        float clay=-3.55*Cut.z+1.13*(F.Value(G*6.2)-.5);
+        float sod=3.25*F.Value(3.6*G)+.94*F.Value(12*G);
+        return lerp(sod,clay+crown,Layer.x)*(1-smoothstep(.65,.91,Layer.z));
+        """,{'WorldPos':surface_pos,'Layer':cover,'Cut':detail},a.FLOAT1)
+    output(RELIEF,{'Pos':surface_pos,'N':soil,'Height':relief},P.MP_NORMAL,580)
+    a.finish(m)
+
+    for name in ['M_FieldPlanGrass', *NAMES[1:]]:
         if name == 'M_FieldRiver':
             # Shade the moving surface with the sky and sun. Use actual submerged
             # distance for extinction, and break the foam band with the current.
@@ -439,8 +562,15 @@ def build(context, force=False):
                 if (Shade < .95)
                     tint = float3(.008,.02,.021)+Shade*float3(.054,.102,.057)
                            *(.41+1.41*saturate(dot(n,light))+.48*canopy);
-                float mist = smoothstep(760,4380,Depth*.01);
-                return lerp(tint,float3(.13,.187,.247),.48*mist);""",
+                // Sunlit field strips continue beyond the playable terrace.
+                float2 plot = float2(G.x+.19*G.y,G.y-.06*G.x)/float2(97,68);
+                float crop = F.Value(floor(plot)*3.7);
+                float seam = smoothstep(.432,.495,max(abs(frac(plot.x)-.5),abs(frac(plot.y)-.5)));
+                float patch = (1-seam)*smoothstep(780,965,G.y)*(1-smoothstep(48,116,H))*(1-ledges);
+                if (Shade >= .95) tint = lerp(tint,lerp(float3(.055,.116,.031),float3(.256,.173,.056),crop)
+                              *(.58+.36*scree)*(.56+sun),.7*patch);
+                float mist = smoothstep(430,2650,Depth*.01);
+                return lerp(tint,float3(.214,.235,.241),.64*mist);""",
                    {'WorldPos': pos(), 'Smooth': normal(),
                     'Turf':(sample('Meadow_BaseColor',740,ridge_uv),'RGB'),
                     'Grain':(sample('Meadow_Normal',970,ridge_uv),'RGB'),
@@ -448,7 +578,7 @@ def build(context, force=False):
                     'Depth': a.node(m, E.MaterialExpressionPixelDepth, -960, 610)}, P.MP_EMISSIVE_COLOR)
             a.finish(m,ISM)
             continue
-        tree, bush, grass = name == NAMES[2], name in (NAMES[3], 'M_FieldHeather'), name == NAMES[4]
+        tree, bush, grass = name == NAMES[2], name in (NAMES[3], 'M_FieldHeather'), name in (NAMES[4], 'M_FieldPlanGrass')
         masked = tree or bush
         m = a.material(name, two_sided=masked or grass, tangent_space_normal=False,
                        blend_mode=E.BlendMode.BLEND_MASKED if masked else E.BlendMode.BLEND_OPAQUE)
@@ -478,7 +608,10 @@ def build(context, force=False):
             output('return normalize(Smooth*.48+float3(0,0,.82));',{'Smooth':normal()},P.MP_NORMAL,920)
             # Meadow geometry keeps the same root-to-tip shade and wind weights as the
             # old sward. Negative V identifies grain, ray petals and flower centres.
-            blades = a.custom(m,a.NOISE + PASTURE + """
+            growth = PASTURE
+            if name == 'M_FieldPlanGrass':
+                growth += "dry = .035 + .29*F.Value(.081*G) + .18*(F.Value(G*.47)-.5);"
+            blades = a.custom(m,a.NOISE + growth + """
                 // Moist clumps hold their colour below a sun-bleached tip.
                 // Derive the patch once per metre and vary individual stands.
                 float clump = F.Value(G*1.32);

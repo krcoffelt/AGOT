@@ -100,6 +100,8 @@ private:
 	Strand::EOrder SpokenOrder = Strand::EOrder::None;
 	void Muster();
 	void BuildField();
+    bool bMapPreview=false, bPlanWalk=false;
+    int32 PlanFrame=0;
 	void BuildArmies();
     TUniquePtr<Strand::FSiege> Story;
     FStrandPool Props[24], ExtraMount[2][3];

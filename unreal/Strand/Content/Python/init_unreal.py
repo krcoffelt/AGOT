@@ -581,7 +581,12 @@ def build(force=False):
 
 
 try:
-    if unreal.is_editor():      # the running game loads this file too, and has nothing to make
+    if unreal.is_editor() and 'StrandSceneryOnly' in unreal.SystemLibrary.get_command_line():
+        # Unattended environment rebuilds must leave mounts, characters and audio alone.
+        import strand_field; strand_field.build(globals())
+        import strand_clouds; strand_clouds.build(globals())
+        import strand_town; strand_town.build(globals())
+    elif unreal.is_editor():      # the running game loads this file too, and has nothing to make
         build()
         import strand_field; strand_field.build(globals())
         import strand_crossing; strand_crossing.build(globals())

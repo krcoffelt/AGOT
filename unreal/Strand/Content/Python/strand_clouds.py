@@ -56,13 +56,20 @@ return float4(Lit, 1.0 - Clear, Day, Deep / max(1.0 - Clear, 0.001));
 # In: Back (the picture), Cloud (from MARCH), Lamp0 to 2 (a dragon's mouth and how bright), LampTint0 to 2, SunTint, DayTint, HorizonTint (the far air), IsSky (1 where nothing stands).
 OVER = '''
 float3 C = Back; float Sunny = max(0.0, dot(Dir, Sun)); float3 Air = HorizonTint + SunTint * 0.22 * pow(Sunny, 4.0);
+// At grazing angles subpixel cloud samples shimmer against the hills.
+ // Fade the distant march into warm aerial haze below the cloud deck.
+float lowSky = (1.0-smoothstep(115.0,222.0,Eye.y))*smoothstep(880.0,1650.0,Far);
+float rim = lowSky*(1.0-smoothstep(.036,.145,Dir.y));
+float distant = smoothstep(1200.0,2900.0,Cloud.w);
+float haze = rim * distant;
+C = lerp(C,Air*float3(1.0,.968,.921),.57*rim);
 float3 In = SunTint * Cloud.x + DayTint * Cloud.z;
 float4 Lamps[3]; Lamps[0] = Lamp0; Lamps[1] = Lamp1; Lamps[2] = Lamp2; float3 Tints[3]; Tints[0] = LampTint0; Tints[1] = LampTint1; Tints[2] = LampTint2;
 for (int I = 0; I < 3; I++)
 {   // a flame seen through cloud: the light that reaches this line of sight from beside it
     if (Lamps[I].w <= 0.0) continue; float3 To = Lamps[I].xyz - Eye; float Near = clamp(dot(To, Dir), 0.0, Far), Off = length(To - Dir * Near) + 5.0; In += Tints[I] * Lamps[I].w * Cloud.y * exp(-Off * 0.05 - Near * 0.009) * 9.0 / Off;
 }
-In = lerp(In, Air * Cloud.y, 1.0 - exp(-Cloud.w / 9000.0)); C = C * (1.0 - Cloud.y) + In;
+In = lerp(In, Air * Cloud.y, 1.0 - exp(-Cloud.w / 9000.0)); C = lerp(C * (1.0 - Cloud.y) + In, C, haze);
 // the far edge of the sea of cloud, too distant to look through step by step
 float Sea = Above * max(IsSky, smoothstep(6000.0, 12000.0, Far)) * (1.0 - smoothstep(-0.001, 0.003, Dir.y)) * (1.0 - Cloud.y); return max(lerp(C, Air, Sea), 0.0);
 '''

@@ -506,7 +506,11 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates)
 	auto Bare = [](float X, float Z)
 	{
 		const float H = EarthAt(X,Z);
-		if (H < 1.f || (FMath::Abs(X) < 6.f && Z < 590.f) || Ground::Standing(X,Z) > .2f) return true;
+		if (Town::IsSiege() && Z > 310.f)
+		{
+			if (H < TideLow+.13f || Ground::Lane(X,Z)<2.45f) return true;
+		}
+		else if (H < 1.f || (FMath::Abs(X) < 6.f && Z < 590.f) || Ground::Standing(X,Z) > .2f) return true;
 		if (Z < 594.f || FMath::Abs(X) > 172.f) return false;
 		if ((Z > 634.f && Z < 792.f && FMath::Abs(X) < 167.f && Ground::Street(X,Z) < 6.f) || Town::InBailey(X,Z)) return true;
 		return Town::Near(X,Z) && Town::Push(X,Z,.45f,0);

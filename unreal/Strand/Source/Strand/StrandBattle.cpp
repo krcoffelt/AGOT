@@ -1,4 +1,5 @@
 #include "StrandBattle.h"
+#include "StrandPlan.h"
 #include "StrandCavalry.h"
 #include "StrandField.h"
 #include "StrandScorpions.h"
@@ -229,7 +230,20 @@ void AStrandBattle::BeginPlay()
 	const bool Legacy=FParse::Param(Args,TEXT("StrandField")) || FParse::Value(Args,TEXT("StrandDemo="),Ignored) || FParse::Value(Args,TEXT("StrandMelee="),Ignored);
 	const bool Changed=ChosenBattle>=0;      // picked in the menu, which loads the level again
 	Town::SelectSiege(Changed ? ChosenBattle==1 : !Legacy);
-    BuildField(); BuildArmies(); Sound.Open(this, Keep); Dialogue = MakeUnique<FDialogue>(FPlatformTime::Cycles()); Muster();
+    bMapPreview = FParse::Param(Args,TEXT("TumbletonPlan"));
+    BuildField();
+    if (bMapPreview)
+    {
+        bDemo=FParse::Param(Args,TEXT("PlanPhotos"));
+        if (auto* PC=UGameplayStatics::GetPlayerController(this,0))
+        {
+            PC->SetViewTargetWithBlend(this);
+            PC->SetInputMode(FInputModeGameOnly());
+            PC->bShowMouseCursor=false;
+        }
+        return;
+    }
+    BuildArmies(); Sound.Open(this, Keep); Dialogue = MakeUnique<FDialogue>(FPlatformTime::Cycles()); Muster();
 	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0)) PC->SetViewTargetWithBlend(this);
 	bDemo = FParse::Value(FCommandLine::Get(), TEXT("StrandDemo="), DemoHero);
 	if (bDemo && FParse::Param(FCommandLine::Get(),TEXT("StrandMotionFrames")))
@@ -325,10 +339,10 @@ void AStrandBattle::BuildField()
 	// Keep both directions in one place. Effects and distant terrain use this same key.
 	auto* Sun = Add(NewObject<UDirectionalLightComponent>(this));
 	Sun->SetMobility(EComponentMobility::Movable);
-	Sun->SetWorldRotation(FRotator(-SunAltitude, SunYaw, 0.f));
+	Sun->SetWorldRotation(FRotator(bMapPreview ? -21.f : -SunAltitude, bMapPreview ? 42.f : SunYaw, 0.f));
 	Sun->SetIntensity(12.7f);
 	Sun->bUseTemperature = true;
-	Sun->SetTemperature(5050.f);
+	Sun->SetTemperature(Town::IsSiege() ? 4700.f : 5050.f);
 	Sun->SetLightSourceAngle(1.2f);
 	Sun->SetVolumetricScatteringIntensity(1.08f);
 	Sun->SetForwardShadingPriority(1);
@@ -395,7 +409,7 @@ void AStrandBattle::BuildField()
 	GroundFog = Fog;
 	// A shallow layer of mist sits just above the water. The more gradual
 	// layer keeps the treeline and higher ridges distinct from the town.
-	Fog->SetFogDensity(FogDeep);
+	Fog->SetFogDensity(bMapPreview ? .011f : FogDeep);
 	Fog->SetFogHeightFalloff(.145f);
 	Fog->SetSecondFogHeightOffset(280.f);
 	Fog->SetSecondFogHeightFalloff(1.05f);
@@ -424,7 +438,7 @@ void AStrandBattle::BuildField()
 	P.AutoExposureMinBrightness = -.9f;
 	P.AutoExposureMaxBrightness = 2.6f;
 	P.bOverride_AutoExposureBias = true;
-	P.AutoExposureBias = -.45f;
+	P.AutoExposureBias = Town::IsSiege() ? -.18f : -.45f;
 	// Preserve the sunlit sky over a shaded shield, and keep the detail of
 	// the armour in a tight formation when the horizon leaves the frame.
 	P.bOverride_LocalExposureHighlightContrastScale = true;
@@ -440,12 +454,17 @@ void AStrandBattle::BuildField()
 	P.bOverride_ColorSaturation = true;
 	P.ColorSaturation = FVector4(.97,1,1,.92);
 	P.bOverride_ColorGainShadows = true;
-	P.ColorGainShadows = FVector4(.84,1.008,1.125,1);
+	P.ColorGainShadows = Town::IsSiege() ? FVector4(.94,1.012,1.045,1) : FVector4(.84,1.008,1.125,1);
 	P.bOverride_ColorContrast = true;
 	P.ColorContrast = FVector4(1.,1.,1.,1.045);
 	P.bOverride_ColorGainHighlights = true;
-	P.ColorGainHighlights = FVector4(1.022,1.01,.985,1);
+	P.ColorGainHighlights = Town::IsSiege() ? FVector4(1.055,1.018,.966,1) : FVector4(1.022,1.01,.985,1);
 	Post->RegisterComponent();
+    if (bMapPreview)
+    {
+        StrandField::BuildPlan(this,Keep);
+        return;
+    }
 
 	// Fixed spacing across neighbouring tiles avoids LOD cracks and keeps the feet on the drawn surface.
 	UMaterialInterface* FieldMaterial = Sand = UMaterialInstanceDynamic::Create(StrandAssets::Material(TEXT("M_FieldSand")), this);
@@ -992,6 +1011,7 @@ void AStrandBattle::Demo(float Dt)
 void AStrandBattle::Tick(float Dt)
 {
 	Super::Tick(Dt);
+    if (bMapPreview) { StrandField::SurveyPlan(this, Camera, Dt, PlanFrame, bPlanWalk); return; }
 	if (bMenuShot && Clock>=1.7f)
 	{
 		bMenuShot=false;
@@ -1961,6 +1981,38 @@ void AStrandBattle::MoveCamera(float Dt)
 		Follow=12.f;
 	}
 	if(Story) SiegeView(Want,Look,Fov); else if (bDemo && Phase==EStrandPhase::Playing) TestView(Want,Look,Fov);
+	// Fixed siege survey for comparing the same viewpoints across environment builds.
+	static const bool bSurvey = FParse::Param(FCommandLine::Get(), TEXT("SiegeScenery"));
+	if (bSurvey && Story)
+	{
+		struct FSurveyView { FVec From, Target; float LensAngle; const TCHAR* Name; };
+		static constexpr FSurveyView Views[] = {
+			{{-277,52,364},{-66,26,653},60,TEXT("Valley")},
+			{{-24,125,519},{18,16,692},51,TEXT("Market")},
+			{{-10,6,422},{-49,2,410},62,TEXT("Camp")},
+			{{29,2.7f,412},{24,2,443},63,TEXT("Track")},
+			{{-370,45,448},{-226,7,619},60,TEXT("River")},
+			{{-48,36,635},{-48,17,708},54,TEXT("Quarter")},
+			{{-6,15,653},{2,15,706},59,TEXT("Stalls")},
+			{{-125,6,416},{-33,3,414},63,TEXT("CampLane")},
+			{{18,17,566},{0,20,634},46,TEXT("Gate")},
+			{{-38,13.3f,674},{-40,14.6f,685},67,TEXT("Refuge")},
+			{{-77,21,724},{-117,17,745},58,TEXT("Roofs")},
+			{{-49,15,665},{-60,15,675},60,TEXT("Sept")},
+			{{-332,19,383},{-255,7,555},56,TEXT("Bank")},
+			{{14,7,393},{17,3,430},68,TEXT("Pavilion")},
+			{{-43,22,410},{21,5,418},66,TEXT("Muster")},
+			{{-9,40,618},{-4,25,723},58,TEXT("Avenue")}
+		};
+		static int32 Frame = 0;
+		constexpr int32 Hold = 48;
+		const auto& View = Views[FMath::Min(Frame / Hold, int32(UE_ARRAY_COUNT(Views)) - 1)];
+		Want = View.From; Look = (View.Target - Want).Unit(); Fov = View.LensAngle;
+		bSnap = bHeld = true;
+		if (Frame % Hold == Hold - 2 && Frame < Hold * int32(UE_ARRAY_COUNT(Views)))
+			FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Scenery_%s.png"), View.Name), false, false);
+		if (++Frame == Hold * int32(UE_ARRAY_COUNT(Views)) + 4) FPlatformMisc::RequestExit(false);
+	}
 	Want.Y = FMath::Max3(Want.Y, HeightAt(Want.X, Want.Z) + 0.35f, Sim->Tide + 0.35f);
 	const FVector Goal=At(Want), Dir(Look.X,Look.Z,Look.Y);
 	if (bSnap || bAwaitControl)

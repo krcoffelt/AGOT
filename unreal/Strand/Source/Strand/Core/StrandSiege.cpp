@@ -105,8 +105,14 @@ FSiege::FSiege(FBattle& Battle,int Index,FDragon* A,FDragon* R) : B(Battle),Side
                 // Occupied plots, stairs and both main lanes stay free of reserves.
                 do {
                     int J=RearSlot++;
-                    X=-161.f+(J%246)*1.31f; Z=645.f+((J/246)%107)*1.32f;
+                    // Spread reserves across the available courts before filling the next
+                    // rank. Never line them up on the keep's steep earthen ramp.
+                    const int Plot=(J*1879)%(268*115);
+                    X=-160.2f+(Plot%268)*1.2f; Z=645.f+(Plot/268)*1.2f;
                     if(std::abs(X)<34 || (X<0 && X>-57 && Z<715) || std::abs(Z-735)<3) continue;
+                    if((X>104 && Z<661) || (X>140 && Z>716 && Z<755)) continue;
+                    if(X>0 && Z>671 && HeightAt(X,Z)>11.6f && !Town::InBailey(X,Z)) continue;
+                    if(std::abs(X+60)<5 && std::abs(Z-675)<5) continue;
                     float U=X,V=Z;
                     if(!Town::Push(U,V,.46f,0)) break;
                 } while(RearSlot<100000);

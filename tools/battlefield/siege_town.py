@@ -8,6 +8,7 @@ Big buildings are cut into lengths that StrandField.cpp repeats, which keeps the
 """
 import os, sys
 import numpy as np
+from town_homes import canopy, lime_wall, pantiles, trullo
 from clutter import crate, grid, strap
 from pieces import A, BACK, CLOTH, GLOW, GRASS, IRON, PLASTER, STONE, THATCH, WOOD, Piece, barrel, core, fbm3, heading, leaf, noise3, normals, pier, rubble, sat, span, spill, step, tuft, turn, unit, wagon, stakes, wheel, SLIT
 from tumbleton import LIMES, chimney, cone, drum, frame, gable, hedge, litter_straw, merlons, painted, panel, pavilion, ridge_tent, shingles_at, thatch, tiled, window
@@ -272,28 +273,36 @@ def stone_storey(s, h, d, y0, y1, glow):
     [quoins(s, x * h, z * d, -3., y1, (x, z), .4, .42, .24, .035) for x in (-1, 1) for z in (-1, 1)]; core(s, (0, (y1 - 3.2) / 2, 0), (h - .5, (y1 + 2.8) / 2, d - .5))
 
 
-def home(seed, W, D, storeys, roof, lime=0, clay=(.95, .46, .3), cross=False, stone=False, pitch=1.2, glow=.3, jetty=.38, extras=()):
+def home(seed, W, D, storeys, roof, lime=0, clay=(.95, .46, .3), cross=False, stone=False, pitch=.44, glow=.08, jetty=.38, extras=()):
     """A town house. cross: the ridge runs along the street instead of end on to it. stone: a masonry ground floor."""
     s = Piece(seed); r = s.r; s.glow = glow; tone = LIMES[lime] * r.uniform(.72, .9); oak = r.uniform(.34, .55); steps = storeys - 1; h = W / 2; d = (D - jetty * steps) / 2; y = .5; high = [2.45, 2.3, 2.15]; front = d
+    tone = .52*tone + .48*A(.97,.9,.78)
+    dye = [A(.99,.24,.18), A(.46,.62,.5), A(.85,.54,.33), A(.66,.19,.14)][seed%4]
     if stone: stone_storey(s, h, d, y, y + high[0], glow)
     else:
         for a, b, o in (((-h, d), (h, d), (0, 1)), ((h, d), (h, -d), (1, 0)), ((h, -d), (-h, -d), (0, -1)), ((-h, -d), (-h, d), (-1, 0))): leaf(s, A(*a) * 1.02, A(*b) * 1.02, -3., .42, .34, o, size=(.35, .85), wear=.04, **CHEAP)
     for f in range(storeys):
         if f or not stone:
-            for a, b, o, isfront, door in (((-h, front), (h, front), (0, 1), True, f == 0), ((h, front), (h, -d), (1, 0), False, False), ((h, -d), (-h, -d), (0, -1), False, f == 0 and r.random() < .6), ((-h, -d), (-h, front), (-1, 0), False, False)): frame(s, a, b, y, high[f], o, isfront, tone, oak, 0., door)
+            for a, b, o, isfront, door in (((-h, front), (h, front), (0, 1), True, f == 0), ((h, front), (h, -d), (1, 0), False, False), ((h, -d), (-h, -d), (0, -1), False, f == 0 and r.random() < .6), ((-h, -d), (-h, front), (-1, 0), False, False)):
+                if 'timber' in extras:
+                    frame(s, a, b, y, high[f], o, isfront, tone, oak, 0., door)
+                else:
+                    lime_wall(s, a, b, y, high[f], o, isfront, tone, oak, door, dye)
         y += high[f]
         if f < steps:
             j = jetty; [s.bar([(x, y - .02, front - .6), (x, y + .02, front + j + .1)], .15, .17, tone=oak, sides=8) for x in np.linspace(-h + .15, h - .15, 7)]; [s.bar([(x, y - .62, front + .08), (x, y - .06, front + j - .02)], .12, .12, up=(1, 0, 0), tone=oak, sides=8) for x in (-h + .05, 0, h - .05)]; front += j; y += .12
         panel(s, (-h, y - .1, -d), (2 * h, 0, 0), (0, 0, d + front), .25, WOOD, 0, 2.)
-    L, half = (W, (d + front) / 2) if cross else (d + front, h); rise = half * pitch; o = Piece(seed + 500); o.glow = glow
-    thatch(o, L, half, y, rise) if roof == 'thatch' else tiled(o, L, half, y, rise, clay, lost=.03, slot=WOOD if roof == 'shake' else STONE)
-    for sg in (-1, 1):
-        gable(o, half, y, rise - .03, sg * L / 2, tone, oak, sg); window(o, (0, y + .35, sg * (L / 2 + .04)), (sg, 0, 0), (0, 0, sg), .72, .85)
-        if roof != 'thatch': [o.bar([(q * (half + .28), y - .28 * rise / half, sg * (L / 2 + .3)), (0, y + rise, sg * (L / 2 + .3))], .05, .24, up=(0, 0, 1), tone=oak, sides=8) for q in (-1, 1)]
-    chimney(o, half * .45, -L * .24, y + rise * .3, y + rise + .6)
-    if cross and roof != 'thatch':      # a dormer over the street
-        g = Piece(seed + 700); g.glow = 1.; w = .95; tiled(g, 2.4, w, 1.2, 1., clay, .16, .03, WOOD if roof == 'shake' else STONE); gable(g, w, 1.2, .97, 1.2, tone, oak, 1); [panel(g, (q * w, -.6, 1.2 if q > 0 else -1.2), (0, 0, -2.4 * q), (0, 1.8, 0), tone) for q in (-1, 1)]; panel(g, (-w, -.6, 1.2), (2 * w, 0, 0), (0, 1.8, 0), tone); window(g, (0, .3, 1.24), (1, 0, 0), (0, 0, 1), .9, .85); o.join(g, heading(-np.pi / 2), (-half * .52, y + rise * .36, L * .18))
-    s.join(o, heading(np.pi / 2) if cross else np.eye(3), (0, 0, (front - d) / 2)); face = front if steps else d
+    o = Piece(seed + 500)
+    if roof == 'cone':
+        trullo(o, h, (front+d)/2, y, pitch, np.asarray(clay))
+    else:
+        length, half = (W, (d+front)/2) if cross else (d+front, h)
+        pantiles(o, length, half, y, pitch, np.asarray(clay), tone, oak)
+    s.join(o, heading(np.pi/2) if cross and roof != 'cone' else np.eye(3), (0,0,(front-d)/2))
+    if 'awning' in extras:
+        bays = round(W/1.45)
+        x = -.28*h if stone else (bays//2+.5)*W/bays-h
+        canopy(s, A(x,2.82,d), 2.25, A(.55,.13,.09) if seed%2 else A(.76,.62,.43))
     if 'sign' in extras: s.bar([(h * .55, 2.95, d), (h * .55, 3.0, d + 1.25)], .09, .09, tone=.5); s.bar([(h * .55, 2.35, d + .75), (h * .55, 2.88, d + .75)], .72, .05, up=(1, 0, 0), square=4, tone=A(.5, .2, .1)); [s.bar([(h * .55, 2.85, d + .75 + q), (h * .55, 2.98, d + .75 + q)], .02, .02, IRON, sides=5) for q in (-.25, .25)]
     if 'barrels' in extras: barrel(s, (-h * .72, .45, d + .42), np.eye(3)); barrel(s, (-h * .72 + .62, .45, d + .4), np.eye(3), .9); s.join(crate(), heading(.2), (h * .8, .02, d + .5))
     if 'logs' in extras: [s.bar([(h + .12 + .2 * (k % 4 % 2) + .1, .1 + .19 * (k // 4), z + (k % 4) * .02), (h + .12 + .2 * (k % 4 % 2) + .1, .1 + .19 * (k // 4), z + .5)], .19, .19, square=2, sides=8, tone=r.uniform(.6, 1.1)) for k in range(24) for z in np.arange(-d * .8, d * .3, .53)]
@@ -399,16 +408,16 @@ def fire(seed):
     top = A(0, 1.75, 0); [s.bar([(np.cos(a) * .95, 0, np.sin(a) * .95), top], .06, .06, square=2, sides=6, tone=.6) for a in (0., 2.1, 4.2)]; s.bar([top, (0, .95, 0)], .015, .015, IRON, sides=5); s.lathe([(.001, 0), (.18, .02), (.27, .15), (.28, .3), (.23, .42), (.26, .45), (.21, .44), (.2, .3), (.001, .1)], IRON, .3, 18, (0, .52, 0)); [s.bar([(x, .16, z), (x + dx, .16, z + dz)], .24, .24, square=2, sides=9, tone=.7) for x, z, dx, dz in ((-.8, 1.5, 1.7, .15), (1.5, -.9, .2, 1.6))]; return s
 
 
-CLAY, SLATE, PALE, MOSSY = (.95, .46, .3), (.4, .42, .47), (.86, .6, .42), (.62, .5, .36)
+CLAY, SLATE, PALE, MOSSY = (.9, .66, .47), (.4, .42, .47), (.93, .79, .62), (.73, .64, .5)
 # the footprints here are those of Home0 to Home5 in Core/StrandTown.cpp; a and b stand on the same one
 MAKE = dict(
     wall_a=lambda: wall(301), wall_b=lambda: wall(302, (6.4, 11.)), breach=lambda: breach(305), tower_a=lambda: tower(307, True), tower_b=lambda: tower(308, False), gate=gate, gateleaf=lambda: leafs(3.12, 7.25, 309), keepleaf=lambda: leafs(2.88, 7.0, 310), wreck=lambda: wreck(312),
     castle_wall_a=lambda: castle_wall(313), castle_wall_b=lambda: castle_wall(314), castle_gate=castle_gate, castle_tower_deck=lambda: castle_tower(315, 5., 15., False), castle_tower_roof=lambda: castle_tower(316, 5., 18., True),
     hall_side=lambda: hall_side(321), hall_end=lambda: hall_end(322), hall_roof=lambda: hall_roof(323), hall_tower_deck=lambda: castle_tower(324, 4., 27., False, lambda x, z, y: x < .2 and z < 3.6 and y < 24.2), hall_tower_roof=lambda: castle_tower(325, 4.8, 31., True, lambda x, z, y: x < .2 and z < 1.7 and y < 24.2),
-    home0a=lambda: home(331, 6.2, 9.2, 2, 'tile', 0, CLAY, extras=('barrels',)), home0b=lambda: home(332, 6.2, 9.2, 2, 'slate', 3, SLATE, stone=True, extras=('sign',)), home1a=lambda: home(333, 7.8, 8.2, 1, 'thatch', 3, cross=True, extras=('lean',)), home1b=lambda: home(334, 7.8, 8.2, 1, 'shake', 1, MOSSY, stone=True, cross=True, pitch=1.0, extras=('barrels',)),
-    home2a=lambda: home(335, 5.8, 8.8, 3, 'tile', 1, PALE), home2b=lambda: home(336, 5.8, 8.8, 3, 'tile', 2, CLAY, stone=True, extras=('sign',)), home3a=lambda: home(337, 8.6, 8.4, 2, 'tile', 4, CLAY, cross=True, stone=True, pitch=1.05, extras=('sign', 'barrels')), home3b=lambda: home(338, 8.6, 8.4, 3, 'slate', 0, SLATE, cross=True, pitch=1.0),
-    home4a=lambda: home(339, 6.6, 9.6, 2, 'thatch', 4, extras=('lean',)), home4b=lambda: home(340, 6.6, 9.6, 2, 'shake', 2, MOSSY, stone=True), home5a=lambda: home(341, 7.2, 7.6, 1, 'slate', 3, SLATE, stone=True, pitch=1.15, extras=('barrels',)), home5b=lambda: home(342, 7.2, 7.6, 2, 'tile', 1, PALE, cross=True, extras=('sign',)),
-    hoarding=lambda: hoarding(351), banner_long=lambda: banner(1.7, 6.2, 352), banner_short=lambda: banner(1.9, 3.8, 353), flag=lambda: flag(354), cart=lambda: cart(355), heap_a=lambda: heap(356), heap_b=lambda: heap(357), logs=lambda: shed_logs(358), cross=cross, campfire=lambda: fire(359), stall_a=lambda: stall(371, (.36, .06, .045), (.6, .52, .38), greens), stall_b=lambda: stall(372, (.08, .13, .2), (.58, .52, .4), cloths),
+    home0a=lambda: home(331, 6.2, 9.2, 2, 'tile', 0, CLAY, pitch=.89, extras=('barrels','timber')), home0b=lambda: home(332, 6.2, 9.2, 2, 'tile', 3, (.57,.54,.49), stone=True, extras=('sign','awning')), home1a=lambda: home(333, 7.8, 8.2, 1, 'cone', 3, (.9,.85,.73), pitch=1.06, extras=('lean',)), home1b=lambda: home(334, 7.8, 8.2, 1, 'tile', 1, MOSSY, stone=True, cross=True, pitch=.38, extras=('barrels','awning')),
+    home2a=lambda: home(335, 5.8, 8.8, 3, 'tile', 1, PALE), home2b=lambda: home(336, 5.8, 8.8, 3, 'tile', 2, CLAY, stone=True, extras=('sign',)), home3a=lambda: home(337, 8.6, 8.4, 2, 'tile', 4, CLAY, cross=True, stone=True, pitch=.48, extras=('sign', 'barrels')), home3b=lambda: home(338, 8.6, 8.4, 3, 'tile', 0, (.68,.64,.57), cross=True, pitch=.4),
+    home4a=lambda: home(339, 6.6, 9.6, 2, 'tile', 4, (.98,.81,.64), pitch=.5, extras=('lean','awning')), home4b=lambda: home(340, 6.6, 9.6, 2, 'tile', 2, MOSSY, stone=True), home5a=lambda: home(341, 7.2, 7.6, 1, 'cone', 3, (.61,.58,.54), stone=True, pitch=1.24, extras=('barrels',)), home5b=lambda: home(342, 7.2, 7.6, 2, 'tile', 1, PALE, cross=True, extras=('sign','awning')),
+    hoarding=lambda: hoarding(351), banner_long=lambda: banner(1.7, 6.2, 352), banner_short=lambda: banner(1.9, 3.8, 353), flag=lambda: flag(354), cart=lambda: cart(355), heap_a=lambda: heap(356), heap_b=lambda: heap(357), logs=lambda: shed_logs(358), cross=cross, campfire=lambda: fire(359), stall_a=lambda: stall(371, (.56, .086, .052), (.46, .062, .041), greens), stall_b=lambda: stall(372, (.08, .13, .2), (.58, .52, .4), cloths),
     pier=lambda: stood(False), pier_broken=lambda: stood(True), span=lambda: weather(span(), .5, 3.4), span_broken=lambda: weather(span(True), .5, 3.4), rubble_a=lambda: weather(rubble(17), 0, 1.), rubble_b=lambda: weather(rubble(18), 0, 1.),
     hedge_a=lambda: hedge(281, count=15000, size=.17), hedge_b=lambda: hedge(282, count=15000, size=.17), reeds=lambda: tuft(94, 70, 1.5, .3, [A(.25, .27, .1), A(.38, .32, .16), A(.17, .22, .07), A(.3, .25, .12)], .009, .35, 16),
     tent_a=lambda: pavilion(361, (.3, .035, .035), (.1, .085, .08)), tent_b=lambda: ridge_tent(362, A(.82, .74, .58)), tent_c=lambda: ridge_tent(363, A(.6, .56, .46)), wagon=wagon, stakes=stakes)
