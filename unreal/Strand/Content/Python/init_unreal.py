@@ -51,11 +51,17 @@ if (Extra.y > 0.0 && Extra.y < 1.0)
     Bulk = Off * Wide * Belly * lerp(1.0, 0.6, Arm) * Neck * min(1.0, 0.16 / max(length(Off), 0.001));
 }
 float4 Shape = float4(Rest + Bulk, 1);
-float3 Q = lerp(K.Pose(Bones, BonesSampler, Clip.x, Size, Shape, J, W), K.Pose(Bones, BonesSampler, Clip.y, Size, Shape, J, W), Clip.z);
+float3 Q = K.Pose(Bones, BonesSampler, Clip.x, Size, Shape, J, W);
+if (Clip.z > 0.0) Q = lerp(Q, K.Pose(Bones, BonesSampler, Clip.y, Size, Shape, J, W), Clip.z);
 float3 D = (K.Turn(Q * Tall, Extra.x) - Rest) * 100.0; return float3(D.x, D.z, D.y);
 '''
+# The same a frame ago, for the motion vectors. A palette has last frame's poses TrailRows further down, already brought into this
+# frame's place and heading. The distant crowd has no such rows (TrailRows is -1): Back says how far each man has come instead.
+SKIN_TRAIL = SKIN_POSITION.replace('K.Pose(Bones, BonesSampler, Clip.x,', 'K.Pose(Bones, BonesSampler, Clip.x + max(TrailRows, 0.0),').replace(
+    'return float3(D.x, D.z, D.y);', 'return float3(D.x, D.z, D.y) + (TrailRows < -0.5 ? Back : float3(0, 0, 0));')
 SKIN_NORMAL = SKIN + '''
-float3 Q = lerp(K.Pose(Bones, BonesSampler, Clip.x, Size, float4(N, 0), J, W), K.Pose(Bones, BonesSampler, Clip.y, Size, float4(N, 0), J, W), Clip.z);
+float3 Q = K.Pose(Bones, BonesSampler, Clip.x, Size, float4(N, 0), J, W);
+if (Clip.z > 0.0) Q = lerp(Q, K.Pose(Bones, BonesSampler, Clip.y, Size, float4(N, 0), J, W), Clip.z);
 Q = K.Turn(Q, Extra.x); return normalize(float3(Q.x, Q.z, Q.y) + 1e-5);
 '''
 # a normal map without stored tangents: the frame comes from how position and UV change across the pixel
@@ -432,7 +438,8 @@ float3 Q = lerp(A,B,Clip.z);
         close_surface(m,tex,smooth,extra,True)
         finish(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
         return
-    out(world(custom(m, SKIN_POSITION, feed, y=1300)), P.MP_WORLD_POSITION_OFFSET)
+    trail = {**feed, 'Back': per_instance(m, 6, 1350), 'TrailRows': node(m, unreal.MaterialExpressionScalarParameter, -900, 2000, parameter_name='TrailRows', default_value=0.0)}
+    out(moving(m, world(custom(m, SKIN_POSITION, feed, y=1300)), world(custom(m, SKIN_TRAIL, trail, y=1450))), P.MP_WORLD_POSITION_OFFSET)
     smooth = node(m, unreal.MaterialExpressionVertexInterpolator, 0, 1600); LIB.connect_material_expressions(world(custom(m, SKIN_NORMAL, feed, y=1600)), '', smooth, '')
     if close:
         close_surface(m,tex,smooth,extra,False)
@@ -447,6 +454,17 @@ float3 Q = lerp(A,B,Clip.z);
         base = surface(m, tex, smooth, tint=(CROWD_COLOUR, {'Extra': extra, 'ST': st, 'Atlas': atlas, 'Depth': node(m, unreal.MaterialExpressionPixelDepth, -1300, 200)}), at=at)
     if wing: out(custom(m, 'return Base * float3(1.0, 0.62, 0.4) * 0.8;', {'Base': (base, 'RGB')}, y=1100), P.MP_SUBSURFACE_COLOR)
     finish(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+
+
+def moving(m, now, before):
+    """The offset of this frame, and that of the last one when Unreal asks how fast a thing moves. Skinning by offset is invisible to
+    Unreal's own bookkeeping, and temporal upscaling smears whatever it believes to stand still."""
+    e = node(m, unreal.MaterialExpressionPreviousFrameSwitch, 100, 1350)
+    for source, names in ((now, ('CurrentFrame', 'Current Frame')), (before, ('PreviousFrame', 'Previous Frame'))):
+        if not any(LIB.connect_material_expressions(source, '', e, name) for name in names):
+            unreal.log_error(f'{m.get_name()}: no motion vectors, could not connect {names[0]}')
+            return now
+    return e
 
 
 def _to_world(m, source):

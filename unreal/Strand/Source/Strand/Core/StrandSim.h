@@ -121,6 +121,8 @@ public:
 	void Drain(int ForSide, float Amount) { Drained[ForSide] += Amount; }
 	int NearestFoe(float AtX, float AtZ, int ForSide, float Radius) const;
 	template <typename F> void Near(float AtX, float AtZ, float Radius, F&& Fn) const;
+	// Dead and on the way down, or lying there. A man on fire is already lost but still on his feet.
+	bool Falling(int I) const { return Dead[I] > 0.f && !(size_t(I) < Alight.size() && Alight[I] > 0.f); }
 
 	int Count = 0, Player = 0, Winner = -1, PlayerKills = 0;      // soldiers are 0..Count-1; Player is the extra body at Count
 	float Time = 0, Tide = TideLow;
@@ -184,6 +186,7 @@ private:
 	std::vector<int> Head, NextIn;
 	std::vector<float> TurnRate;
 	std::vector<uint8_t> LastSwing;
+	std::vector<float> Alight;      // seconds a man killed by fire still runs before he goes down
 	std::vector<uint8_t> Struck, Pressed, Swinging;      // Pressed: how many have chosen this man; Swinging: how many blows are on their way to him
 	int Frame = 0, KillsSeen = 0, HeroZone = 0;
 	std::vector<FSighting> Seen, View; std::vector<FDanger> Known, KnownFar; std::array<FDanger, 16> Dangers{}; std::array<float, 16> DangerUntil{}; float HeroX = 0, HeroZ = 0, HeroWounds = 0; bool bHeroUp = false;
