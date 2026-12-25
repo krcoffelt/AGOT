@@ -37,10 +37,10 @@ public:
 	FVec Mouth() const;
 	int Side; FVec Pos, Vel, Aim, Hit; float Yaw = 0, Pitch = 0, Roll = 0, YawRate = 0, Speed = 30, Health = 100, MaxHealth = 100, Fuel = 1, Down = 0, Flap = 0, FlapAmount = 0.5f, Glow = 0; bool bBreathing = false, bScorching = false;
 	// Its body is worked out in StrandClaws and StrandBeast, which leave the jaws' place here and take the blows from here.
-	bool bGrounded = false, bPosed = false; FVec Jaws, Blow; float BlowSpin = 0; int Stung = 0;      // Jaws: from Pos to the mouth, if bPosed. Blow: a push not yet felt, metres a second. Stung: how many bolts have gone in
+	bool bGrounded = false, bPosed = false; FVec Jaws, Blow; float BlowSpin = 0, Stoop = 0; int Stung = 0;      // Jaws: from Pos to the mouth, if bPosed. Blow: a push not yet felt, metres a second. Stung: how many bolts have gone in. Stoop: 1 while it reaches down for a man, wings held high, and may fly lower than is safe
 private:
 	enum class EMode : uint8_t { Wait, Climb, Dive, Duel, Hide } Mode = EMode::Wait;
-	FVec Goal; int Prey = -1; FVec SeenAt; float Clock = 0, FireTick = 0, Lost = 0; FRandom Rand;
+	FVec Goal; int Prey = -1, Work = -1; FVec SeenAt, Mark; float MarkClock = 0; float Clock = 0, FireTick = 0, Lost = 0; FRandom Rand;
 };
 
 class FFighter

@@ -887,6 +887,7 @@ void AStrandBattle::PlayRider(float Dt, const FHeroInput& In)
 		if (P.Y<=FMath::Max(Sim->Tide,HeightAt(P.X,P.Z))) { Reach=Q; break; }
 	}
 	if(Story){float Hit=1;if(Story->Block(From,From+Look*Reach,Hit)) Reach*=Hit;}
+	Ask.bAt=true; Ask.At=From+Look*Reach;      // where a bite goes
 	FVec Jet=From+Look*Reach-D.Mouth();
 	if (Jet.Dot(Heading(D.Yaw,D.Pitch))<1.f) Jet=Look*70.f;
 	Jet.Y+=.0016f*FMath::Min(95.f*95.f,Jet.Dot(Jet));
@@ -1668,11 +1669,18 @@ void AStrandBattle::DrawDragons(float Dt)
 				const FTransform Seat = SeatOf(S);
 				const FVector Origin = Spot + Turn.RotateVector(Seat.GetTranslation());
 				const FQuat Basis = Turn * Seat.GetRotation();
-				Tack[S].Add(Origin,V,Basis);
+				const FTransform Neck = bBeasts ? Live[S].Collar : Seat;      // the harness lies on the neck and goes where it goes
+				Tack[S].Add(Spot + Turn.RotateVector(Neck.GetTranslation()),V,Turn * Neck.GetRotation());
 				const bool Mounted = bFirstPerson && !InspectingMount() && !Fighter && Phase != EStrandPhase::Menu && Hero().Side == S;
 				auto& Skin = HarnessSkin[S];
 				const float StrokeLoad = FMath::Cos(UE_TWO_PI*DragonClip[S])*D.FlapAmount;
 				const float K = S ? 1.39f/1.18f : 1.f;
+				for (int I=0; I<2; ++I)
+				{
+					const FVec Ring=FRein::Ring(I*2-1,K);
+					const FVector Made=ToUnreal(Ring.X,Ring.Y,Ring.Z), Moved=(Seat.InverseTransformPosition(Neck.TransformPosition(Made))-Made)*.01;
+					Skin.Lines[I].Slip={float(Moved.X),float(Moved.Z),float(Moved.Y)};
+				}
 				for (auto& Line : Skin.Lines) Line.Back = {.02f, 1.6f*K-1.36f, -2.8f*K-.07f};      // the hands stay in front of RiderEye
 				Skin.Step(Dt,D,Basis,StrokeLoad,Mounted,Now,Seat,V);
 				const float Row[6] = {};

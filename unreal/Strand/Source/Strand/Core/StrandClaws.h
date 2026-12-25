@@ -12,8 +12,10 @@ struct FClawTuning
 	float BiteAir = 22.f, BiteGround = 22.f, SizeLeast = 0.6f, SizeMost = 1.5f;      // a bite, times how much larger the biter is than the bitten
 	float HoldDamage = 12.f, HoldFor = 1.2f, BiteRest = 2.5f;                        // damage a second while the jaws hold, for how long, and the wait between bites
 	float SeekRange = 2.6f, SeekAngle = 0.9f, SeekSpeed = 16.f;                      // how far a bite in the air reaches for its prey (its own lengths), how far off the nose, and the burst of speed
-	float SnapRadius = 0.13f, ReachFor = 0.75f;                                      // how close the jaws must come (lengths of the prey), and how long they reach
-	float MenArc = 0.9f, MenRange = 0.20f, MenDamage = 2.5f;                         // men in front of a bite on the ground: half angle, range in lengths, harm (1 kills most)
+	float JawRadius = 0.035f, ReachFor = 0.75f;                                      // how far round their middle the jaws close (its own lengths), and how long they reach
+	float NeckFirst = 0.12f;                                                         // how much farther off a neck may be than the rest and still be chosen, in lengths of the prey
+	float MenReach = 0.60f, MenRadius = 0.075f, MenDamage = 2.5f;                    // men: how far from its middle a dragon on the ground can bite (lengths), how wide the jaws take them, harm (1 kills most)
+	float SwoopFrom = 48.f, SwoopRange = 75.f, SwoopFor = 3.2f;                      // men from the air: greatest height and distance at which it goes down for them, and how long it tries
 	float TreadRadius = 0.055f, TreadDamage = 1.6f;                                  // men under a foot: radius in lengths, harm
 	float PressRadius = 0.42f, PressHarm = 0.06f, PressMost = 4.f;                   // men round a dragon on the ground hurt it: radius in lengths, harm a second each, and at most
 	float WalkSpeed = 0.20f, RunSpeed = 0.50f, TurnRate = 1.25f;                     // lengths a second, and radians a second for a dragon of 20 m
@@ -29,12 +31,15 @@ struct FBeastWorld
 	std::function<bool(float& X, float& Z, float Radius)> Block;         // true, and the point moved out, if something solid is there
 	std::function<int(float X, float Z, float Yaw, float Range, float HalfAngle, float Damage, float Push, bool bByPlayer, int Side)> Strike;      // hurts men, returns how many it killed
 	std::function<int(float X, float Z, float Radius, int Side)> Press;  // how many enemies of this side stand there
+	std::function<float(float X, float Z)> Roof;                         // the top of the house or wall that stands there, or a very low number
+	std::function<bool(const FVec& Near, float Radius, int Side, FVec& At)> Man;      // the enemy soldier of this side nearest to a place, if there is one
 };
+FBeastWorld FieldOf(FBattle& Battle);                                    // the battle as a dragon meets it. Keep the battle for as long as this
 
 enum class EStance : uint8_t { Air, Landing, Ground, Leap, Holding, Held };
 enum class EClawEvent : uint8_t { Touchdown, Step, Leap, Snap, Bite, LetGo, Pierced, NoRoom };      // Snap: the jaws closed on nothing
 struct FClawNote { EClawEvent What; FVec At; float Force = 0; int Kills = 0; };             // for sound, dust, camera shake and words
-struct FClawInput { float WantYaw = 0, WantPitch = 0, Throttle = 0.5f, Forward = 0, Right = 0; bool bRun = false, bFire = false, bBite = false, bLand = false, bPlayer = false, bOwn = false; };      // bBite and bLand: pressed this frame. WantYaw is also the way the camera looks. bOwn: steered here, so fly it with these numbers and not with FDragon::Pilot
+struct FClawInput { float WantYaw = 0, WantPitch = 0, Throttle = 0.5f, Forward = 0, Right = 0; bool bRun = false, bFire = false, bBite = false, bLand = false, bPlayer = false, bOwn = false, bAt = false; FVec At; };      // bBite and bLand: pressed this frame. WantYaw is also the way the camera looks. bOwn: steered here, so fly it with these numbers and not with FDragon::Pilot. At, if bAt: the place that the player's eye rests on
 
 class FClaws
 {
@@ -50,13 +55,16 @@ public:
 	FDragon* Dragon = nullptr; FBeastBody Body; float Length = 20.f; EStance Stance = EStance::Air; std::vector<FClawNote> Notes;      // Notes: what happened this frame
 	float Clock = 0, Fold = 0, GroundAmount = 0, BiteClock = -1, BiteWait = 0, GroundSpeed = 0; FClaws *Prey = nullptr, *Holder = nullptr; FVec Knock;      // Knock: speed given by blows, dying away
 	bool bRidden = false;                                                  // the player looks out from its back
+	bool bLed = false, bOut = false;                                       // bLed: a story moves it, so jaws cannot hold it. bOut: it is not there, or a friend: nothing to bite
+	bool Aiming() const { return bAimed; } const FVec& Bitten() const { return BiteAt; }      // the place the jaws are going for
 	int Gripped() const { return GripJoint; }                              // the joint of the prey the jaws are on
 	float Mass() const { return Length * Length; }
 	void Thrown(const FVec& Push, float Spin) { Knock = Knock + Push; RollSpin += Spin; Body.Jolt(Push); }
 private:
 	void Land(float Dt, const FClawInput& In, const FBeastWorld& World, const std::function<void(bool)>& Breathe); void Tread(float Dt, const FClawInput& In, const FBeastWorld& World, const std::vector<FClaws*>& Everyone, const std::function<void(bool)>& Breathe); void Leap(float Dt, const FBeastWorld& World); void Tumble(float Dt, const FBeastWorld& World);
-	void StartBite(const std::vector<FClaws*>& Everyone); void Bite(float Dt, const FClawInput& In, const FBeastWorld& World, bool bAir); void LetGo(bool bTorn); FVec Nearest(const FVec& To, float& Far, int* Which) const; void Note(EClawEvent What, const FVec& At, float Force, int Kills = 0) { Notes.push_back({What, At, Force, Kills}); }
+	void StartBite(const std::vector<FClaws*>& Everyone, const FBeastWorld& World); bool Choose(FClaws* Q) const; void Follow(const FBeastWorld& World); void Bite(float Dt, const FClawInput& In, const FBeastWorld& World, bool bAir); void LetGo(bool bTorn); FVec Nearest(const FVec& To, float& Far, int* Which) const; void Note(EClawEvent What, const FVec& At, float Force, int Kills = 0) { Notes.push_back({What, At, Force, Kills}); }
 	bool Fits(const FBeastWorld& World, float X, float Z) const; void Rest(const FBeastWorld& World, float Dt, float Pace);
-	std::vector<FClaws*> Others; FClawInput Seen; int GripJoint = 0; FVec Spot; float SnapAt = 0, Hold = 0, RollSpin = 0, Whirl = 0, LeapUp = 0, Crouch = 0, Bump = 0, Idea = 6, Stay = 0, Stagger = 0; bool bSnapped = false, bGoing = false, bByPlayer = false; FVec Quarry; FRandom Rand{17};
+	float Arm() const { return 0.80f * Body.Rig->Mouth.Z * Body.Size; }      // how far ahead of its middle the jaws come when they reach for the ground
+	std::vector<FClaws*> Others; FClawInput Seen; int GripJoint = 0; FVec Spot; float SnapAt = 0, Hold = 0, RollSpin = 0, Whirl = 0, LeapUp = 0, Crouch = 0, Bump = 0, Idea = 6, Stay = 0, Stagger = 0; FVec BiteAt; bool bAimed = false, bStoop = false, bWantUp = false; bool bSnapped = false, bGoing = false, bByPlayer = false; FVec Quarry; FRandom Rand{17};
 };
 }
