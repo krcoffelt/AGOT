@@ -29,7 +29,8 @@ The rules for units, events, ground, models and frame time are in [TEAM.md](unre
 | Job | The one place for it |
 |---|---|
 | Battle rules, company sizes, morale | `Core/StrandSim`, `Core/StrandHost`, `Core/StrandCaptain` |
-| The nine-phase siege: ladders, ram, wall engine, ditch, families | `Core/StrandSiege`, `StrandAssault.inl`, `tools/field/siege.py` |
+| The nine-phase siege: its phases, wall engine, ditch, families | `Core/StrandSiege`, `Core/StrandSiegeArmies`, `StrandAssault.inl`, `tools/battlefield/siege_works.py` |
+| Climbing and carrying ladders in both battles; ladders and ram in the open one | `Core/StrandClimb.h`, `Core/StrandStorm` |
 | Playable people and dragons | `Core/StrandHeroes`, `Core/StrandDeeds` |
 | Dragon bodies, landing, biting | `Core/StrandBeast`, `Core/StrandClaws` |
 | Horses and riders | `Core/StrandHorse`, `Core/StrandSaddle`, `StrandCavalry` |
