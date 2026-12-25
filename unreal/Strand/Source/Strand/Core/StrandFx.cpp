@@ -15,7 +15,7 @@ namespace Strand
 namespace
 {
 constexpr size_t MaxBeds = 110;
-constexpr float JetSpeed = 58.f, JetDrag = 0.35f;
+constexpr float JetDrag = 0.35f;
 float Ramp(float A, float B, float V) { const float T = std::clamp((V - A) / (B - A), 0.f, 1.f); return T * T * (3.f - 2.f * T); }
 float Surface(const FBattle& B, float X, float Z) { return std::max(HeightAt(X, Z), WaterAt(X, Z, B.Tide)); }
 bool Afloat(const FBattle& B, float X, float Z, float Deep) { return WaterAt(X, Z, B.Tide) - HeightAt(X, Z) > Deep; }
@@ -30,7 +30,7 @@ float FCard::Size(float T) const { return Size0 + (Size1 - Size0) * std::sqrt(st
 
 void FFx::Reset()
 {
-	for (auto& N : New) N.clear(); Marks.clear(); Glows.clear(); Burning.clear(); WasPhase.clear(); WasDead.clear(); OwedHaze = OwedMist = 0; bFirstMist = true; OwedPall = 0; OwedTown.clear(); Town.Reset(); Owed = OwedSmoke = OwedWind = Heat = WasFlap = NextBed = {}; WasMouth = {};
+	for (auto& N : New) N.clear(); Marks.clear(); Glows.clear(); Burning.clear(); WasPhase.clear(); WasDead.clear(); OwedHaze = OwedMist = 0; bFirstMist = true; OwedPall = 0; OwedTown.clear(); Town.Reset(); Owed = OwedRoll = OwedSmoke = OwedWind = Heat = WasFlap = NextBed = {}; WasMouth = {};
 }
 int FFx::Place(size_t Sheet, const FCard& C)
 {
@@ -46,18 +46,27 @@ void FFx::Breath(const FBattle& B, const FDragon& D, int S, float Dt)
 	const FVec M = D.Mouth(); FVec From = WasMouth[S]; if (Heat[S] <= 0.f || (M - From).Length() > 20.f) From = M - D.Vel * Dt; WasMouth[S] = M;
 	Heat[S] = std::clamp(Heat[S] + (D.bBreathing ? Dt * 6.f : -Dt * 3.f), 0.f, 1.f); if (!D.bBreathing) return;
 	const float Tint = float(S), Reach = (D.Hit - M).Length(), Wide = S ? 1.2f : 1.f; const FVec Side = FVec{D.Aim.Z, 0, -D.Aim.X}.Unit();
-	// the jet: small and white hot at the mouth, opening into rolling fire. Each ball lives just long enough to reach what the breath hits.
-	const float Flight = JetDrag > 0 ? -std::log(std::max(0.2f, 1.f - Reach * JetDrag / JetSpeed)) / JetDrag : Reach / JetSpeed;
-	for (Owed[S] += Dt * 82.f; Owed[S] >= 1.f; Owed[S] -= 1.f)
+	// The jet leaves with the dragon's own speed. Without it a dragon at 40 m/s catches up with its fire, which then hangs in a ball by the body. The start
+	// speed is solved so that, seen from the dragon, the fire flies straight along the aim and arrives where the breath hits.
+	const float Flight = std::clamp(Reach / 80.f, 0.16f, 1.2f), Run = (1.f - std::exp(-JetDrag * Flight)) / JetDrag; const FVec Throw = (D.Aim * Reach + D.Vel * Flight) * (1.f / Run), End = D.Hit + D.Vel * Flight; const float Base = Surface(B, End.X, End.Z);
+	const auto Puff = [&](float Start, float Speed, float Life, float Size0, float Size1, float Loose, float Power)      // Start: seconds of flight already behind it
 	{
-		const float Back = Rand.Next(); FCard C; C.Look = ELook::Burst; C.Birth = Now - Back * Dt; C.At = M + (From - M) * Back + D.Aim * Roll(0.f, 1.2f); C.Vel = D.Aim * (JetSpeed * Roll(0.86f, 1.12f)) + D.Vel * 0.25f + Ball(3.6f);
-		C.Drag = JetDrag; C.Life = std::max(0.35f, Flight * Roll(0.95f, 1.35f)); C.Size0 = Roll(1.0f, 1.8f); C.Size1 = Roll(8.f, 14.f) * Wide * std::clamp(Reach / 60.f, 0.4f, 1.1f); C.Lift = 2.5f; C.Seed = Rand.Next(); C.Tint = Tint; C.Strength = Roll(0.8f, 1.15f); const FVec End = M + D.Aim * Reach; C.Floor = Surface(B, End.X, End.Z); Add(C);
+		const float Back = Rand.Next(); FCard C; C.Look = ELook::Burst; C.Birth = Now - Back * Dt; C.Vel = (Throw - D.Vel) * Speed + D.Vel + Ball(Loose); C.At = M + (From - M) * Back;
+		if (Start > 0.f) { const float K = (1.f - std::exp(-JetDrag * Start)) / JetDrag; C.At = C.At + C.Vel * K - D.Vel * Start; C.Vel = C.Vel * std::exp(-JetDrag * Start); }
+		C.Drag = JetDrag; C.Life = Life; C.Size0 = Size0; C.Size1 = Size1; C.Seed = Rand.Next(); C.Tint = Tint; C.Strength = Power; C.Floor = Base; Add(C);
+	};
+	const float Full = std::clamp(Reach / 60.f, 0.45f, 1.1f) * Wide;
+	// a tight, white hot core, and around it rolling fire that opens from a third of the way
+	for (Owed[S] += Dt * 125.f; Owed[S] >= 1.f; Owed[S] -= 1.f) Puff(0.f, Roll(0.94f, 1.05f), std::max(0.2f, Flight * Roll(0.75f, 1.05f)), Roll(0.7f, 1.1f), Roll(4.2f, 6.f) * Full, 1.6f, Roll(0.85f, 1.15f));
+	for (OwedRoll[S] += Dt * 62.f; OwedRoll[S] >= 1.f; OwedRoll[S] -= 1.f)
+	{
+		const float Q = Roll(0.22f, 0.85f); Puff(Q * Flight, Roll(0.85f, 1.f), Roll(0.45f, 0.8f), Roll(1.4f, 2.2f) + 2.5f * Q * Full, (4.f + 9.f * Q) * Roll(0.85f, 1.2f) * Full, 4.f, Roll(0.6f, 0.95f)); FCard& C = New[size_t(ESheet::Fire)].back(); C.Lift = 3.f;
 	}
-	if (Rand.Next() < Dt * 60.f) { FCard C; C.Look = ELook::Burst; C.Birth = Now; C.At = M + D.Aim * 0.6f; C.Vel = D.Vel + D.Aim * 16.f; C.Life = 0.16f; C.Size0 = 1.6f; C.Size1 = 3.2f; C.Seed = Rand.Next(); C.Tint = Tint; C.Strength = 1.5f; C.Drag = 1.f; Add(C); }
-	// soot rolling off the top of the jet
-	for (OwedSmoke[S] += Dt * 13.f; OwedSmoke[S] >= 1.f; OwedSmoke[S] -= 1.f)
+	if (Rand.Next() < Dt * 60.f) { FCard C; C.Look = ELook::Burst; C.Birth = Now; C.At = M + D.Aim * 0.4f; C.Vel = D.Vel + D.Aim * 16.f; C.Life = 0.14f; C.Size0 = 1.1f; C.Size1 = 2.2f; C.Seed = Rand.Next(); C.Tint = Tint; C.Strength = 1.4f; Add(C); }
+	// the fire burns out into dark smoke, which slows down and stays behind in the air
+	for (OwedSmoke[S] += Dt * 22.f; OwedSmoke[S] >= 1.f; OwedSmoke[S] -= 1.f)
 	{
-		const float Q = Roll(0.35f, 1.f); FCard C; C.Look = ELook::Smoke; C.Birth = Now; C.At = M + D.Aim * (Reach * Q) + Ball(1.5f) + FVec{0, 2.f, 0}; C.Vel = D.Aim * 13.f + FVec{0, 3.f, 0} + Ball(1.5f); C.Drag = 1.2f; C.Lift = 0.5f; C.Life = Roll(2.2f, 4.f); C.Size0 = 3.5f; C.Size1 = Roll(9.f, 14.f); C.Seed = Rand.Next(); C.Strength = 0.5f; Add(C);
+		const float Q = Roll(0.45f, 1.05f); FCard C; C.Look = ELook::Smoke; C.Birth = Now; C.At = M + D.Aim * (Reach * Q) + Ball(2.f) + FVec{0, 1.5f + 2.f * Q, 0}; C.Vel = D.Vel * 0.8f + D.Aim * 22.f + FVec{0, 3.f, 0} + Ball(2.f); C.Drag = 1.3f; C.Lift = 0.5f; C.Life = Roll(2.6f, 4.6f); C.Size0 = 3.5f + 2.f * Q; C.Size1 = Roll(11.f, 17.f); C.Seed = Rand.Next(); C.Strength = 0.6f; Add(C);
 	}
 	if (!D.bScorching) return;
 	if (!Town.Houses.empty()) Town.Scorch(D.Hit, 5.f);
