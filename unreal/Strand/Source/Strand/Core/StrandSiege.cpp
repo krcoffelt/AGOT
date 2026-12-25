@@ -1,4 +1,5 @@
 #include "StrandSiege.h"
+#include "StrandClimb.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -18,7 +19,7 @@ constexpr FBox CoverBoxes[]={
     {-46,688,.35f,6,11,17},{-34,688,.35f,6,11,17},{-40,694,6,.35f,11,17},
     {-44,682,2,.35f,11,17},{-36,682,2,.35f,11,17},{-40,688,6,6,16.1f,17.8f},
     {-25,701,5,5,11,20},{27,680,5,6,11,19},{-60,675,4,4,11,20},
-    {-33,538,3,.38f,0,2.4f},{35,550,3,.38f,0,2.55f},
+    {-33,538,3,.38f,0,2.4f},{33,550,3,.38f,0,2.55f},
     {0,634,3.6f,3.2f,19,24},{-18,633,2,1.3f,14.8f,19},{166,735,1.2f,2.2f,15.8f,19}
 };
 bool Slab(const FBox& Box,FVec P,FVec V,float& Hit)
@@ -219,6 +220,75 @@ void FSiege::Move(int I,float& X,float& Y,float& Z,float& VX,float& VZ,float Dt)
     if(std::abs(std::abs(X)-27)<2.25f && Z>641 && Z<657.65f) X=std::copysign(27.f+std::copysign(2.26f,std::abs(X)-27),X);
     Y=HeightAt(X,Z);
 }
+// On the march the pairs are spread along the rails. While it goes up each pair walks in under it, so that the wood stays between
+// waist and shoulder. Two stay at the foot and steady it.
+int FSiege::BearerOf(int I,int& File) const
+{
+    if(I<0 || I>=int(Cohort.size()) || (I!=B.Player && Cohort[I]>1)) return -1;
+    File=I==B.Player ? Column : Cohort[I];
+    if(File<0 || File>1) return -1;
+    return Ladders[File].Post(I);
+}
+FVec FSiege::Foot(const FLadder& L) const { return {L.X,HeightAt(L.X,L.Z)+L.Height(),L.Z}; }
+float FSiege::Tilt(const FLadder& L) const
+{
+    const float Low=Foot(L).Y, High=HeightAt(L.X,std::min(L.Z+9,630.f))+L.Height();
+    return L.Raise*FLadder::Pivot+(1-L.Raise)*(L.Recover>0?0:std::atan2(High-Low,std::min(9.f,630.f-L.Z)));
+}
+bool FSiege::Holding(int I,int& File) const
+{
+    const int Post=BearerOf(I,File);
+    if(Post<0 || !Live(B,I)) return false;
+    const auto& L=Ladders[File];
+    return Dist(B.X[I],B.Z[I],L.X+(Post&1?L.Beside:-L.Beside),L.Z+L.Place(Post/2))<.7f;
+}
+FVec FSiege::Stands(int I) const
+{
+    if(!Climbing(I)) return At(B,I);
+    const auto& F=Feet[I];
+    return FVec{Ladders[F.File].X,11,628}+FClimb::Origin(F.Rung);
+}
+bool FSiege::PoseClimber(int I,float* M,float Tall) const
+{
+    if(!Climbing(I)) return false;
+    FClimb::Pose(M,Feet[I].Rung,Tall);
+    return true;
+}
+bool FSiege::PoseBearer(int I,float* M,float Tall) const
+{
+    int File=0;
+    if(!Holding(I,File)) return false;
+    const auto& L=Ladders[File];
+    L.Hands(M,Foot(L),Tilt(L),At(B,I),B.Yaw[I],Tall);
+    return true;
+}
+void FSiege::Bear(int File)
+{
+    auto& L=Ladders[File];
+    const int Room=Stage<6?2*L.Pairs():0;
+    auto Fit=[&](int I){ return I>=0 && I!=B.Player && Live(B,I) && Cohort[I]==File && Feet[I].Deck==EDeck::Ground && B.Z[I]<632 && B.Act[I]!=EAct::Down; };
+    // The player lends a hand wherever he stands beside it.
+    int Mine=-1;
+    if(Carrying && Column==File && Duty!=EDuty::Ram && Live(B,B.Player))
+    {
+        float Best=1.6f;
+        for(int K=0;K<Room;++K)
+            if(const float D=Dist(B.X[B.Player],B.Z[B.Player],L.X+(K&1?L.Beside:-L.Beside),L.Z+L.Place(K/2)); D<Best) { Best=D; Mine=K; }
+    }
+    for(int K=0;K<int(L.Bearers.size());++K)
+    {
+        int& Man=L.Bearers[K];
+        if(K==Mine) { Man=B.Player; continue; }
+        if(K>=Room) { Man=-1; continue; }
+        // Whoever is nearest takes the place of a man who has fallen, or was held up.
+        const float X=L.X+(K&1?L.Beside:-L.Beside), Z=L.Z+L.Place(K/2);
+        if(!Fit(Man) || Dist(B.X[Man],B.Z[Man],X,Z)>14) Man=-1;
+        if(Man>=0) continue;
+        float Best=30;
+        for(int I:Active) if(Fit(I) && std::find(L.Bearers.begin(),L.Bearers.end(),I)==L.Bearers.end())
+            if(const float D=Dist(B.X[I],B.Z[I],X,Z); D<Best) { Best=D; Man=I; }
+    }
+}
 bool FSiege::Climb(int I,int File,bool Descend)
 {
     auto& L=Ladders[File]; auto& F=Feet[I];
@@ -284,7 +354,7 @@ void FSiege::Guide(int I,float Dt)
 {
     const int J=Cohort[I], N=I%120;
     const FVec P=At(B,I); auto& F=Feet[I];
-    if(Climbing(I)) { B.WantX[I]=B.WantZ[I]=B.VX[I]=B.VZ[I]=0; B.Act[I]=EAct::Ready; B.Target[I]=-1; return; }
+    if(Climbing(I)) { B.WantX[I]=B.WantZ[I]=B.VX[I]=B.VZ[I]=B.Yaw[I]=0; B.Act[I]=EAct::Ready; B.Target[I]=-1; return; }
     float Speed=3.75f;
     FVec T=Homes[I];
     const float Row=(I%7-3)*.82f;
@@ -306,7 +376,7 @@ void FSiege::Guide(int I,float Dt)
             T={L.X+(N%10-4.5f)*1.18f,0,std::min(628.f,L.Z+6.5f-(N/10)*1.30f)};
             if(N>=90 && Stage<3) T.Z=std::min(T.Z,548.f);
             if(N>=90 && Stage==3 && Age<6) T.Z=548.f;
-            if(L.Raise>=1 && N<52 && L.Over<42)
+            int Rails; if(L.Raise>=1 && BearerOf(I,Rails)<0 && N<52 && L.Over<42)
             {
                 T={L.X,0,628};
                 if(!Climbing(B.Player) && Climb(I,J)) return;
@@ -390,10 +460,13 @@ void FSiege::Guide(int I,float Dt)
     }
     if(!Wall && !Stair && P.Z<625) { T.X+=OwnX; T.Z=P.Z<622 ? std::min(T.Z+OwnZ,628.f) : T.Z; }
     else if(P.Z>660 && !Stair) { T.X+=OwnX; T.Z+=OwnZ; }
+    int Rails=0;
+    const int Post=Stage<6 && !(I/12==Squad && B.Time<OrderedUntil) ? BearerOf(I,Rails) : -1;
+    if(Post>=0) { const auto& L=Ladders[Rails]; T=Ground(L.X+(Post&1?L.Beside:-L.Beside),L.Z+L.Place(Post/2)); Speed=5.f; }
     float DX=T.X-P.X,DZ=T.Z-P.Z;
     B.Cooldown[I]-=Dt;
     B.Poise[I]=Sat(B.Poise[I]+Dt*.23f); B.Breath[I]=Sat(B.Breath[I]+Dt*.05f);
-    if(!Stair && Stage>=3 && Stage<9 && (P.Z>620 || Range(P,At(B,B.Player))<6))
+    if(Post<0 && !Stair && Stage>=3 && Stage<9 && (P.Z>620 || Range(P,At(B,B.Player))<6))
     {
         int K=B.PickFoe(I,3.6f);
         if(K>=0 && CanHit(I,K))
@@ -411,6 +484,12 @@ void FSiege::Guide(int I,float Dt)
     if(L>.25f) B.Yaw[I]=std::atan2(DX,DZ);
     const float K=std::min(3.f,Speed/std::max(.001f,L));
     B.WantX[I]=DX*K; B.WantZ[I]=DZ*K;
+    if(Post>=0)
+    {
+        // In step with the ladder, and with his face to the wall once he has hold of it.
+        if(L<2) { B.WantZ[I]+=Ladders[Rails].Pace; B.Yaw[I]=0; B.Target[I]=-1; B.Ready[I]=0; }
+        return;
+    }
     if(P.Z>610 && !Stair)
     {
         // Keep the files distinct in a crowd, even when their goals coincide.
@@ -421,6 +500,7 @@ void FSiege::Guide(int I,float Dt)
             B.WantZ[I]+=(P.Z-B.Z[Other])*Force;
         });
     }
+    if(!Stair) B.MakeRoom(I,B.WantX[I],B.WantZ[I]);
     if(B.Act[I]==EAct::Down || B.Act[I]==EAct::Stagger) B.WantX[I]=B.WantZ[I]=0;
     if(NearFire(P.X,P.Z) && B.Time-B.Taken[I].Time>.3f) B.Hurt(I,.32f*Dt);
     if(J==3 && Charge && P.Z>629 && P.Z<686 && B.Cooldown[I]<=0)
@@ -486,11 +566,16 @@ void FSiege::Front(float Dt)
     {
         for(int J=0;J<2;++J)
         {
-            auto& L=Ladders[J]; L.Recover-=Dt;
+            auto& L=Ladders[J]; L.Recover-=Dt; L.Pace=0;
+            Bear(J);
             if(L.Recover>0) continue;
             if(L.Crew>=2 || (Carrying && J==Column && L.Crew>=1))
-                L.Z=std::min(628.f,L.Z+Dt*(Carrying && J==Column?4.22f:3.84f));
-            if(L.Z>=628 && L.Crew>=2 && Stage>=3)
+            {
+                const float Was=L.Z;
+                L.Z=std::max(L.Z,std::min(L.Limit(),L.Z+Dt*(Carrying && J==Column?4.22f:3.84f)));
+                L.Pace=(L.Z-Was)/Dt;
+            }
+            if(L.Z>=L.Limit()-.02f && L.Crew>=2 && Stage>=3)
                 L.Raise=Sat(L.Raise+Dt*(Carrying && J==Column?.46f:.21f));
             if(L.Z>586) FirstWave=true;
         }
@@ -571,14 +656,27 @@ void FSiege::Flight(float Dt)
     FireNow=false;FireClock-=Dt;
     auto Fly=[&](int Id,FVec Pos,FVec Dir,bool Flame,FVec Target)
     {
+        // The courses below are drawn on the map alone. Rise over whatever stands under the wings, and begin early enough.
+        {
+            const float L=std::max(.01f,std::hypot(Dir.X,Dir.Z)),X=Dir.X/L,Z=Dir.Z/L;
+            float Floor=-1000;
+            for(int S=-60;S<=60;S+=4) for(int W=-20;W<=20;W+=5)
+                Floor=std::max(Floor,Town::RoofAt(Pos.X+X*S+Z*W,Pos.Z+Z*S-X*W)+9-.45f*std::max(0,std::abs(S)-6));
+            if(Pos.Y<Floor) { const auto& Was=Sky[Id].At; const bool On=Sky[Id].Flying && std::hypot(Pos.X-Was.X,Pos.Z-Was.Z)<4 && Dt>0; Pos.Y=Floor; if(On) Dir.Y=L*std::clamp((Pos.Y-Was.Y)/(31*Dt),-.45f,.45f); }
+        }
         auto& M=Sky[Id]; M.At=Pos; M.Flying=true; M.Heading=std::atan2(Dir.X,Dir.Z);
         FDragon* D=Mount[Id];
         FVec Jaw=Pos+Dir.Unit()*9.f;
         if(Pos.Y<60) { const FVec Way=Dir.Unit()*31; B.Warn(Id,{Pos.X,Pos.Z,Way.X,Way.Z,1.f,Id && !Shock?1:Id?-1:0,true}); }
         if(D)
         {
-            D->Pos=Pos; D->Yaw=M.Heading; D->Pitch=std::atan2(Dir.Y,std::hypot(Dir.X,Dir.Z));
-            D->Vel=Dir.Unit()*31; D->Speed=31; D->Roll=.13f*std::sin(B.Time*.44f);
+            // It leans into its turns and eases from one course to the next. A new pass begins somewhere else, so nothing is carried over.
+            const float Climb=std::atan2(Dir.Y,std::hypot(Dir.X,Dir.Z)), Off=std::atan2(std::sin(M.Heading-D->Yaw),std::cos(M.Heading-D->Yaw));
+            const bool Fresh=(Pos-D->Pos).Length()>12.f || Dt<=0.f; const float Ease=Fresh?1.f:1.f-std::exp(-3.5f*Dt);
+            D->YawRate=Fresh?0.f:std::clamp(Off/Dt,-.6f,.6f);
+            D->Pos=Pos; D->Yaw=M.Heading; D->Pitch+=(Climb-D->Pitch)*Ease;
+            const float Lean=.05f*std::sin(B.Time*.44f)-std::atan(D->YawRate*31/23.f);
+            D->Vel=Dir.Unit()*31; D->Speed=31; D->Roll+=(Lean-D->Roll)*Ease;
             D->Flap+=Dt*3.5f; D->FlapAmount=.55f; D->bGrounded=false;
             D->bBreathing=D->bScorching=Flame; D->Glow=Flame?1.f:0.f; D->Down=std::max(0.f,D->Down-Dt);
             Jaw=D->Mouth();
@@ -834,7 +932,7 @@ void FSiege::Input(FFighter& F,FHeroInput& In,FSiegeKey Keys,float Dt)
     if(Stage==3 && !Side && std::abs(P.Z-Ditch)<14) Next=ETask::Quench;
     if(Stage==3 && Side && Top && Keys.Alt) Next=ETask::Oil;
     if(!Side && !Top && Stage>=2 && Stage<=5 && Range(P,Foot)<6)
-        Next=L.Raise>=1?ETask::Climb:L.Z>=628?ETask::Raise:ETask::Carry;
+        Next=L.Raise>=1?ETask::Climb:L.Z>=L.Limit()-.5f?ETask::Raise:ETask::Carry;
     if(Top && std::abs(P.X-L.X)<3 && P.Z<635.5f && L.Raise>=1) Next=Side?ETask::Tip:ETask::Climb;
     if(Side && Top && Stage<=5 && Range(P,EngineSite)<4) Next=ETask::Shoot;
     else if(Top && Side && Stage>=2 && Stage<6 && Next==ETask::None) Next=Keys.Alt?ETask::Oil:ETask::Stone;

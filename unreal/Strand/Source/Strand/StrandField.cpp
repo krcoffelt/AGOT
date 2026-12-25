@@ -503,10 +503,13 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates)
 
 	// The same meadow goes on over the flood land, up to the walls and between the houses, wherever feet have left it alone.
 	FRandomStream GateRand(4417);
-	auto Bare = [](float X, float Z)
+	const bool bTerrace = Town::IsSiege();      // the siege is fought on dry ground, a little under a metre above the river
+	auto Bare = [&](float X, float Z)
 	{
 		const float H = EarthAt(X,Z);
-		if (H < 1.f || (FMath::Abs(X) < 6.f && Z < 590.f) || Ground::Standing(X,Z) > .2f) return true;
+		const bool bDry = bTerrace && Z > 262.f;
+		if (H < (bDry ? .5f : 1.f) || (!bDry && ((FMath::Abs(X) < 6.f && Z < 590.f) || Ground::Standing(X,Z) > .2f))) return true;
+		if (bDry && FMath::Abs(X) < 65.f && FMath::Abs(Z-572.f) < 4.6f) return true;      // the fire ditch
 		if (Z < 594.f || FMath::Abs(X) > 172.f) return false;
 		if ((Z > 634.f && Z < 792.f && FMath::Abs(X) < 167.f && Ground::Street(X,Z) < 6.f) || Town::InBailey(X,Z)) return true;
 		return Town::Near(X,Z) && Town::Push(X,Z,.45f,0);
@@ -535,6 +538,32 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates)
 			Plant(EKind::Marram,X,Z,GateRand.FRandRange(.7f,1.25f),GateRand.FRand()*360,.5f+.36f*Density,Stand);
 		}
 		if (Bank < -.2f && EarthAt(CX,CZ) > 1.f) Plant(EKind::Shingle,CX,CZ,GateRand.FRandRange(.35f,1.f),GateRand.FRand()*360);
+	}
+
+	// Before the wall nobody has mown or grazed since the gates were shut: hay stands to the thigh in drifts, thinner towards the trodden ways.
+	for (int I=0; I<21000; ++I)
+	{
+		const float CX = GateRand.FRandRange(-330,330), CZ = GateRand.FRandRange(275,628);
+		const float Drift = FMath::PerlinNoise2D(FVector2D((CX+19*FMath::Sin(CZ*.05f))*.021f,CZ*.034f)) + .4f*FMath::PerlinNoise2D(FVector2D(CX*.11f,CZ*.13f));
+		if (Drift < GateRand.FRandRange(.02f,.3f) || Bare(CX,CZ)) continue;
+		const float Tall = FMath::SmoothStep(.02f,.5f,Drift);
+		for (int J=0; J<5; ++J)
+		{
+			const float X = CX+GateRand.FRandRange(-1.5f,1.5f), Z = CZ+GateRand.FRandRange(-1.1f,1.1f);
+			Plant(EKind::Marram,X,Z,GateRand.FRandRange(.9f,1.4f),GateRand.FRand()*360,.9f+.75f*Tall,J<3 ? EStand::WildOats : EStand::Fescue);
+		}
+		if (I%3 == 0) Plant(I%27 ? EKind::Marram : EKind::Heather,CX,CZ,GateRand.FRandRange(.7f,1.1f),GateRand.FRand()*360,.7f+.4f*Tall);
+	}
+	// Flints turned up by the wheels, along both sides of every way
+	for (int I=0; I<5200; ++I)
+	{
+		const float Z = GateRand.FRandRange(335,626), Side = GateRand.FRand()<.5f ? -1.f : 1.f, Way = GateRand.FRand();
+		float X = Way < .4f ? -46.f : Way < .8f ? 30.f : 175.f;
+		// walk across until the way is found, then a little to one side of it
+		float Best = 99, At = X;
+		for (float Step=0; Step<17.f; Step+=.7f) { const float D = Way < .8f ? Ground::LadderWay(X+Step,Z) : Ground::PosternWay(X+Step,Z); if (D < Best) { Best = D; At = X+Step; } }
+		X = At+Side*GateRand.FRandRange(.9f,3.4f);
+		if (EarthAt(X,Z) > .5f) Plant(EKind::Shingle,X,Z,GateRand.FRandRange(.3f,1.05f),GateRand.FRand()*360);
 	}
 
 	// Chips gather in the wheel ruts. Taller herbs survive along the two verges.

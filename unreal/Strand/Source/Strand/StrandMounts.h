@@ -9,7 +9,8 @@ struct FStrandLiveRig
 {
 	FStrandRig Rig;
 	void Open(UObject* Outer, int32 Joints);
-	void Set(const std::vector<float>& Row);      // twelve floats a joint
+	FTransform Collar;      // the harness on the neck, from the saddle's space as Rig.Saddle is
+	void Set(const Strand::FBeastBody& Body);
 private:
 	FUpdateTextureRegion2D Region; bool bKnown = false;
 };

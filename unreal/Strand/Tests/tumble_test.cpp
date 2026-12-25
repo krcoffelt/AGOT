@@ -185,5 +185,24 @@ int main(int Count,char** Args)
 	std::printf("36 falling together: %.2f ms a frame on one core, highest limb %.2f m\n",Ms,Highest);
 	CHECK(Highest<1.4f);
 	if (Film) std::fclose(Film);
+	{
+		// Seen on his feet, then out of sight, then met again lying dead: he must not get up to fall once more.
+		float M[19*12];
+		Archer.Pose("Idle",0.f,M);
+		FCombatant Man{1,Bow,1,Flat,0.f,1.f,M};
+		FTumble Body;
+		for (int I=0; I<30; ++I) Body.Watch(Man,1/60.f);
+		Body.Unseen();
+		Body.Start({},{0,0,-80},1.3f);
+		CHECK(!Body.Active);
+		// But one who fell while somebody watched stays where he came to rest.
+		for (int I=0; I<30; ++I) Body.Watch(Man,1/60.f);
+		Body.Start({},{0,0,-80},1.3f);
+		for (int I=0; I<400; ++I) { Archer.Pose("DeathB",1.f,M); Body.Step(Man,1/60.f,true); }
+		const FVec Lay=Body.Body[FTumble::Chest].P;
+		Body.Unseen();
+		for (int I=0; I<30; ++I) { Archer.Pose("DeathB",1.f,M); Body.Step(Man,1/60.f,true); }
+		CHECK(Body.Active && (Body.Body[FTumble::Chest].P-Lay).Length()<.001f && Lay.Y-HeightAt(Lay.X,Lay.Z)<.4f);
+	}
 	std::printf("Bodies fall, land and lie still.\n");
 }

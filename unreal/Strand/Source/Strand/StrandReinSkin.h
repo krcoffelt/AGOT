@@ -57,7 +57,7 @@ struct FStrandReinSkin
 			// around a crest tightens that hand even with steering held still.
 			float Stretch=0.f;
 			for (int J=0; J<4; ++J)
-				Stretch+=FMath::Max(0.f,(Line.Pos[J+1]-Line.Pos[J]).Length()/Line.Length[J]-1.f);
+				Stretch+=FMath::Max(0.f,(Line.Pos[J+1]-Line.Pos[J]).Length()/(Line.Length[J]*Line.Give)-1.f);
 			const float Target=FMath::Clamp(Line.Pressure*.91f + Stretch*6.f,0.f,1.f);
 			Squeeze[I]=Enter ? Target : FMath::Lerp(Squeeze[I],Target,1.f-FMath::Exp(-20.f*Dt));
 		}

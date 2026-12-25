@@ -52,6 +52,7 @@ UStaticMesh* Mesh(const TCHAR* Name)
 bool Covered(float X, float Z) { return PierPush(X, Z, .2f); }
 }
 
+UStaticMesh* TownPiece(const TCHAR* Name) { return Mesh(Name); }
 void FKit::Add(const TCHAR* Name, const FTransform& At) { Where.FindOrAdd(FName(Name)).Add(At); }
 void FKit::Stand(const TCHAR* Name, float X, float Z, float Yaw, float Scale, float Sink, bool bLean)
 {
@@ -63,7 +64,7 @@ void FKit::Stand(const TCHAR* Name, float X, float Z, float Yaw, float Scale, fl
 	}
 	Add(Name, FTransform(Turn, ToUnreal(X, HeightAt(X, Z) - Sink, Z), FVector(Scale)));
 }
-void FKit::Build(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
+void FKit::Build(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bShadow)
 {
 	int32 Count = 0;
 	for (const auto& [Name, List] : Where)
@@ -80,6 +81,7 @@ void FKit::Build(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetAffectDynamicIndirectLighting(false);
 		C->SetWorldPositionOffsetDisableDistance(40000);
+		C->SetCastShadow(bShadow);
 		C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;      // a flag's shadow holds still
 		C->AddInstances(List, false, true);
 		C->RegisterComponent();
@@ -153,9 +155,9 @@ bool StoneTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates, 
 			}
 			++Walls;
 			Near(Walls % 2 ? TEXT("wall_a") : TEXT("wall_b"), 0, 0, 0, 0);
-			// timber galleries over the stretches that face the ford, as a town makes ready for a siege
+			// timber galleries over the stretches that face the ford, as a town makes ready for a siege. The staged siege has screens of its own
 			const float Out = FMath::Abs(P.X);
-			if (P.Z < 646.f && (Out < 46.f || (Out > 88.f && Out < 128.f)) && Walls % 5 != 0)
+			if (!Town::IsSiege() && P.Z < 646.f && (Out < 46.f || (Out > 88.f && Out < 128.f)) && Walls % 5 != 0)
 				for (float X : {-3.03f, 3.03f}) Near(TEXT("hoarding"), X, 6.95f, -1.05f, 0);
 			break;
 		}
@@ -229,8 +231,20 @@ void WarCamp(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	for (int32 K = 0; K < 11000; ++K)
 	{
 		const float X = R.FRandRange(-72.f, 72.f), Z = R.FRandRange(-300.f, 575.f), Pool = Ground::Standing(X, Z);
-		if (Ground::Flooded(X, Z) < .35f || Pool < .02f || Pool > .5f || R.FRand() > .5f || Ground::Trodden(X, Z) > .45f || Covered(X, Z)) continue;
+		if ((Town::IsSiege() && Z > 258.f) || Ground::Flooded(X, Z) < .35f || Pool < .02f || Pool > .5f || R.FRand() > .5f || Ground::Trodden(X, Z) > .45f || Covered(X, Z)) continue;
 		for (int32 Q = 0; Q < 5; ++Q) Kit.Stand(TEXT("reeds"), X + R.FRandRange(-1.f, 1.f), Z + R.FRandRange(-1.f, 1.f), R.FRand() * 360.f, R.FRandRange(.4f, 1.1f), .04f);
+	}
+	// field stones, half sunk, in loose clusters: over the meadow before the wall, and cleared to the sides of the fields long ago
+	const TCHAR* const Boulders[] = {TEXT("boulder_a"), TEXT("boulder_b"), TEXT("boulder_c")};
+	for (int32 K = 0; K < 420; ++K)
+	{
+		const float CX = R.FRandRange(-330.f, 330.f), CZ = K % 3 ? R.FRandRange(270.f, 626.f) : R.FRandRange(-380.f, 270.f);
+		for (int32 Q = 0, Many = 2 + R.RandRange(0, 6); Q < Many; ++Q)
+		{
+			const float X = CX + R.FRandRange(-4.5f, 4.5f), Z = CZ + R.FRandRange(-3.f, 3.f), Size = (Q ? .3f : .62f) * R.FRandRange(.35f, 1.f);      // none stands higher than a man's shin or two
+			if (EarthAt(X, Z) < -.6f || FMath::Abs(X) < 7.f || Ground::Trodden(X, Z) > .3f || Covered(X, Z) || (FMath::Abs(X) < 66.f && FMath::Abs(Z - 573.f) < 7.f)) continue;
+			Kit.Stand(Boulders[(K + Q) % 3], X, Z, R.FRand() * 360.f, Size, .12f * Size, true);
+		}
 	}
 	// old hedges round the fields on both flanks, with gaps where gates used to be
 	for (int32 Side : {-1, 1})

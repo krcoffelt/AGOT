@@ -9,6 +9,7 @@
 #include "StrandTown.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -16,6 +17,16 @@
 
 namespace Strand
 {
+struct FVec
+{
+	float X = 0, Y = 0, Z = 0;
+	FVec operator+(const FVec& B) const { return {X + B.X, Y + B.Y, Z + B.Z}; }
+	FVec operator-(const FVec& B) const { return {X - B.X, Y - B.Y, Z - B.Z}; }
+	FVec operator*(float S) const { return {X * S, Y * S, Z * S}; }
+	float Dot(const FVec& B) const { return X * B.X + Y * B.Y + Z * B.Z; }
+	float Length() const { return std::sqrt(Dot(*this)); }
+	FVec Unit() const { const float L = Length(); return L > 1e-6f ? *this * (1.f / L) : FVec{0, 0, 1}; }
+};
 enum EArm : uint8_t { Blade = 0, Spear = 1, Bow = 2 };
 enum class EState : uint8_t { Form, Melee, Rout, Gone };
 enum class EOrder : uint8_t { None, Follow, Charge, Hold };
@@ -109,6 +120,11 @@ public:
 	void Unseat(int I, float AtX, float AtZ, float Facing, float SpeedX, float SpeedZ, float Damage = 0.f);
 	int Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer);
 	int Maul(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push, bool bByPlayer);      // a dragon's jaws, feet or body: strikes everyone it reaches
+	float Sweep(FVec From, FVec Way, int BySide, float Thick, int& Hit) const;
+	float Sight(FVec From, FVec Way, float Far, int BySide) const;      // how far one sees along Way before something stands there
+	static FVec Lob(FVec From, FVec To, float Speed);      // the velocity that brings an arrow from one to the other, on the flatter way
+	bool MakeRoom(int I, float& DX, float& DZ) const;      // adds the step that takes him out of the player's way
+	float Aiming(int I) const;      // how high an archer holds his bow, in radians
 	void Shoot(float FromX, float FromY, float FromZ, float VelX, float VelY, float VelZ, int BySide, float Damage, bool bMine);
 	int GiveOrder(EOrder Order, int ForSide, float AtX, float AtZ, float Radius = 110.f, float Seconds = 45.f);
 	void PlacePlayer(float AtX, float AtZ, int OnSide);
@@ -152,6 +168,10 @@ public:
 	FStorm Storm;                                         // the ladders and the ram of the open battle
 	bool Climbing(int I) const;                           // on a ladder, in either battle
 	bool OnRungs(int I, FRungs& Out) const;               // which, and how far up
+	bool Holding(int I) const;                            // has a ladder in his hands, in either battle
+	FVec Stands(int I) const;                             // where he is drawn, also on a rung
+	bool PoseClimber(int I, float* M, float Tall) const;  // both write a soldier's matrices; false if he isn't one
+	bool PoseBearer(int I, float* M, float Tall) const;
 	bool WasChecked(int I) const { return Struck[I]==2; }
 	bool Busy(int I) const { return Act[I] != EAct::Ready; }
 

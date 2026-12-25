@@ -43,14 +43,14 @@ FAxes Facing(float Yaw, float Pitch, float Roll)
 // ---------------------------------------------------------------- the skeleton
 bool FBeastRig::Load(const std::string& Bones, const std::vector<FBeastClip>& InClips, const float* Rows, int RowCount, int JointCount)
 {
-	Joints.clear(); Tail.clear(); Neck.clear(); Spine.clear(); bWingWalk = false; Root = -1; Jaw = -1; Legs.assign(4, {}); Wings = {}; Part.clear(); Clips = InClips; Wings[1].Side = -1.f; std::istringstream File(Bones); std::string Line; enum { Trunk, Leg, Wing, Front, Rider };
+	Joints.clear(); Tail.clear(); Neck.clear(); Spine.clear(); bWingWalk = false; Root = Jaw = Seat = Collar = -1; Legs.assign(4, {}); Wings = {}; Part.clear(); Clips = InClips; Wings[1].Side = -1.f; std::istringstream File(Bones); std::string Line; enum { Trunk, Leg, Wing, Front, Rider };
 	while (std::getline(File, Line))
 	{
 		std::istringstream In(Line); std::string Name, Kind; if (!(In >> Name)) continue;
 		if (Name == "mouth") { In >> Mouth.X >> Mouth.Y >> Mouth.Z; continue; } if (Name == "saddle") { In >> Saddle.X >> Saddle.Y >> Saddle.Z; continue; } if (Name == "stand") { In >> Stand; continue; } if (Name == "long") { In >> Long; continue; }
 		FBeastJoint J; J.Name = Name; int Number = 0; const int I = int(Joints.size()); if (!(In >> J.Parent >> J.Rest.X >> J.Rest.Y >> J.Rest.Z >> Kind >> Number) || J.Parent >= I) return false; uint8_t P = J.Parent >= 0 ? Part[size_t(J.Parent)] : uint8_t(Trunk);
 		if (Kind == "root") Root = I; else if (Kind == "hips") Hips = I; else if (Kind == "chest") Chest = I; else if (Kind == "head") { Head = I; P = Front; } else if (Kind == "jaw") { Jaw = I; P = Front; } else if (Kind == "tail") Tail.push_back(I); else if (Kind == "neck") { Neck.push_back(I); P = Front; }
-		else if (Kind == "spine") Spine.push_back(I); else if (Kind == "rider") P = Rider; else if (Kind == "toe" && Number >= 0 && Number < 4) { P = Leg; Legs[size_t(Number)].Toes.push_back(I); }
+		else if (Kind == "spine") Spine.push_back(I); else if (Kind == "rider") { if (Seat < 0) Seat = I; P = Rider; } else if (Kind == "toe" && Number >= 0 && Number < 4) { P = Leg; Legs[size_t(Number)].Toes.push_back(I); }
 		else if (Number >= 0 && Number < 4 && (Kind == "hip" || Kind == "knee" || Kind == "foot")) { P = Leg; FLeg& L = Legs[size_t(Number)]; (Kind == "hip" ? L.Hip : Kind == "knee" ? L.Knee : L.Foot) = I; L.Side = Number & 1 ? -1.f : 1.f; L.bFore = Number < 2; }
 		else if (Number >= 0 && Number < 2 && (Kind == "arm" || Kind == "fore" || Kind == "hand")) { P = Wing; FWingBones& W = Wings[size_t(Number)]; (Kind == "arm" ? W.Arm : Kind == "fore" ? W.Fore : W.Hand) = I; }
 		else if (Number >= 0 && Number < 20 && (Kind == "finger" || Kind == "tip")) { P = Wing; FWingBones& W = Wings[size_t(Number / 10)]; if (Kind == "finger") { W.Fingers.push_back(I); W.Order.push_back(float(Number % 10)); } else { W.Tips.push_back(I); W.TipOrder.push_back(float(Number % 10)); } }
@@ -66,6 +66,8 @@ bool FBeastRig::Load(const std::string& Bones, const std::vector<FBeastClip>& In
 		const float* M = Rows + (size_t(R) * N + I) * 12; const size_t K = size_t(R) * N + I; const int P = Joints[size_t(I)].Parent; World[size_t(I)] = FromRows(M); At[size_t(I)] = Spin(World[size_t(I)], Joints[size_t(I)].Rest) + FVec{M[3], M[7], M[11]};
 		Turns[K] = P < 0 ? World[size_t(I)] : Even(Back(World[size_t(P)]) * World[size_t(I)]); Offsets[K] = P < 0 ? At[size_t(I)] : Spin(Back(World[size_t(P)]), At[size_t(I)] - At[size_t(P)]);
 	}
+	for (const int I : Neck) if (Collar < 0 || Joints[size_t(I)].Rest.Z < Saddle.Z + 0.092f * Long) Collar = I;      // the harness was made to lie this far ahead of the saddle
+	if (Seat >= 0) { const size_t J = size_t(Collar), K = size_t(Seat); Place(Clip("Glide")->First, World, At); CollarTurn = Even(Back(World[J]) * World[K]); CollarAt = Spin(Back(World[J]), At[K] - Spin(World[K], Joints[K].Rest) - At[J]); }
 	if (!Clip("Idle")) MakeStand(); return true;
 }
 void FBeastRig::Place(int Row, std::vector<FQuatf4>& Turn, std::vector<FVec>& At) const
@@ -101,6 +103,11 @@ void FBeastRig::MakeStand()
 const FBeastClip* FBeastRig::Clip(const char* Name) const { for (const FBeastClip& C : Clips) if (C.Name == Name) return &C; return nullptr; }
 
 // ---------------------------------------------------------------- the body
+bool FBeastBody::Collar(float* Row) const
+{
+	if (!Rig || Rig->Seat < 0) return false; const size_t J = size_t(Rig->Collar); const FQuatf4 R = Even(Turn[J] * Rig->CollarTurn); const FVec T = Place[J] + Spin(Turn[J], Rig->CollarAt);
+	const FVec X = Spin(R, {1, 0, 0}), Y = Spin(R, {0, 1, 0}), Z = Spin(R, {0, 0, 1}); const float M[12] = {X.X, Y.X, Z.X, T.X, X.Y, Y.Y, Z.Y, T.Y, X.Z, Y.Z, Z.Z, T.Z}; std::copy(M, M + 12, Row); return true;
+}
 void FBeastBody::Reset(const FBeastRig* InRig, float Length)
 {
 	Rig = InRig; Size = Length / Rig->Long; const size_t N = Rig->Joints.size(); Local.assign(N, {}); Turn.assign(N, {}); Place.assign(N, {}); Offset.assign(N, {}); Out.assign(N * 12, 0.f); Feet.assign(Rig->Legs.size(), {}); LegSwing.assign(Rig->Legs.size(), {}); LegSpread = LegSwing; Footfalls.clear();
@@ -124,7 +131,9 @@ FVec FBeastBody::Up(int Joint, const FVec& V) const { return Frame.Out(Spin(Turn
 void FBeastBody::Blend(float Dt, const FBeastWish& W)
 {
 	const size_t N = Local.size(); const FBeastClip &Glide = *Rig->Clip("Glide"), &Idle = *Rig->Clip("Idle"), *FlyC = Rig->Clip("Fly"), *DiveC = Rig->Clip("Dive"), *FireC = Rig->Clip("Breathe"); const FBeastClip &Fly = FlyC ? *FlyC : Glide, &Dive = DiveC ? *DiveC : Glide, &Fire = FireC ? *FireC : Glide;
-	{ const float R = W.Flap / Tau + 0.45f; FlyRow = R - std::floor(R); } 
+	{      // The wing is pressed down against the air: it sets off fast, labours through the middle of the stroke, and takes longer over it than over coming up again half folded
+		float R = W.Flap / Tau + 0.45f; R -= std::floor(R); constexpr float Pressed = 0.58f; const bool bDown = R < Pressed; const float T = bDown ? R / Pressed : (R - Pressed) / (1.f - Pressed); FlyRow = bDown ? 0.5f * (T + 0.055f * std::sin(Tau * T)) : 0.5f + 0.5f * T;
+	}
 	// Hard over in a turn the wings carry several times the weight: they are held out and stretched, and hardly beat.
 	Load += (Sat((std::fabs(W.Roll) - 0.40f) * 2.4f) * Sat(W.Vel.Length() / 22.f) * (1.f - std::max({W.Ground, W.Reach, W.Fold, W.Thrash, W.Limp})) - Load) * Near(3.f, Dt);
 	FlyMix += (std::max(W.Beat, Sat((W.FlapAmount - 0.35f) * 2.6f)) * (1.f - 0.82f * Load) - FlyMix) * Near(3.5f, Dt); DiveMix += (Sat((-W.Pitch - 0.25f) * 3.f) * (1.f - W.Reach) * (1.f - 0.7f * Load) - DiveMix) * Near(3.f, Dt); FireMix += (Sat(W.Fire) - FireMix) * Near(6.f, Dt);
@@ -154,7 +163,7 @@ void FBeastBody::Limbs(float Dt, const FBeastWish& W)
 	for (int S = 0; S < 2; ++S)
 	{      // the air loads the wing: tips bend against the stroke, and the wrist gives on the way up
 		const FBeastRig::FWingBones& B = Rig->Wings[size_t(S)]; const float Hand = Place[size_t(B.Hand)].Y, Rate = bFresh ? 0.f : std::clamp((Hand - HandWas[S]) / std::max(Dt, 1e-3f), -30.f, 30.f), Open = 1.f - W.Fold; HandWas[S] = Hand; const float Gust = 0.03f * std::sin(Clock * 3.1f + S * 1.9f) + 0.02f * std::sin(Clock * 7.3f + S);
-		const float Give = Run(Tip[S], Open * std::clamp(-Rate * (Rig->bWingWalk ? 0.009f : 0.021f) - Pull.Y * 0.004f * (1.f - Load) + 0.20f * Load + Gust * (1.f + 2.f * Fast) + W.Thrash * 0.30f * std::sin(Clock * 11.f + S * 2.f), -0.42f, 0.55f - 0.31f * W.Ridden), 150.f * Soft, 13.f * Heavy), Sweep = Run(Wrist[S], Open * (1.f - W.Ridden) * std::clamp(Rate * 0.020f, 0.f, Rig->bWingWalk ? 0.2f : 0.34f), 90.f * Soft, 12.f * Heavy), Raise = Run(Lift[S], Open * (B.Side * std::clamp(-W.YawRate * 0.13f, -0.16f, 0.16f) * (1.f - 0.7f * W.Ridden) + 0.10f * Load + W.Crouch * 0.4f + W.Thrash * 0.25f * std::sin(Clock * 6.7f + S * 2.6f)) + W.Fold * (Rig->bWingWalk ? 0.f : std::clamp(-Pull.Y * 0.008f, -0.06f, 0.12f)), 60.f * Soft, 10.f * Heavy);
+		const float Give = Run(Tip[S], Open * std::clamp(-Rate * (Rig->bWingWalk ? 0.015f : 0.026f) - Pull.Y * 0.004f * (1.f - Load) + 0.20f * Load + Gust * (1.f + 2.f * Fast) + W.Thrash * 0.30f * std::sin(Clock * 11.f + S * 2.f), -0.42f, 0.55f - 0.31f * W.Ridden), 150.f * Soft, 13.f * Heavy), Sweep = Run(Wrist[S], Open * (1.f - W.Ridden) * std::clamp(Rate * 0.024f, 0.f, Rig->bWingWalk ? 0.28f : 0.38f), 90.f * Soft, 12.f * Heavy), Raise = Run(Lift[S], Open * (B.Side * std::clamp(-W.YawRate * 0.13f, -0.16f, 0.16f) * (1.f - 0.7f * W.Ridden) + 0.10f * Load + W.Crouch * 0.4f + W.Thrash * 0.25f * std::sin(Clock * 6.7f + S * 2.6f)) + W.Fold * (Rig->bWingWalk ? 0.f : std::clamp(-Pull.Y * 0.008f, -0.06f, 0.12f)), 60.f * Soft, 10.f * Heavy);
 		Bend(B.Arm, AlongZ, B.Side * Raise); Bend(B.Hand, AlongZ, B.Side * Give * (Rig->bWingWalk ? 0.3f : 0.55f)); Bend(B.Hand, UpY, B.Side * Sweep); Bend(B.Fore, UpY, -B.Side * Sweep * 0.45f); const float Each = 0.75f * float(B.Fingers.size()) / float(std::max<size_t>(1, B.Tips.size())); for (size_t F = 0; F < B.Tips.size(); ++F) Bend(B.Tips[F], AlongZ, B.Side * Give * Each * std::max(0.1f, 1.f - 0.24f * B.TipOrder[F]));      // the last fingers are tied to the body
 		 for (size_t F = 0; F < B.Fingers.size(); ++F) Bend(B.Fingers[F], AlongZ, B.Side * Give * 0.10f * B.Order[F]);
 	}
@@ -171,6 +180,21 @@ void FBeastBody::Limbs(float Dt, const FBeastWish& W)
 	}
 	Bend(Rig->Head, UpY, std::clamp(HeadYaw.X, -0.7f, 0.7f) + 0.25f * Shake * std::sin(Beat - 2.6f)); Bend(Rig->Head, AcrossX, -std::clamp(HeadPitch.X, -0.7f, 0.7f)); Bend(Rig->Head, AlongZ, 0.30f * Shake * std::sin(Beat * 0.63f) - 0.25f * std::clamp(W.Roll, -1.f, 1.f) * Air);
 	Bend(Rig->Jaw, AcrossX, 0.72f * std::max(0.f, Run(JawAt, std::max({W.Jaw, Sat(W.Fire) * 0.85f, W.Limp * 0.3f}), 420.f, 34.f)));
+}
+
+// No part of an open wing comes near the middle of the back, where the other wing and the rider are, however hard it beats: the whole wing gives way at the shoulder.
+void FBeastBody::Clear(const FBeastWish& W)
+{
+	const float Open = 1.f - Ease(W.Fold), Room = 0.05f * Rig->Long; if (Open < 0.02f) return;
+	for (const FBeastRig::FWingBones& B : Rig->Wings) for (int Pass = 0; Pass < 3; ++Pass)
+	{
+		const FVec Root = Place[size_t(B.Arm)]; float Most = 0.f, Way = 1.f; auto Try = [&](int I)
+		{      // how far the wing must turn about the shoulder for this joint to be clear
+			const FVec P = Place[size_t(I)]; const float Outward = P.X * B.Side; if (Outward >= Room) return; const float High = P.Y - Root.Y, Need = std::min(0.5f, (Room - Outward) / std::max(0.12f * Rig->Long, std::fabs(High))); if (Need > Most) { Most = Need; Way = High < 0.f ? 1.f : -1.f; }
+		};
+		for (const int I : B.Fingers) Try(I); for (const int I : B.Tips) Try(I); if (Most < 0.002f) break;
+		const size_t A = size_t(B.Arm); Turn[A] = About(AlongZ, B.Side * Way * Most * Open) * Turn[A]; Local[A] = Even(Back(Turn[size_t(Rig->Joints[A].Parent)]) * Turn[A]); Forward(B.Arm);
+	}
 }
 
 // the feet: planted until the body has moved on, then lifted, swung ahead and put down on whatever ground is there
@@ -243,7 +267,7 @@ void FBeastBody::Step(float Dt, const FBeastWish& W)
 	// In the air the body hangs between its wings: each stroke lifts it, and in a hard turn or at the bottom of a dive it sinks.
 	{ const FBeastRig::FWingBones &L = Rig->Wings[0], &R = Rig->Wings[1]; const float High = (Place[size_t(L.Hand)].Y + Place[size_t(R.Hand)].Y - Place[size_t(L.Arm)].Y - Place[size_t(R.Arm)].Y) * 0.5f, Goal = (1.f - W.Ground) * (1.f - 0.6f * W.Ridden) * std::clamp(-0.10f * High * FlyMix + Pull.Y * 0.0045f * Rig->Stand, -0.22f * Rig->Stand, 0.14f * Rig->Stand); for (int K = 0; K < Steps; ++K) Hang.To(Goal, 70.f, 13.f, Dt / Steps); }
 	FVec& RootAt = Offset[size_t(Rig->Root)]; RootAt.Y += Hang.X; RootAt.Y += std::max(-0.3f * Rig->Stand, Squat.X) * std::max(W.Ground, W.Crouch) + Stride * W.Ground * 0.012f * Rig->Stand * std::sin(2.f * Tau * Gait); RootAt.X += Sway.X; Bend(Rig->Root, AlongZ, Sway.X * 0.10f); Bend(Rig->Hips, UpY, Stride * W.Ground * 0.07f * std::sin(Tau * Gait)); Bend(Rig->Chest, UpY, -Stride * W.Ground * 0.08f * std::sin(Tau * Gait));
-	Forward(); Walk(Dt, W); Seize(W, Dt); Trail(Dt, W); bFresh = false;
+	Forward(); Clear(W); Walk(Dt, W); Seize(W, Dt); Trail(Dt, W); bFresh = false;
 	for (size_t I = 0; I < Local.size(); ++I)
 	{
 		const FQuatf4& Q = Turn[I]; const FVec T = Place[I] - Spin(Q, Rig->Joints[I].Rest); float* M = &Out[I * 12]; const float X2 = Q.X + Q.X, Y2 = Q.Y + Q.Y, Z2 = Q.Z + Q.Z, XX = Q.X * X2, YY = Q.Y * Y2, ZZ = Q.Z * Z2, XY = Q.X * Y2, XZ = Q.X * Z2, YZ = Q.Y * Z2, WX = Q.W * X2, WY = Q.W * Y2, WZ = Q.W * Z2;

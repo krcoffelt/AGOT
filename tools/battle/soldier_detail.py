@@ -79,7 +79,7 @@ def archery(rest, pale):
     return data(bow)
 
 
-def arrow_pose(rows, rest, shooting):
+def arrow_pose(rows, rest, shooting, taken=.06):
     h=hand(rest,7)
     base=h+[0,.143,0]
     out=np.zeros((len(rows),2,3,4))
@@ -88,11 +88,11 @@ def arrow_pose(rows, rest, shooting):
         palm=row[7]@np.r_[h,1]
         loose=row[7]@np.r_[base,1]
         draw=row[13]@np.r_[hand(rest,13),1]
-        weight=np.clip((t-.06)*10,0,1)*np.clip((.665-t)*24,0,1) if shooting else 0.
+        weight=np.clip((t-taken)*(10 if taken<.1 else 20),0,1)*np.clip((.665-t)*24,0,1) if shooting else 0.
         nock=loose+weight*(draw-loose)
         out[i,0]=row[7]
         out[i,0,:,3]+=nock-loose
-        if shooting and .08<=t<.665:
+        if shooting and taken+.02<=t<.665:
             aim=unit(palm+row[7,:,2]*.052-nock)
             side=unit(np.cross(row[7,:,2],aim))
             out[i,1]=np.column_stack([side,np.cross(aim,side),aim,nock])
@@ -193,7 +193,7 @@ def combat(folder,name,kind,names,rest):
     for key,(sec,r) in clips.items():
         assert len(key)<16 and np.isfinite(r).all() and r.shape[1:]==(17,3,4)
         headers.append(struct.pack('<16sIIf',key.encode(),idx,idx+len(r)-1,sec))
-        frames.append(arrow_pose(r,rest,key=='Attack') if kind=='archer' else r)
+        frames.append(arrow_pose(r,rest,key in ('Attack','Shoot'),.115 if key=='Shoot' else .06) if kind=='archer' else r)
         idx+=len(r)
     data=np.concatenate(frames).astype('<f4')
     assert np.isfinite(data).all()

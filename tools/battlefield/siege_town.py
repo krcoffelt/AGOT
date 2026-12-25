@@ -8,6 +8,7 @@ Big buildings are cut into lengths that StrandField.cpp repeats, which keeps the
 """
 import os, sys
 import numpy as np
+import siege_works as W, woods
 from clutter import crate, grid, strap
 from pieces import A, BACK, CLOTH, GLOW, GRASS, IRON, PLASTER, STONE, THATCH, WOOD, Piece, barrel, core, fbm3, heading, leaf, noise3, normals, pier, rubble, sat, span, spill, step, tuft, turn, unit, wagon, stakes, wheel, SLIT
 from tumbleton import LIMES, chimney, cone, drum, frame, gable, hedge, litter_straw, merlons, painted, panel, pavilion, ridge_tent, shingles_at, thatch, tiled, window
@@ -302,6 +303,18 @@ def home(seed, W, D, storeys, roof, lime=0, clay=(.95, .46, .3), cross=False, st
     return weather(s, 0, 1.2)
 
 
+def sept(seed):
+    """The small sept by the market: eight-sided in rubble and dressed corners, with a slate spire and a seven-pointed star."""
+    s = Piece(seed); r = s.r; R, H = 4.3, 7.; at = lambda k: (np.sin(k * np.pi / 4 + np.pi / 8) * R, np.cos(k * np.pi / 4 + np.pi / 8) * R)
+    for k in range(8):
+        a, b = at(k), at(k + 1); g = (k + 1) * np.pi / 4; out = (np.sin(g), np.cos(g)); L = np.hypot(b[0] - a[0], b[1] - a[1]); front = k == 7; b, a = (a, b); m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); e = A(b[0] - a[0], 0, b[1] - a[1]) / L
+        a, b = (b, a); leaf(s, a, b, -2.5, H, .5, out, None, [(L / 2, -1., .8, 4.0)] if front else [(L / 2, 2.2, .42, 3.1)], wear=.032, **CHEAP); ledge(s, a, b, 6.7, out); not front and glazed(s, (m[0], 2.2, m[1]), tuple(e), (out[0], 0, out[1]), .42, 3.1, k % 2 == 0)
+        s.block((at(k)[0] * 1.03, 1.6, at(k)[1] * 1.03), (.42, 3.9, .42), heading(k * np.pi / 4 + np.pi / 8), .05, 11, 1.05)
+        if front: d = Piece(seed + 9); [d.bar([(q, -.1, 0), (q, 2.95, 0)], .2, .07, up=(0, 0, 1), sides=8, tone=r.uniform(.4, .65)) for q in np.arange(-.72, .8, .205)]; [d.bar([(-.75, y, .05), (.75, y, .05)], .03, .12, IRON, sides=6, tone=.42) for y in (.5, 2.4)]; s.join(d, heading(g), (m[0] - out[0] * .25, 0, m[1] - out[1] * .25)); s.block((out[0] * (R + .3), -.14, out[1] * (R + .3)), (1.1, .16, .6), heading(g), .05)
+    core(s, (0, 6.2, 0), (2.6, .7, 2.6)); cone(s, R + .35, H, 6.4); s.bar([(0, H + 6., 0), (0, H + 7.6, 0)], .07, .07, IRON, up=(0, 0, 1), tone=.6); [s.bar([(0, H + 7.6, 0), (np.sin(q) * .5, H + 7.6 + np.cos(q) * .5, 0)], .09, .05, IRON, up=(0, 0, 1), sides=6, taper=(1, .1), tone=A(1.1, .8, .35)) for q in 6.2832 * np.arange(7) / 7]
+    return weather(s, 0, 1.6)
+
+
 # ---------------------------------------------------------------- what war and work leave about
 def hoarding(seed):
     """A timber gallery hung outside a wall's parapet, so men can shoot straight down. 6 m along x, hangs at -z; its floor is at 0."""
@@ -320,10 +333,10 @@ def hightower(u, v):
     for q, h in ((-.17, .3), (0, .5), (.17, .34)): C = np.where(((np.abs(x - q - .05 * np.sin(y * 14 + q * 9)) < .085 * sat((y - .72 + h) / h * 1.5) * sat((.74 - y) / .1)) & (y < .73))[..., None], A(1.4, .62, .12), C)
     hem = (np.abs(x) > .9) | (v > .955); return np.where(hem[..., None], BONE * .8, C)
 def banner(wide, tall, seed): s = Piece(seed); s.bar([(-wide / 2 - .15, .06, .1), (wide / 2 + .15, .06, .1)], .09, .09, tone=.5); [s.bar([(q * wide * .4, .06, .1), (q * wide * .4, .1, -.35)], .05, .05, IRON, sides=6) for q in (-1, 1)]; return painted(s, (0, 0, .06), wide, tall, hightower, (0, 1), seed, .22, 80)
-def flag(seed, wide=3.4, tall=2.):
+def flag(seed, wide=3.4, tall=2., arms=hightower):
     """A long flag flying from a pole. Its cloth moves in the wind, held where it is tied."""
     s = Piece(seed); s.bar([(0, 0, 0), (0, 6.4, 0)], .12, .12, up=(1, 0, 0), square=2, sides=10, tone=.55); s.lathe([(.001, .5), (.05, .3), (.12, .12), (.05, 0)], IRON, A(1., .8, .4), 12, (0, 6.4, 0)); n, m = 90, 50; u, v = np.meshgrid(np.linspace(0, 1, n), np.linspace(0, 1, m), indexing='ij'); split = .22 * step(.75, 1, u) * (1 - np.abs(v - .5) * 2); P = np.stack([.06 + u * wide, 6.2 - v * tall * (1 - .1 * u) - .35 * u * u, .16 * np.sin(u * 7 + v) * u], 2).reshape(-1, 3)
-    F = grid(n, m); tear = (u > 1 - .28 * (1 - np.abs(v - .5) * 2) - .06 * np.abs(noise3(np.stack([v * 9, v * 0, v * 0 + seed], 2)))).ravel(); F = F[~tear[F].any(1)]; N = normals(P, F); C = hightower(v, u * 1.05).reshape(-1, 3); uv = np.stack([u, v * tall], 2).reshape(-1, 2); s.add(P, uv, F, CLOTH, C, N=N); s.add(P - N * .004, uv, F[:, ::-1], CLOTH, C * .85, N=-N); return s
+    F = grid(n, m); tear = (u > 1 - .28 * (1 - np.abs(v - .5) * 2) - .06 * np.abs(noise3(np.stack([v * 9, v * 0, v * 0 + seed], 2)))).ravel(); F = F[~tear[F].any(1)]; N = normals(P, F); C = arms(v, u * 1.05).reshape(-1, 3); uv = np.stack([u, v * tall], 2).reshape(-1, 2); s.add(P, uv, F, CLOTH, C, N=N); s.add(P - N * .004, uv, F[:, ::-1], CLOTH, C * .85, N=-N); return s
 
 
 def cart(seed):
@@ -410,8 +423,11 @@ MAKE = dict(
     home4a=lambda: home(339, 6.6, 9.6, 2, 'thatch', 4, extras=('lean',)), home4b=lambda: home(340, 6.6, 9.6, 2, 'shake', 2, MOSSY, stone=True), home5a=lambda: home(341, 7.2, 7.6, 1, 'slate', 3, SLATE, stone=True, pitch=1.15, extras=('barrels',)), home5b=lambda: home(342, 7.2, 7.6, 2, 'tile', 1, PALE, cross=True, extras=('sign',)),
     hoarding=lambda: hoarding(351), banner_long=lambda: banner(1.7, 6.2, 352), banner_short=lambda: banner(1.9, 3.8, 353), flag=lambda: flag(354), cart=lambda: cart(355), heap_a=lambda: heap(356), heap_b=lambda: heap(357), logs=lambda: shed_logs(358), cross=cross, campfire=lambda: fire(359), stall_a=lambda: stall(371, (.36, .06, .045), (.6, .52, .38), greens), stall_b=lambda: stall(372, (.08, .13, .2), (.58, .52, .4), cloths),
     pier=lambda: stood(False), pier_broken=lambda: stood(True), span=lambda: weather(span(), .5, 3.4), span_broken=lambda: weather(span(True), .5, 3.4), rubble_a=lambda: weather(rubble(17), 0, 1.), rubble_b=lambda: weather(rubble(18), 0, 1.),
-    hedge_a=lambda: hedge(281, count=15000, size=.17), hedge_b=lambda: hedge(282, count=15000, size=.17), reeds=lambda: tuft(94, 70, 1.5, .3, [A(.25, .27, .1), A(.38, .32, .16), A(.17, .22, .07), A(.3, .25, .12)], .009, .35, 16),
-    tent_a=lambda: pavilion(361, (.3, .035, .035), (.1, .085, .08)), tent_b=lambda: ridge_tent(362, A(.82, .74, .58)), tent_c=lambda: ridge_tent(363, A(.6, .56, .46)), wagon=wagon, stakes=stakes)
+    hedge_a=lambda: hedge(281, count=15000, size=.17, bank=.6), hedge_b=lambda: hedge(282, count=15000, size=.17, bank=.7), reeds=lambda: tuft(94, 70, 1.5, .3, [A(.25, .27, .1), A(.38, .32, .16), A(.17, .22, .07), A(.3, .25, .12)], .009, .35, 16),
+    tent_a=lambda: pavilion(361, (.3, .035, .035), (.1, .085, .08)), tent_b=lambda: ridge_tent(362, A(.82, .74, .58)), tent_c=lambda: ridge_tent(363, A(.6, .56, .46)), wagon=wagon, stakes=stakes,
+    siege_ladder=W.ladder, siege_steps=W.steps, siege_walk=W.walk, siege_ram=W.ram, siege_engine=W.ballista, siege_screen=lambda: W.screen(406), siege_cover=W.mantlet, siege_ditch_a=lambda: W.ditch(410), siege_ditch_b=lambda: W.ditch(411), siege_ditch_west=lambda: W.ditch(412, 4.), siege_ditch_east=lambda: W.ditch(413, -4.), siege_beam=W.beam, siege_wreck=W.barricade, siege_bolt=W.bolt,
+    siege_shelter=lambda: weather(W.refuge(), 0, 1.6), siege_inn=lambda: home(381, 10., 10., 3, 'tile', 2, CLAY, stone=True, extras=('sign', 'barrels')), siege_forge=lambda: home(382, 10., 11.6, 1, 'slate', 3, SLATE, stone=True, pitch=.95, extras=('barrels', 'logs')), siege_sept=lambda: sept(383), flag_black=lambda: flag(384, 3.0, 2., W.quartered),
+    spruce_a=lambda: woods.spruce(431), spruce_b=lambda: woods.spruce(432, 19.5, 3.3, 19, 8, 2.2, .06), spruce_c=lambda: woods.spruce(433, 13., 3.5, 14, 9, .7, .02), broadleaf_a=lambda: woods.broadleaf(434), broadleaf_b=lambda: woods.broadleaf(435, 9., 5.2, 14, ((.33, .3, .08), (.27, .3, .095), (.38, .27, .075))), boulder_a=lambda: woods.boulder(441, .7), boulder_b=lambda: woods.boulder(442, .5), boulder_c=lambda: woods.boulder(443, .95))
 
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)

@@ -3,6 +3,7 @@
 #include "StrandField.h"
 #include "StrandScorpions.h"
 #include "StrandSettings.h"
+#include "StrandTownKit.h"
 #include "Core/StrandMelee.h"
 #include "Core/StrandGround.h"
 #include "Camera/CameraComponent.h"
@@ -180,7 +181,7 @@ AStrandBattle::AStrandBattle()
 }
 UInstancedStaticMeshComponent* AStrandBattle::MakePool(FStrandPool& Pool, UStaticMesh* Mesh, UMaterialInterface* Material, int32 Count, bool bShadow, int32 Floats)
 {
-	UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this); C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(RootComponent); C->SetStaticMesh(Mesh); C->SetMaterial(0, Material);
+	UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this); C->SetMobility(EComponentMobility::Movable); C->SetupAttachment(RootComponent); C->SetStaticMesh(Mesh); if (Material) C->SetMaterial(0, Material);
 	C->SetCollisionEnabled(ECollisionEnabled::NoCollision); C->SetCastShadow(bShadow); C->SetNumCustomDataFloats(Floats); C->SetCanEverAffectNavigation(false); C->SetGenerateOverlapEvents(false);
 	C->SetAffectDynamicIndirectLighting(false);      // thousands of moving soldiers made Lumen capture their surfaces again every frame, 5.6 ms of it
 	Pool.Mesh = C; Pool.Floats = Floats; Pool.Where.Init(FTransform(FQuat::Identity, FVector(0, 0, -1e5), FVector::ZeroVector), Count); Pool.Data.SetNumZeroed(Count * Floats); C->AddInstances(Pool.Where, false, true); C->RegisterComponent(); return C;
@@ -458,6 +459,7 @@ void AStrandBattle::BuildField()
 	RankShadow->UpdateResource();
 	Sand->SetTextureParameterValue(TEXT("RankShadow"),RankShadow);
 	Sand->SetScalarParameterValue(TEXT("RankSpan"),ShadowSpan);
+	Sand->SetScalarParameterValue(TEXT("Siege"),Town::IsSiege() ? 1.f : 0.f);
 	Sand->SetScalarParameterValue(TEXT("ShadowStart"),LodRange[1]);
 	constexpr int32 Tile = Ground::TileSize;
 	for (int32 TZ = -int32(HalfD); TZ < HalfD; TZ += Tile) for (int32 TX = -int32(HalfW); TX < HalfW; TX += Tile)
@@ -568,6 +570,11 @@ bool AStrandBattle::AddCrowd(const FString& Files, UMaterialInstanceDynamic* Mat
 		C.Detailed=HasHeads && Part(C.Coat,C.HasBoards ? TEXT("_tunic") : TEXT("_coat"),Cloth) && Part(C.Kit,TEXT("_kit"),Steel);
 		for (int32 I=0; I<3 && C.Detailed; ++I)
 			C.Detailed=Part(C.Armour[I],FString::Printf(TEXT("_armour%d"),I),Steel);
+		C.HasStow=C.Detailed && FPaths::FileExists(Dir / (Files+TEXT("_stow_mid.smesh"))) && Part(C.Hands,TEXT("_hands"),Steel) && Part(C.Stow,TEXT("_stow"),Steel);
+		for (int32 J=0; J<4 && C.HasStow && C.HasBoards; ++J)
+			C.HasStow=Part(C.Slung[J],FString::Printf(TEXT("_slung%d"),J),Cloth);
+		for (int32 I=0; I<3 && C.HasStow; ++I)
+			C.HasStow=Part(C.Bare[I],FString::Printf(TEXT("_armour%d_ride"),I),Steel);
 		// The middle distance: one mesh for each part, in a solid pool and in
 		// one whose material dithers a soldier in over the crowd's version.
 		C.HasMiddle=C.Detailed && FPaths::FileExists(Dir / (Files+TEXT("_kit_mid.smesh")));
@@ -602,6 +609,12 @@ bool AStrandBattle::AddCrowd(const FString& Files, UMaterialInstanceDynamic* Mat
 				C.HasMiddle=Pair(Solid.Boards[J],Fading.Boards[J],FString::Printf(TEXT("_board%d"),J),Dress);
 			for (int32 I=0; I<3 && C.HasMiddle; ++I)
 				C.HasMiddle=Pair(Solid.Armour[I],Fading.Armour[I],FString::Printf(TEXT("_armour%d"),I),Metal);
+			if (C.HasMiddle && C.HasStow)
+			{
+				C.HasStow=Pair(Solid.Hands,Fading.Hands,TEXT("_hands"),Metal) && Pair(Solid.Stow,Fading.Stow,TEXT("_stow"),Metal);
+				for (int32 J=0; J<4 && C.HasBoards && C.HasStow; ++J)
+					C.HasStow=Pair(Solid.Slung[J],Fading.Slung[J],FString::Printf(TEXT("_slung%d"),J),Dress);
+			}
 			auto* Cast=MakePool(C.MiddleShadow,C.Pools[1][0].Mesh->GetStaticMesh(),Material,FStrandCloseCombat::MiddleCapacity,true);
 			Cast->SetCastHiddenShadow(true);
 			Cast->SetHiddenInGame(true);
@@ -876,6 +889,7 @@ void AStrandBattle::PlayRider(float Dt, const FHeroInput& In)
 		if (P.Y<=FMath::Max(Sim->Tide,HeightAt(P.X,P.Z))) { Reach=Q; break; }
 	}
 	if(Story){float Hit=1;if(Story->Block(From,From+Look*Reach,Hit)) Reach*=Hit;}
+	Ask.bAt=true; Ask.At=From+Look*Reach;      // where a bite goes
 	FVec Jet=From+Look*Reach-D.Mouth();
 	if (Jet.Dot(Heading(D.Yaw,D.Pitch))<1.f) Jet=Look*70.f;
 	Jet.Y+=.0016f*FMath::Min(95.f*95.f,Jet.Dot(Jet));
@@ -969,6 +983,14 @@ void AStrandBattle::Tick(float Dt)
 	{
 		SpokenOrder = EOrder::None;
 		FHeroInput In = bAwaitControl ? FHeroInput() : ReadInput(Dt); if(Story) SiegeInput(In,Dt);
+		if (Fighter && !bDemo)
+		{
+			// What he sees is what he aims at: the lens of the picture that is on the screen.
+			const FVector Lens=Camera->GetComponentLocation()*.01, Ahead=Camera->GetForwardVector();
+			In.Eye={float(Lens.X),float(Lens.Z),float(Lens.Y)};
+			In.View={float(Ahead.X),float(Ahead.Z),float(Ahead.Y)};
+			In.bEye=true;
+		}
 		bSurge = In.bRun && (!Fighter || In.Forward > 0.f);
 		if (Fighter)
 		{
@@ -1107,13 +1129,13 @@ void AStrandBattle::UpdateRankShadow(float Dt)
 void AStrandBattle::DrawArmies(float Dt)
 {
 	UpdateRankShadow(Dt);
-	const FBattle& B = *Sim; using FClip = const FStrandClip*; struct FSet { FClip Idle, Walk, Run, Block, Ready, Back, Strafe[2], Attack[10], Parry[4], Dodge, Stagger[4], Down[2], Rise[2], Death[4]; bool bRises; FClip Shoot, March, Bind[10], Heavy[4], Dying[2][4], Habit[3], Stroll; }; TArray<FSet, TInlineAllocator<24>> Sets;
+	const FBattle& B = *Sim; using FClip = const FStrandClip*; struct FSet { FClip Idle, Walk, Run, Block, Ready, Back, Strafe[2], Attack[10], Parry[4], Dodge, Stagger[4], Down[2], Rise[2], Death[4]; bool bRises; FClip Shoot, March, Bind[10], Heavy[4], Dying[2][4], Habit[3], Stroll, Runs[3]; }; TArray<FSet, TInlineAllocator<24>> Sets;
 	for (const FStrandCrowd& Crowd : Crowds)      // a set without a clip uses the nearest it has
 	{
 		const FStrandRig& R = Crowd.Rig; const FStrandClip &Idle = R.Clip(TEXT("Idle")), &Walk = R.Clip(TEXT("Walk")), &Hit = R.Clip(TEXT("Attack1"), R.Clip(TEXT("Attack"))), &Block = R.Clip(TEXT("Block"), Idle), &Parry = R.Clip(TEXT("Parry1"), Block), &Death = R.Clip(TEXT("DeathB"), R.Clip(TEXT("Death"))), &Reel = R.Clip(TEXT("StaggerB"), Block), &Down = R.Clip(TEXT("DownB"), Death), &Rise = R.Clip(TEXT("RiseB"), Down); FSet& S = Sets.AddDefaulted_GetRef();
 		S = {&Idle, &Walk, &R.Clip(TEXT("Run"), Walk), &Block, &R.Clip(TEXT("Ready"), Block), &R.Clip(TEXT("Back"), Walk), {&R.Clip(TEXT("StrafeL"), Walk), &R.Clip(TEXT("StrafeR"), Walk)}, {&Hit, &R.Clip(TEXT("Attack2"), Hit), &R.Clip(TEXT("Attack3"), Hit), &R.Clip(TEXT("Attack4"), Hit)}, {&Parry, &R.Clip(TEXT("Parry2"), Parry)}, &R.Clip(TEXT("Dodge"), Block),
 			{&Reel, &R.Clip(TEXT("StaggerF"), Reel), &R.Clip(TEXT("StaggerL"), Reel), &R.Clip(TEXT("StaggerR"), Reel)}, {&Down, &R.Clip(TEXT("DownF"), Down)}, {&Rise, &R.Clip(TEXT("RiseF"), Rise)}, {&Death, &R.Clip(TEXT("DeathF"), Death), &R.Clip(TEXT("DeathL"), Death), &R.Clip(TEXT("DeathR"), Death)}, &Rise != &Down,
-			&R.Clip(TEXT("Attack"),Hit), &R.Clip(TEXT("March"),Walk),
+			&R.Clip(TEXT("Shoot"),R.Clip(TEXT("Attack"),Hit)), &R.Clip(TEXT("March"),Walk),
 			{&R.Clip(TEXT("Bind1"),Hit),&R.Clip(TEXT("Bind2"),Hit),&R.Clip(TEXT("Bind3"),Hit)}, {}};
 		for (int32 J=4; J<10; ++J)
 		{
@@ -1131,6 +1153,8 @@ void AStrandBattle::DrawArmies(float Dt)
 		for (int32 J=0; J<4; ++J) S.Heavy[J]=&R.Clip(HeavyNames[J],*S.Stagger[J]);
 		S.Walk=&R.Clip(TEXT("Travel"),*S.Walk);
 		S.Run=&R.Clip(TEXT("Charge"),*S.Run);
+		S.Runs[0]=S.Run;
+		for (int32 J=1; J<3; ++J) S.Runs[J]=&R.Clip(*FString::Printf(TEXT("Charge%d"),J+1),*S.Run);
 		// With nobody near to fight he lowers his weapon, at rest and on the march.
 		for (int32 J=0; J<3; ++J) S.Habit[J]=&R.Clip(*FString::Printf(TEXT("Rest%d"),J+1),Idle);
 		S.Stroll=&R.Clip(TEXT("Stroll"),*S.Walk);
@@ -1140,9 +1164,10 @@ void AStrandBattle::DrawArmies(float Dt)
 	auto Legs = [&](const FSet& S, float StridePhase, float Amp, float Ready, float Seed, float& A, float& C, float& Mix, int32 Who=INDEX_NONE)
 	{
 		const float Stride = FMath::Frac(StridePhase / UE_TWO_PI), Tempo = .82f+.36f*FMath::Frac(Seed*13.7f), Breath = FMath::Frac(Clock * Tempo / S.Idle->Seconds + Seed * 7.f); A = Ready > 0.5f ? S.Ready->Row(FMath::Frac(Clock * Tempo / S.Ready->Seconds + Seed * 7.f)) : S.Idle->Row(Breath); C = A; Mix = 0.f;
-		FClip Walk=S.Walk;
+		FClip Walk=S.Walk, Run=S.Run;
 		if (Who!=INDEX_NONE)
 		{
+			if (Amp>.6f) Run=S.Runs[RunOf(Who)];
 			float Through;
 			const int32 Habit=HabitOf(Who,Clock,S.Habit[0]->Seconds,Through);
 			const float Easy=S.Habit[Habit]->Row(Through);
@@ -1155,7 +1180,7 @@ void AStrandBattle::DrawArmies(float Dt)
 			}
 			if (Ready<=.5f) { A=C=Easy; Walk=S.Stroll; }
 		}
-		if (Amp > 0.6f) { A = Walk->Row(Stride); C = S.Run->Row(Stride); Mix = FMath::GetRangePct(0.6f, 0.95f, FMath::Min(0.95f, Amp)); } else if (Amp > 0.02f) { C = Walk->Row(Stride); Mix = FMath::Min(1.f, Amp / 0.35f); }
+		if (Amp > 0.6f) { A = Walk->Row(Stride); C = Run->Row(Stride); Mix = FMath::GetRangePct(0.6f, 0.95f, FMath::Min(0.95f, Amp)); } else if (Amp > 0.02f) { C = Walk->Row(Stride); Mix = FMath::Min(1.f, Amp / 0.35f); }
 	};
 	// Match the direction of travel in the fighter's own frame, with a
 	// continuous blend across diagonals while keeping both steps in phase.
@@ -1246,14 +1271,18 @@ void AStrandBattle::DrawArmies(float Dt)
 	// ordering. Reserve a small margin for weapons crossing the frustum.
 	struct FFront { int32 I; float Distance; };
 	TArray<FFront,TInlineAllocator<160>> Front;
-	auto Assemble=[&](FStrandCrowd& Crowd,int32 I,const FVector& Spot,float Row,float HeadingAngle,float Seed,float Hurt)
+	auto BothHands=[&](int32 I){ return B.Climbing(I) || B.Holding(I); };
+	// Look is what decides his face, armour and shield: his number, or the hero's.
+	auto Assemble=[&](FStrandCrowd& Crowd,int32 I,const FVector& Spot,float Row,float HeadingAngle,float Seed,float Hurt,bool Stowed)
 	{
 		const uint32 Style=StyleOf(I);
 		const int32 V=int32(Style%3u);
 		const float D[]={Row,Row,0.f,HeadingAngle,Seed,Hurt,1.f};
 		Crowd.Coat.Add(Spot,D);
-		if (Crowd.HasBoards) Crowd.Boards[(Style>>16)&3u].Add(Spot,D);
-		Crowd.Kit.Add(Spot,D);
+		Stowed=Stowed && Crowd.HasStow;
+		if (Crowd.HasBoards) (Stowed ? Crowd.Slung : Crowd.Boards)[(Style>>16)&3u].Add(Spot,D);
+		(Stowed ? Crowd.Hands : Crowd.Kit).Add(Spot,D);
+		if (Stowed) Crowd.Stow.Add(Spot,D);
 		Crowd.Shadow.Add(Spot,D);
 		Heads[FaceOf(I)].Add(Spot,D);
 		Crowd.Armour[V].Add(Spot,D);
@@ -1288,18 +1317,21 @@ void AStrandBattle::DrawArmies(float Dt)
 		Pose(Sets[Id],I,A,C,Mix,Base);
 		float Heading=B.Yaw[I];
 		Loosen(Sets[Id],I,Spot,Heading,A,C,Mix);
+		if B.Climbing(I) Heading=0.f;      // both ladders stand square to the wall
 		const float Hurt=B.Act[I]==EAct::Stagger ? .18f*FMath::Max(0.f,1.f-4.f*B.ActT[I]) : 0.f;
-		const float Row=float(CloseCombat.MiddleSoldier(B,I,Crowd.Rig,A,C,Mix,Heading));
+		const float Row=float(CloseCombat.MiddleSoldier(B,I,Crowd.Rig,A,C,Mix,Heading,Dt,Clock));
 		const float D[]={Row,Row,0.f,Heading,B.Stamp[I],Hurt,Fade};
 		const uint32 Style=StyleOf(I);
 		const bool Solid=Fade>=1.f;
 		auto& Parts=Crowd.Middle[Solid ? 0 : 1];
 		Parts.Coat.Add(Spot,D);
-		if (Crowd.HasBoards) Parts.Boards[(Style>>16)&3u].Add(Spot,D);
-		Parts.Kit.Add(Spot,D);
+		const bool Stowed=Crowd.HasStow && BothHands(I);
+		if (Crowd.HasBoards) (Stowed ? Parts.Slung : Parts.Boards)[(Style>>16)&3u].Add(Spot,D);
+		(Stowed ? Parts.Hands : Parts.Kit).Add(Spot,D);
+		if (Stowed) Parts.Stow.Add(Spot,D);
 		Parts.Armour[Style%3u].Add(Spot,D);
 		MiddleHeads[FaceOf(I)].Add(Spot,D);
-		if (Solid)
+		if (Solid && !B.Climbing(I))      // the shadow only knows the clips
 		{
 			const float Clip[]={A,C,Mix,Heading,B.Stamp[I],0.f};
 			Crowd.MiddleShadow.Add(Spot,Clip);
@@ -1314,14 +1346,21 @@ void AStrandBattle::DrawArmies(float Dt)
 		Pose(Sets[Id],I,A,C,Mix,Base);
 		float Heading=B.Yaw[I];
 		Loosen(Sets[Id],I,Spot,Heading,A,C,Mix);
+		if B.Climbing(I) Heading=0.f;      // both ladders stand square to the wall
 		const float Stamp=B.Stamp[I];
 		const float Hurt=B.Act[I]==EAct::Stagger ? .18f*FMath::Max(0.f,1.f-4.f*B.ActT[I]) : 0.f;
 		if (Detailed)
 		{
 			const float Row=float(CloseCombat.Soldier(B,I,Crowd.Rig,A,C,Mix,Base,Dt,Clock));
-			Assemble(Crowd,I,Spot,Row,Heading,Stamp,Hurt);
+			Assemble(Crowd,I,Spot,Row,Heading,Stamp,Hurt,BothHands(I));
 		}
 		else ShowSoldier(Id,Lod,Spot,Heading,A,C,Mix,Stamp,Hurt,I);
+	};
+	auto Where=[&](int32 I)
+	{
+		FVec P=FStrandCloseCombat::Stands(B,I);
+		if (Story && Story->Cohort[I]==3 && !B.Dead[I]) P.Y+=1.18f;      // in the saddle
+		return At(P);
 	};
 	auto Level=[](float Far){return Far<LodRange[0] ? 0 : Far<LodRange[1] ? 1 : Far<LodRange[2] ? 2 : 3;};
 	// Looking through a drawn bow brings faces nearer without moving the eye.
@@ -1330,13 +1369,20 @@ void AStrandBattle::DrawArmies(float Dt)
 	TArray<FFront,TInlineAllocator<512>> Middle;
 	for (int32 I = 0; I < B.Count; ++I)
 	{
-		if (B.Climbing(I) || (Story && Cavalry->Horsemen() && Story->Cohort[I]==3 && !B.Dead[I]) || B.Out[I] || CrowdOf[I] == 255 || (bFull && Troupe.BodyOf[I] != INDEX_NONE)) continue; const FVector Spot = ToUnreal(B.X[I], B.Y[I]+(Story && Story->Cohort[I]==3 && !B.Dead[I]?1.18f:0.f), B.Z[I]), To = Spot - Eye; const float Far = float(To.Size()) / 100.f;
+		if ((Story && Cavalry->Horsemen() && Story->Cohort[I]==3 && !B.Dead[I]) || B.Out[I] || CrowdOf[I] == 255 || (bFull && Troupe.BodyOf[I] != INDEX_NONE)) continue; const FVector Spot = Where(I), To = Spot - Eye; const float Far = float(To.Size()) / 100.f;
 		// Keep weapon reach beyond the view edge. At this sun angle
 		// an off-camera infantry shadow can still extend about 7 m.
 		const float Axial=float(FVector::DotProduct(To,Forward))*.01f;
 		const bool Visible=Axial+2.8f>=Far*CosHalf;
 		if (!Visible && Far>11.f) continue;
 		if (!Visible && Far>3.5f) { Draw(I,1,Spot,false); continue; }
+		// The crowd's own mesh has no pose for a ladder, so a climber always wears one of the finer models.
+		if (B.Climbing(I) && Crowds[CrowdOf[I]].HasMiddle)
+		{
+			if (Far<30.f && Axial>-.95f && Crowds[CrowdOf[I]].Detailed) Front.Add({I,Far*.14f});
+			else Middle.Add({I,0.f});
+			continue;
+		}
 		// Whoever is already shown in full keeps his place unless another is clearly closer.
 		const bool Kept=CloseCombat.Reactions.Contains(I);
 		if (Far<CloseRange*(Kept ? 1.08f : 1.f) && Crowds[CrowdOf[I]].Detailed && Axial>-.95f)
@@ -1357,7 +1403,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		const bool Detailed=J<FStrandCloseCombat::Capacity && (J<20 || Front[J].Distance<4.5f);
 		if (!Detailed && Crowds[CrowdOf[I]].HasMiddle && Farthest>0.f)
 			Middle.Add({I,0.f});
-		else Draw(I,0,ToUnreal(B.X[I],B.Y[I]+(Story && Story->Cohort[I]==3 && !B.Dead[I]?1.18f:0.f),B.Z[I]),Detailed);
+		else Draw(I,0,Where(I),Detailed);
 	}
 	// In a packed field the middle distance would run out of soldiers before
 	// it reaches its full depth. Draw the edge in smoothly instead of letting
@@ -1370,7 +1416,7 @@ void AStrandBattle::DrawArmies(float Dt)
 	{
 		const int32 I=Middle[J].I;
 		const float Far=Middle[J].Distance;
-		const FVector Spot=ToUnreal(B.X[I],B.Y[I]+(Story && Story->Cohort[I]==3 && !B.Dead[I]?1.18f:0.f),B.Z[I]);
+		const FVector Spot=Where(I);
 		const float Fade=J<FStrandCloseCombat::MiddleCapacity ? Far<CloseRange ? 1.f : FMath::Clamp((MiddleEdge-Far)/FadeBand,0.f,1.f) : 0.f;
 		if (Fade>0.f) Half(I,Spot,Fade);
 		// The crowd's version stays underneath until he is fully there.
@@ -1384,7 +1430,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		const FFighter& F = *Fighter; FStrandMoment M; M.Spot = At(F.Pos+FVec{0,Story && Story->Mounted?1.18f:0.f,0}); M.Heading = Turns(F.Yaw); M.Attack = F.Attack; M.Swing = F.Combo; M.Dead = F.Dead; M.Ready = 1.f; M.Fall = F.HitFrom + UE_PI - F.Yaw; M.Look = F.LookYaw - F.Yaw; M.Draw = F.Draw; M.Guard = F.Guard; M.Dodge = F.Dodging(); M.Health = F.Health / Hero().Health; M.Seed = 0.42f; M.bBow = F.Hero.Kind == EHeroKind::Bow; Troupe.Play(*Star, M, Dt, Clock);
 	}
 	else Troupe.HideStar(StarPlayer);
-	if (!Star && Fighter && !Cavalry->HidesPlayer() && !(Story && Story->Mounted && Cavalry->Horsemen() && !bFirstPerson) && !Sim->Climbing(Sim->Player) && !(Story && Story->Engine) && Phase != EStrandPhase::Menu && KindCrowds[Kind].Num())
+	if (!Star && Fighter && !Cavalry->HidesPlayer() && !(Story && Story->Mounted && Cavalry->Horsemen() && !bFirstPerson) && !(Story && Story->Engine) && Phase != EStrandPhase::Menu && KindCrowds[Kind].Num())
 	{
 		const FFighter& F = *Fighter; const int32 Crowd = KindCrowds[Kind][0]; FSet S = Sets[Crowd];
 		// First-person equipment uses only the original animation rows.
@@ -1392,6 +1438,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		{
 			S.Walk=&Crowds[Crowd].Rig.Clip(TEXT("Walk"),*S.Walk);
 			S.Run=&Crowds[Crowd].Rig.Clip(TEXT("Run"),*S.Run);
+			S.Shoot=&Crowds[Crowd].Rig.Clip(TEXT("Attack"),*S.Shoot);
 			for (auto& Attack : S.Attack) Attack=S.Shoot;
 			if (S.Dodge->Last>=Crowds[Crowd].Grip.Bank.Rows) S.Dodge=S.Block;
 		}
@@ -1440,7 +1487,23 @@ void AStrandBattle::DrawArmies(float Dt)
 			}
 		}
 		else if (F.Guard > 0.05f) { Base.Action=1; Base.Variation=16; C = (bFirstPerson ? S.Block : S.Parry[0])->Row(.45f); Mix = F.Guard; }
-		if (bFirstPerson)
+		if (B.Climbing(B.Player) && Crowds[Crowd].HasStow)
+		{
+			const float Row=float(CloseCombat.ThirdPerson(B,F,Crowds[Crowd].Rig,A,C,Mix,Base,Dt,Clock));
+			const FVector Spot=At(B.Stands(B.Player));
+			if (!bFirstPerson) Assemble(Crowds[Crowd],HeroIndex,Spot,Row,0.f,2.f,F.Hurt,true);
+			else
+			{
+				// Through his own eyes: everything below the neck.
+				const float D[]={Row,Row,0.f,0.f,2.f,F.Hurt,1.f};
+				Crowds[Crowd].Grip.Reset();
+				Crowds[Crowd].Coat.Add(Spot,D);
+				Crowds[Crowd].Hands.Add(Spot,D);
+				Crowds[Crowd].Bare[StyleOf(HeroIndex)%3u].Add(Spot,D);
+				Crowds[Crowd].Shadow.Add(Spot,D);
+			}
+		}
+		else if (bFirstPerson)
 		{
 			// Rotate around the eyes, keeping the grip in frame as the player looks up or down.
 			const FQuat View = FRotationMatrix::MakeFromYZ(Camera->GetForwardVector(), Camera->GetUpVector()).ToQuat();
@@ -1472,7 +1535,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		else if (Crowds[Crowd].Detailed)
 		{
 			const float Row=float(CloseCombat.ThirdPerson(B,F,Crowds[Crowd].Rig,A,C,Mix,Base,Dt,Clock));
-			Assemble(Crowds[Crowd],HeroIndex,At(F.Pos+FVec{0,Story && Story->Mounted?1.18f:0.f,0}),Row,F.Yaw,2.f,F.Hurt);
+			Assemble(Crowds[Crowd],HeroIndex,At(F.Pos+FVec{0,Story && Story->Mounted?1.18f:0.f,0}),Row,F.Yaw,2.f,F.Hurt,BothHands(B.Player));
 		}
 		else ShowSoldier(Crowd, 0, At(F.Pos+FVec{0,Story && Story->Mounted?1.18f:0.f,0}), F.Yaw, A, C, Mix, 2.f, F.Hurt, HeroIndex);
 	}
@@ -1492,6 +1555,13 @@ void AStrandBattle::DrawArmies(float Dt)
 			Crowd.Kit.Flush();
 			Crowd.Shadow.Flush();
 			for (auto& P : Crowd.Armour) P.Flush();
+		}
+		if (Crowd.HasStow)
+		{
+			auto Slung=[&](auto& Set){ Set.Hands.Flush(); Set.Stow.Flush(); if (Crowd.HasBoards) for (auto& P : Set.Slung) P.Flush(); };
+			Slung(Crowd);
+			if (Crowd.HasMiddle) for (auto& Set : Crowd.Middle) Slung(Set);
+			for (auto& P : Crowd.Bare) P.Flush();
 		}
 		if (Crowd.HasMiddle)
 		{
@@ -1601,11 +1671,18 @@ void AStrandBattle::DrawDragons(float Dt)
 				const FTransform Seat = SeatOf(S);
 				const FVector Origin = Spot + Turn.RotateVector(Seat.GetTranslation());
 				const FQuat Basis = Turn * Seat.GetRotation();
-				Tack[S].Add(Origin,V,Basis);
+				const FTransform Neck = bBeasts ? Live[S].Collar : Seat;      // the harness lies on the neck and goes where it goes
+				Tack[S].Add(Spot + Turn.RotateVector(Neck.GetTranslation()),V,Turn * Neck.GetRotation());
 				const bool Mounted = bFirstPerson && !InspectingMount() && !Fighter && Phase != EStrandPhase::Menu && Hero().Side == S;
 				auto& Skin = HarnessSkin[S];
 				const float StrokeLoad = FMath::Cos(UE_TWO_PI*DragonClip[S])*D.FlapAmount;
 				const float K = S ? 1.39f/1.18f : 1.f;
+				for (int I=0; I<2; ++I)
+				{
+					const FVec Ring=FRein::Ring(I*2-1,K);
+					const FVector Made=ToUnreal(Ring.X,Ring.Y,Ring.Z), Moved=(Seat.InverseTransformPosition(Neck.TransformPosition(Made))-Made)*.01;
+					Skin.Lines[I].Slip={float(Moved.X),float(Moved.Z),float(Moved.Y)};
+				}
 				for (auto& Line : Skin.Lines) Line.Back = {.02f, 1.6f*K-1.36f, -2.8f*K-.07f};      // the hands stay in front of RiderEye
 				Skin.Step(Dt,D,Basis,StrokeLoad,Mounted,Now,Seat,V);
 				const float Row[6] = {};
@@ -1759,6 +1836,12 @@ void AStrandBattle::MoveCamera(float Dt)
 		Fov=61.f+D.Speed*.14f;
 		Follow=12.f;
 	}
+	if (FRungs On; bAtEyes && !bDemo && Fighter && Sim->OnRungs(Sim->Player,On))
+	{
+		// His eyes are nearer the rungs than those of a man who stands. Come and go gently at both ends.
+		const FVec Seen=Sim->Stands(Sim->Player)+FClimb::Eye(On.Rung,1.05f,On.Long)-FClimb::Origin(On.Rung,On.Long);
+		Want=FClimb::Mix(Want,{On.X,Seen.Y,Seen.Z},FClimb::Ease(0,.04f,On.Rung)*(1-FClimb::Ease(.95f,1,On.Rung)));
+	}
 	if (Story) SiegeView(Want,Look,Fov);
 	Want.Y = FMath::Max3(Want.Y, HeightAt(Want.X, Want.Z) + 0.35f, Sim->Tide + 0.35f);
 	const FVector Goal=At(Want), Dir(Look.X,Look.Z,Look.Y);
@@ -1783,4 +1866,5 @@ void AStrandBattle::MoveCamera(float Dt)
 	const float Red = Fighter ? FMath::Max(Fighter->Hurt, 0.35f - Fighter->Health / Hero().Health) : DragonHurt; Camera->PostProcessSettings.bOverride_SceneColorTint = true; Camera->PostProcessSettings.SceneColorTint = FMath::Lerp(FLinearColor::White, FLinearColor(1.f, 0.45f, 0.4f), Phase == EStrandPhase::Menu ? 0.f : FMath::Clamp(Red, 0.f, 0.8f));
 }
 
+#include "Core/StrandClimb.h"
 #include "StrandAssault.inl"

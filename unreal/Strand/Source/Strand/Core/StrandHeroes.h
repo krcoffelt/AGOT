@@ -5,16 +5,6 @@
 
 namespace Strand
 {
-struct FVec
-{
-	float X = 0, Y = 0, Z = 0;
-	FVec operator+(const FVec& B) const { return {X + B.X, Y + B.Y, Z + B.Z}; }
-	FVec operator-(const FVec& B) const { return {X - B.X, Y - B.Y, Z - B.Z}; }
-	FVec operator*(float S) const { return {X * S, Y * S, Z * S}; }
-	float Dot(const FVec& B) const { return X * B.X + Y * B.Y + Z * B.Z; }
-	float Length() const { return std::sqrt(Dot(*this)); }
-	FVec Unit() const { const float L = Length(); return L > 1e-6f ? *this * (1.f / L) : FVec{0, 0, 1}; }
-};
 FVec Heading(float Yaw, float Pitch);
 
 enum class EHeroKind : uint8_t { Blade, Spear, Bow, Rider };
@@ -28,7 +18,8 @@ extern const std::array<FHero, 8> Heroes;
 extern const std::array<const char*, 2> DragonNames;
 
 // what the player is asking for this frame
-struct FHeroInput { float Forward = 0, Right = 0, LookYaw = 0, LookPitch = 0; bool bAttack = false, bGuard = false, bRun = false, bDodge = false, bSlow = false; };
+struct FHeroInput { float Forward = 0, Right = 0, LookYaw = 0, LookPitch = 0; bool bAttack = false, bGuard = false, bRun = false, bDodge = false, bSlow = false;
+	FVec Eye, View; bool bEye = false; };      // where the player looks from, and at. Without it he looks out of the fighter's own eyes
 
 class FDragon
 {
@@ -46,10 +37,10 @@ public:
 	FVec Mouth() const;
 	int Side; FVec Pos, Vel, Aim, Hit; float Yaw = 0, Pitch = 0, Roll = 0, YawRate = 0, Speed = 30, Health = 100, MaxHealth = 100, Fuel = 1, Down = 0, Flap = 0, FlapAmount = 0.5f, Glow = 0; bool bBreathing = false, bScorching = false;
 	// Its body is worked out in StrandClaws and StrandBeast, which leave the jaws' place here and take the blows from here.
-	bool bGrounded = false, bPosed = false; FVec Jaws, Blow; float BlowSpin = 0; int Stung = 0;      // Jaws: from Pos to the mouth, if bPosed. Blow: a push not yet felt, metres a second. Stung: how many bolts have gone in
+	bool bGrounded = false, bPosed = false; FVec Jaws, Blow; float BlowSpin = 0, Stoop = 0; int Stung = 0;      // Jaws: from Pos to the mouth, if bPosed. Blow: a push not yet felt, metres a second. Stung: how many bolts have gone in. Stoop: 1 while it reaches down for a man, wings held high, and may fly lower than is safe
 private:
 	enum class EMode : uint8_t { Wait, Climb, Dive, Duel, Hide } Mode = EMode::Wait;
-	FVec Goal; int Prey = -1; FVec SeenAt; float Clock = 0, FireTick = 0, Lost = 0; FRandom Rand;
+	FVec Goal; int Prey = -1, Work = -1; FVec SeenAt, Mark; float MarkClock = 0; float Clock = 0, FireTick = 0, Lost = 0; FRandom Rand;
 };
 
 class FFighter

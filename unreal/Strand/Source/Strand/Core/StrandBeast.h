@@ -29,7 +29,8 @@ public:
 	struct FLeg { int Hip = -1, Knee = -1, Foot = -1; float Side = 1; bool bFore = false, bWing = false; std::vector<int> Toes; }; struct FWingBones { int Arm = -1, Fore = -1, Hand = -1; std::vector<int> Fingers, Tips; std::vector<float> Order, TipOrder; float Side = 1; };
 	std::vector<FBeastJoint> Joints; std::vector<FBeastClip> Clips; std::vector<FQuatf4> Turns; std::vector<FVec> Offsets;      // for every clip row, how each joint is turned against its parent and where it sits from it
 	std::vector<int> Tail, Neck, Spine; std::vector<FLeg> Legs; std::array<FWingBones, 2> Wings; std::vector<uint8_t> Part;      // Part: 0 trunk, 1 leg, 2 wing, 3 neck and head, 4 saddle and rider
-	int Root = 0, Hips = 0, Chest = 0, Head = 0, Jaw = -1; FVec Mouth, Saddle; float Stand = 4.7f, Long = 20.f; bool bWingWalk = false;      // Stand: how high the flying point sits above the soles. bWingWalk: its folded wings are its front feet
+	FQuatf4 CollarTurn; FVec CollarAt;      // the saddle as the neck under the harness sees it
+	int Root = 0, Hips = 0, Chest = 0, Head = 0, Jaw = -1, Seat = -1, Collar = -1; FVec Mouth, Saddle; float Stand = 4.7f, Long = 20.f; bool bWingWalk = false;      // Stand: how high the flying point sits above the soles. bWingWalk: its folded wings are its front feet
 private:
 	void MakeStand(); void Place(int Row, std::vector<FQuatf4>& Turn, std::vector<FVec>& At) const;
 };
@@ -54,6 +55,7 @@ class FBeastBody
 public:
 	void Reset(const FBeastRig* InRig, float Length);
 	void Step(float Dt, const FBeastWish& Wish);
+	bool Collar(float* Row) const;      // where the rider's harness lies: on the neck, not on the saddle, or it would float off when the neck bends. Twelve floats as in Rows, from the saddle's space
 	void Jolt(const FVec& Push) { Shove = Shove + Push; }      // a blow or a landing: everything loose swings with it. Metres a second
 	const std::vector<float>& Rows() const { return Out; }     // twelve floats a joint, ready for the bone texture
 	FVec Mouth() const { return ToWorld(MouthAt); } FVec Saddle() const { return ToWorld(SaddleAt); } FVec Joint(int I) const { return ToWorld(Place[size_t(I)]); }
@@ -66,7 +68,7 @@ private:
 	struct FSpring { float X = 0, V = 0; void To(float Goal, float Stiff, float Damp, float Dt) { V += ((Goal - X) * Stiff - V * Damp) * Dt; X += V * Dt; } };
 	struct FFoot { FVec At, From; float Swing = -1, Length = 0.4f, Rest = 0; };
 	void Blend(float Dt, const FBeastWish& W); void Forward(int From = 0); void Bend(int Joint, const FVec& Axis, float Angle); void Aim(int Joint, const FVec& Was, const FVec& Now, float Most = 9.f);
-	void Limbs(float Dt, const FBeastWish& W); void Walk(float Dt, const FBeastWish& W); void Trail(float Dt, const FBeastWish& W); void Seize(const FBeastWish& W, float Dt);
+	void Limbs(float Dt, const FBeastWish& W); void Walk(float Dt, const FBeastWish& W); void Trail(float Dt, const FBeastWish& W); void Seize(const FBeastWish& W, float Dt); void Clear(const FBeastWish& W);
 	std::vector<FQuatf4> Local, Turn; std::vector<FVec> Place, Offset; std::vector<float> Out; FVec MouthAt, SaddleAt, Shove, WasPos, WasVel, Pull;
 	std::vector<FFoot> Feet; std::vector<FVec> Bead, WasBead, TailRest, Home; std::vector<FQuatf4> HomeTurn; FVec GripAt; std::vector<float> Links; FSpring NeckYaw, NeckPitch, HeadYaw, HeadPitch, JawAt, Squat, Sway, Twist, Hang; std::vector<FSpring> LegSwing, LegSpread; FSpring Tip[2], Wrist[2], Lift[2];
 	float Load = 0, LegLong = 4, Clock = 0, Gait = 0, Stride = 0, HandWas[2] = {0, 0}, FlyRow = 0, FlyMix = 0, DiveMix = 0, FireMix = 0, Grab = 0, LastH = 0; bool bFresh = true;

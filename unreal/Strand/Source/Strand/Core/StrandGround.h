@@ -17,16 +17,27 @@ inline float GateRoad(float X, float Z)
 	const float T = std::fmin(1.f, std::fmax(0.f, (Z - 470.f) / 100.f));
 	return std::fabs(X - (27.f + 9.f * std::sin(.017f * Z) + 4.f * std::sin(.041f * Z)) * (1.f - T * T * (3.f - 2.f * T)));
 }
+// The ways that the storming parties take: to the two ladders, and to the postern in the east wall. Metres from the middle of the nearest
+inline float LadderWay(float X, float Z)
+{
+	const float T = std::fmin(1.f, std::fmax(0.f, (Z - 470.f) / 130.f)), Bend = (6.f * std::sin(.023f * Z + 1.f) + 2.f * std::sin(.057f * Z)) * (1.f - T * T * (3.f - 2.f * T));
+	return std::fmin(std::fabs(X + 38.f + Bend), std::fabs(X - 38.f + .8f * Bend));
+}
+inline float PosternWay(float X, float Z) { return std::fabs(X - 179.f - 1.2f * std::sin(.03f * Z)); }
 // How far feet, hooves and wheels have worn the meadow to mud: 0 to 1. Word for word in TRODDEN of strand_field.py, so that the grass thins where the paint does.
 inline float Trodden(float X, float Z)
 {
 	auto Ease = [](float A, float B, float V) { const float T = std::fmin(1.f, std::fmax(0.f, (V - A) / (B - A))); return T * T * (3.f - 2.f * T); };
 	const float Fray = 1.5f * std::sin(.31f * X + .23f * Z) + .8f * std::sin(.83f * Z - .57f * X);
 	const float Road = (1.f - Ease(2.4f, 7.5f, GateRoad(X, Z) + Fray)) * Ease(-16.f, -6.f, Z) * (1.f - Ease(618.f, 630.f, Z));
-	const float Gate = 1.f - Ease(34.f, 98.f, std::hypot(X, (Z - 600.f) * .9f) + 9.f * std::sin(.09f * X + .05f * Z) + 5.f * std::sin(.21f * Z - .13f * X));
+	const float Ways = std::fmax((1.f - Ease(1.1f, 4.2f, LadderWay(X, Z) + .7f * Fray)) * (1.f - Ease(626.f, 634.f, Z)), (1.f - Ease(1.8f, 4.6f, PosternWay(X, Z) + .7f * Fray)) * (1.f - Ease(730.f, 742.f, Z))) * Ease(300.f, 350.f, Z);
+	const float Brink = .85f * (1.f - Ease(1.f, 4.2f, std::fabs(Z - 563.f + 2.f * std::sin(.05f * X)) + .7f * Fray)) * (1.f - Ease(70.f, 104.f, std::fabs(X)));
+	const float Cut = (1.f - Ease(6.f, 11.f, std::fabs(Z - 574.f) + .5f * Fray)) * (1.f - Ease(62.f, 70.f, std::fabs(X)));      // the ditch and its spoil
+	const float Tuft = std::sin(.061f * X + 1.3f * std::sin(.047f * Z)) * std::sin(.067f * Z + 1.1f * std::sin(.053f * X + 2.f)) + .3f * std::sin(.19f * X + .13f * Z);
+	const float Gate = (1.f - .85f * Ease(.02f, .5f, Tuft)) * (1.f - Ease(34.f, 98.f, std::hypot(X, (Z - 600.f) * .9f) + 9.f * std::sin(.09f * X + .05f * Z) + 5.f * std::sin(.21f * Z - .13f * X)));
 	const float Patch = std::sin(.043f * X + 1.7f * std::sin(.031f * Z)) * std::sin(.05f * Z + 1.3f * std::sin(.037f * X)) + .25f * std::sin(.29f * X - .17f * Z) + .12f * std::sin(.71f * X + .63f * Z);
 	const float Field = .6f * Ease(.12f, .62f, Patch) * (1.f - Ease(220.f, 340.f, std::fabs(X))) * Ease(-470.f, -330.f, Z) * (1.f - Ease(560.f, 600.f, Z));
-	return std::fmax(std::fmax(Road, Gate), Field);
+	return std::fmax(std::fmax(std::fmax(Road, Gate), Field), std::fmax(Ways, std::fmax(Brink, Cut)));
 }
 
 // Low ground along the old bridge that the river still fills: 0 to 1, and where water stands on it. Also in TRODDEN.

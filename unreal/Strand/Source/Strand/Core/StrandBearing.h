@@ -20,6 +20,17 @@ struct FBearing
 			Row[C]=V.X; Row[4+C]=V.Y; Row[8+C]=V.Z;
 		}
 	}
+	// An archer aims with his whole upper body, from the waist. Rise is in radians above the horizon.
+	static void Raise(float* M,int Joints,float Rise)
+	{
+		if (std::abs(Rise)<.002f) return;
+		const FVec Waist=FContact::Joint(M,1,{0,1.12f,0});
+		const float Angle=std::clamp(Rise,-.8f,.8f);
+		Turn(M,1,Waist,{-2.f*std::tan(.25f*Angle),0,0});
+		const FVec All{-2.f*std::tan(.5f*Angle),0,0};
+		for (int J:{2,3,4,5,6,7,11,12,13}) Turn(M,J,Waist,All);
+		for (int J=17; J<Joints; ++J) Turn(M,J,Waist,All);
+	}
 	void Step(const FBattle& B,int I,float* M,float Time,float Dt,float Blow)
 	{
 		const float Seed=B.Seed[I], T=B.ActT[I], S=std::sin(B.Yaw[I]), C=std::cos(B.Yaw[I]);

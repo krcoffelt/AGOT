@@ -141,6 +141,28 @@ static FVec Exercise(int Hz, int Side, float Scale, bool Mounted)
 	return Result;
 }
 
+// The harness goes with the neck when it bends, as in a bite or on the ground. The rein must follow it without a jerk or a tear.
+static void Bending(int Hz, int Side, float Scale, bool Mounted)
+{
+	FRein R;
+	float Stretch = 0.f, Jump = 0.f;
+	for (int N=0; N<Hz*6; ++N)
+	{
+		const float T = float(N)/Hz;
+		const FRein::FChain Before = R.Pos;
+		R.Slip = {.5f*std::sin(T*2.3f),-.9f+.9f*std::cos(T*2.f),-.6f+.6f*std::cos(T*3.f)};
+		R.Advance(1.f/Hz,Side,Scale,Mounted,.3f,{3.f*std::sin(T*4.f),-9.81f,-2.f});
+		assert((R.Pos.back()-FRein::Ring(Side,Scale)-R.Slip).Length() < .00001f);
+		for (int I=0; I<FRein::Links; ++I)
+		{
+			Stretch = std::max(Stretch,std::abs((R.Pos[I+1]-R.Pos[I]).Length()/(R.Length[I]*R.Give)-1.f));
+			if (N>Hz/2) Jump = std::max(Jump,(R.Pos[I]-Before[I]).Length()*Hz);
+		}
+	}
+	std::printf("bending %d Hz side %d %.2f mounted %d, stretch %.3f, at most %.1f m/s\n",Hz,Side,Scale,int(Mounted),Stretch,Jump);
+	assert(Stretch<.2f && Jump<6.f);
+}
+
 int main()
 {
 	Raster();
@@ -148,6 +170,7 @@ int main()
 	for (float Scale : {1.f, 1.39f/1.18f}) for (int Side : {-1,1}) for (bool Mounted : {true,false})
 	{
 		for (int Hz : {30,120,144}) MovingCrest(Hz,Side,Scale,Mounted);
+		for (int Hz : {30,60,144}) Bending(Hz,Side,Scale,Mounted);
 		const auto A=Exercise(120,Side,Scale,Mounted);
 		for (int Hz : {24,30,60,90,144})
 			assert((A-Exercise(Hz,Side,Scale,Mounted)).Length()<.012f);

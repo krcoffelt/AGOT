@@ -67,8 +67,27 @@ struct FStrandMotion
 		}
 	};
 	FJoint Joints[17];
-	float LegTime=1, BodyTime=1, LastYaw=0, Twist=0;
+	float LegTime=1, BodyTime=1, LegSpan=.15f, BodySpan=.16f, LastYaw=0, Twist=0;
 	int32 Direction=-1, Action=-1, Variation=-1;
+
+	// Move the string and the shaft by as much as the bow hand has been moved from where the clip had it.
+	static void Carry(float* M,const float* Was)
+	{
+		using namespace Strand;
+		const float* Now=M+12*7;
+		auto Go=[&](FVec V,float Point)
+		{
+			const FVec D{V.X-Point*Was[3],V.Y-Point*Was[7],V.Z-Point*Was[11]};
+			const FVec L{D.X*Was[0]+D.Y*Was[4]+D.Z*Was[8],D.X*Was[1]+D.Y*Was[5]+D.Z*Was[9],D.X*Was[2]+D.Y*Was[6]+D.Z*Was[10]};
+			return FVec{Now[0]*L.X+Now[1]*L.Y+Now[2]*L.Z+Point*Now[3],Now[4]*L.X+Now[5]*L.Y+Now[6]*L.Z+Point*Now[7],Now[8]*L.X+Now[9]*L.Y+Now[10]*L.Z+Point*Now[11]};
+		};
+		for (int J=17; J<=18; ++J) for (int C=0; C<4; ++C)
+		{
+			float* R=M+12*J+C;
+			const FVec V=Go({R[0],R[4],R[8]},C==3 ? 1.f : 0.f);
+			R[0]=V.X; R[4]=V.Y; R[8]=V.Z;
+		}
+	}
 
 	// Use the actual previous output, including any unfinished blend. The
 	// outgoing momentum decays while the new clip plays at combat speed.
@@ -92,6 +111,23 @@ struct FStrandMotion
 			{.195,1.445,-.005},{.35929313,1.2184327,-.02},{.49083725,1.0131373,.015},
 			{.1,.95,0},{.115,.52,.015},{.12,.095,-.02}};
 		const int Parent[]={-1,0,1,2,3,2,5,6,0,8,9,2,11,12,0,14,15};
+		// The further a limb has to go, the longer the change takes. A fixed tenth of a second threw an arm from a high guard to a
+		// low cut in five frames. A blow must still arrive on time, and a man who is hit gives way at once.
+		if (Change || FootChange)
+		{
+			float Arms=0.f, Feet=0.f;
+			for (int J=0; J<17; ++J)
+			{
+				const float Turn=float(Joints[J].Previous.Q.AngularDistance(FPose::Read(M+12*J,FVector::ZeroVector).Q));
+				((J>=8 && J<=10) || J>=14 ? Feet : Arms)=FMath::Max((J>=8 && J<=10) || J>=14 ? Feet : Arms,Turn);
+			}
+			const float Most=Stride.Action==1 ? .21f : Stride.Action==0 ? .34f : Stride.Action==5 ? .12f : .17f;
+			if (Change || TravelChange) BodySpan=FMath::Clamp(.08f+.12f*Arms,.10f,Most);
+			LegSpan=FMath::Clamp(.12f+.09f*Feet,.14f,.26f);
+		}
+		// Bow, string and shaft go wherever the bow hand goes.
+		float Hand[12];
+		FMemory::Memcpy(Hand,M+12*7,sizeof(Hand));
 		FVector Shift=FVector::ZeroVector;
 		for (int J=0; J<17; ++J)
 		{
@@ -111,7 +147,7 @@ struct FStrandMotion
 				if (J && !Leg) Target.P+=Shift;
 			}
 			const float Time=Leg ? LegTime : BodyTime;
-			const float Duration=Leg ? .15f : Action ? .095f : .16f;
+			const float Duration=Leg ? LegSpan : BodySpan;
 			// The archer's string and nock are two extra, variable-scale tracks.
 			// Keep the entire release on the same clock, including the wrists.
 			const bool Exact=IsBow && !Leg && (Action==2 || Action==4);
@@ -129,7 +165,8 @@ struct FStrandMotion
 			H.Remember(Target,Dt,Fresh);
 			Target.Write(M+12*J,Pivot);
 		}
-		if (IsBow && Gait)
+		if (IsBow && Action!=2 && Action!=4) Carry(M,Hand);
+		else if (IsBow && Gait)
 			for (int J=17; J<=18; ++J)
 			{
 				for (int K=12*J; K<12*J+12; ++K) M[K]=FMath::Lerp(Gait[K],M[K],Weight);

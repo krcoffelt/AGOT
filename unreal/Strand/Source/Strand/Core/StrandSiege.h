@@ -64,7 +64,7 @@ struct FSiege {
     void Array();
     void Order(int Id);
     void Hearten(int To);
-    bool Stands(int I) const { return Feet[I].Deck==EDeck::Post || (Feet[I].Deck==EDeck::Walk && Cohort[I]<0 && B.Side[I]); }      // a bowman with a place of his own on the wall
+    bool Posted(int I) const { return Feet[I].Deck==EDeck::Post || (Feet[I].Deck==EDeck::Walk && Cohort[I]<0 && B.Side[I]); }      // a bowman with a place of his own on the wall
     void Step(float Dt);
     void Spawn(FFighter& F);
     void Input(FFighter& F,FHeroInput& In,FSiegeKey Keys,float Dt);
@@ -73,6 +73,14 @@ struct FSiege {
     void Move(int I,float& X,float& Y,float& Z,float& VX,float& VZ,float Dt);
     bool Climb(int I,int File,bool Descend=false);
     void Drop(int File);
+    int BearerOf(int I,int& File) const;      // his place on a ladder, or -1
+    void Bear(int File);
+    FVec Foot(const FLadder& L) const;      // where it stands, or is carried
+    float Tilt(const FLadder& L) const;      // its angle; carried, it follows the ground
+    bool Holding(int I,int& File) const;      // has reached his place beside it
+    bool PoseClimber(int I,float* M,float Tall) const;      // both write a soldier's matrices; false if he isn't one
+    bool PoseBearer(int I,float* M,float Tall) const;
+    FVec Stands(int I) const;      // where he is drawn, also on a rung
     bool Climbing(int I) const { return Feet[I].Deck==EDeck::Ladder; }
     bool Block(FVec A,FVec End,float& Entry) const;
     bool CanHit(int I,int K) const;

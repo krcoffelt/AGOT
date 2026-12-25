@@ -48,9 +48,13 @@ struct FStrandCrowd
 	// groups share the animation texture and all six instance parameters.
 	FStrandPool Coat, Kit, Armour[3], Shadow, Boards[4];
 	bool HasBoards=false;
+	// For men who need both hands: gauntlets alone, the weapon put away, and the shield on the back. Bare is armour without its
+	// helmet, for a player who looks down at himself on a ladder.
+	FStrandPool Hands, Stow, Slung[4], Bare[3];
+	bool HasStow=false;
 	bool Detailed=false;
 	// Lighter copies of the same parts for the middle distance, solid and fading in.
-	struct FMiddle { FStrandPool Coat, Kit, Armour[3], Boards[4]; } Middle[2];
+	struct FMiddle { FStrandPool Coat, Kit, Armour[3], Boards[4], Hands, Stow, Slung[4]; } Middle[2];
 	FStrandPool MiddleShadow;
 	bool HasMiddle=false;
 };
@@ -88,6 +92,7 @@ public:
 	void ToggleView() { bFirstPerson = !bFirstPerson; bSnap = true; }
 	bool Grounded() const { return bBeasts && Dragons[Hero().Side] && Dragons[Hero().Side]->bGrounded; }
 	bool CanBite() const { return bBeasts; }
+	int32 LandingOffer() const { return bBeasts && !Fighter ? BeastOffer : 0; }      // what F or Circle would do for the player's dragon now: 1 land, 2 take off, 0 nothing
 	const class FStrandCavalry* Horse() const { return Cavalry.Get(); }
 	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }
 
@@ -103,13 +108,12 @@ private:
 	void BuildField();
 	void BuildArmies();
     TUniquePtr<Strand::FSiege> Story;
-    FStrandPool Props[24], ExtraMount[2][3];
+    FStrandPool Props[11], ExtraMount[2][3];
     void BuildSiege();
     void SiegeInput(Strand::FHeroInput& In,float Dt);
     void SiegeView(Strand::FVec& Want,Strand::FVec& Look,float& Fov);
     void DrawSiege();
     void DrawStorm();
-    void DrawClimber(int I);
     bool bWallSaid=false;
     void Measure(double Crowd);
     int32 LastStage=0, TourTicks=0, SiegeShot=0, Film=0;
@@ -134,7 +138,7 @@ private:
 	bool TooHighToLand(int32 S) const;
 	FTransform SeatOf(int32 S) const;
 	Strand::FVec RiderEye(int32 S) const;
-	bool bBeasts = false; Strand::FBeastRig Beasts[2]; FStrandLiveRig Live[2]; Strand::FClaws Claws[2]; std::vector<Strand::FClaws*> AllClaws; Strand::FBeastWorld BeastField; Strand::FClawInput Ask;
+	bool bBeasts = false; Strand::FBeastRig Beasts[2]; FStrandLiveRig Live[2]; Strand::FClaws Claws[2]; std::vector<Strand::FClaws*> AllClaws; Strand::FBeastWorld BeastField; Strand::FClawInput Ask; int32 BeastOffer = 0; float OfferClock = 0;
 	void DrawDragons(float Dt);
 	void MoveCamera(float Dt);
 	void BlurFrame(float Dt);

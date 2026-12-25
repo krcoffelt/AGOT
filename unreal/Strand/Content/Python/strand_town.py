@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 ROOT = '/Game/Strand/Town'
 LAYERS = {'Stone': 2.0, 'Wood': 1.0, 'Plaster': 1.0, 'Thatch': 1.0}      # and how often its picture repeats in one step of the UVs
-PLAIN = ('Iron', 'Cloth', 'Flag', 'Grass', 'Glow')
+PLAIN = ('Iron', 'Cloth', 'Flag', 'Grass', 'Glow', 'Leaf')
 MATERIALS = [f'M_Kit{n}' for n in (*LAYERS, *PLAIN)]
 
 STONE = '''
@@ -31,6 +31,12 @@ CLOTH = 'float2 W = UV * 260; float Near = 1 - smoothstep(400, 1500, Depth); flo
 FLAG = 'float T = saturate(UV.x), Ph = Time * 4.4 + dot(WorldPos.xy, float2(0.0031, 0.0047)); return float3(0.86, 0.5, 0.1) * (sin(T * 6 + UV.y * 1.7 - Ph) * 11 + sin(T * 11 - UV.y * 2 - Ph * 1.8) * 4) * T;'
 GLOW = 'float Flick = 0.86 + 0.09 * sin(Time * 7.3 + Seed * 40) + 0.05 * sin(Time * 17.1 + Seed * 90); return Tone * Tone * float3(1.25, 0.72, 0.34) * Flick * Strength;'
 
+# The woods on the ridges, lit by hand like the hills they stand on (M_FieldHighland): shadows and the fog do not reach that far. The colours in the files are 5 times a leaf's own.
+LEAF = '''
+float3 Q = WorldPos * 0.01; float Stand = F.Fbm(Q.xy * 0.011 + 7); float3 Leaf = Tone * 0.4 * lerp(float3(0.72, 0.86, 0.95), float3(1.22, 1.08, 0.8), saturate(Seed * 0.6 + Stand * 0.7 - 0.15));
+float3 C = float3(0.004, 0.009, 0.011) + Leaf * (float3(0.6, 0.72, 0.86) * (0.62 + 0.38 * Up.z) + float3(2.04, 1.68, 1.34) * saturate(dot(Up, float3(0.714, -0.62, 0.326)) * 0.8 + 0.12));
+'''
+
 
 def build(context, force=False):
     import unreal as E
@@ -41,7 +47,7 @@ def build(context, force=False):
         for f in files: h.update(f.read_bytes())
         return h.hexdigest()
     maker = project / 'Source/Strand/StrandPieces.cpp'; pieces = sorted(art.glob('*.sprop')); pictures = sorted(art.glob('*.jpg'))
-    now = {'materials': mark(Path(__file__), *pictures), 'maker': mark(maker), **{f.stem: mark(f) for f in pieces}}
+    now = {'materials': mark(Path(__file__), Path(__file__).with_name('strand_field.py'), *pictures), 'maker': mark(maker), **{f.stem: mark(f) for f in pieces}}
     try: was = json.loads(note.read_text()) if not force else {}
     except (OSError, ValueError): was = {}
     fresh = was.get('materials') == now['materials'] and all(a.ASSETS.does_asset_exist(f'{ROOT}/{n}') for n in MATERIALS)
@@ -98,4 +104,7 @@ def _materials(E, a, P, S, ISM, pictures):
         a.finish(m, *ISM)
 
     m = begin('M_KitGrass', two_sided=True); a.out(a.custom(m, 'return Tone * 1.1 * lerp(0.75, 1.1, Seed);', {k: v for k, v in common(m).items() if k != 'WorldPos'}), P.MP_BASE_COLOR); a.out(number(m, 0.85, 300), P.MP_ROUGHNESS); a.finish(m, *ISM)
+    from strand_field import HAZE
+    m = begin('M_KitLeaf', two_sided=True, shading_model=E.MaterialShadingModel.MSM_UNLIT)
+    a.out(a.custom(m, N + LEAF + HAZE, {**common(m), 'Up': a.node(m, E.MaterialExpressionVertexNormalWS, -1200, 380), 'Eye': a.node(m, E.MaterialExpressionCameraPositionWS, -1200, 500), 'Depth': a.node(m, E.MaterialExpressionPixelDepth, -1200, 620)}), P.MP_EMISSIVE_COLOR); a.finish(m, *ISM)
     m = begin('M_KitGlow'); feed = common(m); feed.pop('WorldPos'); a.out(number(m, 0.02, 200), P.MP_BASE_COLOR); a.out(a.custom(m, GLOW, {**feed, 'Time': a.node(m, E.MaterialExpressionTime, -1200, 400), 'Strength': a.node(m, E.MaterialExpressionScalarParameter, -1200, 480, parameter_name='Strength', default_value=1.6)}, y=100), P.MP_EMISSIVE_COLOR); a.finish(m, *ISM)

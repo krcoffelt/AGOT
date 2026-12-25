@@ -1,12 +1,11 @@
 #include "StrandRanges.h"
 #include "Core/StrandSim.h"
 #include "StrandAssets.h"
+#include "StrandTownKit.h"
 #include "Components/StaticMeshComponent.h"
-#include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
-#include "StaticMeshResources.h"
 
 namespace StrandField
 {
@@ -62,89 +61,6 @@ float RangeHeight(float X, float Z, float FromEdge)
 	return FMath::Lerp(EarthAt(X*1000.f/(1000.f+FromEdge), Z*1000.f/(1000.f+FromEdge)), H, Reach);
 }
 
-void Canopy(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, UStaticMesh* Mesh,
-	const TArray<FTransform>& Trees, const TCHAR* Label)
-{
-	if (!Mesh || Trees.IsEmpty()) return;
-	Keep.Add(Mesh);
-	auto* C = NewObject<UInstancedStaticMeshComponent>(Owner);
-	C->SetupAttachment(Owner->GetRootComponent());
-	C->SetStaticMesh(Mesh);
-	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	C->SetCanEverAffectNavigation(false);
-	C->SetCastShadow(false);
-	C->SetAffectDynamicIndirectLighting(false);
-	C->SetCullDistances(245000,290000);
-	C->AddInstances(Trees,false,true);
-	C->RegisterComponent();
-	UE_LOG(LogTemp,Display,TEXT("StrandField: %d %s"),Trees.Num(),Label);
-}
-
-// The trees too far off for needle cards. Whorls of separate, drooping boughs leave
-// gaps to see the hill through, so the outline is ragged like a spruce and never a cone.
-// Every tree of the wood is this one mesh, turned, stretched and tinted by its place.
-UStaticMesh* RidgePine(AActor* Owner, UMaterialInterface* Mat)
-{
-	TArray<TArray<FStrandVertex>> V;
-	TArray<TArray<uint32>> I;
-	constexpr float Top = 16.4f;
-	for (int L=0; L<2; ++L)
-	{
-		auto& Points = V.AddDefaulted_GetRef();
-		auto& Indices = I.AddDefaulted_GetRef();
-		const int Layers = L ? 9 : 16, Count = L ? 4 : 6;
-		FRandomStream R(341);
-		auto Add = [&](FVector3f P, FVector3f N, float Shade)
-		{
-			FStrandVertex Q{};
-			Q.P = P;
-			Q.N = N.GetSafeNormal();
-			Q.Shade = Shade;
-			return uint32(Points.Add(Q));
-		};
-		auto Stem = [](float Y) { const float T = Y/Top; return FVector3f(.42f*T*T,Y,.21f*T); };
-		// a bare foot, then the leader standing out of the top
-		for (int K=0; K<2; ++K)
-		{
-			const FVector3f Side = K ? FVector3f(0,0,.19f) : FVector3f(.19f,0,0);
-			const uint32 A = Add(Stem(-.6f)-Side,Side,.1f);
-			Add(Stem(-.6f)+Side,Side,.1f);
-			Add(Stem(Top),FVector3f(0,1,0),.5f);
-			Indices.Append({A,A+1,A+2});
-		}
-		for (int Layer=0; Layer<Layers; ++Layer)
-		{
-			const float T = (Layer+R.FRandRange(-.22f,.22f))/(Layers-.4f);
-			const float Y = 1.7f+(Top-2.4f)*FMath::Max(0.f,T);
-			// widest a little above the lowest boughs, which are half dead
-			const float Reach = 3.5f*FMath::Pow(1.f-FMath::Clamp(T,0.f,.96f),.78f)*(Layer ? 1.f : .62f)+.24f;
-			const FVector3f Root = Stem(Y);
-			for (int J=0; J<Count; ++J)
-			{
-				if (R.FRand() < .09f) continue;
-				const float A = (J+R.FRandRange(-.32f,.32f))*UE_TWO_PI/Count+2.4f*Layer;
-				const float D = Reach*R.FRandRange(.6f,1.2f);
-				const FVector3f Out(FMath::Cos(A),0,FMath::Sin(A)), Across(-Out.Z,0,Out.X);
-				const float Rise = R.FRandRange(-.06f,.12f)+.3f*T, Fall = R.FRandRange(.42f,.8f)*(1.f-.4f*T);
-				const float Half = D*(L ? .52f : R.FRandRange(.3f,.44f));
-				const float Light = R.FRandRange(.7f,1.25f)*(.6f+.5f*T);
-				const FVector3f Mid = Root+Out*(D*.6f)+FVector3f(0,D*(Rise-.42f*Fall),0);
-				const FVector3f Tip = Root+Out*D+FVector3f(0,D*(Rise-Fall),0);
-				const FVector3f Hang(0,-(.42f+.62f*Half),0);
-				const FVector3f N = Out*.55f+FVector3f(0,.8f,0);
-				const uint32 B = Add(Root+FVector3f(0,.12f,0),N,.12f*Light);
-				Add(Mid-Across*Half+Hang,N-Across*.7f,.27f*Light);
-				Add(Mid,N,.36f*Light);
-				Add(Mid+Across*Half+Hang,N+Across*.7f,.27f*Light);
-				Add(Tip,N,.52f*Light);
-				Indices.Append({B,B+1,B+2, B,B+2,B+3, B+1,B+4,B+2, B+2,B+4,B+3});
-			}
-		}
-	}
-	auto* Mesh = StrandAssets::BuildMesh(Owner,V,I,Mat);
-	if (FStaticMeshRenderData* Data = Mesh->GetRenderData()) Data->ScreenSize[1].Default = .045f;
-	return Mesh;
-}
 }
 
 // A graded apron starts at the simulation boundary. Each face has the same
@@ -153,9 +69,9 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 {
 	using namespace Strand;
 	auto* Mat = StrandAssets::Material(TEXT("M_FieldHighland"));
-	TArray<FTransform> Trees, EdgeTrees;
+	FKit Wood;
 	FRandomStream R(1923);
-	FRandomStream EdgeRand(541);
+	int32 Trees = 0;
 	constexpr int Rings = 113;
 	const FVector2f Rim[] = {{-HalfW,-HalfD}, {HalfW,-HalfD}, {HalfW,HalfD}, {-HalfW,HalfD}};
 	for (int Side = 0; Side < 4; ++Side)
@@ -192,32 +108,34 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 				const FVector3f Out = V[K+Row*(J<Rings)].P - V[K-Row*(J>1)].P;
 				V[K].N = FVector3f::CrossProduct(Along, Out).GetSafeNormal();
 			}
-		// Sample the actual triangles so trees stay rooted on the coarser outer rings.
-		for (int J=3; J<49; ++J)
+		// The woods. Trees stand as close on the small inner triangles as on the large outer ones, near enough together for the crowns to meet,
+		// and on the triangles themselves, so that they stay rooted where the hill is coarse.
+		for (int J=2; J<54; ++J)
 			for (int I=0; I<Steps; ++I)
 			{
 				const int Base = J*Row+I;
 				const FVector3f A = V[Base].P, B = V[Base+1].P, C = V[Base+Row].P, D = V[Base+Row+1].P;
 				const float Rain = FMath::PerlinNoise2D(FVector2D(A.X*.0053f,A.Z*.0053f))
 					+.48f*FMath::PerlinNoise2D(FVector2D(A.X*.024f,A.Z*.021f));
-				if (A.Y>165 || A.Y<2 || Rain<-.13f || V[Base].N.Y<.67f) continue;
-				const int Count = FMath::Clamp(int((Rain+.18f)*9.f),1,6);
+				if (A.Y>215 || A.Y<2 || V[Base].N.Y<.62f) continue;
+				const float Thick = FMath::SmoothStep(-.24f,-.05f,Rain)*(1-FMath::SmoothStep(120.f,215.f,A.Y+30*Rain));
+				const float Area = FVector3f::CrossProduct(B-A,C-A).Size(), Dist = FMath::Max(FMath::Abs(A.X)-HalfW,FMath::Abs(A.Z)-HalfD);
+				const float Edge = .55f+.45f*FMath::SmoothStep(0.f,160.f,Dist);      // the wood opens out towards the fields
+				const int Count = FMath::FloorToInt(Area/70.f*Thick*Edge+R.FRand());
 				for (int K=0; K<Count; ++K)
 				{
 					const float U = R.FRand(), W = R.FRand();
 					const FVector3f P = U+W < 1 ? A+(B-A)*U+(C-A)*W : D+(C-D)*(1-U)+(B-D)*(1-W);
-					if (P.Y<2 || P.Y>R.FRandRange(94,170)) continue;
-					const float S = R.FRandRange(.55f,1.39f), H = S*R.FRandRange(.81f,1.38f);
-					const float Yaw = R.FRand()*360;
-					// The first rings have much less surface area than the outer
-					// triangles. Thin them and feather the change of representation.
-					const float Dist = FMath::Max(FMath::Abs(P.X)-HalfW,FMath::Abs(P.Z)-HalfD);
-					const float Spread = FMath::SmoothStep(8.f,390.f,Dist);
-					if (EdgeRand.FRand() > .19f+.81f*Spread) continue;
-					const bool Detailed = EdgeRand.FRand() > FMath::SmoothStep(330.f,640.f,Dist);
-					const float Height = Detailed ? 1.31f*H : H;
-					(Detailed ? EdgeTrees : Trees).Emplace(FRotator(0,Yaw,0),
-						ToUnreal(P.X,P.Y-.16f,P.Z),FVector(S,S,Height));
+					if (P.Y<2) continue;
+					// oaks and limes on the low ground and along the edge, spruce above them
+					const float Low = 1-FMath::SmoothStep(16.f,74.f,P.Y+34*Rain+R.FRandRange(-16.f,16.f));
+					const bool bOak = R.FRand() < .08f+.74f*Low;
+					const TCHAR* const Kind = bOak ? (R.FRand()<.55f ? TEXT("broadleaf_a") : TEXT("broadleaf_b"))
+						: R.FRand()<.42f ? TEXT("spruce_a") : R.FRand()<.5f ? TEXT("spruce_b") : TEXT("spruce_c");
+					const float S = R.FRandRange(.72f,1.24f)*(bOak ? 1.12f : 1.f)*(1-.32f*FMath::SmoothStep(110.f,200.f,P.Y)), H = S*R.FRandRange(.9f,1.2f);
+					const FRotator Turn(R.FRandRange(-2.f,2.f),R.FRand()*360,R.FRandRange(-2.f,2.f));
+					Wood.Add(Kind,FTransform(Turn,ToUnreal(P.X,P.Y-.5f,P.Z),FVector(S,S,H)));
+					++Trees;
 				}
 			}
 		auto* Mesh = StrandAssets::BuildMesh(Owner, Vertices, Triangles, Mat);
@@ -232,9 +150,7 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 		C->SetAffectDynamicIndirectLighting(false);
 		C->RegisterComponent();
 	}
-	auto* Pine = StrandAssets::LoadMesh(Owner,{TEXT("field_pine_lod2.smesh")},
-		StrandAssets::Material(TEXT("M_FieldPine")));
-	Canopy(Owner,Keep,Pine,EdgeTrees,TEXT("woodland edge pines"));
-	Canopy(Owner,Keep,RidgePine(Owner,Mat),Trees,TEXT("distant conifers"));
+	Wood.Build(Owner,Keep,false);
+	UE_LOG(LogTemp,Display,TEXT("StrandField: %d trees on the ridges"),Trees);
 }
 }
