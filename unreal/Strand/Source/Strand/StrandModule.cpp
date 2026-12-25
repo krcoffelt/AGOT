@@ -26,6 +26,7 @@ public:
 		FDefaultGameModuleImpl::StartupModule();
 		if (!FApp::IsGame() || IsRunningDedicatedServer() || IsRunningCommandlet()
 			|| FParse::Param(FCommandLine::Get(),TEXT("StrandDefaultPacing"))) return;
+		::DisableProcessWindowsGhosting();      // keep the loading screen up while the field is built, not a white "Not Responding" copy
 		Initialize();
 		if (Timer)
 		{
