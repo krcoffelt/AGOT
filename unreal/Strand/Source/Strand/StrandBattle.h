@@ -36,6 +36,12 @@ struct FStrandPool
 	bool Add(const FVector& At, const float* Values, const FQuat& Turn = FQuat::Identity, const FVector& Size = FVector::OneVector);
 	void Flush();
 };
+// Where every move of one kind of soldier is in his bank of clips.
+struct FStrandClipSet
+{
+	using FClip = const FStrandClip*;
+	FClip Idle, Walk, Run, Block, Ready, Back, Strafe[2], Attack[10], Parry[4], Dodge, Stagger[4], Down[2], Rise[2], Death[4]; bool bRises; FClip Shoot, March, Bind[10], Heavy[4], Dying[2][4], Habit[3], Stroll, Runs[3];
+};
 // one kind of soldier as the distant crowd draws them, at four levels of detail
 struct FStrandCrowd
 {
@@ -50,11 +56,14 @@ struct FStrandCrowd
 	bool HasBoards=false;
 	// For men who need both hands: gauntlets alone, the weapon put away, and the shield on the back. Bare is armour without its
 	// helmet, for a player who looks down at himself on a ladder.
-	FStrandPool Hands, Stow, Slung[4], Bare[3];
+	FStrandPool Hands, Stow, Rack, Slung[4], Bare[3];      // Rack is the back and rim of a slung shield
 	bool HasStow=false;
+	// Men who have no shield: the distant crowd again, their weapon for close by, and their shadow.
+	FStrandPool Lone[4][3], Held, LoneShadow, MiddleLoneShadow;
+	bool HasLone=false;
 	bool Detailed=false;
 	// Lighter copies of the same parts for the middle distance, solid and fading in.
-	struct FMiddle { FStrandPool Coat, Kit, Armour[3], Boards[4], Hands, Stow, Slung[4]; } Middle[2];
+	struct FMiddle { FStrandPool Coat, Kit, Armour[3], Boards[4], Hands, Stow, Rack, Held, Slung[4]; } Middle[2];
 	FStrandPool MiddleShadow;
 	bool HasMiddle=false;
 };
@@ -127,6 +136,8 @@ private:
 	Strand::FHeroInput ReadInput(float Dt);
 	void PlayRider(float Dt, const Strand::FHeroInput& In);
 	void ReadEvents();
+	void GatherClips();
+	TArray<FStrandClipSet> ClipSets;      // two for each of Crowds: with a shield, and without
 	void DrawArmies(float Dt);
 	void AdvanceFlight(float Dt);
 	// the dragons' bodies, in StrandMounts.cpp

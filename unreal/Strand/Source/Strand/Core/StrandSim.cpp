@@ -370,8 +370,8 @@ FHits FBattle::Arc(float AtX, float AtZ, float Facing, float Range, float HalfAn
 		{
 			const float Cost=(Push>4.f ? .72f : .34f)*(Arm[K]==Spear ? 1.2f : 1.f);
 			H.Caught=true;
-			Mark(K,A,-.15f,B,1.35f,.4f*Push,Player,Arm[K]==Blade ? EMet::Shield : EMet::Weapon);
-			Tell(EEvent::Blow,K,1.35f,A,B,BySide,Arm[K]==Blade ? EMet::Shield : EMet::Weapon,.8f);
+			Mark(K,A,-.15f,B,1.35f,.4f*Push,Player,Guards(K));
+			Tell(EEvent::Blow,K,1.35f,A,B,BySide,Guards(K),.8f);
 			if (Poise[K]<=Cost) Throw(K,A,B,Push*.75f,Cost);
 			else
 			{
@@ -532,6 +532,13 @@ FVec FBattle::Lob(FVec From,FVec To,float Speed)
 	const float Flat=Speed*std::cos(Rise)/H;
 	return {D.X*Flat,Speed*std::sin(Rise),D.Z*Flat};
 }
+// About one man in five has no shield: more spearmen than swordsmen, and more in some companies than in others. The bowmen are
+// another matter, the player carries what his hero carries, and a rider keeps his shield when he is thrown.
+bool FBattle::Bare(int I) const
+{
+	if (I < 0 || I >= Count || I == Player || Arm[I] == Bow || (Story && Story->Cohort[I] == 3)) return false;
+	return LotOf(I, 14) < (Arm[I] == Spear ? .30f : .20f) * (.4f + 1.2f * LotOf(Company[I], 15));
+}
 float FBattle::Aiming(int I) const
 {
 	if (Act[I]!=EAct::Loose || Dead[I]>0.f) return 0.f;
@@ -570,7 +577,7 @@ void FBattle::MoveArrows(float Dt)
 			}
 			const float L=std::max(1.f,std::hypot(A.VX[I],A.VZ[I])),NX=A.VX[I]/L,NZ=A.VZ[I]/L;
 			const float High=A.Y[I]-Y[Hit];
-			if (Hit!=Player && Arm[Hit]!=Bow && Act[Hit]==EAct::Parry && High>.47f && High<1.55f
+			if (Hit!=Player && Arm[Hit]!=Bow && !Bare(Hit) && Act[Hit]==EAct::Parry && High>.47f && High<1.55f
 				&& NX*std::sin(Yaw[Hit])+NZ*std::cos(Yaw[Hit])<-.55f)
 			{
 				Mark(Hit,NX,-.2f,NZ,High,.4f,-1,EMet::Shield);
@@ -1000,7 +1007,7 @@ void FBattle::Shock(int I, int O, float DirX, float DirZ, float Into)
 	const float Facing = -(std::sin(Yaw[O]) * DirX + std::cos(Yaw[O]) * DirZ);
 	const bool Set = Facing > .5f && Breath[O] > .25f && Poise[O] > .5f;
 	const float Give = Set ? (Arm[O] == Spear ? .72f : Arm[O] == Blade ? .86f : 1.1f) : 1.22f;
-	Mark(O, DirX, .1f, DirZ, 1.2f, .5f * Into * Give, I, Set && Arm[O] == Blade ? EMet::Shield : EMet::Armour);
+	Mark(O, DirX, .1f, DirZ, 1.2f, .5f * Into * Give, I, Set && Guards(O) == EMet::Shield ? EMet::Shield : EMet::Armour);
 	Throw(O, DirX, DirZ, Into * .72f * Give, .25f * Into * Give);
 	VX[I] *= .35f; VZ[I] *= .35f;
 	if (Rand.Next() >= (Set && Arm[O] == Spear ? .45f : .27f)) return;
@@ -1221,7 +1228,7 @@ void FBattle::Strike(int I)
 		Tell(EEvent::Blow,I,1.2f,DX,DZ,Side[I],EMet::Air,.4f);
 		return;
 	}
-	const EMet Guard = Arm[T] == Blade ? EMet::Shield : EMet::Weapon;
+	const EMet Guard = Guards(T);
 	// Where each attack meets him and which way it is travelling then, measured from the clips: across to the striker's left, up, and height above the feet.
 	struct FPath { float Across, Up, High; };
 	static constexpr FPath Paths[] = {{.3f, -.7f, 1.32f}, {.9f, -.15f, 1.34f}, {0, 0, 1.36f}, {0, -.9f, .2f}, {.35f, .6f, 1.25f}, {-.8f, -.55f, 1.48f}, {0, 0, 1.07f}, {0, .1f, 1.25f}, {.1f, -.9f, 1.52f}, {.9f, -.05f, .84f}};
@@ -1256,14 +1263,15 @@ void FBattle::Strike(int I)
 	Struck[I]=3;
 	const float Closing=std::clamp((VX[I]-VX[T])*DX+(VZ[I]-VZ[T])*DZ,-1.f,2.f);
 	const float Mass=Shoving || Move[I]==8 ? 1.24f : Move[I]==5 || Move[I]==0 ? 1.13f : Move[I]==2 ? .86f : 1.f;
-	const float Force=std::clamp((1.48f+.26f*Closing+.52f*Rand.Next())*Mass,1.f,2.55f);
+	// Both arms behind a blow make up for the shield he does not have.
+	const float Force=std::clamp((1.48f+.26f*Closing+.52f*Rand.Next())*Mass*(Bare(I) ? 1.12f : 1.f),1.f,2.55f);
 	Met(EMet::Armour,.62f*Force);
 	if (Shoving && !bDown)
 	{
-		// A shield does not cut. It moves him, and sometimes puts him on his back.
+		// A shield does not cut, nor does a shaft held across. It moves him, and sometimes puts him on his back.
 		Throw(T,DX,DZ,Force*1.15f,.42f+High);
 		VX[I]-=DX*Force*.12f; VZ[I]-=DZ*Force*.12f;
-		Tell(EEvent::Blow, T, Path.High, DX, DZ, Side[I], EMet::Shield, .75f);
+		Tell(EEvent::Blow, T, Path.High, DX, DZ, Side[I], Bare(I) ? EMet::Armour : EMet::Shield, .75f);
 		return;
 	}
 	if (!bDown && Rand.Next()<.71f)

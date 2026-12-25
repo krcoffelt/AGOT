@@ -124,6 +124,8 @@ public:
 	float Sight(FVec From, FVec Way, float Far, int BySide) const;      // how far one sees along Way before something stands there
 	static FVec Lob(FVec From, FVec To, float Speed);      // the velocity that brings an arrow from one to the other, on the flatter way
 	bool MakeRoom(int I, float& DX, float& DZ) const;      // adds the step that takes him out of the player's way
+	bool Bare(int I) const;      // he fights without a shield, both hands on a spear or a longsword
+	EMet Guards(int I) const { return Arm[I] == Blade && !Bare(I) ? EMet::Shield : EMet::Weapon; }      // what a blow meets that he parries
 	float Aiming(int I) const;      // how high an archer holds his bow, in radians
 	void Shoot(float FromX, float FromY, float FromZ, float VelX, float VelY, float VelZ, int BySide, float Damage, bool bMine);
 	int GiveOrder(EOrder Order, int ForSide, float AtX, float AtZ, float Radius = 110.f, float Seconds = 45.f);
