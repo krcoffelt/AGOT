@@ -265,7 +265,7 @@ void FBattle::Post(FCompany& U, int Line)
 }
 void FBattle::SlotOf(const FCompany& U, int M, float& OutX, float& OutZ) const
 {
-	if (Story && Story->Stands(M)) { OutX = Story->Homes[M].X; OutZ = Story->Homes[M].Z; return; }
+	if (Story && Story->Posted(M)) { OutX = Story->Homes[M].X; OutZ = Story->Homes[M].Z; return; }
 	if (!Story && U.Side == Holder && U.Line == AtWalls && U.Arm == Bow)
 	{      // four deep along the bank, a little out of true
 		const int Of = std::max(1, (U.Men + 3) / 4), K = M - U.First; const float R = (float(K % Of) - (Of - 1) * .5f) * 23.f / Of + (Seed[M] - .5f) * .3f, A = 2.f - float(K / Of) * 1.3f + (std::fmod(Seed[M] * 7.f, 1.f) - .5f) * .5f;
@@ -464,6 +464,81 @@ void FBattle::Shoot(float FromX, float FromY, float FromZ, float VelX, float Vel
 	const int I = Arrows.Next; Arrows.Next = (I + 1) % MaxArrows;
 	Arrows.X[I] = FromX; Arrows.Y[I] = FromY; Arrows.Z[I] = FromZ; Arrows.VX[I] = VelX; Arrows.VY[I] = VelY; Arrows.VZ[I] = VelZ; Arrows.Side[I] = uint8_t(BySide); Arrows.Damage[I] = Damage; Arrows.Mine[I] = bMine; Arrows.On[I] = 1;
 }
+// The first thing on a straight way: ground, stone or a man of the other side. Below 1 it is how far along, and Hit is the man or -1.
+float FBattle::Sweep(FVec From,FVec Way,int BySide,float Thick,int& Hit) const
+{
+	const float X0=From.X,Y0=From.Y,Z0=From.Z,DX=Way.X,DY=Way.Y,DZ=Way.Z;
+	Hit=-1;
+	const float Ground=HeightAt(X0+DX,Z0+DZ),Over=Y0+DY-Ground;
+	float Best=2.f,Enter;
+	if (std::min(Y0,Y0+DY)<=BridgeDeck && PierContact(X0,Z0,DX,DZ,Enter)
+		&& Y0+DY*Enter<=BridgeDeck) Best=Enter;
+	if(Story && Story->Block({X0,Y0,Z0},{X0+DX,Y0+DY,Z0+DZ},Enter)) Best=std::min(Best,Enter);
+	if (!Story && Z0>588.f && Town::Blocks(X0,Y0,Z0,DX,DY,DZ,OpenNow,Enter)) Best=std::min(Best,std::max(0.f,Enter));
+	if (Over>3.f && Best>1.f) return Best;
+	if (Over<=0.f)
+	{
+		const float Start=std::max(0.f,Y0-HeightAt(X0,Z0));
+		Best=std::min(Best,Start/std::max(.00001f,Start-Over));
+	}
+	const float Span2=DX*DX+DZ*DZ;
+	Near(X0+.5f*DX,Z0+.5f*DZ,1.2f,[&](int K,float)
+	{
+		if (Side[K]==BySide) return;
+		const bool Prone=Act[K]==EAct::Down;
+		const float Radius=Prone ? .58f : Thick;
+		const float U=X0-X[K],V=Z0-Z[K],C=U*U+V*V-Radius*Radius;
+		float First=0.f,Last=std::min(1.f,Best);
+		if (Span2<1.e-9f) { if (C>0.f) return; }
+		else
+		{
+			const float B=U*DX+V*DZ,Disc=B*B-Span2*C;
+			if (Disc<0.f) return;
+			const float Root=std::sqrt(Disc);
+			First=std::max(0.f,(-B-Root)/Span2);
+			Last=std::min(Last,(-B+Root)/Span2);
+		}
+		if (First>Last) return;
+		const float Feet=Y[K]-Y0,HeadY=Feet+(Prone ? .48f : 1.94f);
+		if (std::abs(DY)<1.e-6f) { if (Feet>0.f || HeadY<0.f) return; }
+		else
+		{
+			const float T0=Feet/DY,T1=HeadY/DY;
+			First=std::max(First,std::min(T0,T1));
+			Last=std::min(Last,std::max(T0,T1));
+		}
+		if (First<=Last && First<Best) { Best=First; Hit=K; }
+	});
+	return Best;
+}
+float FBattle::Sight(FVec From,FVec Way,float Far,int BySide) const
+{
+	constexpr float Hop=2.f;
+	for (float At=0.f; At<Far; At+=Hop)
+	{
+		int Man;
+		const float Met=Sweep(From+Way*At,Way*Hop,BySide,.30f,Man);
+		if (Met<=1.f) return At+Hop*Met;
+	}
+	return Far;
+}
+FVec FBattle::Lob(FVec From,FVec To,float Speed)
+{
+	const FVec D=To-From;
+	const float H=std::max(.01f,std::hypot(D.X,D.Z)), V=Speed*Speed;
+	const float Root=V*V-Gravity*(Gravity*H*H+2.f*D.Y*V);
+	const float Rise=Root>0.f ? std::atan((V-std::sqrt(Root))/(Gravity*H)) : .7854f;      // too far: as far as it goes
+	const float Flat=Speed*std::cos(Rise)/H;
+	return {D.X*Flat,Speed*std::sin(Rise),D.Z*Flat};
+}
+float FBattle::Aiming(int I) const
+{
+	if (Act[I]!=EAct::Loose || Dead[I]>0.f) return 0.f;
+	const FCompany& V=Companies[Move[I]];
+	const float Away=std::max(13.f,std::hypot(V.X-X[I],V.Z-Z[I])), T=Away/36.f, H=Y[I]+1.6f;
+	const float Hold=std::clamp((ActT[I]-.2f)/.3f,0.f,1.f)*std::clamp((.93f-ActT[I])/.2f,0.f,1.f);
+	return Hold*Hold*(3.f-2.f*Hold)*std::atan2((HeightAt(V.X,V.Z)-H)/T+Gravity*T*.5f,36.f);
+}
 void FBattle::MoveArrows(float Dt)
 {
 	FArrows& A = Arrows;
@@ -481,47 +556,8 @@ void FBattle::MoveArrows(float Dt)
 			A.X[I] += A.VX[I] * H; A.Y[I] += (A.VY[I] - .5f * Gravity * H) * H; A.Z[I] += A.VZ[I] * H;
 			A.VY[I] -= Gravity * H;
 			const float DX=A.X[I]-X0,DY=A.Y[I]-Y0,DZ=A.Z[I]-Z0;
-			const float Ground=HeightAt(A.X[I],A.Z[I]),Over=A.Y[I]-Ground;
-			float Best=2.f,Enter;
-			if (std::min(Y0,A.Y[I])<=BridgeDeck && PierContact(X0,Z0,DX,DZ,Enter)
-				&& Y0+DY*Enter<=BridgeDeck) Best=Enter;
-			if(Story && Story->Block({X0,Y0,Z0},{A.X[I],A.Y[I],A.Z[I]},Enter)) Best=std::min(Best,Enter);
-            if (!Story && Z0>588.f && Town::Blocks(X0,Y0,Z0,DX,DY,DZ,OpenNow,Enter)) Best=std::min(Best,std::max(0.f,Enter));
-			if (Over>3.f && Best>1.f) continue;
-			if (Over<=0.f)
-			{
-				const float Start=std::max(0.f,Y0-HeightAt(X0,Z0));
-				Best=std::min(Best,Start/std::max(.00001f,Start-Over));
-			}
-			int Hit=-1;
-			const float Span2=DX*DX+DZ*DZ;
-			Near(X0+.5f*DX,Z0+.5f*DZ,1.2f,[&](int K,float)
-			{
-				if (Side[K]==A.Side[I]) return;
-				const bool Prone=Act[K]==EAct::Down;
-				const float Radius=Prone ? .58f : A.Mine[I] ? .41f : .34f;
-				const float U=X0-X[K],V=Z0-Z[K],C=U*U+V*V-Radius*Radius;
-				float First=0.f,Last=std::min(1.f,Best);
-				if (Span2<1.e-9f) { if (C>0.f) return; }
-				else
-				{
-					const float B=U*DX+V*DZ,Disc=B*B-Span2*C;
-					if (Disc<0.f) return;
-					const float Root=std::sqrt(Disc);
-					First=std::max(0.f,(-B-Root)/Span2);
-					Last=std::min(Last,(-B+Root)/Span2);
-				}
-				if (First>Last) return;
-				const float Feet=Y[K]-Y0,HeadY=Feet+(Prone ? .48f : 1.94f);
-				if (std::abs(DY)<1.e-6f) { if (Feet>0.f || HeadY<0.f) return; }
-				else
-				{
-					const float T0=Feet/DY,T1=HeadY/DY;
-					First=std::max(First,std::min(T0,T1));
-					Last=std::min(Last,std::max(T0,T1));
-				}
-				if (First<=Last && First<Best) { Best=First; Hit=K; }
-			});
+			int Hit;
+			const float Best=Sweep({X0,Y0,Z0},{DX,DY,DZ},A.Side[I],A.Mine[I] ? .41f : .34f,Hit);
 			if (Best>1.f) continue;
 			A.X[I]=X0+Best*DX; A.Y[I]=Y0+Best*DY; A.Z[I]=Z0+Best*DZ;
 			A.On[I]=0;
@@ -929,6 +965,36 @@ void FBattle::Shock(int I, int O, float DirX, float DirZ, float Into)
 	Mark(I, -DirX, .1f, -DirZ, 1.2f, .6f, O, EMet::Armour);
 	Throw(I, -DirX, -DirZ, .8f, .3f);
 }
+// Friends leave the player room to fight in, most of all ahead of him, where their weapons would cross his view. When he walks
+// or runs they see him coming and step out of his way to whichever side is nearer, sooner the faster he comes.
+bool FBattle::MakeRoom(int I,float& DX,float& DZ) const
+{
+	if (I==Player || Out[Player] || Dead[Player]>0.f || Side[Player]!=Side[I] || Act[I]!=EAct::Ready || std::abs(Y[I]-Y[Player])>1.8f) return false;
+	const float A=X[I]-X[Player], B=Z[I]-Z[Player], D=A*A+B*B;
+	if (D>81.f || D<1.e-4f) return false;
+	const float L=std::sqrt(D), Sine=std::sin(Yaw[Player]), Cosine=std::cos(Yaw[Player]), Before=(A*Sine+B*Cosine)/L;
+	bool Moved=false;
+	const float Room=1.25f+(1.15f+.5f*Ready[Player])*Smooth(-.1f,.75f,Before), Short=Room-L;
+	if (Short>0.f)
+	{
+		// Aside rather than straight on, or he would be pushed into the enemy.
+		const float Hand=A*Cosine-B*Sine>=0.f ? 1.f : -1.f, Turn=.8f*std::max(0.f,Before), Push=2.6f*std::min(1.f,Short);
+		DX+=(A/L*(1.f-Turn)+Hand*Cosine*Turn)*Push; DZ+=(B/L*(1.f-Turn)-Hand*Sine*Turn)*Push;
+		Moved=true;
+	}
+	const float Fast=std::hypot(VX[Player],VZ[Player]);
+	if (Fast<.7f) return Moved;
+	const float WayX=VX[Player]/Fast, WayZ=VZ[Player]/Fast, Along=A*WayX+B*WayZ, Off=A*WayZ-B*WayX;
+	const float See=1.8f+1.05f*Fast, Lane=1.05f;
+	if (Along<-.2f || Along>See || std::abs(Off)>Lane) return Moved;
+	// A man right in the middle keeps to the side he prefers.
+	const float To=std::abs(Off)<.06f ? (Seed[I]<.5f ? -1.f : 1.f) : Off>0.f ? 1.f : -1.f;
+	const float Left=std::max(.12f,(Along-.5f)/Fast), Step=std::clamp((Lane-std::abs(Off))/Left,.6f,4.6f)*(1.f-.3f*std::clamp(Along/See,0.f,1.f));
+	// Out of his way first; whatever he was about can wait a moment.
+	const float Own=DX*WayX+DZ*WayZ, Against=std::min(0.f,Own);
+	DX+=WayZ*To*Step-WayX*Against; DZ+=-WayX*To*Step-WayZ*Against;
+	return true;
+}
 void FBattle::Think(int I, float Dt)
 {
 	const FCompany& U = Companies[Company[I]]; const float PX = X[I], PZ = Z[I]; const int S = Side[I]; const EArm T = EArm(Arm[I]); float DX = 0, DZ = 0;
@@ -1056,22 +1122,7 @@ void FBattle::Think(int I, float Dt)
 			if (Side[O] != S && Into > 2.6f && Rand.Next() < 0.5f) Shock(I, O, -A / L, -B / L, Into);
 		}
 	}
-	// Friends leave the player room to fight in, most of all ahead of him, where their weapons would cross his view.
-	if (I != Player && !Out[Player] && Dead[Player] <= 0.f && Side[Player] == S && Act[I] == EAct::Ready)
-	{
-		const float A = PX - X[Player], B = PZ - Z[Player], D = A*A + B*B;
-		if (D < 9.f && D > 1.e-4f)
-		{
-			const float L = std::sqrt(D), Sine = std::sin(Yaw[Player]), Cosine = std::cos(Yaw[Player]), Before = (A * Sine + B * Cosine) / L;
-			const float Room = 1.25f + (1.15f + .5f * Ready[Player]) * Smooth(-.1f, .75f, Before), Short = Room - L;
-			if (Short > 0.f)
-			{
-				// Aside rather than straight on, or he would be pushed into the enemy.
-				const float Hand = A * Cosine - B * Sine >= 0.f ? 1.f : -1.f, Turn = .8f * std::max(0.f, Before), Push = 2.6f * std::min(1.f, Short);
-				DX += (A / L * (1.f - Turn) + Hand * Cosine * Turn) * Push; DZ += (B / L * (1.f - Turn) - Hand * Sine * Turn) * Push;
-			}
-		}
-	}
+	MakeRoom(I,DX,DZ);
 	// Nobody shoves on into the backs of his friends: the rear of a press waits for room.
 	if (Ahead && U.State == EState::Melee && T != Bow) { const float Wait = std::min(1.f, .55f * Ahead); DX -= WayX * Wait; DZ -= WayZ * Wait; }
 	if (Act[I] == EAct::Ready || Act[I] == EAct::Swing || Act[I] == EAct::Loose)

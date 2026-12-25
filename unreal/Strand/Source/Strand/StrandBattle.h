@@ -48,9 +48,13 @@ struct FStrandCrowd
 	// groups share the animation texture and all six instance parameters.
 	FStrandPool Coat, Kit, Armour[3], Shadow, Boards[4];
 	bool HasBoards=false;
+	// For men who need both hands: gauntlets alone, the weapon put away, and the shield on the back. Bare is armour without its
+	// helmet, for a player who looks down at himself on a ladder.
+	FStrandPool Hands, Stow, Slung[4], Bare[3];
+	bool HasStow=false;
 	bool Detailed=false;
 	// Lighter copies of the same parts for the middle distance, solid and fading in.
-	struct FMiddle { FStrandPool Coat, Kit, Armour[3], Boards[4]; } Middle[2];
+	struct FMiddle { FStrandPool Coat, Kit, Armour[3], Boards[4], Hands, Stow, Slung[4]; } Middle[2];
 	FStrandPool MiddleShadow;
 	bool HasMiddle=false;
 };
@@ -103,7 +107,7 @@ private:
 	void BuildField();
 	void BuildArmies();
     TUniquePtr<Strand::FSiege> Story;
-    FStrandPool Props[24], ExtraMount[2][3];
+    FStrandPool Props[22], ExtraMount[2][3];
     void BuildSiege();
     void SiegeInput(Strand::FHeroInput& In,float Dt);
     void SiegeView(Strand::FVec& Want,Strand::FVec& Look,float& Fov);

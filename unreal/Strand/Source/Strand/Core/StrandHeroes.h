@@ -5,16 +5,6 @@
 
 namespace Strand
 {
-struct FVec
-{
-	float X = 0, Y = 0, Z = 0;
-	FVec operator+(const FVec& B) const { return {X + B.X, Y + B.Y, Z + B.Z}; }
-	FVec operator-(const FVec& B) const { return {X - B.X, Y - B.Y, Z - B.Z}; }
-	FVec operator*(float S) const { return {X * S, Y * S, Z * S}; }
-	float Dot(const FVec& B) const { return X * B.X + Y * B.Y + Z * B.Z; }
-	float Length() const { return std::sqrt(Dot(*this)); }
-	FVec Unit() const { const float L = Length(); return L > 1e-6f ? *this * (1.f / L) : FVec{0, 0, 1}; }
-};
 FVec Heading(float Yaw, float Pitch);
 
 enum class EHeroKind : uint8_t { Blade, Spear, Bow, Rider };
@@ -28,7 +18,8 @@ extern const std::array<FHero, 8> Heroes;
 extern const std::array<const char*, 2> DragonNames;
 
 // what the player is asking for this frame
-struct FHeroInput { float Forward = 0, Right = 0, LookYaw = 0, LookPitch = 0; bool bAttack = false, bGuard = false, bRun = false, bDodge = false, bSlow = false; };
+struct FHeroInput { float Forward = 0, Right = 0, LookYaw = 0, LookPitch = 0; bool bAttack = false, bGuard = false, bRun = false, bDodge = false, bSlow = false;
+	FVec Eye, View; bool bEye = false; };      // where the player looks from, and at. Without it he looks out of the fighter's own eyes
 
 class FDragon
 {

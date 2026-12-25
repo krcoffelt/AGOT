@@ -164,6 +164,14 @@ struct FTumble
 		Age=Still=0.f;
 	}
 
+	// Nobody drew him for a while. The dead lie where they fell. Anyone else has moved on since, so the pose he was last seen in
+	// must not be where his next fall starts: he would stand up for a moment and drop again.
+	void Unseen()
+	{
+		if (Active && ForGood) return;
+		Active=Known=false;
+	}
+
 	// Carried is how fast the battle moves him, Push the blow in newton
 	// seconds, and High where on his body it landed, in metres above his feet.
 	void Start(FVec Carried,FVec Push,float High)
