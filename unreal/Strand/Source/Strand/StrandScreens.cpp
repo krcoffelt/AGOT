@@ -253,7 +253,7 @@ void AStrandHUD::DrawHUD()
 	Mouse=FVector2D(MX,MY);
 	if (bClicked) bUsingPad=false;
 	for (const FKey& Key : {EKeys::RightMouseButton,EKeys::Escape,EKeys::Enter,EKeys::Tab,EKeys::LeftShift,EKeys::SpaceBar,
-		EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::Q,EKeys::E,EKeys::F,EKeys::G,EKeys::C,EKeys::V,EKeys::P,
+		EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::Q,EKeys::E,EKeys::R,EKeys::F,EKeys::G,EKeys::C,EKeys::V,EKeys::P,
 		EKeys::Up,EKeys::Down,EKeys::Left,EKeys::Right})
 		if (Press(Key)) bUsingPad=false;
 	for (const FKey& Key : {EKeys::Gamepad_Special_Right,EKeys::Gamepad_FaceButton_Bottom,EKeys::Gamepad_FaceButton_Right,
@@ -331,7 +331,7 @@ void AStrandHUD::DrawHUD()
 		if (Cursor) PC->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false));
 		else PC->SetInputMode(FInputModeGameOnly());
 	}
-	bAsking=!B.IsDemo() && (PC->IsInputKeyDown(EKeys::Tab) || PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Top));
+	bAsking=!B.IsDemo() && (PC->IsInputKeyDown(EKeys::Tab) || PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Left));
 	if (B.InspectingMount()) return;
 	if (B.Phase==EStrandPhase::Menu || bChoosing) Menu(B);
 	else if (B.Phase==EStrandPhase::Playing)
@@ -599,7 +599,11 @@ void AStrandHUD::Display(AStrandBattle& B)
 		Diamond(X,(bAsking ? 105 : 99)*U,Mark,Tint,2);
 		if (bAsking) Text(P.bFlooded ? TEXT("Flooded") : ANSI_TO_TCHAR(P.Name),X+18*U,94*U,Bone,21);
 		else if (I==LastPlace && News>0.f)
+		{
+			Gradient(Mid-190*U,109*U,190*U,25*U,Fade(Ink,0),Fade(Ink,.55f*News));
+			Gradient(Mid,109*U,190*U,25*U,Fade(Ink,.55f*News),Fade(Ink,0));
 			Text(FString::Printf(TEXT("%s   %s"),ANSI_TO_TCHAR(P.Name),State),Mid,111*U,Fade(FMath::Lerp(Tint,Bone,.45f),News),20,.5f);
+		}
 	}
 
 	// What is left of the gates and the weak walls, once they are shut in the attackers' faces.
@@ -697,7 +701,7 @@ void AStrandHUD::Display(AStrandBattle& B)
 			Hint(2,TEXT("R   Power     Q   Charge     F   Follow     E   Hold"),TEXT("Triangle   Power     D-pad   Orders"));
 		}
 		Hint(3,TEXT("V   View     Esc   Pause"),TEXT("R3   View     Options   Pause"));
-		Hint(4,TEXT("Hold Tab   Places and keys"),TEXT("Hold Triangle   Places and buttons"));
+		Hint(4,TEXT("Hold Tab   Places and keys"),TEXT("Hold Square   Places and buttons"));
 	}
 	if (B.MessageLeft>0.f) Text(B.Message,Mid,H*.245f,Fade(Bone,FMath::Min(1.f,B.MessageLeft*2.f)),32,.5f);
 	if (FStrandSettings::Get().ShowSubtitles() && B.CaptionLeft>0.f) Subtitle(B,W>=1500*U ? H-104*U : 142*U);
