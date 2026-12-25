@@ -9,7 +9,7 @@ namespace Strand
 enum class ESound : uint8_t { Clash, ClashHeavy, Shield, Armor, Flesh, Swing, SwingHeavy, Fall, Mail, Bow, ArrowBy, ArrowGround, ArrowWood, StepGrass, StepStone, StepMud, StepWater, Shout, Cry, Grunt, HornBlacks, HornGreens, HornWolves, RoarPale, RoarRust, FlapPale, FlapRust, FireStartPale, FireStartRust, Won, Lost,
 	Pawl, ScorpionAim, ScorpionLock, ScorpionLoose, BoltBy, BoltStrike, BoltEarth, ScorpionRuin,
 	Hoof, Snort, Neigh, Tack, Whistle,
-	Bell, Gate, Collapse, Ram, Hew, LadderUp, LadderDown, Rung, Stones, Quench, Drum, DragonLand, DragonStep, DragonSnap, DragonBite, Count };
+	Bell, Gate, Collapse, Ram, Hew, LadderRaised, LadderDown, Rung, Stones, Quench, Drum, DragonLand, DragonStep, DragonSnap, DragonBite, Count };
 // sounds that never stop: only their loudness and place change
 enum class EBed : uint8_t { Wind, Meadow, River, Ford, Wading, TownFire, Bells, CrowdFar, Fight1, Fight2, Fight3, March, BreathPale, BreathRust, Burn1, Burn2, Burn3, Calm, Battle, Peak, Count };
 enum class EBus : uint8_t { Effects, Voices, Music, Count };

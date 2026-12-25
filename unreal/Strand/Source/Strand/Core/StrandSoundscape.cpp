@@ -149,7 +149,7 @@ void FSoundscape::Kindle(const FVec& At, float Seconds)
 // the open battle's ladders. The blows of its ram, and ladders thrown down, come as events
 void FSoundscape::Storm(const FBattle& B)
 {
-	for (int K = 0; K < FStorm::Many; ++K) { const float Now = B.Storm.Ladders[size_t(K)].Raise; float& Was = WasRaise[size_t(K)]; if (Now >= 1.f && Was < 1.f) Add(ESound::LadderUp, B.Storm.Base(K) + FVec{0, 6.f, 0}); Was = Now; }
+	for (int K = 0; K < FStorm::Many; ++K) { const float Now = B.Storm.Ladders[size_t(K)].Raise; float& Was = WasRaise[size_t(K)]; if (Now >= 1.f && Was < 1.f) Add(ESound::LadderRaised, B.Storm.Base(K) + FVec{0, 6.f, 0}); Was = Now; }
 }
 // the nine phases keep their own state, so what has changed since the last update is heard here
 void FSoundscape::Siege(const FBattle& B, float Dt)
@@ -165,7 +165,7 @@ void FSoundscape::Siege(const FBattle& B, float Dt)
 			if (S.Stage == 4 || S.Stage == 8) AlarmUntil = Clock + 60.f;
 		}
 		if (S.Drum > WasDrum && S.Stage == 1) Add(ESound::Drum, {-12.f, HeightAt(-12.f, 470.f) + 1.2f, 470.f}, int(S.Drum) % 4 ? 0.7f : 1.f);
-		for (size_t K = 0; K < S.Ladders.size(); ++K) { const FVec Top = S.Foot(S.Ladders[K]) + FVec{0, 5.f, 0}; if (S.Ladders[K].Raise >= 1.f && WasRaise[K] < 1.f) Add(ESound::LadderUp, Top); if (S.Ladders[K].Drops > WasDrops[K]) Add(ESound::LadderDown, Top); }
+		for (size_t K = 0; K < S.Ladders.size(); ++K) { const FVec Top = S.Foot(S.Ladders[K]) + FVec{0, 5.f, 0}; if (S.Ladders[K].Raise >= 1.f && WasRaise[K] < 1.f) Add(ESound::LadderRaised, Top); if (S.Ladders[K].Drops > WasDrops[K]) Add(ESound::LadderDown, Top); }
 		// the ram at the postern has no blows of its own: one is heard every two seconds while the work goes on
 		RamClock -= Dt; if (S.RamWork > WasSiegeRam && RamClock <= 0.f && S.RamWork < 1.f) { RamClock = 2.1f; Add(ESound::Ram, RamDoor + FVec{0, 1.4f, 0}, 0.85f + 0.25f * Rand.Next()); }
 		if (S.RamWork >= 1.f && WasSiegeRam < 1.f) Add(ESound::Collapse, RamDoor, 0.9f);
