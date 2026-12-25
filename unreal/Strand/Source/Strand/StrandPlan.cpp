@@ -764,7 +764,7 @@ struct FSite
             const bool Command=(K==1 && J==3) || (K==-2 && J==-2) || (K==4 && J==-3);
             const float Yaw=(J>0?0:180)+Rand.FRandRange(-18,18);
             Add(Command?TEXT("tent_a"):J%3?TEXT("tent_b"):TEXT("tent_c"),X,Z,Yaw);
-            if (Command) { Add(TEXT("flag"),X+4.5f,Z,Yaw); Add(TEXT("heap_b"),X-4,Z+2,76); }
+            if (Command) { Add(TEXT("flag_black"),X+4.5f,Z,Yaw); Add(TEXT("heap_b"),X-4,Z+2,76); }
             if (!Command && J%2==1 && K%2==0) Add(TEXT("campfire"),X,Z-4,Yaw,.86f);
             if (J%3==2 && K%2==0) Add(TEXT("logs"),X-3.2f,Z,86);
             if(K%3==1) Add(TEXT("heap_a"),X+3.3f,Z,31.f);
