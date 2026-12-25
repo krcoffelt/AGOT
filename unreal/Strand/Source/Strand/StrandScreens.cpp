@@ -793,8 +793,8 @@ void AStrandHUD::Display(AStrandBattle& B)
 			Hint(0,TEXT("LMB   Dragonfire     RMB   Orbit"),TEXT("R2   Dragonfire     L2   Orbit"));
 			Hint(1,Walking ? TEXT("WASD   Walk     Shift   Run") : TEXT("W / S   Speed     Shift   Surge"),
 				Walking ? TEXT("Left stick   Walk     L3   Run") : TEXT("Left stick   Speed     L3   Surge"));
-			if (B.CanBite()) Hint(2,Walking ? TEXT("E   Bite     F   Take off     R   Power") : TEXT("E   Bite     F   Land     R   Power"),
-				Walking ? TEXT("R1   Bite     Circle   Take off     Triangle   Power") : TEXT("R1   Bite     Circle   Land     Triangle   Power"));
+			if (B.CanBite()) Hint(2,Walking ? TEXT("E   Bite     F   Take off     R   Power") : B.LandingOffer()==1 ? TEXT("E   Bite     F   Land     R   Power") : TEXT("E   Bite     R   Power"),
+				Walking ? TEXT("R1   Bite     Circle   Take off     Triangle   Power") : B.LandingOffer()==1 ? TEXT("R1   Bite     Circle   Land     Triangle   Power") : TEXT("R1   Bite     Triangle   Power"));
 			else Hint(2,TEXT("R   Power     Scroll   Zoom"),TEXT("Triangle   Power     L1 / R1   Zoom"));
 		}
 		else
@@ -819,8 +819,8 @@ void AStrandHUD::Display(AStrandBattle& B)
 		Hint(4,S.Story ? TEXT("Hold Tab   Goal and keys") : TEXT("Hold Tab   Places and keys"),S.Story ? TEXT("Hold Square   Goal and buttons") : TEXT("Hold Square   Places and buttons"));
 	}
 	if (const auto* Horse=B.Horse(); Horse && Horse->Offer()>=0) Prompt(bUsingPad ? TEXT("Square") : TEXT("E"),Horse->Offer()==1 ? TEXT("Take this horse") : TEXT("Mount"),Mid-95*U,H*.62f,190*U);
-	// A dragon on the ground always shows how to leave it.
-	if (Rider && B.Grounded()) Prompt(bUsingPad ? TEXT("Circle") : TEXT("F"),TEXT("Take off"),Mid-85*U,H-196*U,190*U);
+	// A dragon on the ground always shows how to leave it. In the air the same button shows only while there is room to land.
+	if (Rider && (B.Grounded() || B.LandingOffer()==1)) Prompt(bUsingPad ? TEXT("Circle") : TEXT("F"),B.Grounded() ? TEXT("Take off") : TEXT("Land"),Mid-85*U,H-196*U,190*U);
 	if (OpeningLeft>0.f) Opening(B);
 	if (B.MessageLeft>0.f) Text(B.Message,Mid,OpeningLeft>0.f ? H*.35f : H*.245f,Fade(Bone,FMath::Min(1.f,B.MessageLeft*2.f)),32,.5f);
 	if (FStrandSettings::Get().ShowSubtitles() && B.CaptionLeft>0.f) Subtitle(B,W>=1500*U ? H-104*U : 142*U);
