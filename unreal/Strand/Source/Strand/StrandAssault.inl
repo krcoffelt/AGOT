@@ -50,7 +50,7 @@ void AStrandBattle::SiegeInput(FHeroInput& In,float Dt)
         Keys.Use=PC->IsInputKeyDown(EKeys::R)||PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom);
         Keys.Cancel=PC->WasInputKeyJustPressed(EKeys::X)||PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Left);
         Keys.Next=PC->WasInputKeyJustPressed(EKeys::Tab)||PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top);
-        Keys.Alt=PC->IsInputKeyDown(EKeys::LeftControl)||PC->IsInputKeyDown(EKeys::Gamepad_RightShoulder);
+        Keys.Alt=PC->IsInputKeyDown(EKeys::LeftControl)||(PC->IsInputKeyDown(EKeys::Gamepad_RightShoulder)&&!(Hero().Kind==EHeroKind::Bow&&(In.bGuard||In.bAttack)));      // an archer who aims lights an arrow with it
         Keys.Fire=In.bAttack;
     }
     S.Input(F,In,Keys,Dt);

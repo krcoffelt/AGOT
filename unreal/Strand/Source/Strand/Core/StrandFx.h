@@ -45,6 +45,7 @@ public:
 	void Smoulder(const FVec& At, float Vigour);           // one puff over something burnt
 	void Hoof(const FBattle& B, const FVec& At, const FVec& Ahead, float Speed);      // a horse's hoof comes down
 	void Scuff(const FBattle& B, const FVec& At, const FVec& Way, float Far);
+	void Torch(const FVec& Tip, float Vigour, float Dt);      // the pitch burning on an arrow that is still on the string, 0 to 1
 	void Guard(const FVec& At, const FVec& Facing);      // the player's own guard takes a blow
 
 	struct FJet { static constexpr size_t Size = 118; std::array<FCard, Size> Cards; FVec From, Run, Vel, Aim, Bow; float Start = 0, End = 0, Force = 1, Flow = 0, Flight = 0.5f; bool bOn = false, bBlowing = false; };
@@ -71,6 +72,7 @@ private:
 	void Wind(const FBattle& B, const FDragon& D, int S, float Dt);
 	void Feet(const FBattle& B, const FVec& Eye, const FVec& Look);
 	void Haze(const FBattle& B, const FVec& Eye, float Dt);
+	void Brands(const FBattle& B, const FVec& Eye, float Dt);      // burning arrows in the air
 	void Columns(const FBattle& B, float Dt);
 	void CampFires(const FVec& Eye, float Dt);
 	void Pall(const FBattle& B, const FVec& Eye, float Dt);
@@ -88,7 +90,7 @@ private:
 	FRandom Rand{4021};
 	struct FColumn { FVec At; float Birth, Life, Power, Owed, NextFlame; };      // something that burns on the field for minutes
 	void Kindle(const FBattle& B, const FVec& At, float Life, float Power);
-	std::vector<FColumn> Fires; float NextFire = 0, OwedDust = 0, OwedVeil = 0; std::vector<std::array<float, 2>> OwedCamp;
+	std::vector<FColumn> Fires; float NextFire = 0, OwedDust = 0, OwedVeil = 0, OwedTorch = 0; FGlow Tongue; FVec WasTip; std::vector<std::array<float, 2>> OwedCamp;
 	std::vector<FBed> Burning; std::vector<float> WasPhase; std::vector<uint8_t> WasDead;
 	float OwedHaze = 0, OwedMist = 0; bool bFirstMist = true; float OwedPall = 0; std::vector<std::array<float, 3>> OwedTown; std::array<float, 2> OwedSmoke{}, OwedWind{}, Heat{}, WasFlap{}, NextBed{};
 };

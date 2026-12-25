@@ -49,6 +49,8 @@ struct FStrandCloseCombat
 	TMap<int32,FFallen> Fallen;
 	static constexpr int32 MostFallen=1200;
 	TArray<Strand::FCombatant> Actors;
+	Strand::FVec ArrowTip;
+	bool Nocked=false;
 	Strand::FContact Contact;
 	int32 Count=0;
 	bool HasViewHands=false;
@@ -386,6 +388,20 @@ struct FStrandCloseCombat
 		for (auto& Actor : Actors)
 			if (Actor.Bare) Reactions.FindChecked(Actor.Id).Grasp.Keep(Actor.Mat,Actor.Role);
 		Effects.Touches(Actors.GetData(),Actors.Num());
+		// Where the point of the player's nocked arrow is on the screen. While there is none its joint is shrunk to nothing.
+		Nocked=false;
+		for (const auto& Actor : Actors)
+		{
+			if (Actor.Id!=B.Player || Actor.Role!=int(Strand::Bow)) continue;
+			const int32 Joint=Actor.Player ? 19 : 18;      // the hands of the first person carry two more joints before it
+			const float* M=Actor.Mat+Joint*12;
+			if (M[2]*M[2]+M[6]*M[6]+M[10]*M[10]<.5f) break;
+			Strand::FCombatant Drawn=Actor;
+			if (Actor.Player) Drawn.Scale=1.f;
+			ArrowTip=Strand::FContact::FBasis(Drawn).World(Strand::FContact::Joint(Actor.Mat,Joint,{0,0,.8f}));
+			Nocked=true;
+			break;
+		}
 		// Remember the finished pose, so that a fall can start from what was on the screen.
 		for (const auto& Actor : Actors)
 		{

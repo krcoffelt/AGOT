@@ -979,6 +979,10 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 	In.bRun=Down(EKeys::LeftShift) || Down(EKeys::Gamepad_LeftThumbstick);
 	In.bDodge=PC->WasInputKeyJustPressed(EKeys::SpaceBar) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right);
 	In.bSlow=In.Forward<-.18f;
+	In.Sway=Options.SwayScale();
+	// R1 already chooses between two tasks in the siege, so there it lights an arrow only while the archer aims or draws.
+	if (Fighter && Hero().Kind==EHeroKind::Bow)
+		In.bFlame=PC->WasInputKeyJustPressed(EKeys::G) || (PC->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder) && (!Story || Guard || In.bAttack));
 	auto Order = [&](const FKey& Key, EOrder O, const TCHAR* Text) { if (Fighter && !Fighter->IsDown() && PC->WasInputKeyJustPressed(Key)) { const int32 N = Fighter->Command(O); if (N > 0) SpokenOrder = O; Say(N ? FString::Printf(TEXT("%s: %d %s"), Text, N, N == 1 ? TEXT("company answers") : TEXT("companies answer")) : FString(TEXT("No company close enough to hear you"))); } };
 	if (ShowWings)
 	{
@@ -1161,6 +1165,7 @@ void AStrandBattle::Tick(float Dt)
 		const bool bScene=Telling.Holds(UGameplayStatics::GetPlayerController(this,0),bDemo);
 		FHeroInput In = bAwaitControl || bScene ? FHeroInput() : ReadInput(Real); if(Story && !bScene) SiegeInput(In,Dt);
 		if (Fighter && Telling.Director.Scene>=EScene::Won && !Fighter->IsDown()) Fighter->Health=Hero().Health;      // nobody dies after the end
+		if (bDemo) In.bFlame=Hero().Kind==EHeroKind::Bow && !Sim->Archery.Lit && FMath::Frac(Clock*.1f)<.3f;      // some of the archer's shots burn, so that the pictures show them
 		if (Fighter && !bDemo)
 		{
 			// What he sees is what he aims at: the lens of the picture that is on the screen.
@@ -1216,7 +1221,7 @@ void AStrandBattle::Tick(float Dt)
 	}
 	Tell(Real,bField,bRider);
 	{ FEars Ears; Ears.Pos = {float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}; Ears.bField = bField; Ears.Fighter = bField ? Fighter.Get() : nullptr; Ears.Riding = bRider ? Hero().Side : -1; Ears.Mine = Hero().Side; Ears.TownFire = float(Effects.Cardmaker().Town.Alight) / FTownFire::Later; Sound.Tick(Dt, *Sim, *Dragons[0], *Dragons[1], Ears); }      // hears the events before they are cleared
-	DemoCost[7] += (FPlatformTime::Seconds() - S0) * 1000.0; ReadEvents(); MoveCamera(Dt); const double T1 = FPlatformTime::Seconds(); DrawArmies(Dt); Cavalry->Draw(*this, Dt); const double T2 = FPlatformTime::Seconds(); DrawDragons(Dt); Gates.Show(*Sim, Dt); if(Story) DrawSiege(); else if(!Town::IsSiege()) { DrawStorm(); Scorpions->Draw(*this); } CloudLayer.Frame(*Sim, Dragons, 2, Eye); Effects.bBowView = bFirstPerson && Fighter && Hero().Kind == EHeroKind::Bow; Effects.Frame(*Sim, *Dragons[0], *Dragons[1], Eye, Camera->GetForwardVector(), Dt); DemoCost[5] += (T2 - T1) * 1000.0; DemoCost[6] += (FPlatformTime::Seconds() - T2) * 1000.0; if (Water) Water->SetWorldLocation(ToUnreal(0, Sim->Tide, 0)); if (Sand) Sand->SetScalarParameterValue(TEXT("Tide"), Sim->Tide);
+	DemoCost[7] += (FPlatformTime::Seconds() - S0) * 1000.0; ReadEvents(); MoveCamera(Dt); const double T1 = FPlatformTime::Seconds(); DrawArmies(Dt); Cavalry->Draw(*this, Dt); const double T2 = FPlatformTime::Seconds(); DrawDragons(Dt); Gates.Show(*Sim, Dt); if(Story) DrawSiege(); else if(!Town::IsSiege()) { DrawStorm(); Scorpions->Draw(*this); } CloudLayer.Frame(*Sim, Dragons, 2, Eye); Effects.bBowView = bFirstPerson && Fighter && Hero().Kind == EHeroKind::Bow; LightArrow(Dt); Effects.Frame(*Sim, *Dragons[0], *Dragons[1], Eye, Camera->GetForwardVector(), Dt); DemoCost[5] += (T2 - T1) * 1000.0; DemoCost[6] += (FPlatformTime::Seconds() - T2) * 1000.0; if (Water) Water->SetWorldLocation(ToUnreal(0, Sim->Tide, 0)); if (Sand) Sand->SetScalarParameterValue(TEXT("Tide"), Sim->Tide);
 	if (bPlaying && Sim->Winner >= 0 && Telling.Director.bOver) Phase = EStrandPhase::Over;
 	if(bDemo && bField) Measure((T2-T1)*1000);
 }
@@ -1258,7 +1263,7 @@ void AStrandBattle::ReadEvents()
 		case EEvent::PlayerArrow: MarkKind = E.bKilled; MarkLeft = 0.2f; break;
 		case EEvent::PointTaken: Say(FString::Printf(TEXT("%s: %s"), ANSI_TO_TCHAR(Sim->Points[E.Index].Name), E.Side ? TEXT("held by the Greens") : TEXT("held by the Blacks"))); break;
 		case EEvent::Rout: if (Far < 90.f) Say(E.Side == Mine ? TEXT("One of your companies is breaking") : TEXT("They are breaking")); break;
-		case EEvent::Blow: case EEvent::ArrowStuck: case EEvent::Fall: case EEvent::Loose: case EEvent::ArrowHit: break;      // for the effects and the sound
+		case EEvent::Blow: case EEvent::ArrowStuck: case EEvent::Fall: case EEvent::Loose: case EEvent::ArrowHit: case EEvent::Kindled: break;      // for the effects and the sound
 		case EEvent::GateShut: Say(FString::Printf(TEXT("%s is shut"), *Capital(Town::Portal[E.Index].Name))); break;
 		case EEvent::GateFalls: if (E.Index < Town::CastleGate) Effects.TownBurns(FVec{Town::Portal[E.Index].X, E.Y, Town::Portal[E.Index].Z + 20.f}, 14); Say(FString::Printf(TEXT("%s has fallen"), *Capital(Town::Portal[E.Index].Name)), 4.f); Shake = FMath::Max(Shake, .35f * FMath::Clamp(1.f - Far / 120.f, 0.f, 1.f)); break;
 		case EEvent::LineFalls:
@@ -1283,6 +1288,21 @@ void AStrandBattle::ReadEvents()
 }
 
 // ---------------------------------------------------------------- drawing
+// The flame on the arrow that the player is drawing. On a horse the body is posed elsewhere, so the place is worked out from his aim.
+void AStrandBattle::LightArrow(float Dt)
+{
+	if (!Fighter || Fighter->IsDown() || Hero().Kind!=EHeroKind::Bow || Phase!=EStrandPhase::Playing) return;
+	const float Vigour=Sim->Archery.Lit ? Sim->Archery.Flame : 0.f;
+	if (Vigour<=0.f) return;
+	const FFighter& F=*Fighter;
+	if (Cavalry->Riding())
+	{
+		if (F.Draw<.22f) return;
+		const FHorse& H=Cavalry->Player().Horse;
+		Effects.Cardmaker().Torch(FVec{H.X,H.Y+2.45f,H.Z}+Heading(F.LookYaw,F.LookPitch)*.95f,Vigour,Dt);
+	}
+	else if (CloseCombat.Nocked) Effects.Cardmaker().Torch(CloseCombat.ArrowTip,Vigour,Dt);
+}
 // The player comes with the seed 2 and the hero's number, which is some soldier's number as well.
 int32 AStrandBattle::HouseOf(int32 Who, float Seed) const
 {

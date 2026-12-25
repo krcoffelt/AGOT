@@ -35,6 +35,11 @@ Reports from playing on 24 December 2026, kept from the AGOT-strand folder. Tick
 ### 5. Optional ideas to evaluate after fixes
 - [ ] Improve first-person arrow visibility without enlarging hitboxes. Try gradual sway after a prolonged full draw and check accessibility.
 - [ ] Explore stronger arrows for consecutive accurate shots or headshots, plus flame arrows. Define the trigger, feedback and limits for each.
+  - Made on 25 December, not yet seen in the running game. The rules are in `Source/Strand/Core/StrandArchery.h`, the test is `Tests/bow_test.cpp`.
+  - Sway: starts after 2 seconds at full draw, whole after 6, at most about one degree. Settings, Controls and HUD, "Bow sway on a long draw" goes down to Off.
+  - Streak: a hit is one point, a head two. At 3, arrows are 25% stronger and go through shields. At 6, the most, they are 50% stronger and go through the first man they kill. A miss, a fall or 15 seconds without a hit end it. Marks under the reticle count the points.
+  - Fire arrows: G or R1 lights the next one (in the siege R1 while aiming or drawing), again puts it out. Six are carried, one more comes every 20 seconds. Where one sticks it burns for 7 seconds, and it can light a roof or timber works. Water puts it out.
+  - The player's own arrows are drawn thicker and longer with distance. What they hit is unchanged.
 - [ ] Assess claw grabs against soldiers and claw attacks against dragons. Check controls, animation, collision, release and balance.
 
 ### Next playtest

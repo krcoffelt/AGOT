@@ -627,16 +627,16 @@ void FSiege::Front(float Dt)
     }
 }
 
-void FSiege::Ignite(FVec Hit,int By)
+void FSiege::Ignite(FVec Hit,int By,float Heat)
 {
-    FireAt=Hit;
+    if(Heat>=1) FireAt=Hit;
     if(By==0 && Stage==5)
     {
         if(Hit.Y>16 && std::abs(Hit.Z-633)<10 && std::abs(Hit.X)<68 && std::abs(Hit.X)>13)
-            Timber=std::max(0.f,Timber-.32f);
+            Timber=std::max(0.f,Timber-.32f*Heat);
         if(Timber<=0 && Cleared && std::abs(Hit.X)<4 && std::abs(Hit.Z-633)<4 && Hit.Y<19)
         {
-            BurnDoor=Sat(BurnDoor+.31f);
+            BurnDoor=Sat(BurnDoor+.31f*Heat);
             if(BurnDoor>=1 && !Broken)
             {
                 Broken=true; B.Portal[0]=0; B.OpenNow|=1; B.bGateShut=false;
@@ -645,7 +645,7 @@ void FSiege::Ignite(FVec Hit,int By)
             }
         }
     }
-    if(By==1)
+    if(By==1 && Heat>=1)
     {
         for(int J=0;J<6;++J) if(Range(Hit,Hearths[J])<9) District[J]=std::max(.6f,District[J]);
         if(Hit.Z<450) Camp=true;
