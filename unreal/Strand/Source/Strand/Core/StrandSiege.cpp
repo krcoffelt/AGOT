@@ -393,7 +393,7 @@ void FSiege::Guide(int I,float Dt)
 {
     const int J=Cohort[I], N=I%120;
     const FVec P=At(B,I); auto& F=Feet[I];
-    if(Climbing(I)) { B.WantX[I]=B.WantZ[I]=B.VX[I]=B.VZ[I]=0; B.Act[I]=EAct::Ready; B.Target[I]=-1; return; }
+    if(Climbing(I)) { B.WantX[I]=B.WantZ[I]=B.VX[I]=B.VZ[I]=B.Yaw[I]=0; B.Act[I]=EAct::Ready; B.Target[I]=-1; return; }
     float Speed=3.75f;
     FVec T=Homes[I];
     const float Row=(I%7-3)*.82f;

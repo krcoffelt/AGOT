@@ -253,9 +253,11 @@ struct FStrandCloseCombat
 		const FStrandSample First(Rig,A), Second(Rig,C);
 		for (int32 K=0; K<12*Rig.Joints; ++K) M[K]=FMath::Lerp(First[K],Second[K],Mix);
 		const float Tall=Strand::DrawnTall(I,B.Seed[I]);
-		if (!Climb(B,I,M,Rig.Joints,Tall) && !Bear(B,I,M,Tall)) Strand::FBearing::Raise(M,Rig.Joints,B.Aiming(I));
-		if (!B.Falling(I) && B.Act[I]!=Strand::EAct::Down && B.Act[I]!=Strand::EAct::Rise && !(B.Story && B.Story->Climbing(I)))
-			Carriages[I].Step(B,I,M,Dt);
+		if (!Climb(B,I,M,Rig.Joints,Tall) && !Bear(B,I,M,Tall))
+		{
+			Strand::FBearing::Raise(M,Rig.Joints,B.Aiming(I));
+			if (!B.Falling(I) && B.Act[I]!=Strand::EAct::Down && B.Act[I]!=Strand::EAct::Rise) Carriages[I].Step(B,I,M,Dt);
+		}
 		// Whoever fell close by goes on lying exactly as he did there when the lighter model takes over.
 		if (const FFallen* F=Fallen.Find(I); F && F->Body.Active)
 		{
