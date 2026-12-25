@@ -336,23 +336,37 @@ def collar(m,w,kind,variant):
     m.lathe(q,normal,[(.005,.017),(.009,.011),(.01,.001)],IRON,16)
     rivet(m,q+.010*normal,normal,.0055)
 
+def links(m,centers,tangents,ups,radius,tile):
+    """Riveted rings of six flat facets, two triangles deep, so that a whole curtain stays affordable."""
+    a=np.linspace(0,tau,7)[:,None]
+    for i,(c,tangent,up) in enumerate(zip(centers,tangents,ups)):
+        radial=np.sin(a)*tangent+np.cos(a)*up
+        out=np.cross(tangent,up)
+        out=out if out@(c-np.array([0,c[1],0]))>0 else -out
+        m.panel([c+radius*1.13*radial-.0008*out,c+radius*radial+.0009*out,c+radius*.80*radial-.0008*out],
+                out,tile(i))
+
+
+def lining(m,rows,normal):
+    """The dark padded cloth behind mail: gaps between rings show it, never the skin or the sky."""
+    m.panel(rows,normal,HIDE)
+
+
 def mail(m,w):
-    """Two rows of alternate tilted riveted links below the throat plate."""
+    """Three rows of alternate tilted riveted links below the throat plate."""
     m.joint=2
-    a=np.linspace(0,tau,8)[:,None]
-    b=np.linspace(0,tau,4)[:,None,None]
-    for j in (0,1):
-        for i in range(60):
-            t=(i+.5*j)*tau/60
-            normal=sin(t)*X+cos(t)*Z
-            sideways=cos(t)*X-sin(t)*Z
-            tangent=.94*sideways+(.342 if j else -.342)*normal
-            front=max(cos(t),0.)**2
-            center=(.195*sin(t)*X + (1.490-.010*j-.069*abs(cos(t))**1.6-.036*front)*Y
-                    +(((.148 if w else .166)-.002*j+.001*front)*cos(t)-.004)*Z)
-            radial=np.sin(a)*tangent+np.cos(a)*Y
-            d=np.sin(b)*radial+np.cos(b)*np.cross(tangent,Y)
-            m.panel(center+.011*radial+.00175*d,d,IRON if (i%5 or not w) else STEEL)
+    def hang(t,j,inside=0.):
+        front=np.maximum(np.cos(t),0.)**2
+        return ((.195-inside)*np.sin(t)[:,None]*X
+                +(1.492-.0092*j-.069*abs(np.cos(t))**1.6-.036*front)[:,None]*Y
+                +(((.148 if w else .166)-.002*j+.001*front-inside)*np.cos(t)-.004)[:,None]*Z)
+    for j in range(3):
+        t=(np.arange(88)+.5*(j%2))*tau/88
+        normal=np.sin(t)[:,None]*X+np.cos(t)[:,None]*Z
+        sideways=np.cos(t)[:,None]*X-np.sin(t)[:,None]*Z
+        tangent=.94*sideways+(.342 if j%2 else -.342)*normal
+        links(m,hang(t,j),tangent,np.broadcast_to(Y,tangent.shape),.0078,
+              lambda i: IRON if (i%5 or not w) else STEEL)
 
 
 def straps(m,w,kind,variant):
@@ -839,29 +853,36 @@ def coat_of_plates(m,w,variant,cloth):
 def aventail(m,w,variant):
     """A curtain of mail from the helmet over a spearman's neck and shoulders. It hangs open under the chin."""
     m.joint=4
-    links=np.linspace(0,tau,6)[:,None]
-    thick=np.linspace(0,tau,4)[:,None,None]
-    rows=9
+    def hang(a,t,inside=0.):
+        out=np.sin(a)[:,None]*X+np.cos(a)[:,None]*Z
+        wide=.110+.024*t+.034*t*t-inside
+        return out,out*wide*np.array([1,1,1.06])+(1.684-.132*t-.016*t*abs(np.sin(a)))[:,None]*Y-.004*Z
+    def bind(before,t):
+        # The top row turns with the head, the lowest lies on the shoulders.
+        for v in m.vertices[before:]:
+            v[:,8:12]=[4,2,0,0]
+            v[:,12:16]=0
+            v[:,12],v[:,13]=1-t,t
+    rows,count=15,68
     for j in range(rows):
         t=j/(rows-1)
-        count=40
-        for i in range(count):
-            a=.86+(tau-1.72)*(i+.5*(j%2))/count
-            if a>tau-.86:
-                continue
-            out=sin(a)*X+cos(a)*Z
-            across=cos(a)*X-sin(a)*Z
-            wide=.110+.024*t+.034*t*t
-            c=out*wide*np.array([1,1,1.06])+(1.684-.132*t-.016*t*abs(sin(a)))*Y-.004*Z
-            tangent=.93*across+(.36 if j%2 else -.36)*out
-            radial=np.sin(links)*tangent+np.cos(links)*unit(Y-.30*t*out)
-            d=np.sin(thick)*radial+np.cos(thick)*np.cross(tangent,Y)
-            before=len(m.vertices)
-            m.panel(c+.0112*radial+.0018*d,d,STEEL if (w and i%6==0) else IRON)
-            # The top row turns with the head, the lowest lies on the shoulders.
-            for v in m.vertices[before:]:
-                v[:,8:12]=[4,2,0,0]
-                v[:,12],v[:,13],v[:,14],v[:,15]=1-t,t,0,0
+        a=.86+(tau-1.72)*(np.arange(count)+.5*(j%2))/count
+        a=a[a<=tau-.86]
+        out,c=hang(a,t)
+        across=np.cos(a)[:,None]*X-np.sin(a)[:,None]*Z
+        before=len(m.vertices)
+        links(m,c,.93*across+(.36 if j%2 else -.36)*out,unit(Y-.30*t*out),.0076,
+              lambda i: STEEL if (w and i%6==0) else IRON)
+        bind(before,t)
+    a=np.linspace(.88,tau-.88,41)
+    down=np.linspace(0,.97,6)
+    before=len(m.vertices)
+    sheet=np.array([hang(a,t,.0055)[1] for t in down])
+    lining(m,sheet,np.broadcast_to(np.sin(a)[:,None]*X+np.cos(a)[:,None]*Z,sheet.shape))
+    bind(before,0.)
+    skin=m.vertices[-1]
+    share=np.repeat(down,len(a))
+    skin[:,12],skin[:,13]=1-share,share
 
 
 def jack(m,w,variant,cloth):

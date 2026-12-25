@@ -45,10 +45,13 @@ private:
 	struct FRequest { int Speaker = -1; ECall Call = ECall::Charge; int Priority = 0; int Allowed = 0x7fff; float Until = 0; };
 	void Offer(int Speaker, ECall Call, int Priority, int Allowed = 0x7fff);
 	void Companies(const FBattle& B);
+	bool Hears(const FVec& At, float Range) const;
+	bool HearsMan(const FBattle& B, int Side) const;
 	void Events(const FBattle& B);
 	FScriptDeck Deck;
 	FRandom Random;
 	FRequest Pending;
+	FVec Ear;      // where the player is, not the camera
 	int Player = 0, Kills = 0, Burnt[2] = {};
 	float Clock = 0, FreeAt = 0, Health = 0, DragonHealth[2] = {}, NextCompany = 0, NextTide = 0;
 	float Ready[10] = {}, Rest[11] = {};

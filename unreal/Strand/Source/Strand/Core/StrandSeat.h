@@ -79,7 +79,7 @@ constexpr FV3 Rest[Joints] = {{0, 1, 0}, {0, 1.12f, 0}, {0, 1.28f, 0}, {0, 1.5f,
 	{-.195f, 1.445f, -.005f}, {-.35929313f, 1.2184327f, -.02f}, {-.49083725f, 1.0131373f, .015f}, {-.1f, .95f, 0}, {-.115f, .52f, .015f}, {-.12f, .095f, -.02f}};
 }
 
-enum class EArms : uint8_t { Reins, Strike, Guard, Couch, Point, Carry };      // Couch: the lance or spear levelled for the charge. Carry: the weapon held ready at his side
+enum class EArms : uint8_t { Reins, Strike, Guard, Couch, Point, Carry, Draw };      // Couch: the lance or spear levelled for the charge. Carry: the weapon held ready at his side. Draw: a bow, At is how far it is drawn
 struct FSeat      // what the rider is doing
 {
 	EArms Arms = EArms::Reins; bool bLeft = false, bShield = false; float At = 0, Weight = 0;      // At runs 0 to 1 through a strike; Weight fades the arms in and out
@@ -105,6 +105,7 @@ inline void PoseRider(const FHorse& H, const float* Horse, const FSeat& S, float
 	const float Draw = S.Arms == EArms::Strike ? Smooth(0.f, .32f, S.At) * (1 - Smooth(.34f, .56f, S.At)) : 0.f, Cut = S.Arms == EArms::Strike ? Smooth(.34f, .54f, S.At) * (1 - Smooth(.66f, 1.f, S.At)) : 0.f;
 	Twist += W * (S.bLeft ? .30f * Draw + .55f * Cut : -.55f * Draw - .10f * Cut); Bow += W * (.10f * Draw + .32f * Cut); Tip += W * -Side * (.05f * Draw + .26f * Cut);      // he leans out over the side he strikes to
 	if (S.Arms == EArms::Couch) { Bow += .12f * W; Twist -= .12f * W; }
+	if (S.Arms == EArms::Draw) Twist += W * -.62f;      // the bow shoulder comes round towards the mark
 	const FTurn Waist = Level * Lean * FTurn::Pitch(-Steep * .30f + Fold * .8f + Bow * .5f) * FTurn::Yaw(Twist * .35f) * FTurn::Roll(Tip * .45f), Ribs = Level * Lean * FTurn::Pitch(-Steep * .15f + Fold + Bow) * FTurn::Yaw(Twist * .8f) * FTurn::Roll(Tip), Collar = Ribs * FTurn::Yaw(Twist * .1f);
 	const float Face = std::clamp(S.Look, -1.5f, 1.5f); const FTurn Head = Level * FTurn::Yaw(std::fabs(S.Look) < 1.55f ? Face * .92f : Face) * FTurn::Pitch(Fold * .12f - S.Tilt * .7f + .25f * S.Hurt);
 	using namespace Man; FV3 At[Joints]; FTurn R[Joints]; const auto Off = [](int A, int C) { return Rest[C] - Rest[A]; };
@@ -128,6 +129,12 @@ inline void PoseRider(const FHorse& H, const float* Horse, const FSeat& S, float
 	{
 		const float X = K ? -1.f : 1.f; const int Top = K ? ShoulderR : ShoulderL; const FV3 From = At[Man::Ribs] + Ribs(Off(Man::Ribs, Top)); const FV3 Rein = Mix(Quiet, Bit, .055f + .05f * Rear) + Level(K == 0 && S.bShield ? FV3{.27f, -.07f, -.04f} : FV3{.062f * X, 0, 0});
 		FV3 Goal = Rein, Pole = Level(K == 0 && S.bShield ? FV3{.55f, -.8f, -.45f} : FV3{.75f * X, -.55f, -.65f}); FTurn Hand = FTurn::Carry(Off(Top + 1, Top + 2), {0, 0, 1}, Level({-.20f * X, -.15f, 1.f}), Level({-X * .8f, .5f, 0})); bool bFree = true;
+		if (S.Arms == EArms::Draw && W > 0.f)
+		{      // the bow arm straight at the mark, the string to the corner of his mouth
+			const float Turned = std::clamp(S.Look, -2.1f, 2.1f); const FV3 Aim = Level(FV3{std::sin(Turned) * std::cos(S.Tilt), std::sin(S.Tilt), std::cos(Turned) * std::cos(S.Tilt)}); const FV3 Grip = At[Man::Collar] + Aim * .62f + FV3{0, -.02f, 0};
+			Goal = Mix(Rein, K == 0 ? Grip : Grip - Aim * (.10f + .46f * S.At) + FV3{0, .02f, 0}, W); Pole = Mix(Pole, K == 0 ? FV3{0, -1.f, 0} : Cross(Aim, FV3{0, 1, 0}) * .5f - Aim + FV3{0, .15f, 0}, W);
+			Limb(Top, From, Goal, Pole, {0, 0, -1}); R[Top + 2] = W < .5f ? Hand : K == 0 ? FTurn::Carry(Off(Top + 1, Top + 2), {0, 0, 1}, Aim, {0, 1, 0}) : R[Top + 1]; continue;
+		}
 		if (K == 1 && W > 0.f && S.Arms != EArms::Reins)
 		{      // the sword arm. Goals are in the frame of the ribs, from the shoulder.
 			FV3 To{}, Elbow{-.8f, -.3f, -.5f};
@@ -137,12 +144,12 @@ inline void PoseRider(const FHorse& H, const float* Horse, const FSeat& S, float
 				To = S.At < .34f ? Mix(Ready, High, Smooth(0, .30f, S.At)) : S.At < .54f ? Mix(High, Low, Smooth(.34f, .54f, S.At)) + FV3{0, 0, .24f * std::sin(Pi * Smooth(.34f, .54f, S.At))} : S.At < .70f ? Mix(Low, After, Smooth(.54f, .70f, S.At)) : Mix(After, Ready, Smooth(.70f, 1.f, S.At));
 			}
 			else if (S.Arms == EArms::Guard) { To = S.bLeft ? FV3{.30f, .10f, .32f} : FV3{-.20f, .06f, .36f}; }
-			else if (S.Arms == EArms::Couch) { To = {-.10f, -.30f, .06f}; Elbow = {-.6f, .1f, -1.f}; }
+			else if (S.Arms == EArms::Couch) { const float Thrust = Smooth(.12f, .45f, S.At) * (1 - Smooth(.52f, .95f, S.At)); To = {-.10f, -.30f + .30f * Smooth(.15f, .8f, S.Look), .06f + .34f * Thrust - .16f * Smooth(0.f, .12f, S.At) * (1 - Smooth(.12f, .3f, S.At))}; Elbow = {-.6f, .1f, -1.f}; }
 			else if (S.Arms == EArms::Point) To = {-.16f, .16f, .52f};
 			else To = {-.17f, -.33f, .20f};
 			Goal = Mix(Rein, From + Ribs(To), W); Pole = Mix(Pole, Ribs(Elbow), W); bFree = W < .5f;
 		}
-		Limb(Top, From, Goal, Pole, {0, 0, -1}); R[Top + 2] = bFree ? Hand : R[Top + 1]; if (K == 1 && S.Arms == EArms::Couch && W >= .5f) R[Top + 2] = Ribs;
+		Limb(Top, From, Goal, Pole, {0, 0, -1}); R[Top + 2] = bFree ? Hand : R[Top + 1]; if (K == 1 && S.Arms == EArms::Couch && W >= .5f) R[Top + 2] = Level * FTurn::Yaw(std::clamp(S.Look, -1.3f, 1.1f)) * FTurn::Pitch(.05f - std::clamp(S.Tilt, -.6f, .4f) * .7f);      // the point goes where he looks, over the horse's neck or beside it
 		if (K == 1 && S.Arms == EArms::Carry && W >= .5f) R[Top + 2] = Level * FTurn::Roll(.16f) * FTurn::Pitch(-1.22f - .1f * Light);      // point up, clear of the horse's neck
 	}
 	if (S.Mount < 1.f)
@@ -154,5 +161,15 @@ inline void PoseRider(const FHorse& H, const float* Horse, const FSeat& S, float
 		Limb(HipR, HR, G, Level({-.6f, .3f - Bend * .2f, 1}), {0, 0, 1}); (void)Bend;
 	}
 	for (int I = 0; I < Joints; ++I) Put(Out + I * 12, R[I], Rest[I], At[I]);
+}
+
+// The two extra joints of an archer: the middle of the string, and the arrow with its nock at the origin and its point along +z.
+// Drawn is 0 to 1; without an arrow on the string it is shrunk to nothing. Out is what PoseRider filled, with room for 19 joints.
+inline void PoseBow(float* Out, float Drawn, bool bArrow)
+{
+	using namespace Man; const float* Hand = Out + WristL * 12; std::memcpy(Out + 17 * 12, Hand, 12 * sizeof(float)); constexpr FV3 String{.535f, 1.085f, .040f}; const FV3 Still = Through(Hand, String), Pull = Through(Out + WristR * 12, Rest[WristR]);
+	const FV3 Nock = Mix(Still, Pull, std::clamp(Drawn * 3.f, 0.f, 1.f)), Shift = Nock - Still; Out[17 * 12 + 3] += Shift.X; Out[17 * 12 + 7] += Shift.Y; Out[17 * 12 + 11] += Shift.Z;
+	const FV3 Grip = Through(Hand, Rest[WristL]), Z = Unit(Grip - Nock), X = Unit(Cross(FV3{0, 1, 0}, Z)), Y = Cross(Z, X); const float K = bArrow ? 1.f : 0.f;
+	const float M[12] = {X.X * K, Y.X * K, Z.X * K, Nock.X, X.Y * K, Y.Y * K, Z.Y * K, Nock.Y, X.Z * K, Y.Z * K, Z.Z * K, Nock.Z}; std::memcpy(Out + 18 * 12, M, sizeof M);
 }
 }

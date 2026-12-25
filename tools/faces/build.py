@@ -542,6 +542,25 @@ def ink(size, texel, tree, q, colour, base, amount, wide=1.):
 def srgb(x): x = np.clip(x, 0, 1); return np.where(x <= .0031308, x * 12.92, 1.055 * x ** (1 / 2.4) - .055)
 
 
+TONES = [(1.55, 2.15), (1.68, 2.20), (1.49, 2.12), (1.74, 2.48), (1.60, 2.45), (1.53, 2.32), (1.64, 2.10)]      # sallow to rosy to wind-burnt
+
+
+def complexion(c, on, index):
+    """Pale northern skin. The baked skin reflects 2.4 times as much red as green; real skin about 1.5 times, and a low
+    sun adds its own red. Keeps the blotches, lips and scars, a little calmer."""
+    rng = np.random.default_rng(700 + index)
+    grey = np.array((.2126, .7152, .0722))
+    mid = np.median(c[on], 0)
+    dark = sstep(.12, .06, mid @ grey)
+    green, blue = TONES[index % len(TONES)] * rng.uniform(.96, 1.04, 2)
+    green, blue = mix(green, 1.72, dark), mix(blue, 2.7, dark)
+    safe = np.maximum(c, 1e-4)
+    rg = green * (safe[..., 0] / safe[..., 1] / (mid[0] / mid[1])) ** .80
+    rb = blue * (safe[..., 0] / safe[..., 2] / (mid[0] / mid[2])) ** .80
+    red = (c @ grey) * mix(rng.uniform(.88, 1.24), 1.15, dark) / (grey[0] + grey[1] / rg + grey[2] / rb)
+    return np.stack([red, red / rg, red / rb], -1)
+
+
 def textures(s, strands, maps, name, index):
     v, n, f, raw = low(s)
     px = place(raw)[f]
@@ -558,6 +577,16 @@ def textures(s, strands, maps, name, index):
     tree, texel = cKDTree(where[face]), yx[face][:, ::-1].astype(float) + .5
     hue = np.array(SCALP[FOLK[name]['color']])
     rng = np.random.default_rng(index)
+    colour = np.where(on[..., None], complexion(colour, on, index), colour)
+    if s.style['beard'] in ('full', 'long', 'goatee', 'short', 'moustache'):
+        # the shadow of the beard itself, so that skin never shines between its locks
+        for layer in ('beard', 'moust'):
+            if layer not in strands: continue
+            under = strands[layer]
+            under = under[:, :max(3, under.shape[1] // 3)][:, np.linspace(0, max(3, under.shape[1] // 3) - 1, 3).astype(int)]
+            under = ink((W, H), texel, tree, under, np.ones(1), np.zeros((H, W, 1)), 1., wide=5)[..., 0]
+            under = np.asarray(Image.fromarray((under * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(3)), np.float32)[..., None] / 255
+            colour = colour * (1 - .82 * under) + hue * .60 * .82 * under
     for layer, amount in (('comb', .80), ('beard', .80), ('brow', .55)):
         if layer not in strands: continue
         q = strands[layer]

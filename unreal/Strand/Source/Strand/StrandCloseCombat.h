@@ -226,13 +226,13 @@ struct FStrandCloseCombat
 	}
 	// A row for a soldier of the middle distance: the crowd's own pose, so
 	// that he does not move when the crowd's mesh takes over behind him.
-	int32 MiddleSoldier(const Strand::FBattle& B,int32 I,const FStrandRig& Rig,float A,float C,float Mix)
+	int32 MiddleSoldier(const Strand::FBattle& B,int32 I,const FStrandRig& Rig,float A,float C,float Mix,float Heading)
 	{
 		check(MiddleCount<MiddleCapacity && Rig.Joints<=MiddleBones);
 		float* M=MiddleMatrices.GetData()+MiddleCount*MiddleStride;
 		const FStrandSample First(Rig,A), Second(Rig,C);
 		for (int32 K=0; K<12*Rig.Joints; ++K) M[K]=FMath::Lerp(First[K],Second[K],Mix);
-		MiddleTrail.Note(I,FVector4f(B.X[I],B.Y[I],B.Z[I],B.Yaw[I]),Strand::DrawnTall(I,B.Seed[I]));
+		MiddleTrail.Note(I,FVector4f(B.X[I],B.Y[I],B.Z[I],Heading),Strand::DrawnTall(I,B.Seed[I]));
 		return MiddleCount++;
 	}
 	static void Send(UTexture2D* To,const float* From,int32 Joints,int32 First,int32 Rows)
