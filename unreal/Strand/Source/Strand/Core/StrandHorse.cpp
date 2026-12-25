@@ -191,7 +191,7 @@ FHits FCavalry::Arc(float AtX, float AtZ, float Facing, float Range, float HalfA
 
 void FCavalry::Ride(int I, FBattle& B, float Dt)
 {
-	FRider& R = Riders[I]; FHorse& H = R.Horse; const FSquadron& U = Squadrons[R.Squad]; FHorseAsk Ask;
+	FRider& R = Riders[I]; if (R.bAway) return; FHorse& H = R.Horse; const FSquadron& U = Squadrons[R.Squad]; FHorseAsk Ask;
 	if (H.IsDown()) { H.Step(Ask, Dt, B.Open()); R.Gone += Dt; return; }
 	const float S = std::sin(H.Yaw), C = std::cos(H.Yaw);
 	if (R.Gone > 0.f)
@@ -235,15 +235,30 @@ void FCavalry::Ride(int I, FBattle& B, float Dt)
 	// the rider's own arm, to whichever side the enemy is
 	if (Foes && R.Cool <= 0.f && R.Fights()) { const float To = Wrap(std::atan2(FX - H.X, FZ - H.Z)), Side = Wrap(To - H.Yaw); R.bLeft = Side > 0; R.Strike = 1; R.Cool = 1.15f + .7f * R.Seed; B.Arc(H.X, H.Z, To, 2.7f, .5f, .55f + .05f * H.Speed, R.Side, 2.5f + .2f * H.Speed); Tell(ERideEvent::Lance, I); }
 	else if (R.Cool <= 0.f) { const int K = Nearest(H.X, H.Z, R.Side, 2.9f); if (K >= 0) { const FHorse& E = Riders[K].Horse; R.bLeft = Wrap(std::atan2(E.X - H.X, E.Z - H.Z) - H.Yaw) > 0; R.Strike = 1; R.Cool = 1.3f + .7f * R.Seed; Wound(K, .30f + .25f * Rand.Next(), S, C); Tell(ERideEvent::Lance, I); } }
+	// the player, on foot or in the saddle: ridden down, or struck at
+	if (!B.Out[B.Player] && B.Side[B.Player] != R.Side && B.OnPlayerHit && R.Fights())
+	{
+		const float PX = B.X[B.Player] - H.X, PZ = B.Z[B.Player] - H.Z, Far = std::hypot(PX, PZ), Ahead = Far > .01f ? (PX * S + PZ * C) / Far : 0.f;
+		if (R.Knock <= 0.f && Far < 1.5f && Ahead > .5f && H.Speed > 4.f) { R.Knock = 1.2f; B.OnPlayerHit(.10f + .022f * H.Speed, S, C); Tell(ERideEvent::Trample, I); }
+		else if (R.Cool <= 0.f && Far < 2.9f && Far > .01f) { R.bLeft = Wrap(std::atan2(PX, PZ) - H.Yaw) > 0; R.Strike = 1; R.Cool = 1.5f + .8f * R.Seed; B.OnPlayerHit(.20f + .012f * H.Speed, PX / Far, PZ / Far); Tell(ERideEvent::Lance, I); }
+	}
+	R.Knock -= Dt;
 	// men on foot stab at a horse that has stopped among them
 	if (Foes && R.Fights() && Rand.Next() < Foes * Dt * (H.Speed < 2.5f ? .34f : .07f)) Wound(I, .35f + .3f * Rand.Next(), -S, -C);
 	H.Step(Ask, Dt, B.Open());
 }
 
+int FCavalry::Burn(float X, float Z, float Radius, float Damage, int BySide)
+{
+	int N = 0; for (int I = 0; I < int(Riders.size()); ++I) { FRider& R = Riders[I]; if (R.Side == BySide || !R.Fights()) continue; const float A = R.Horse.X - X, C = R.Horse.Z - Z; if (A * A + C * C > Radius * Radius) continue; Wound(I, Damage, 0, 0); if (R.Fights()) { if (R.Horse.Free() && Rand.Next() < .06f) { R.Horse.Start(EHorseMove::Rear); Tell(ERideEvent::Rear, I); } } else ++N; }
+	return N;
+}
+
 void FCavalry::Step(FBattle& B, float Dt)
 {
-	Time += Dt; for (FSquadron& U : Squadrons) Command(U, B, Dt);
+	const int Kills = B.PlayerKills; Time += Dt; for (FSquadron& U : Squadrons) Command(U, B, Dt);
 	for (int I = 0; I < int(Riders.size()); ++I) Ride(I, B, Dt);
+	B.PlayerKills = Kills;      // FBattle::Arc counts every blow it is asked for as the player's
 	// arrows find horses easily
 	auto& R = B.Arrows; for (int K = 0; K < FBattle::MaxArrows; ++K) if (R.On[K]) for (const FSquadron& U : Squadrons)
 	{

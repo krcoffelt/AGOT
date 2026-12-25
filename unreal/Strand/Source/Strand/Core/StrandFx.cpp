@@ -173,6 +173,12 @@ void FFx::Claw(const FBattle& B, const FClawNote& Note, float Length)
 	default: break;
 	}
 }
+void FFx::Hoof(const FBattle& B, const FVec& At, const FVec& Ahead, float Speed)
+{
+	const float Hard = std::clamp(Speed / 12.f, 0.1f, 1.f); Splash(B, At, Ahead * -1.f, 0.5f + 1.1f * Hard); if (Hard < 0.45f || Afloat(B, At.X, At.Z, 0.05f)) return;
+	if (Rand.Next() < Hard * (1.f - GroundWet(At.X, At.Z, B.Tide))) { FCard C; C.Look = ELook::Dust; C.Birth = Now; C.At = At + FVec{0, 0.25f, 0}; C.Vel = Ahead * (Speed * 0.16f) + FVec{Roll(-0.6f, 0.6f), Roll(0.3f, 0.9f), Roll(-0.6f, 0.6f)}; C.Drag = 1.7f; C.Life = Roll(1.f, 2.4f); C.Size0 = 0.4f; C.Size1 = Roll(1.6f, 3.2f) * (0.5f + 0.5f * Hard); C.Seed = Rand.Next(); C.Strength = 0.22f * Hard; Add(C); }
+	if (Rand.Next() < 0.6f * Hard) for (int I = 0; I < 3; ++I) { FCard C; C.Look = ELook::Mud; C.Birth = Now; C.At = At + FVec{0, 0.1f, 0}; C.Vel = Ahead * (-Speed * Roll(0.05f, 0.3f)) + FVec{Roll(-1.2f, 1.2f), Roll(1.5f, 4.f), Roll(-1.2f, 1.2f)}; C.Drag = 0.5f; C.Lift = -9.8f; C.Life = Roll(0.4f, 0.9f); C.Size0 = Roll(0.04f, 0.10f); C.Size1 = C.Size0; C.Seed = Rand.Next(); C.Floor = At.Y; Add(C); }      // clods
+}
 // ---------------------------------------------------------------- the scorpions on the castle
 void FFx::Shot(const FBattle& B, const FShotEvent& E)
 {

@@ -43,6 +43,7 @@ public:
 	void Shot(const FBattle& B, const FShotEvent& E);      // a scorpion looses or burns, or its bolt ends somewhere
 	void Wake(const FVec& From, const FVec& To);           // the thin wake of a bolt over one frame
 	void Smoulder(const FVec& At, float Vigour);           // one puff over something burnt
+	void Hoof(const FBattle& B, const FVec& At, const FVec& Ahead, float Speed);      // a horse's hoof comes down
 	void Guard(const FVec& At, const FVec& Facing);      // the player's own guard takes a blow
 
 	int Place(size_t Sheet, const FCard& C);             // the slot to draw a new card in: one whose card is over, or if there is none, the next in turn

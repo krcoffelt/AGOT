@@ -17,6 +17,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "StrandBattle.h"
+#include "StrandCavalry.h"
 #include "Core/StrandScorpion.h"
 #include "UnrealClient.h"
 
@@ -668,13 +669,23 @@ void AStrandHUD::Display(AStrandBattle& B)
 		}
 		else
 		{
+			if (const auto* Horse=B.Horse(); Horse && Horse->Riding())
+			{
+				Hint(0,TEXT("LMB   Strike     RMB   Guard     E   Dismount"),TEXT("R2   Strike     L2   Guard     Square   Dismount"));
+				Hint(1,TEXT("W A S D   Ride     Shift   Urge on"),TEXT("Left stick   Ride     L3   Urge on"));
+				Hint(2,TEXT("Space   Jump     Ctrl   Rein in, rear"),TEXT("Circle   Jump     Stick back   Rein in"));
+			}
+			else
+			{
 			Hint(0,Bow ? TEXT("Hold LMB   Draw     RMB   Aim") : TEXT("LMB   Strike     RMB   Guard"),
 				Bow ? TEXT("Hold R2   Draw     L2   Aim") : TEXT("R2   Strike     L2   Guard"));
 			Hint(1,TEXT("Shift   Run     Space   Dodge"),TEXT("L3   Run     Circle   Dodge"));
 			Hint(2,TEXT("Q   Charge     F   Follow     E   Hold"),TEXT("D-pad   Orders"));
+			}
 		}
 		Hint(3,TEXT("V   View     Esc   Pause"),TEXT("R3   View     Options   Pause"));
 	}
+	if (const auto* Horse=B.Horse(); Horse && Horse->Offer()>=0) Prompt(bUsingPad ? TEXT("Square") : TEXT("E"),Horse->Offer()==1 ? TEXT("Take this horse") : TEXT("Mount"),Mid-95*U,H*.62f,190*U);
 	if (B.MessageLeft>0.f) Text(B.Message,Mid,H*.245f,Fade(Bone,FMath::Min(1.f,B.MessageLeft*2.f)),32,.5f);
 	if (FStrandSettings::Get().ShowSubtitles() && B.CaptionLeft>0.f) Subtitle(B,W>=1750*U ? H-129*U : 125*U);
 }
