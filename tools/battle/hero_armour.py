@@ -30,7 +30,7 @@ def sstep(a, b, x):
 # ------------------------------------------------------------------ cloth texture: four cells across, drawn in the upper half
 # and the lower left quarter, because the material reads the lower right quarter as the front of a shield
 CELLS = dict(red=(0, 0), grey=(1, 0), green=(2, 0), vine=(3, 0), linen=(0, 1), wine=(1, 1), quilt=(2, 1), black=(3, 1))
-DYES = dict(red=(.092, .0095, .0125), grey=(.040, .040, .043), green=(.022, .062, .026), vine=(.022, .062, .026),
+DYES = dict(red=(.092, .0095, .0125), grey=(.029, .028, .028), green=(.022, .062, .026), vine=(.022, .062, .026),
             linen=(.42, .38, .30), wine=(.085, .012, .018), quilt=(.040, .058, .026), black=(.014, .014, .016))
 
 
@@ -128,7 +128,7 @@ class Under:
         return np.stack([np.interp(at, L, hull[:, 0]), np.interp(at, L, hull[:, 1])], 1)
 
 
-def shawl(under, cell, length, folds=4.2, depth=.018, seed=1, neck=(.080, 1.560), lift=.010, rows=46, around=145):
+def shawl(under, cell, length, folds=4.2, depth=.018, seed=1, neck=(.080, 1.560), lift=.010, rows=46, arms=0., dip=0.):
     """A wide scarf wound round the neck. length(a) is how far it comes down in each direction, 0 being the front."""
     from scipy.ndimage import gaussian_filter, gaussian_filter1d
     rng = np.random.default_rng(seed)
@@ -160,6 +160,7 @@ def shawl(under, cell, length, folds=4.2, depth=.018, seed=1, neck=(.080, 1.560)
     out = lift + size * ridge * 1.4 + .28 * size * small + .002 * wander
     out *= sstep(0, .10, t)[None] * .85 + .15
     r, y = r + nr * out, y + ny * out
+    y -= dip * (np.exp(-(signed / .95) ** 2)[:, None]) * (1 - t[None]) ** 1.3      # lower at the throat, clear of the chin
     # the hem turns under
     r = np.concatenate([r, r[:, -1:] - .004, r[:, -1:] - .012], 1)
     y = np.concatenate([y, y[:, -1:] - .003, y[:, -1:] + .010], 1)
@@ -171,8 +172,11 @@ def shawl(under, cell, length, folds=4.2, depth=.018, seed=1, neck=(.080, 1.560)
     v = m.vertices[-1]
     shade = np.concatenate([.42 + .58 * sstep(0, .8, ridge), np.full((n + 1, 2), .4)], 1).T
     v[:, 16] = shade.ravel()
+    # it turns with the neck at the top, and goes a little way with the arms where it lies on them
     high = sstep(1.535, 1.590, v[:, 1])
-    v[:, 8:10], v[:, 12], v[:, 13] = (CHEST, NECK), 1 - .7 * high, .7 * high
+    arm = arms * sstep(.13, .25, np.abs(v[:, 0]))
+    v[:, 8], v[:, 9], v[:, 10] = CHEST, NECK, np.where(v[:, 0] > 0, 5, 11)
+    v[:, 12], v[:, 13], v[:, 14] = (1 - arm) * (1 - .7 * high), (1 - arm) * .7 * high, arm
     return m
 
 
@@ -312,6 +316,58 @@ def surcoat(m, cloth, cell, seed, low=.972, off=.012, folds=(9, 23)):
     m.panel(rows, n, (0, 0, 1, 1), cell_uv(cell, a.T / tau * 7, (np.arange(len(rows)) / len(rows) * 3.1)[:, None]))
     SA.follow_spine(m, start)
     m.vertices[-1][:, 16] = np.array(shade).ravel()
+
+
+def hood(m, cell, seed, lean=.10):
+    """A hood drawn up over the back of the head, so that the hair at the brow shows. Its foot goes under a mantle."""
+    rng = np.random.default_rng(seed)
+    C = np.array([0, 1.668, -.030])
+    arch = np.linspace(-1, 1, 81)
+    a = arch * 2.55
+    sweep = np.linspace(lean, pi / 2 - .02, 26)
+    rows, normals = [], []
+    for k, w in enumerate(sweep):
+        s = k / 25
+        a = arch * (2.55 + .55 * sstep(0, .5, s))      # closed at the nape
+        d = np.stack([np.sin(a) * np.cos(w), np.cos(a) * np.cos(w), np.full(81, -np.sin(w))], -1)
+        below = np.clip(-d[:, 1], 0, 1)
+        r = np.stack([np.full(81, .124) - .012 * below, np.where(d[:, 1] > 0, .152, .150), np.full(81, .152)], -1)
+        fold = .0050 * np.sin(5 * a + 3 * s + seed) * (.3 + s) + .0030 * np.sin(11 * a + 8 * s) * (.4 + .6 * below)
+        fold = fold * (1 - sstep(.70, .97, s))
+        slack = .016 * np.exp(-((s - .55) / .22) ** 2) * np.clip(d[:, 1], 0, 1)       # a soft peak behind the crown
+        rows.append(C + d * r + unit(d / r) * (fold + slack)[:, None])
+        normals.append(unit(d / r))
+    rows, normals = np.array(rows), np.array(normals)
+    shade = np.clip(.75 + .25 * np.sin(5 * a[None] + 3 * np.linspace(0, 1, 26)[:, None] + seed), .3, 1)
+    uv = lambda n: cell_uv(cell, a[None] / 1.1, np.linspace(0, 1.6, n)[:, None])
+    # a rolled edge, the outside, and the dark inside
+    lip = [rows[0] - normals[0] * .012 + Z * .001, rows[0] + Z * .007 - normals[0] * .006, rows[0] + Z * .006]
+    out = np.concatenate([lip, rows])
+    begin = len(m.vertices)
+    m.panel(out, np.concatenate([normals[:1] + Z, normals[:1] + Z, normals[:1] + Z, normals]), (0, 0, 1, 1), uv(29))
+    m.vertices[-1][:, 16] = np.concatenate([np.full((3, 81), .7), shade]).ravel()
+    m.panel(rows - normals * .012, -normals, (0, 0, 1, 1), uv(26))
+    m.vertices[-1][:, 16] = .35
+    for v in m.vertices[begin:]:
+        low, head = sstep(1.560, 1.520, v[:, 1]), sstep(1.560, 1.610, v[:, 1])
+        v[:, 8], v[:, 9], v[:, 10] = CHEST, 4, NECK
+        v[:, 12], v[:, 13], v[:, 14] = low, head, np.maximum(0, 1 - low - head)
+
+
+def laces(m, cloth, top=1.40, low=1.10, wide=.030, off=.010):
+    """A jerkin closed down the front with crossed cord between two rolled edges."""
+    start = len(m.vertices)
+    y = np.linspace(low, top, 11)
+    for s in (-1, 1):
+        path = cloth(y, np.full(11, wide * 1.35 * s / .15), off)
+        strip(m, path, .014, Z, HIDE, .0040)
+        for j in range(11): rivet(m, path[j] + .003 * Z, Z, .0030, IRON)
+    for i in range(10):
+        for s in (-1, 1):
+            p, q = cloth(y[i], wide * 1.35 * s / .15, off + .005), cloth(y[i + 1], -wide * 1.35 * s / .15, off + .005)
+            d = q - p
+            m.lathe(p, unit(d), [(0, .0021), (float(np.linalg.norm(d)), .0021)], BUFF, 6)
+    SA.follow_spine(m, start)
 
 
 def ragged_cap(m, side, cell, seed):
@@ -466,6 +522,41 @@ def pate():
     ragged_cap(dress, -1, 'grey', 3)
     linen(dress)
     finish(1, m, dress)
+
+
+def ellyn():
+    """A scout of the riverlords: a dark hooded mantle over a red scarf and a laced leather jerkin, belts crossed, quiver full."""
+    army, kind = 'wardens', 'archer'
+    m, cloth = Weapon(CHEST), SA.Cloth(army, kind)
+    SA.jack(m, True, 2, cloth)
+    laces(m, cloth)
+    with_fittings(BUFF, HIDE, lambda: [SA.boots(m, side, True, kind, 1) for side in (-1, 1)])
+    baldric(m, cloth)
+    SA.belt(m, True, kind, 1)
+    SA.wear(m, 4300)
+    v, f = SA.data(m)
+    coat = smesh.read(f'{army}_{kind}_coat')
+    body = np.isin(coat[0][:, 8].astype(int), (0, 1, 2, 5, 11)) & (np.abs(coat[0][:, 0]) < .30)
+    solid = [(v, np.asarray(f).reshape(-1, 3)), (coat[0][body], np.zeros((0, 3), int))]
+    scarf = shawl(Under(solid), 'red', lambda a: .150 + .060 * np.exp(-((a - .3) / .6) ** 2), seed=5, neck=(.074, 1.540), dip=.030)
+    w, g = SA.data(scarf)
+    # open in front, where the brooch holds it, and longest over the shoulders
+    mantle = shawl(Under(solid + [(w, np.asarray(g).reshape(-1, 3))]), 'grey', lambda a: .150 + .135 * sstep(.25, 1.1, np.abs(a - .12)), folds=2.6, depth=.017, seed=6, neck=(.104, 1.528), lift=.014, arms=.75, dip=.062)
+    dress = Weapon(CHEST)
+    for part in (scarf, mantle):
+        for q, t in zip(part.vertices, part.indices):
+            dress.indices.append(t + dress.count)      # each has one sheet
+            dress.vertices.append(q)
+            dress.count += len(q)
+    hood(dress, 'grey', 2)
+    tail(dress, None, 'red', [(.045, 1.43, .150), (.050, 1.38, .182), (.052, 1.31, .196), (.060, 1.24, .190)], .085, seed=7)
+    top = mantle.vertices[0]
+    near = top[np.abs(np.arctan2(top[:, 0], top[:, 2]) - .10) < .10]
+    near = near[np.abs(near[:, 1] - 1.470) < .022]
+    p = near[np.argmax(np.hypot(near[:, 0], near[:, 2]))]
+    roundel(m, p[:3] + .007 * unit(p[3:6] + .5 * Z), unit(p[3:6] + .5 * Z), .029)
+    SA.quiver(m)
+    finish(2, m, dress)
 
 
 if __name__ == '__main__':
