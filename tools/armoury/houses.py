@@ -1,8 +1,8 @@
-"""The arms of the houses at First Tumbleton, drawn by us from the words in unreal/Strand/TEAM.md, not from anybody's pictures.
+"""The arms of the houses at First Tumbleton, drawn by us from written descriptions, not from anybody's pictures.
 
 Each house paints any Sheet it is given: a round shield, a tall one, or a banner. ORDER is the number the game uses to pick a house.
     python houses.py <out.jpg>      a page with every house on both shield shapes
-    python houses.py --game         the texture the game's shields pick their arms from
+    python houses.py --game         Art/Textures/T_HouseArms.jpg, which the game's banners and shields take their arms from
 """
 import numpy as np
 from paint import Sheet, hand_painted
@@ -95,7 +95,7 @@ def footly(S):
     ground(S, BLACK); rng = np.random.default_rng(4); d = min(S.w, S.h) * .235; k = 0
     for i in range(-3, 4):
         for j in range(-6, 7): x, y = (i + .5 * (j % 2)) * d + rng.normal(0, .06) * d, j * d * .86 + rng.normal(0, .06) * d; caltrop(Pen(S, x, y, d * .34, rng.uniform(-40, 40)), SILVER)
-def three_heads(S, c): ground(S, BLACK); r = min(S.w * .45, S.h * .40); dragon(Pen(S, 0, lift_(S) - r * .20, r * .80), c, BLACK)
+def three_heads(S, c): ground(S, BLACK); r = min(S.w * .45, S.h * (.40 if S.h > S.w * 1.2 else .37)); dragon(Pen(S, 0, lift_(S) - r * .20, r * .80), c, BLACK)
 def rhaenyra(S):
     y = lift_(S) * .3; W, H = S.w, S.h; q = min(W * .25, H * .24)
     for x0, y0, c in ((-W, y, BLACK), (0, y, FALCON_BLUE), (-W, y - H, SEA), (0, y - H, BLACK)): S.poly([(x0, y0), (x0 + W, y0), (x0 + W, y0 + H), (x0, y0 + H)], c)
@@ -122,15 +122,63 @@ ORDER = [('dustin', dustin), ('blackwood', blackwood), ('footly', footly), ('rha
 HOUSES = dict(ORDER)
 SHAPES = ((.80, .80), (.60, 1.05))                                          # what a round and a tall shield measure
 def painting(house, w, h, ppm, seed=0, streak=.09): S = Sheet(w, h, ppm, BLACK); HOUSES[house](S); return hand_painted(S, seed, .0016, streak)
-def atlas(cell=1024):
-    """every house on both shapes: 8 across, a round row then a tall row. The game stretches a cell over the shield's own box"""
-    from PIL import Image; out = np.zeros((4 * cell, 8 * cell, 3), np.uint8)
-    for i, (n, _) in enumerate(ORDER):
-        for k, (w, h) in enumerate(SHAPES): ppm = cell / w; a = Image.fromarray((painting(n, w, h, ppm, 300 + i * 2 + k) * 255 + .5).astype(np.uint8)).resize((cell, cell), Image.LANCZOS); y, x = (i // 8 * 2 + k) * cell, i % 8 * cell; out[y:y + cell, x:x + cell] = a
+
+
+# ------------------------------------------------------------------ the texture the game uses
+# The order of Core/StrandHouses.h: four houses of the Blacks, then four of the Greens.
+IN_GAME = ('footly', 'dustin', 'blackwood', 'rhaenyra', 'hightower', 'roxton', 'peake', 'aegon')
+BANNER, HEATER, ROUND = (1.49, 2.02), (.54, .82), (.74, .74)                 # metres, as BuildStandard and tools/battle/close_weapons.py make them
+SIDES = ((96, 16, 15), (22, 66, 36))                                        # the red of the Blacks and the green of the Greens, round every banner and shield
+
+
+def heater_edge(x, up):
+    """Where a point lies on a heater shield: 0 in the middle, 1 at the rim. Up is measured from the boss."""
+    narrow = np.maximum(.12, 1 + .9 * np.minimum(0, up / .52)) ** .45
+    return np.hypot(x / (.27 * narrow), np.where(up > 0, up / .30, up / .52))
+
+
+def cell(house, side, size, kind, seed):
+    """One house on a banner, a heater or a round shield, edged in its side's colour and stretched over a square."""
+    from PIL import Image
+    w, h = kind
+    ppm = size / min(w, h)
+    art = painting(house, w, h, ppm, seed, .11 if kind == BANNER else .16)
+    rows, columns = art.shape[:2]
+    x = (np.arange(columns) + .5) / columns * w - w / 2
+    down = ((np.arange(rows) + .5) / rows * h)[:, None]
+    if kind == BANNER:
+        inside = np.minimum(np.minimum(x + w / 2, w / 2 - x), np.minimum(down, h - down))
+        edge, line = .085, .012
+    else:
+        inside = (.37 - np.hypot(x, down - .37)) if kind == ROUND else (1 - heater_edge(x, .30 - down)) * .27
+        edge, line = .054 if kind == ROUND else .042, .006      # the outer 4.5 cm of a round shield are pinched together at its sides
+    soft = 1.5 / ppm
+    border = np.clip((edge - inside) / soft + .5, 0, 1)[..., None]
+    gilt = np.clip((line - np.abs(inside - edge)) / soft + .5, 0, 1)[..., None]
+    brushed = art.mean(-1, keepdims=True) / max(float(art.mean()), .01)
+    brushed = 1 + .10 * np.clip(brushed - 1, -1, 1)
+    art = art + (np.array(SIDES[side]) / 255 * brushed - art) * border
+    art = art + (np.array((168, 128, 52)) / 255 - art) * gilt
+    return np.asarray(Image.fromarray((np.clip(art, 0, 1) * 255 + .5).astype(np.uint8)).resize((size, size), Image.LANCZOS))
+
+
+def game_texture(size=1024):
+    """Four across: the banners of the Blacks, those of the Greens, the Blacks' heaters and the Greens' round shields."""
+    out = np.zeros((4 * size, 4 * size, 3), np.uint8)
+    for i, house in enumerate(IN_GAME):
+        side, column = divmod(i, 4)
+        for row, kind in ((side, BANNER), (2 + side, ROUND if side else HEATER)):
+            out[row * size:(row + 1) * size, column * size:(column + 1) * size] = cell(house, side, size, kind, 300 + 8 * row + column)
     return out
+
+
 if __name__ == '__main__':
-    import sys; from PIL import Image
-    if sys.argv[1] == '--game': Image.fromarray(atlas(512 if len(sys.argv) > 2 and sys.argv[2] == 'small' else 1024)).save(__file__.rsplit('/', 1)[0] + '/../../unreal/Strand/Art/Arms/Textures/T_HouseArms.jpg', quality=92, subsampling=0); raise SystemExit
+    import os, sys
+    from PIL import Image
+    if sys.argv[1] == '--game':
+        here = os.path.dirname(os.path.abspath(__file__))
+        Image.fromarray(game_texture()).save(os.path.join(here, '../../unreal/Strand/Art/Textures/T_HouseArms.jpg'), quality=91, subsampling=0)
+        raise SystemExit
     page = Image.new('RGB', (8 * 310, 2 * (310 + 535)), (70, 68, 64))
     for i, (n, _) in enumerate(ORDER):
         for k, (w, h) in enumerate(SHAPES): a = Image.fromarray((painting(n, w, h, 375 if k == 0 else 500, i) * 255).astype(np.uint8)); page.paste(a, (i % 8 * 310 + 5, i // 8 * 845 + k * 310 + 5))

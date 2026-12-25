@@ -6,6 +6,7 @@
 #include "StrandTownKit.h"
 #include "Core/StrandMelee.h"
 #include "Core/StrandGround.h"
+#include "Core/StrandHouses.h"
 #include "Camera/CameraComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -1074,13 +1075,20 @@ void AStrandBattle::ReadEvents()
 }
 
 // ---------------------------------------------------------------- drawing
+// The player comes with the seed 2 and the hero's number, which is some soldier's number as well.
+int32 AStrandBattle::HouseOf(int32 Who, float Seed) const
+{
+	if (Seed>1.5f) return HouseOfSide(Hero().Side);
+	const int32 Job=Story ? Story->Cohort[Who] : -1;
+	return Job>=0 ? HouseOfCohort(Job) : HouseOfCompany(Sim->Side[Who],Sim->Company[Who]);
+}
 void AStrandBattle::ShowSoldier(int32 Crowd, int32 Lod, const FVector& Spot, float Heading, float RowA, float RowB, float Blend, float Seed, float Hurt, int32 Who)
 {
 	auto& C=Crowds[Crowd];
 	const int32 Suit=C.HasSuits ? int32(StyleOf(Who)%3u) : 0;
-	// The sixth number holds which face he has as well: twice its index, plus how badly he was just hurt.
+	// The sixth number holds which face and whose arms he has as well: twice the face, 64 for each house, plus how badly he was just hurt.
 	const FVector3f Moved=CloseCombat.Back(*Sim,Who);
-	const float D[9]={RowA,RowB,Blend,Heading,Seed,C.HasSuits ? 2.f*FaceOf(Who)+FMath::Clamp(Hurt,0.f,1.f) : Hurt,Moved.X,Moved.Y,Moved.Z};
+	const float D[9]={RowA,RowB,Blend,Heading,Seed,C.HasSuits ? 64.f*HouseOf(Who,Seed)+2.f*FaceOf(Who)+FMath::Clamp(Hurt,0.f,1.f) : Hurt,Moved.X,Moved.Y,Moved.Z};
 	for (int32 L=Lod; L<4; ++L) if (C.Pools[L][L<3 ? Suit : 0].Add(Spot,D)) return;
 }
 // Beyond the last shadow-casting infantry LOD, project each standing
@@ -1277,7 +1285,7 @@ void AStrandBattle::DrawArmies(float Dt)
 	{
 		const uint32 Style=StyleOf(I);
 		const int32 V=int32(Style%3u);
-		const float D[]={Row,Row,0.f,HeadingAngle,Seed,Hurt,1.f};
+		const float D[]={Row,Row,-float(HouseOf(I,Seed)),HeadingAngle,Seed,Hurt,1.f};      // one pose needs no blend, so a house below zero stands in its place
 		Crowd.Coat.Add(Spot,D);
 		Stowed=Stowed && Crowd.HasStow;
 		if (Crowd.HasBoards) (Stowed ? Crowd.Slung : Crowd.Boards)[(Style>>16)&3u].Add(Spot,D);
@@ -1320,7 +1328,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		if (B.Climbing(I)) Heading=0.f;      // both ladders stand square to the wall
 		const float Hurt=B.Act[I]==EAct::Stagger ? .18f*FMath::Max(0.f,1.f-4.f*B.ActT[I]) : 0.f;
 		const float Row=float(CloseCombat.MiddleSoldier(B,I,Crowd.Rig,A,C,Mix,Heading,Dt,Clock));
-		const float D[]={Row,Row,0.f,Heading,B.Stamp[I],Hurt,Fade};
+		const float D[]={Row,Row,-float(HouseOf(I,B.Stamp[I])),Heading,B.Stamp[I],Hurt,Fade};
 		const uint32 Style=StyleOf(I);
 		const bool Solid=Fade>=1.f;
 		auto& Parts=Crowd.Middle[Solid ? 0 : 1];
@@ -1605,7 +1613,7 @@ void AStrandBattle::DrawArmies(float Dt)
 			}
 		}
 		if (U.State >= EState::Rout || U.bTold) continue;
-		const float D[6] = {float(U.Side), Id * .37f, 0, 0, 0, 0};
+		const float D[6] = {float(U.Side), Id * .37f, float(HouseOfCompany(U.Side, Id-1)), 0, 0, 0};
 		// The banner goes with the man who carries it, and with the next one when he falls. No two poles are the same height or quite upright.
 		float X = U.X, Z = U.Z, Foot = HeightAt(X, Z);
 		for (int32 M = U.First, End = FMath::Min(U.First + 12, U.First + U.Men); M < End; ++M) if (B.Dead[M] == 0.f && !B.Out[M]) { X = B.X[M]; Z = B.Z[M]; Foot = B.Y[M]; break; }

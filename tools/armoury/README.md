@@ -1,19 +1,18 @@
 # The armoury
 
 Arms, shields, bows, horns and banners for First Tumbleton. Everything is modelled, painted and drawn by these scripts. The houses'
-arms are drawn from the words in `unreal/Strand/TEAM.md`, not from anybody's pictures. Item names that start with `warden_` are the
+arms are drawn from written descriptions, not from anybody's pictures. Item names that start with `warden_` are the
 finer, matching set (use them for the greens) and `levy_` the rough, mended one (rivermen and northmen).
 
 | File | What it does |
 |---|---|
 | `forge.py` | shape tools; the same description gives the full model and four game detail levels |
 | `arms.py` | one function per item; `ITEMS` lists them with their number of versions |
-| `houses.py` | the arms of every house on any shape, and the texture the game's shields pick from |
+| `houses.py` | the arms of every house on any shape, and `T_HouseArms.jpg`, from which the game's banners and shields take theirs |
 | `paint.py` | brush marks, cuts and arrow holes, banner stitching and tears |
 | `finish.py`, `store.py` | surfaces, and which part of which item wears which |
 | `show.py` | pictures of the full models |
 | `bake.py` | game models: FBX per detail level, one shared texture set per group |
-| `check.py` | pictures of the finished game models |
 | `deliver.py` | tidies a finished group and puts it in `unreal/Strand/Art/Arms` |
 
 Run with Python 3.13 and `pip install bpy scipy pillow`. `show.py` wants a sky picture at `/tmp/hdr/sunset.exr` (from the npm
@@ -24,12 +23,17 @@ package `@pmndrs/assets` 1.7.0, `hdri/sunset.exr.js`, decoded from base64).
 
     python houses.py --game
 
-## Whose shield is it
+## What the game uses
 
-Shields are baked with a pale ground. `T_<group>_Paint` says where paint survives, and the second UV channel says where on the face a
-point lies: 0 to 1 across a round shield, 1 to 2 across a tall one. `M_Shields` multiplies the chosen house's arms over the ground, so
-wear, dirt and cuts stay. To add or change a house, edit `ORDER` in `houses.py`, run `houses.py --game`, and keep `HOUSES` in
-`strand_arms.py` in the same order. Banner cloths have a texture per house, `T_<house>_cloth_*`, from `bake.py Banners`.
+The game takes its heraldry from here: `python houses.py --game` draws `unreal/Strand/Art/Textures/T_HouseArms.jpg`. It holds four by
+four pictures: the banners of the Blacks' four houses, those of the Greens', the Blacks' heater shields and the Greens' round ones.
+The order is `IN_GAME`, which must stay that of `Core/StrandHouses.h`; that file also decides which company bears which arms. Red
+edges mean Blacks and green edges Greens, so that the sides can be told apart whatever the arms. Wear, mud and lost paint are added
+by the materials, differently for each man.
+
+The soldiers' weapons and the shapes of their shields come from `tools/battle`, not from here. The models of this folder are studies.
+The Levy's stay in `Art/Arms` because `tools/atelier` reads them. The named heroes' weapons and the finer set can be baked again with
+`bake.py` and `deliver.py` if the game gets a use for them.
 
 ## How things are held
 

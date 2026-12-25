@@ -3,6 +3,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Core/StrandFaces.h"
 #include "Core/StrandFigure.h"
+#include "Core/StrandHouses.h"
 #include "Core/StrandTrail.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -262,7 +263,7 @@ void FStrandCavalry::ShowMan(int32 Kind, int32 Who, const FVector& Spot, float Y
 {
 	FKind& K = Kinds[Kind]; if (!K.bOn) return; const uint32 Style = Look(Who); const int32 V = Style % 3u, Face = (Style >> 5) % Folk; const float Far = float(FVector::Dist(Spot, Eye)) / 100.f, Stamp = (8 * 16.f + 6.f + float((Style >> 9) % 5u) + .06f + .88f * FMath::Frac(Who * .289f)) / 256.f; const FVector Scale(Size);
 	{ FStep& W = RiderSteps[Row]; W.At = FVector3f(Spot.X, Spot.Z, Spot.Y) * .01f; W.Yaw = Yaw; W.Tall = Size * (Shortest + (Tallest - Shortest) * (8 + .5f) / 16.f); W.bNow = true; }
-	const float D[7] = {float(Row), float(Row), 0.f, Yaw, Stamp, Hurt, 1.f}, C[6] = {float(Row), float(Row), 0.f, Yaw, Stamp, K.Suits > 1 ? 2.f * FolkFaces[Face] + FMath::Clamp(Hurt, 0.f, .9f) : Hurt}; auto Put = [&](FStrandPool& P, const float* Values) { return P.Add(Spot, Values, FQuat::Identity, Scale); };
+	const float House = float(HouseOfSide(Kind / 3)), D[7] = {float(Row), float(Row), -House, Yaw, Stamp, Hurt, 1.f}, C[6] = {float(Row), float(Row), 0.f, Yaw, Stamp, K.Suits > 1 ? 64.f * House + 2.f * FolkFaces[Face] + FMath::Clamp(Hurt, 0.f, .9f) : Hurt}; auto Put = [&](FStrandPool& P, const float* Values) { return P.Add(Spot, Values, FQuat::Identity, Scale); };
 	for (int32 Q = 0; Q < 2; ++Q)
 	{
 		FParts& P = Q ? K.Middle : K.Near; if (!P.bOn || (Q ? Far > ManMiddle : Far > ManNear) || !Put(P.Coat, D)) continue;
