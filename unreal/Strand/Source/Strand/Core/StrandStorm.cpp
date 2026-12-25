@@ -59,7 +59,7 @@ void FStorm::Bear(FBattle& B)
 	for (int K = 0; K < Many; ++K)
 	{
 		FLadder& L = Ladders[size_t(K)]; const int Id = Bearer[size_t(K)], Room = Id < 0 || B.Front >= InMarket ? 0 : 2 * L.Pairs(); int Hands = 0;
-		auto Fit = [&](int I) { return !B.Out[I] && B.Dead[I] <= 0.f && B.Company[I] == Id && B.Act[I] == EAct::Ready && B.Target[I] < 0; };
+		auto Fit = [&](int I) { return !B.Out[I] && B.Dead[I] <= 0.f && !B.Aloft(I) && B.Company[I] == Id && B.Act[I] == EAct::Ready && B.Target[I] < 0; };
 		for (int S = 0; S < int(L.Bearers.size()); ++S)
 		{
 			int& Man = L.Bearers[size_t(S)]; const float X = L.X + (S & 1 ? FLadder::Beside : -FLadder::Beside), Z = L.Z + L.Place(S / 2); float Best = 250.f;

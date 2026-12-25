@@ -795,8 +795,7 @@ void AStrandHUD::Display(AStrandBattle& B)
 			Hint(0,TEXT("LMB   Dragonfire     RMB   Orbit"),TEXT("R2   Dragonfire     L2   Orbit"));
 			Hint(1,Walking ? TEXT("WASD   Walk     Shift   Run") : TEXT("W / S   Speed     Shift   Surge"),
 				Walking ? TEXT("Left stick   Walk     L3   Run") : TEXT("Left stick   Speed     L3   Surge"));
-			if (B.CanBite()) Hint(2,Walking ? TEXT("E   Bite     F   Take off     R   Power") : B.LandingOffer()==1 ? TEXT("E   Bite     F   Land     R   Power") : TEXT("E   Bite     R   Power"),
-				Walking ? TEXT("R1   Bite     Circle   Take off     Triangle   Power") : B.LandingOffer()==1 ? TEXT("R1   Bite     Circle   Land     Triangle   Power") : TEXT("R1   Bite     Triangle   Power"));
+			if (B.CanBite()) Hint(2,TEXT("E   Bite     Q   Claws     R   Power"),TEXT("R1   Bite     L1   Claws     Triangle   Power"));      // landing has a prompt of its own
 			else Hint(2,TEXT("R   Power     Scroll   Zoom"),TEXT("Triangle   Power     L1 / R1   Zoom"));
 		}
 		else
@@ -822,7 +821,8 @@ void AStrandHUD::Display(AStrandBattle& B)
 	}
 	if (const auto* Horse=B.Horse(); Horse && Horse->Offer()>=0) Prompt(bUsingPad ? TEXT("Square") : TEXT("E"),Horse->Offer()==1 ? TEXT("Take this horse") : TEXT("Mount"),Mid-95*U,H*.62f,190*U);
 	// A dragon on the ground always shows how to leave it. In the air the same button shows only while there is room to land.
-	if (Rider && (B.Grounded() || B.LandingOffer()==1)) Prompt(bUsingPad ? TEXT("Circle") : TEXT("F"),B.Grounded() ? TEXT("Take off") : TEXT("Land"),Mid-85*U,H-196*U,190*U);
+	if (Rider && B.Carrying()) Prompt(bUsingPad ? TEXT("L1") : TEXT("Q"),TEXT("Drop him"),Mid-85*U,H-196*U,190*U);
+	else if (Rider && (B.Grounded() || B.LandingOffer()==1)) Prompt(bUsingPad ? TEXT("Circle") : TEXT("F"),B.Grounded() ? TEXT("Take off") : TEXT("Land"),Mid-85*U,H-196*U,190*U);
 	if (OpeningLeft>0.f) Opening(B);
 	if (B.MessageLeft>0.f) Text(B.Message,Mid,OpeningLeft>0.f ? H*.35f : H*.245f,Fade(Bone,FMath::Min(1.f,B.MessageLeft*2.f)),32,.5f);
 	if (FStrandSettings::Get().ShowSubtitles() && B.CaptionLeft>0.f) Subtitle(B,W>=1500*U ? H-104*U : 142*U);
@@ -1310,7 +1310,7 @@ void AStrandHUD::PauseMenu(AStrandBattle& B)
 	Row(2,Air ? TEXT("Dragonfire") : Archer ? TEXT("Hold to draw, release to shoot") : TEXT("Strike"),TEXT("R2   /   Left mouse"));
 	Row(3,Air ? TEXT("Orbit") : Archer ? TEXT("Aim") : TEXT("Guard or parry"),TEXT("L2   /   Right mouse"));
 	Row(4,Air ? TEXT("Surge, run on the ground") : TEXT("Run"),TEXT("L3   /   Shift"));
-	Row(5,Air ? TEXT("Bite     Land or take off") : TEXT("Dodge"),Air ? TEXT("R1     Circle   /   E     F") : TEXT("Circle   /   Space"));
+	Row(5,Air ? TEXT("Bite     Claws     Land or take off") : TEXT("Dodge"),Air ? TEXT("R1     L1     Circle   /   E     Q     F") : TEXT("Circle   /   Space"));
 	if (Air)
 	{
 		if (B.IsMelee() && !B.Sim->Story) Row(6,TEXT("Change fighter"),TEXT("D-pad right   /   1–8"));

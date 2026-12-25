@@ -1506,7 +1506,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		Near.Reset(); const float Edge = Settings.CloseRange * 100.f;
 		for (int32 I = 0; I < B.Count; ++I)
 		{
-			if (B.Out[I] || LookOf[I] < 0 || B.Climbing(I) || (Story && Cavalry->Horsemen() && Story->Cohort[I]==3 && !B.Dead[I])) continue; const FVector To = ToUnreal(B.X[I], B.Y[I]+(Story && Story->Cohort[I]==3 && !B.Dead[I]?1.18f:0.f), B.Z[I]) - Eye; const float Far = float(To.Size()); if (Far > Edge * 1.15f || (Far > Edge && (!Troupe.BodyOf.IsValidIndex(I) || Troupe.BodyOf[I] == INDEX_NONE))) continue;
+			if (B.Out[I] || LookOf[I] < 0 || B.Posed(I) || (Story && Cavalry->Horsemen() && Story->Cohort[I]==3 && !B.Dead[I])) continue; const FVector To = ToUnreal(B.X[I], B.Y[I]+(Story && Story->Cohort[I]==3 && !B.Dead[I]?1.18f:0.f), B.Z[I]) - Eye; const float Far = float(To.Size()); if (Far > Edge * 1.15f || (Far > Edge && (!Troupe.BodyOf.IsValidIndex(I) || Troupe.BodyOf[I] == INDEX_NONE))) continue;
 			const bool bBehind = Far > 300.f && FVector::DotProduct(To, Forward) < Far * CosHalf; Near.Add({I, LookOf[I], Far * (bBehind ? 2.5f : 1.f) * (B.Dead[I] >= 1.f ? 1.6f : 1.f)});      // those in view and still fighting come first
 		}
 		Troupe.Embody(Near, B.Count);
@@ -1522,7 +1522,7 @@ void AStrandBattle::DrawArmies(float Dt)
 	// ordering. Reserve a small margin for weapons crossing the frustum.
 	struct FFront { int32 I; float Distance; };
 	TArray<FFront,TInlineAllocator<160>> Front;
-	auto BothHands=[&](int32 I){ return B.Climbing(I) || B.Holding(I); };
+	auto BothHands=[&](int32 I){ return B.Posed(I) || B.Holding(I); };
 	// Look is what decides his face, armour and shield: his number, or the hero's.
 	auto Assemble=[&](FStrandCrowd& Crowd,int32 I,const FVector& Spot,float Row,float HeadingAngle,float Seed,float Hurt,bool Stowed,bool Lone=false)
 	{
@@ -1587,7 +1587,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		Pose(SetOf(I),I,A,C,Mix,Base);
 		float Heading=B.Yaw[I];
 		Loosen(SetOf(I),I,Spot,Heading,A,C,Mix);
-		if (B.Climbing(I)) Heading=0.f;      // both ladders stand square to the wall
+		if (B.Posed(I)) Heading=0.f;      // both ladders stand square to the wall, and a man in the claws has his turn in his pose
 		const float Hurt=B.Act[I]==EAct::Stagger ? .18f*FMath::Max(0.f,1.f-4.f*B.ActT[I]) : 0.f;
 		const float Row=float(CloseCombat.MiddleSoldier(B,I,Crowd.Rig,A,C,Mix,Heading,Dt,Clock));
 		const float D[]={Row,Row,-float(HouseOf(I,B.Stamp[I])),Heading,B.Stamp[I],Hurt,Fade};
@@ -1607,7 +1607,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		else if (Lone) Parts.Held.Add(Spot,D);
 		Parts.Armour[Style%3u].Add(Spot,D);
 		MiddleHeads[FaceOf(I)].Add(Spot,D);
-		if (Solid && !B.Climbing(I))      // the shadow only knows the clips
+		if (Solid && !B.Posed(I))      // the shadow only knows the clips
 		{
 			const float Clip[]={A,C,Mix,Heading,B.Stamp[I],0.f};
 			(Lone ? Crowd.MiddleLoneShadow : Crowd.MiddleShadow).Add(Spot,Clip);
@@ -1622,7 +1622,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		Pose(SetOf(I),I,A,C,Mix,Base);
 		float Heading=B.Yaw[I];
 		Loosen(SetOf(I),I,Spot,Heading,A,C,Mix);
-		if (B.Climbing(I)) Heading=0.f;      // both ladders stand square to the wall
+		if (B.Posed(I)) Heading=0.f;      // both ladders stand square to the wall, and a man in the claws has his turn in his pose
 		const float Stamp=B.Stamp[I];
 		const float Hurt=B.Act[I]==EAct::Stagger ? .18f*FMath::Max(0.f,1.f-4.f*B.ActT[I]) : 0.f;
 		if (Detailed)
@@ -1652,8 +1652,8 @@ void AStrandBattle::DrawArmies(float Dt)
 		const bool Visible=Axial+2.8f>=Far*CosHalf;
 		if (!Visible && Far>11.f) continue;
 		if (!Visible && Far>3.5f) { Draw(I,1,Spot,false); continue; }
-		// The crowd's own mesh has no pose for a ladder, so a climber always wears one of the finer models.
-		if (B.Climbing(I) && Crowds[CrowdOf[I]].HasMiddle)
+		// The crowd's own mesh has no pose for a ladder or for a dragon's claws, so such a man always wears one of the finer models.
+		if (B.Posed(I) && Crowds[CrowdOf[I]].HasMiddle)
 		{
 			if (Far<30.f && Axial>-.95f && Crowds[CrowdOf[I]].Detailed) Front.Add({I,Far*.14f});
 			else Middle.Add({I,0.f});
