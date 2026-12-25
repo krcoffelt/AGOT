@@ -1,0 +1,69 @@
+// The space round the player in a press, what men killed by fire do before they fall, the habits of men at rest, and the poses that
+// tell the renderer how each soldier moved. Build with every Core/*.cpp.
+#undef NDEBUG
+#include "StrandSim.h"
+#include "StrandHeroes.h"
+#include "StrandTrail.h"
+#include "StrandFigure.h"
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <set>
+using namespace Strand;
+
+static void Trail()
+{
+	// A joint turned and shifted somehow, on a man of odd height who has walked and turned since.
+	const float Then[12] = {.8f, 0, .6f, .2f, 0, 1, 0, 1.1f, -.6f, 0, .8f, .3f}, Tall = .97f, Yaw = 1.1f, Was = .8f;
+	const FVec Now{10.f, 2.f, -4.f}, Old{9.9f, 2.02f, -4.06f}, P{.3f, 1.2f, .1f};
+	float Out[12]; TrailPose(Then, Out, 1, Old.X - Now.X, Old.Y - Now.Y, Old.Z - Now.Z, Yaw, Was - Yaw, Tall);
+	auto Place = [&](const float* M, float Heading, FVec At)
+	{
+		const float X = (M[0] * P.X + M[1] * P.Y + M[2] * P.Z + M[3]) * Tall, Y = (M[4] * P.X + M[5] * P.Y + M[6] * P.Z + M[7]) * Tall, Z = (M[8] * P.X + M[9] * P.Y + M[10] * P.Z + M[11]) * Tall;
+		const float S = std::sin(Heading), C = std::cos(Heading); return At + FVec{X * C + Z * S, Y, -X * S + Z * C};
+	};
+	assert((Place(Out, Yaw, Now) - Place(Then, Was, Old)).Length() < 1.e-5f);
+}
+static void Habits()
+{
+	int Kinds[3] = {}, Same = 0; std::set<int> Phases;
+	for (int I = 0; I < 400; ++I)
+	{
+		float At, Next; const int H = HabitOf(I, 100.f, 9.f, At); ++Kinds[H]; assert(At >= 0.f && At < 1.f); Phases.insert(int(At * 40.f));
+		Same += H == HabitOf(I + 1, 100.f, 9.f, Next) && std::fabs(At - Next) < .05f;
+	}
+	std::printf("habits %d %d %d, neighbours alike %d of 400\n", Kinds[0], Kinds[1], Kinds[2], Same);
+	assert(Kinds[0] > 60 && Kinds[1] > 60 && Kinds[2] > 60 && Phases.size() > 35 && Same < 40);
+}
+static void Fire()
+{
+	FBattle B(3, .2f); int V = -1; for (int I = 0; I < B.Count; ++I) if (B.Side[I] == 1) { V = I; break; }
+	std::vector<float> X(B.X), Z(B.Z); const int Kills = B.Burn(B.X[V], B.Z[V], 6.f, 2.f, 0, false); int Upright = 0; assert(Kills > 12);
+	std::set<int> Ends; float Far = 0; int Early = 0;
+	for (int F = 0; F < 60 * 5; ++F)
+	{
+		B.Step(1.f / 60); int Down = 0, Lost = 0; for (int I = 0; I < B.Count; ++I) if (B.Dead[I] > 0.f) { ++Lost; Down += B.Falling(I); }
+		if (F == 0) Upright = Lost - Down;
+		if (F == 40) Early = Down;
+	}
+	for (int I = 0; I < B.Count; ++I) if (B.Dead[I] > 0.f) { assert(B.Falling(I) && std::isfinite(B.X[I])); Far = std::max(Far, std::hypot(B.X[I] - X[I], B.Z[I] - Z[I])); Ends.insert(int((B.Fall[I] + 3.15f) * 2.f)); }
+	std::printf("fire: %d lost, %d still upright at first, %d down after .7 s, the furthest ran %.1f m, %d directions\n", Kills, Upright, Early, Far, int(Ends.size()));
+	assert(Upright * 2 > Kills && Early < Kills && Far > 2.f && Far < 14.f && Ends.size() > 6);
+}
+static void Space()
+{
+	FBattle B(5, .2f); const int S = 0; int C = -1; for (int U = 0; U < int(B.Companies.size()); ++U) if (B.Companies[U].Side == S && B.Companies[U].Arm != Bow && B.Companies[U].Men > 20) { C = U; break; }
+	assert(C >= 0); const int Man = B.Companies[C].First + B.Companies[C].Men / 2; int Ahead = 0, Samples = 0; float Nearest = 9.f;
+	const float X = B.X[Man], Z = B.Z[Man], Yaw = B.Yaw[Man]; B.PlacePlayer(X, Z, S);
+	for (int F = 0; F < 60 * 6; ++F)
+	{
+		B.PlacePlayer(X, Z, S); B.Yaw[B.Player] = Yaw; B.Step(1.f / 60); B.Events.clear(); if (F < 180) continue; ++Samples;
+		for (int I = 0; I < B.Count; ++I) if (B.Side[I] == S && B.Dead[I] <= 0.f && !B.Out[I])
+		{
+			const float A = B.X[I] - X, D = B.Z[I] - Z, L = std::hypot(A, D); if (L > 4.f || (A * std::sin(Yaw) + D * std::cos(Yaw)) < .8f * L) continue;
+			Nearest = std::min(Nearest, L); Ahead += L < 1.4f;
+		}
+	}
+	std::printf("friends ahead of the player: nearest %.2f m, closer than 1.4 m on %d of %d frames\n", Nearest, Ahead, Samples); assert(Ahead == 0);
+}
+int main() { Trail(); Habits(); Fire(); Space(); std::puts("press OK"); }
