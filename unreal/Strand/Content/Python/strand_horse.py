@@ -104,7 +104,11 @@ def make(a, name):
     feed = {'Bones': a.node(m, E.MaterialExpressionTextureObjectParameter, -900, 1300, parameter_name='Bones', texture=load('T_Wardens_ORM'), sampler_type=S.SAMPLERTYPE_MASKS), 'Clip': a.per_instance(m, 0, 1500), 'Extra': extra,
             'BoneColumns': number('BoneColumns', 126., 1800), 'BoneRows': number('BoneRows', 150., 1900), **uvs}
     move = {**feed, 'ST': st, 'Time': a.node(m, E.MaterialExpressionTime, -900, 1220)} if hair else feed
-    a.out(a._to_world(m, a.custom(m, a.SKIN + POSITION + (STREAM if hair else '') + STAY, move, y=1300)), P.MP_WORLD_POSITION_OFFSET)
+    # The palette keeps last frame's poses TrailRows further down, already brought into this frame's place and heading.
+    body = a.SKIN + POSITION + (STREAM if hair else '') + STAY; was = body.replace('BonesSampler, Clip.x,', 'BonesSampler, Clip.x + TrailRows,')
+    trail = {**move, 'TrailRows': number('TrailRows', 0., 2700)}
+    # Time needs no such care: in this branch Unreal gives the hair last frame's clock by itself.
+    a.out(a.moving(m, a._to_world(m, a.custom(m, body, move, y=1300)), a._to_world(m, a.custom(m, was, trail, y=1450))), P.MP_WORLD_POSITION_OFFSET)
     smooth = a.node(m, E.MaterialExpressionVertexInterpolator, 0, 1600); a.LIB.connect_material_expressions(a._to_world(m, a.custom(m, a.SKIN + NORMAL, feed, y=1600)), '', smooth, '')
 
     if hair:

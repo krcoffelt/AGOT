@@ -1,6 +1,8 @@
 #include "StrandCavalry.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Core/StrandFaces.h"
+#include "Core/StrandFigure.h"
+#include "Core/StrandTrail.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -28,9 +30,9 @@ float Wrap(float A) { return FMath::UnwindRadians(A); }
 uint32 Look(int32 I) { uint32 S = uint32(I + 1) * 0x9e3779b9u; S = (S ^ (S >> 16)) * 0x85ebca6bu; return S ^ (S >> 13); }
 // from the horse's own space to the battle's
 FVec Out(FV3 P, float X, float Y, float Z, float Yaw) { const float S = FMath::Sin(Yaw), C = FMath::Cos(Yaw); return {X + P.X * C + P.Z * S, Y + P.Y, Z - P.X * S + P.Z * C}; }
-void Send(UTexture2D* To, const TArray<float>& From, int32 Joints, int32 Rows)
+void Send(UTexture2D* To, const TArray<float>& From, int32 Joints, int32 First, int32 Rows)
 {
-	if (!Rows) return; const uint32 Pitch = Joints * 12 * sizeof(float); auto* Region = new FUpdateTextureRegion2D(0, 0, 0, 0, Joints * 3, Rows); uint8* Data = static_cast<uint8*>(FMemory::Malloc(Rows * Pitch)); FMemory::Memcpy(Data, From.GetData(), Rows * Pitch);
+	if (!Rows) return; const uint32 Pitch = Joints * 12 * sizeof(float); auto* Region = new FUpdateTextureRegion2D(0, First, 0, 0, Joints * 3, Rows); uint8* Data = static_cast<uint8*>(FMemory::Malloc(Rows * Pitch)); FMemory::Memcpy(Data, From.GetData() + First * Joints * 12, Rows * Pitch);
 	To->UpdateTextureRegions(0, 1, Region, Pitch, 16, Data, [](uint8* D, const FUpdateTextureRegion2D* R) { FMemory::Free(D); delete R; });
 }
 void Palette(FStrandRig& Rig, int32 Joints, int32 Rows)
@@ -44,6 +46,7 @@ UMaterialInstanceDynamic* FStrandCavalry::Skin(AStrandBattle& Game, const TCHAR*
 {
 	auto* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(Surface), &Game); Game.Keep.Add(M);
 	M->SetTextureParameterValue(TEXT("Bones"), Rig.Bones); M->SetScalarParameterValue(TEXT("BoneColumns"), float(Rig.Joints * 3)); M->SetScalarParameterValue(TEXT("BoneRows"), float(Rig.Rows));
+	M->SetScalarParameterValue(TEXT("TrailRows"), float(Most));      // the lower half of both palettes: a frame ago
 	if (!Set.IsEmpty()) for (const TCHAR* Kind : {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}) if (UTexture2D* T = StrandAssets::Texture(FString::Printf(TEXT("T_%s_%s"), *Set, Kind))) M->SetTextureParameterValue(Kind, T);
 	return M;
 }
@@ -56,7 +59,7 @@ void FStrandCavalry::Open(AStrandBattle& Game)
 	if (Head[0] != HorseRig::Joints || Head[1] != uint32(EHorseMove::Count) || Raw.Num() < Start + Count * 4) { UE_LOG(LogTemp, Warning, TEXT("horse.sanim does not fit this version of the game.")); return; }
 	for (uint32 I = 0; I < Head[1]; ++I) { uint32 R[2]; FMemory::Memcpy(R, Raw.GetData() + 16 + I * 28 + 16, 8); Clips.First[I] = float(R[0]); Clips.Last[I] = float(R[1]); }
 	Rows.Poses.SetNumUninitialized(Count); FMemory::Memcpy(Rows.Poses.GetData(), Raw.GetData() + Start, Count * 4); Clips.Poses = Rows.Poses.GetData();
-	Palette(Horses, HorseRig::Joints, Most); Palette(Riders, Men, Most); Game.Keep.Add(Horses.Bones); Game.Keep.Add(Riders.Bones); HorseMats.SetNumZeroed(Most * HorseRig::Joints * 12); RiderMats.SetNumZeroed(Most * Men * 12);
+	Palette(Horses, HorseRig::Joints, Most * 2); Palette(Riders, Men, Most * 2); Game.Keep.Add(Horses.Bones); Game.Keep.Add(Riders.Bones); HorseMats.SetNumZeroed(Most * 2 * HorseRig::Joints * 12); RiderMats.SetNumZeroed(Most * 2 * Men * 12); HorseLast.SetNumZeroed(Most * HorseRig::Joints * 12); RiderLast.SetNumZeroed(Most * Men * 12);
 
 	auto Load = [&](const FString& Name, UMaterialInterface* M) { UStaticMesh* Mesh = StrandAssets::LoadMesh(&Game, {Name + TEXT(".smesh")}, M); if (Mesh) Game.Keep.Add(Mesh); return Mesh; };
 	auto Pool = [&](FStrandPool& P, UStaticMesh* Mesh, UMaterialInterface* M, int32 Number, bool bShadow) { auto* C = Game.MakePool(P, Mesh, M, Number, bShadow); C->SetBoundsScale(1.7f); C->bForceMipStreaming = true; C->SetVisibility(false); };
@@ -118,6 +121,7 @@ void FStrandCavalry::Muster(AStrandBattle& Game)
 	Rules = MakeUnique<FCavalry>(); Rules->Muster(60, uint32(FMath::Rand()) + 1u);
 	const float Odds[2][12] = {{.22f, .20f, .10f, .05f, 0, .12f, .10f, .10f, .03f, .02f, .04f, .02f}, {.12f, .06f, .02f, .14f, .06f, .18f, .06f, .08f, .10f, .06f, .06f, .06f}};      // the blacks ride dark horses, the greens lighter ones
 	for (FRider& R : Rules->Riders) { float Roll = FMath::Frac(R.Seed * 7.13f + .31f); R.Coat = R.Side == Attacker ? 2 : 4; if (!R.bLeader) for (int32 C = 0; C < Coats; ++C) if ((Roll -= Odds[R.Side == Attacker ? 0 : 1][C]) < 0.f) { R.Coat = C; break; } }
+	HorseSteps.Init(FStep(), Most); RiderSteps.Init(FStep(), Most);
 	const int32 N = int32(Rules->Riders.size()) + 1; check(N <= Most); Fallen.Reset(); Fallen.SetNum(N); Beats.Reset(); Beats.SetNum(N); Aims.Init(0.f, N); Moods.Init(0.f, N); for (FBeat& B : Beats) B.Snort = FMath::FRandRange(2.f, 25.f);
 }
 
@@ -239,6 +243,7 @@ void FStrandCavalry::Step(AStrandBattle& Game, float Dt, bool bField)
 
 void FStrandCavalry::ShowHorse(const FHorse& H, int32 Coat, int32 Armour, int32 Side, float Seed, float Size, int32 Row, const FVector& Eye)
 {
+	{ FStep& W = HorseSteps[Row]; W.At = FVector3f(H.X, H.Y, H.Z); W.Yaw = H.Yaw; W.Tall = Size; W.bNow = true; }
 	const FVector Spot = ToUnreal(H.X, H.Y, H.Z), Scale(Size); const float Far = float(FVector::Dist(Spot, Eye)) / 100.f; const int32 Build = CoatList[Coat].Build; int32 L = 0; while (L < 3 && Far > BodyRange[L]) ++L;
 	// the sixth number is how hot it has run: dark, wet neck and flanks
 	const float D[6] = {float(Row), float(Row), 0.f, H.Yaw, .02f + .96f * Seed, FMath::Clamp((1.f - H.Wind) * 1.5f, 0.f, 1.f)}, Hair[6] = {float(Row), float(Row), 0.f, H.Yaw, .02f + .96f * Seed, FMath::Clamp(FMath::Abs(H.Speed) / 11.f, 0.f, 1.f)};
@@ -250,6 +255,7 @@ void FStrandCavalry::ShowHorse(const FHorse& H, int32 Coat, int32 Armour, int32 
 void FStrandCavalry::ShowMan(int32 Kind, int32 Who, const FVector& Spot, float Yaw, float Size, int32 Row, float Hurt, const FVector& Eye, bool bInside)
 {
 	FKind& K = Kinds[Kind]; if (!K.bOn) return; const uint32 Style = Look(Who); const int32 V = Style % 3u, Face = (Style >> 5) % Folk; const float Far = float(FVector::Dist(Spot, Eye)) / 100.f, Stamp = (8 * 16.f + 6.f + float((Style >> 9) % 5u) + .06f + .88f * FMath::Frac(Who * .289f)) / 256.f; const FVector Scale(Size);
+	{ FStep& W = RiderSteps[Row]; W.At = FVector3f(Spot.X, Spot.Z, Spot.Y) * .01f; W.Yaw = Yaw; W.Tall = Size * (Shortest + (Tallest - Shortest) * (8 + .5f) / 16.f); W.bNow = true; }
 	const float D[7] = {float(Row), float(Row), 0.f, Yaw, Stamp, Hurt, 1.f}, C[6] = {float(Row), float(Row), 0.f, Yaw, Stamp, K.Suits > 1 ? 2.f * FolkFaces[Face] + FMath::Clamp(Hurt, 0.f, .9f) : Hurt}; auto Put = [&](FStrandPool& P, const float* Values) { return P.Add(Spot, Values, FQuat::Identity, Scale); };
 	for (int32 Q = 0; Q < 2; ++Q)
 	{
@@ -258,6 +264,20 @@ void FStrandCavalry::ShowMan(int32 Kind, int32 Who, const FVector& Spot, float Y
 	}
 	for (int32 L = Far < ManFar[0] ? 1 : Far < ManFar[1] ? 2 : 3; L < 3; ++L) if (Put(K.Far[L][K.Suits > 1 ? V : 0], C)) return;
 	Put(K.Last, C);
+}
+
+// Fills the lower half of a palette. Each horse keeps its row for the whole battle, so last frame's pose is found in the same place.
+void FStrandCavalry::Trail(TArray<FStep>& Steps, TArray<float>& Mats, TArray<float>& Last, int32 Joints, int32 Used)
+{
+	const int32 Width = Joints * 12;
+	for (int32 I = 0; I < Used; ++I)
+	{
+		FStep& W = Steps[I]; const float* Now = Mats.GetData() + I * Width; const FVector3f Moved = W.WasAt - W.At;
+		const bool bSame = W.bNow && W.bWas && Moved.SizeSquared() < 2.25f;      // otherwise it was put there and did not travel
+		TrailPose(bSame ? Last.GetData() + I * Width : Now, Mats.GetData() + (Most + I) * Width, Joints, bSame ? Moved.X : 0.f, bSame ? Moved.Y : 0.f, bSame ? Moved.Z : 0.f, W.Yaw, bSame ? W.WasYaw - W.Yaw : 0.f, W.Tall);
+		W.WasAt = W.At; W.WasYaw = W.Yaw; W.bWas = W.bNow; W.bNow = false;
+	}
+	FMemory::Memcpy(Last.GetData(), Mats.GetData(), Used * Width * sizeof(float));
 }
 
 void FStrandCavalry::Draw(AStrandBattle& Game, float Dt)
@@ -285,7 +305,8 @@ void FStrandCavalry::Draw(AStrandBattle& Game, float Dt)
 		const FHorse& H = Saddle.Horse; if (Saddle.bHorse) ShowHorse(H, Saddle.Coat, -1, Game.Hero().Side, .37f, 1.f, N, Eye);
 		if (HidesPlayer()) { const FFallen& Me = Fallen[N]; ShowMan(Game.Hero().Side * 3 + int32(Game.Hero().Kind), Game.HeroIndex, At(Me.At), Me.Yaw, 1.f, N, Game.Fighter->Hurt * .4f, Eye, Game.bFirstPerson); }
 	}
-	Send(Horses.Bones, HorseMats, HorseRig::Joints, N + 1); Send(Riders.Bones, RiderMats, Men, N + 1);
+	Trail(HorseSteps, HorseMats, HorseLast, HorseRig::Joints, N + 1); Trail(RiderSteps, RiderMats, RiderLast, Men, N + 1);
+	for (const int32 First : {0, int32(Most)}) { Send(Horses.Bones, HorseMats, HorseRig::Joints, First, N + 1); Send(Riders.Bones, RiderMats, Men, First, N + 1); }
 	for (int32 C = 0; C < Coats; ++C) { for (FStrandPool& P : Body_[C]) P.Flush(); for (int32 L = 0; L < Lods; ++L) { Mane[C][L].Flush(); Tail[C][L].Flush(); } }
 	for (auto& K : Tack) for (auto& B : K) for (FStrandPool& P : B) P.Flush();
 	for (FKind& K : Kinds)
