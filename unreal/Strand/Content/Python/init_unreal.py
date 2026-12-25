@@ -168,8 +168,12 @@ if (Atlas > 0.5)
 {
     float3 Cloth = lerp(0.71, 1.18, frac(Extra.y * 91.7)) * lerp(float3(0.88, 0.99, 1.13), float3(1.09, 0.97, 0.81), frac(Extra.y * 37.3));
     float3 Metal = lerp(float3(0.74, 0.78, 0.82), float3(1.30, 1.29, 1.24), frac(Extra.y * 27.19 + 0.22));
-    float3 Skin = lerp(float3(0.80, 0.76, 0.73), float3(1.07, 1.06, 1.06), frac(Extra.y * 43.9));
-    Tint = ST.y < 0.5 ? (ST.x < 0.5 ? Cloth : Metal) : (ST.x < 0.5 ? Skin : lerp(Cloth, Metal, 0.5));
+    float3 Skin = 0.86 * lerp(float3(0.78, 0.77, 0.76), float3(1.07, 1.06, 1.05), frac(Extra.y * 43.9));
+    // Haze and shade turn a distant army into one dark mass, so dyed cloth gains some light and strength with distance.
+    float Far = smoothstep(3500.0, 11000.0, Depth);
+    float Dyed = saturate((max(Base.r, max(Base.g, Base.b)) - min(Base.r, min(Base.g, Base.b))) / (max(Base.r, max(Base.g, Base.b)) + 0.001) * 2.0 - 0.7);
+    Cloth *= 1.0 + Far * (0.45 + 0.75 * Dyed);
+    Tint = ST.y < 0.5 ? (ST.x < 0.5 ? Cloth : Metal) : (ST.x < 0.5 ? Skin : lerp(Cloth, Metal, 0.5 - 0.4 * Far * Dyed));
 }
 return Base * Tint + Hurt * float3(0.25, 0.02, 0.01);
 '''
@@ -229,7 +233,7 @@ def import_textures(refresh_dragons=False):
         def stale(f):
             asset = os.path.join(dest, os.path.splitext(f)[0] + '.uasset')
             return not os.path.isfile(asset) or os.path.getmtime(asset) < os.path.getmtime(os.path.join(folder, f))
-        files = [f for f in files if f.startswith(('T_Pale_', 'T_Rust_', 'T_Close_', 'T_Face', 'T_SurfaceDetail', 'T_WardensCrowd', 'T_LevyCrowd')) and stale(f)]
+        files = [f for f in files if f.startswith(('T_Pale_', 'T_Rust_', 'T_Close_', 'T_Face', 'T_SurfaceDetail', 'T_Wardens', 'T_Levy')) and stale(f)]
         if not files: return {}
         unreal.log(f'Refreshing {len(files)} mount and close-up textures')
     for f in files:
@@ -284,7 +288,7 @@ def near_surface(m, name, extra, where, normal, channels):
         out(custom(m,detail.PORTRAIT_THICKNESS,inputs,FLOAT1,y=1060),P.MP_OPACITY)
         pores = custom(m,detail.PORTRAIT_HEIGHT,inputs,FLOAT1,y=470)
         out(custom(m,detail.RELIEF,{'Pos':where,'N':normal,'Height':pores},y=560),P.MP_NORMAL)
-        out(custom(m,detail.DITHER+'return Pack.b > lerp(.22,.70,dither) && Fade > dither ? 1 : 0;',{'Pack':channels['Pack'],'Fade':fade},FLOAT1,y=1120),P.MP_OPACITY_MASK)
+        out(custom(m,detail.DITHER+detail.STRANDS,{'Pack':channels['Pack'],'Fade':fade,'ST':st},FLOAT1,y=1120),P.MP_OPACITY_MASK)
         return
     if name.endswith('Fade'):
         out(custom(m,detail.DITHER+'return Fade > dither ? 1 : 0;',{'Fade':fade},FLOAT1,y=1120),P.MP_OPACITY_MASK)
@@ -440,7 +444,7 @@ float3 Q = lerp(A,B,Clip.z);
         # Atlas is 1 for crowds with a texture from tools/faces/crowd.py; Extra.z then holds twice the number of his face as well.
         atlas, st = node(m, unreal.MaterialExpressionScalarParameter, -1300, 100, parameter_name='Atlas', default_value=0.0), uv(m, 0, 60)
         at = custom(m, CROWD_FACE, {'ST': st, 'Extra': extra, 'Atlas': atlas}, unreal.CustomMaterialOutputType.CMOT_FLOAT2, x=-1150)
-        base = surface(m, tex, smooth, tint=(CROWD_COLOUR, {'Extra': extra, 'ST': st, 'Atlas': atlas}), at=at)
+        base = surface(m, tex, smooth, tint=(CROWD_COLOUR, {'Extra': extra, 'ST': st, 'Atlas': atlas, 'Depth': node(m, unreal.MaterialExpressionPixelDepth, -1300, 200)}), at=at)
     if wing: out(custom(m, 'return Base * float3(1.0, 0.62, 0.4) * 0.8;', {'Base': (base, 'RGB')}, y=1100), P.MP_SUBSURFACE_COLOR)
     finish(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
 

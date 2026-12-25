@@ -1152,17 +1152,37 @@ void AStrandBattle::DrawArmies(float Dt)
 		Crowd.Armour[V].Add(Spot,D);
 	};
 	// The same man made of the lighter parts, in the pose of the crowd.
+	// A resting company is not a row of copies. Away from the fighting at arm's length each man turns a
+	// little his own way, stands a hand's breadth out of line and rests his weight in one of several stances.
+	// It grows with distance, so nobody shifts at the moment his lighter model takes over.
+	auto Loosen=[&](const FSet& S,int32 I,FVector& Spot,float& Heading,float& A,float& C,float& Mix)
+	{
+		if (B.Dead[I]>0.f || B.Act[I]!=EAct::Ready || B.Ready[I]>.5f) return;
+		const float Still=1.f-FMath::Clamp(B.Amp[I]/.08f,0.f,1.f);
+		const float Weight=Still*FMath::SmoothStep(9.f,18.f,float((Spot-Eye).Size())*.01f);
+		if (Weight<=0.f) return;
+		const uint32 Own=StyleOf(I+7919);
+		auto Part=[Own](int32 Shift){return float((Own>>Shift)&255u)/127.5f-1.f;};
+		Heading+=Weight*.27f*Part(0);
+		Spot+=Weight*FVector(17.f*Part(8),17.f*Part(16),0.f);
+		if (B.Amp[I]>.02f) return;
+		const FStrandClip* Stances[]={S.March,S.Ready,S.Walk,S.Back};
+		C=Stances[(Own>>24)&3u]->Row(.5f+.5f*Part(4));
+		Mix=Weight*(.10f+.13f*(1.f+Part(12)));
+	};
 	// Fade runs from 0 to 1 as he comes closer.
-	auto Half=[&](int32 I,const FVector& Spot,float Fade)
+	auto Half=[&](int32 I,FVector Spot,float Fade)
 	{
 		const int32 Id=CrowdOf[I];
 		auto& Crowd=Crowds[Id];
 		float A,C,Mix;
 		FStrandStride Base;
 		Pose(Sets[Id],I,A,C,Mix,Base);
+		float Heading=B.Yaw[I];
+		Loosen(Sets[Id],I,Spot,Heading,A,C,Mix);
 		const float Hurt=B.Act[I]==EAct::Stagger ? .18f*FMath::Max(0.f,1.f-4.f*B.ActT[I]) : 0.f;
 		const float Row=float(CloseCombat.MiddleSoldier(Crowd.Rig,A,C,Mix));
-		const float D[]={Row,Row,0.f,B.Yaw[I],B.Stamp[I],Hurt,Fade};
+		const float D[]={Row,Row,0.f,Heading,B.Stamp[I],Hurt,Fade};
 		const uint32 Style=StyleOf(I);
 		const bool Solid=Fade>=1.f;
 		auto& Parts=Crowd.Middle[Solid ? 0 : 1];
@@ -1173,25 +1193,27 @@ void AStrandBattle::DrawArmies(float Dt)
 		MiddleHeads[FaceOf(I)].Add(Spot,D);
 		if (Solid)
 		{
-			const float Clip[]={A,C,Mix,B.Yaw[I],B.Stamp[I],0.f};
+			const float Clip[]={A,C,Mix,Heading,B.Stamp[I],0.f};
 			Crowd.MiddleShadow.Add(Spot,Clip);
 		}
 	};
-	auto Draw=[&](int32 I,int32 Lod,const FVector& Spot,bool Detailed)
+	auto Draw=[&](int32 I,int32 Lod,FVector Spot,bool Detailed)
 	{
 		const int32 Id=CrowdOf[I];
 		auto& Crowd=Crowds[Id];
 		float A,C,Mix;
 		FStrandStride Base;
 		Pose(Sets[Id],I,A,C,Mix,Base);
+		float Heading=B.Yaw[I];
+		Loosen(Sets[Id],I,Spot,Heading,A,C,Mix);
 		const float Stamp=B.Stamp[I];
 		const float Hurt=B.Act[I]==EAct::Stagger ? .18f*FMath::Max(0.f,1.f-4.f*B.ActT[I]) : 0.f;
 		if (Detailed)
 		{
 			const float Row=float(CloseCombat.Soldier(B,I,Crowd.Rig,A,C,Mix,Base,Dt,Clock));
-			Assemble(Crowd,I,Spot,Row,B.Yaw[I],Stamp,Hurt);
+			Assemble(Crowd,I,Spot,Row,Heading,Stamp,Hurt);
 		}
-		else ShowSoldier(Id,Lod,Spot,B.Yaw[I],A,C,Mix,Stamp,Hurt,I);
+		else ShowSoldier(Id,Lod,Spot,Heading,A,C,Mix,Stamp,Hurt,I);
 	};
 	auto Level=[](float Far){return Far<LodRange[0] ? 0 : Far<LodRange[1] ? 1 : Far<LodRange[2] ? 2 : 3;};
 	// Looking through a drawn bow brings faces nearer without moving the eye.

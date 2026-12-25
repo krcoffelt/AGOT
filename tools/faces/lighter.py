@@ -18,6 +18,7 @@ from smesh import KINDS, DATA, JOINT, N, P, UV, WEIGHT, read, write
 SMALLEST = .014      # metres; rivets and nail heads below this are left out
 LEAST = 8            # triangles for any piece that is kept
 MIX = np.array([[1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4], [3, 3, 1], [3, 1, 3], [1, 3, 3]]) / np.array([[3], [6], [6], [6], [7], [7], [7]])      # places looked at in a triangle
+FINE = .026          # rings smaller than this come in such numbers that every second one goes
 LINKS = .036         # rings of a mail curtain and the like: eight triangles each, on top of the budget
 TRIANGLES = dict(tunic=1700, coat=1900, kit=2600, armour0=4000, armour1=4000, armour2=4000, board0=420, board1=420, board2=420, board3=420)
 
@@ -83,10 +84,10 @@ def patched(old, new, way, uv):
     return uv
 
 
-def ring(p, g, uv, middle):
+def ring(p, g, uv, middle, grow=1.15):
     """A ring of mail as a flat square frame facing away from the body, or None when the piece is no ring."""
     used, i = np.unique(g, return_inverse=True)
-    if len(used) != len(g) / 2: return None      # only a closed ring has twice as many triangles as points
+    if len(used) not in (len(g) / 2, len(g) * 3 / 4): return None      # a closed ring, or one of flat facets
     q, mean = p[used], uv.reshape(-1, 2).mean(0)
     c = q.mean(0)
     along, across, normal = np.linalg.svd(q - c, full_matrices=False)[2]
@@ -94,7 +95,7 @@ def ring(p, g, uv, middle):
     across = np.cross(normal, along)
     x, y = (q - c) @ along, (q - c) @ across
     turn = np.array([[1, 0], [0, 1], [-1, 0], [0, -1]])
-    outer = c + 1.15 * (turn[:, :1] * np.abs(x).max() * along + turn[:, 1:] * np.abs(y).max() * across)
+    outer = c + grow * (turn[:, :1] * np.abs(x).max() * along + turn[:, 1:] * np.abs(y).max() * across)
     points = np.concatenate([outer, c + (outer - c) * .62])
     a, b = np.arange(4), (np.arange(4) + 1) % 4
     t = np.concatenate([np.c_[a, b, b + 4], np.c_[a, b + 4, a + 4]])
@@ -119,11 +120,15 @@ def lighter(v, f, target):
     count, share, link = (np.array(x) for x in zip(*((len(q), a, small) for q, a, small in parts)))
     wanted = np.minimum(count, 6.)
     count, share = count[~link], share[~link]
+    # a curtain of fine mail: half as many rings, each larger, look the same from eight metres
+    fine = [k for k, (q, _, small) in enumerate(parts) if small and np.linalg.norm(np.ptp(same[g[q]].reshape(-1, 3), 0)) < FINE]
+    fewer = set(fine[1::2])
+    grown = set(fine[::2])
     scale = target / share.sum()
     for _ in range(30): scale *= target / np.clip(share * scale, LEAST, count).sum() if target < count.sum() else 1
     wanted[~link] = np.clip(share * scale, LEAST, count)
     middle = np.array([0, 1.25, 0])
-    done = [small and ring(same, g[q], v[f[q]][:, :, UV], middle) or thin(same, g[q], v[f[q]][:, :, UV], int(round(w))) for (q, _, small), w in zip(parts, wanted)]
+    done = [small and ring(same, g[q], v[f[q]][:, :, UV], middle, 1.62 if k in grown else 1.15) or thin(same, g[q], v[f[q]][:, :, UV], int(round(w))) for k, ((q, _, small), w) in enumerate(zip(parts, wanted)) if k not in fewer]
     start = np.cumsum([0] + [len(x[0]) for x in done])
     p, t, uv = np.concatenate([x[0] for x in done]), np.concatenate([x[1] + s for x, s in zip(done, start)]), np.concatenate([x[2] for x in done])
     facing = np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]])
