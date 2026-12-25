@@ -66,4 +66,16 @@ static void Space()
 	}
 	std::printf("friends ahead of the player: nearest %.2f m, closer than 1.4 m on %d of %d frames\n", Nearest, Ahead, Samples); assert(Ahead == 0);
 }
-int main() { Trail(); Habits(); Fire(); Space(); std::puts("press OK"); }
+// Enemies who stand idle see what is before them and hear someone who runs, but not a quiet man behind them.
+static void Awareness()
+{
+	FBattle B(5, .2f); int C = -1; for (int U = 0; U < int(B.Companies.size()); ++U) if (B.Companies[U].Side == Holder && B.Companies[U].Arm != Bow && B.Companies[U].Line == InMarket) C = U;
+	assert(C >= 0); const FCompany& U = B.Companies[C]; for (int F = 0; F < 60; ++F) B.Step(1.f / 30);
+	// the last man of the company, seen from outside it
+	auto Stand = [&](float Ahead) { int Edge = -1; float Best = -1e9f; const float SX = std::sin(U.Yaw), SZ = std::cos(U.Yaw), Way = Ahead > 0 ? 1.f : -1.f; for (int I = U.First; I < U.First + U.Men; ++I) { const float D = (B.X[I] * SX + B.Z[I] * SZ) * Way; if (D > Best) { Best = D; Edge = I; } } B.PlacePlayer(B.X[Edge] + SX * Ahead, B.Z[Edge] + SZ * Ahead, Attacker); B.VX[B.Player] = B.VZ[B.Player] = 0; return Edge; };
+	auto Watch = [&](float Seconds) { const float X = B.X[B.Player], Z = B.Z[B.Player]; int On = 0; for (int F = 0; F < int(Seconds * 30); ++F) { B.PlacePlayer(X, Z, Attacker); B.Step(1.f / 30); B.Events.clear(); } for (int I = U.First; I < U.First + U.Men; ++I) { const float A = X - B.X[I], D = Z - B.Z[I], L = std::hypot(A, D); On += L < 12.f && std::sin(B.Yaw[I]) * A + std::cos(B.Yaw[I]) * D > .8f * L; } return On; };
+	Stand(-3.f); const int Behind = Watch(1.5f); int Hunters = 0; for (int I = 0; I < B.Count; ++I) Hunters += B.Target[I] == B.Player;
+	Stand(6.f); const int Before = Watch(1.5f);
+	std::printf("facing the player: %d when he stands behind them, %d when he stands before them; %d went for his back\n", Behind, Before, Hunters); assert(Before > 5 && Behind < Before / 2 && Hunters == 0);
+}
+int main() { Trail(); Habits(); Fire(); Space(); Awareness(); std::puts("press OK"); }

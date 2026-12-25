@@ -186,6 +186,7 @@ private:
 	void Begin(int I, EAct What, float Seconds, int Which = 0);
 	void Throw(int I, float DirX, float DirZ, float Force, float Balance);      // knocks a man about: he staggers, or goes down when his balance is spent
 	int PickFoe(int I, float Radius) const;
+	bool Notices(int I, float& Far) const;               // whether an enemy who is not fighting is aware of the player, and how far off he is
 	bool Hurt(int I, float Damage, bool bByPlayer = false);
 	void MoveArrows(float Dt);
 	void ScorePoints(float Dt);

@@ -857,6 +857,15 @@ int FBattle::PickFoe(int I, float Radius) const
 	});
 	return Best;
 }
+// He sees what is in front of him, hears someone running up behind him, and knows who has just struck or shot him. Walls hide everything.
+bool FBattle::Notices(int I, float& Far) const
+{
+	const float A = X[Player] - X[I], B = Z[Player] - Z[I], D = A * A + B * B; Far = std::sqrt(D);
+	if (D > 484.f || Out[Player] || Dead[Player] > 0.f || Side[Player] == Side[I] || std::fabs(Y[Player] - Y[I]) > 3.f + .3f * Far) return false;
+	const float Loud = 1.5f + 1.1f * std::hypot(VX[Player], VZ[Player]); const bool bHurt = Time - Taken[I].Time < 3.f;
+	if (!bHurt && Far > Loud && A * std::sin(Yaw[I]) + B * std::cos(Yaw[I]) < .2f * Far) return false;
+	float Enter; return !(Town::Near(X[I], Z[I]) && Town::Blocks(X[I], Y[I] + 1.5f, Z[I], A, Y[Player] - Y[I], B, OpenNow, Enter));
+}
 // The guard that answers each attack: 0 in front of him, 1 over his head, 2 down by his legs, 3 with his own weapon.
 // Now and then a man beats a cut aside with the blade, but nobody stops a shove or a chop from overhead that way.
 static int ParryFor(int Attack, float Luck)
@@ -959,12 +968,16 @@ void FBattle::Think(int I, float Dt)
 		if (Foe >= 0) { const float A = X[Foe] - PX, B = Z[Foe] - PZ; if (Dead[Foe] > 0.f || Out[Foe] || A * A + B * B > 60.f || U.bFalling) Foe = -1; }
 		if (U.Plan == EPlan::Scatter && Pressed[I] == 0) Foe = -1;      // run now, fight later
 		else if (Act[I] == EAct::Ready && !U.bFalling && (Foe < 0 ? (bEngaged && (Frame / Slices + I / 3) % 2) || ((Frame + I) & 15) < Slices : (Frame + I * 7) % 40 < Slices)) Foe = PickFoe(I, bEngaged ? 5.5f : 3.f);
+		// The player may walk past men who are looking the other way. Those who see him turn to him, and the nearest few go for him.
+		float Far = 99.f; const bool bSees = !bEngaged && !U.bFalling && !Out[Player] && Side[Player] != S && Notices(I, Far);
+		if (Foe == Player && !bEngaged && !bSees) Foe = -1;
+		else if (bSees && Foe < 0 && Act[I] == EAct::Ready && Far < 5.f + 4.f * U.Mind.Temper.Bold && Pressed[Player] < 5) Foe = Player;
 		// a man who has just been struck turns on whoever did it, unless he already has his hands full
 		if (const int By = Taken[I].By; By >= 0 && Time - Taken[I].Time < .9f && Act[I] == EAct::Ready && !U.bFalling && By != Foe && Side[By] != S && Dead[By] <= 0.f && !Out[By])
 		{
 			const float A = X[By] - PX, B = Z[By] - PZ; if (A * A + B * B < 20.f && (Foe < 0 || std::hypot(X[Foe] - PX, Z[Foe] - PZ) > 2.6f)) Foe = By;
 		}
-		Target[I] = Foe; Ready[I] += ((bEngaged ? 1.f : 0.f) - Ready[I]) * std::min(1.f, Dt * 3.f);
+		Target[I] = Foe; Ready[I] += ((bEngaged || (bSees && Far < 14.f) ? 1.f : 0.f) - Ready[I]) * std::min(1.f, Dt * 3.f);
 		if (Foe >= 0)
 		{
 			const float A = X[Foe] - PX, B = Z[Foe] - PZ, L = std::max(0.01f, std::hypot(A, B)), R = Reach[T]; Face(I, std::atan2(A, B), Dt * 7.f); const int Others = int(Pressed[Foe]) - 1;
@@ -1024,7 +1037,7 @@ void FBattle::Think(int I, float Dt)
 				float WX, WZ, Enter; if ((L > 18.f || Town::Blocks(PX, Y[I] + 1.f, PZ, A, 0.f, B, OpenNow, Enter)) && Path(PX, PZ, std::hypot(U.DestX - PX, U.DestZ - PZ) > 20.f ? U.DestX : SX, std::hypot(U.DestX - PX, U.DestZ - PZ) > 20.f ? U.DestZ : SZ, WX, WZ)) { A = WX * L; B = WZ * L; }
 			}
 			if (L > 0.35f) { const float V = std::min(L * 1.3f, U.Speed + 1.6f); DX = A / L * V; DZ = B / L * V; }
-			Face(I, L > 2.5f ? std::atan2(A, B) : U.Yaw, Dt * 4.f); if (T == Bow && U.Foe >= 0 && U.Distance < 165.f && U.Distance > 13.f && Cooldown[I] <= 0.f && Act[I] == EAct::Ready && Time >= U.Delay) Loose(I, U);
+			Face(I, L > 2.5f ? std::atan2(A, B) : bSees && Far < 10.f + 12.f * Seed[I] ? std::atan2(X[Player] - PX, Z[Player] - PZ) : U.Yaw, Dt * 4.f); if (T == Bow && U.Foe >= 0 && U.Distance < 165.f && U.Distance > 13.f && Cooldown[I] <= 0.f && Act[I] == EAct::Ready && Time >= U.Delay) Loose(I, U);
 		}
 	}
 	// Feed approaching ranks through the gaps between piers before the centre
@@ -1078,10 +1091,11 @@ void FBattle::Think(int I, float Dt)
 	if (I != Player && !Out[Player] && Dead[Player] <= 0.f && Side[Player] == S && Act[I] == EAct::Ready)
 	{
 		const float A = PX - X[Player], B = PZ - Z[Player], D = A*A + B*B;
-		if (D < 9.f && D > 1.e-4f)
-		{
-			const float L = std::sqrt(D), Sine = std::sin(Yaw[Player]), Cosine = std::cos(Yaw[Player]), Before = (A * Sine + B * Cosine) / L;
-			const float Room = 1.25f + (1.15f + .5f * Ready[Player]) * Smooth(-.1f, .75f, Before), Short = Room - L;
+		if (D < 20.f && D > 1.e-4f)
+		{      // when he runs through the ranks they look to the way he is going, and open a lane in time
+			const float Pace = std::hypot(VX[Player], VZ[Player]); const bool bRuns = Pace > 2.f;
+			const float L = std::sqrt(D), Sine = bRuns ? VX[Player] / Pace : std::sin(Yaw[Player]), Cosine = bRuns ? VZ[Player] / Pace : std::cos(Yaw[Player]), Before = (A * Sine + B * Cosine) / L;
+			const float Room = 1.25f + (1.15f + .5f * Ready[Player] + (bRuns ? .3f * std::min(Pace, 6.f) : 0.f)) * Smooth(-.1f, .75f, Before), Short = Room - L;
 			if (Short > 0.f)
 			{
 				// Aside rather than straight on, or he would be pushed into the enemy.

@@ -77,7 +77,7 @@ void FStorm::Carry(FBattle& B, float Dt)
 		if (K < Many)
 		{
 			FLadder& L = Ladders[size_t(K)]; if (L.Raise > 0.f) continue;
-			float X = U.X, Z = U.Z - 4.f; if (bWall && std::hypot(U.X - Places[K], U.Z - FootZ[size_t(K)]) < 30.f) { X = Places[K]; Z = FootZ[size_t(K)]; }
+			float X = U.X, Z = U.Z - 4.f; if (bWall && std::hypot(U.X - Places[K], U.Z - FootZ[size_t(K)]) < 55.f) { X = Places[K]; Z = FootZ[size_t(K)]; }
 			const float A = X - L.X, C = Z - L.Z, D = std::hypot(A, C); if (D > .01f) { const float Go = std::min(D, Carried * Dt * std::min(1.f, .3f + D * .3f)); L.X += A / D * Go; L.Z += C / D * Go; }
 		}
 		else
