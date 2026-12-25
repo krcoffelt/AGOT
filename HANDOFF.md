@@ -1,6 +1,6 @@
 # Handoff: unfinished work on First Tumbleton
 
-Written 25 December 2026, 18:10 UTC (12:10 PM Central), for an agent that has seen none of the earlier work. Read this file, then [AGENTS.md](AGENTS.md), then only the section for the job you take.
+Written 25 December 2026, updated 18:25 UTC (12:25 PM Central), for an agent that has seen none of the earlier work. Read this file, then [AGENTS.md](AGENTS.md), then only the section for the job you take.
 
 `<Code>` stands for the folder on the owner's PC that holds `AGOT`, `AGOT-test` and `AGOT-strand`. Other paths are relative to the root of the repository, `krcoffelt/AGOT`. `Core/` means `unreal/Strand/Source/Strand/Core/`.
 
@@ -23,14 +23,14 @@ Written 25 December 2026, 18:10 UTC (12:10 PM Central), for an agent that has se
 | 1 | Join the two versions | Not started | `StrandPlan.cpp` on the PC, `5015ef7` on GitHub |
 | 2 | First Unreal build of the shared version | Not started, needs the PC | `unreal/Strand/Strand.uproject` |
 | 3 | Seven playable characters | 1 of 8 done | `tools/faces/hero.py`, `tools/battle/hero_armour.py` |
-| 4 | Cindermaw's own body | Tool pushed, final check running | `tools/dragonkit/game.py` on `claude/project-thread-cwelnf` |
-| 5 | Two inns and a stable | Baked, being checked | `<Code>\AGOT-test\tools\battlefield\town_landmarks.py` |
+| 4 | Cindermaw's own body | Files finished, not yet in the game | `tools/dragonkit/game.py` on `claude/project-thread-cwelnf` |
+| 5 | Two inns and a stable | Finished, waiting to be placed (job 7) | `HANDOFF.md` in the staging folder, see below |
 | 6 | Grass banks, hedges, muddy edges | No files found | Brief `02-Environment-Verges.md` on the PC |
 | 7 | Map integration | Belongs to the agent working on the PC | Brief `03-Map-Integration.md` on the PC |
 | 8 | Move the battle onto the new map | Waiting for the owner's decisions | `<Code>\AGOT-test\unreal\Strand\TUMBLETON-MAP.md` |
 | 9 | Playtest list | Mostly coded, nothing ticked | `unreal/Strand/PLAYTEST.md` |
 
-Jobs 4, 5 and 7 may still have an agent on them. Check recent commits and file times before you take one over. Suggested order: back up the map, 2, 1, then the rest. Doing 2 before 1 keeps compile errors apart from join errors.
+Job 7 may still have an agent on it. Check recent commits and file times before you take one over. Suggested order: back up the map, 2, 1, then the rest. Doing 2 before 1 keeps compile errors apart from join errors.
 
 ---
 
@@ -144,43 +144,45 @@ Unused earlier work: `tools/heroes/` also holds a draft of Roderick Dustin, who 
 
 **Goal:** the Greens' dragon (`dragon_rust`) stops being a recolored Ashwing.
 
-**State:** the body is sculpted, painted and fitted to the game's skeleton in three detail levels of 160,000, 45,000 and 17,000 triangles. The tool is pushed on `claude/project-thread-cwelnf` at `2caa02f` (branch head `bf949c0`). It is **not** in the shared version. At the time of writing its agent was rebuilding from scratch as a check and running the dragon tests.
+**State:** the body is finished as game files, in three detail levels of 160,000, 45,000 and 17,000 triangles. Nobody has seen it in Unreal. The tool is on `claude/project-thread-cwelnf` at `ca851ee`, which has the shared `5015ef7` merged in. That branch is **not** joined into the shared version yet.
 
-**Build it on the PC**, because the full 310-joint skeleton is a local file. From the repository root, with numpy, scipy, numba, scikit-image, xatlas, fast-simplification and Pillow:
+**Get the files** in one of two ways:
 
-```sh
-python tools/dragonkit/vermithor_head.py HEAD.npz
-python tools/dragonkit/vermithor_body.py BODY.npz
-python tools/dragonkit/game.py HEAD.npz BODY.npz FOLDER
-```
+- The owner downloads them from the Claude project's Library: `dragon-study/cindermaw`, with an `INSTALL.md`.
+- Or build them on the PC, in about five minutes, from the repository root on that branch. Needs numpy, scipy, numba, scikit-image, xatlas, fast-simplification and Pillow.
 
-- `FOLDER` is a staging project with `Art/Textures` and `Content/StrandData`, holding the full `dragon_rust.sbone` and `dragon_rust.sanim`. `python tools/battle/rebuild_mounts.py` makes those. About ten minutes in all.
-- Written: `dragon_rust{,_lod1,_lod2}_{hide,wingskin}.smesh` and `T_Rust_{Hide,WingSkin}_{BaseColor,Normal,ORM}.jpg`.
-- `rebuild_mounts.py` writes the old body again, so always run `game.py` after it.
-- Keep the output off GitHub. It does not fit the small tracked skeleton.
+  ```sh
+  python tools/dragonkit/vermithor_head.py HEAD.npz .013 1
+  python tools/dragonkit/vermithor_body.py BODY.npz .027
+  python tools/dragonkit/game.py HEAD.npz BODY.npz FOLDER
+  ```
 
-**Left:** join the branch, copy the files in, run `beast_test`, `reins_test` and `flight_test`, then look at him in the game: rider seated, reins in hand, wings in a dive, walking, biting, and the change between detail levels.
+  `FOLDER` is a staging project whose `Content/StrandData` holds the full 310-joint `dragon_rust.sbone`. `tools/battle/rebuild_mounts.py` makes that file from the supplied model on the PC. It also writes the old body again, so always run `game.py` after it.
+
+**Install**
+
+1. Use a copy of the game that has the full skeleton. Close the game and the editor if you started them.
+2. Keep a copy of the present `dragon_rust*_hide.smesh`, `dragon_rust*_wingskin.smesh`, `T_Rust_Hide_*` and `T_Rust_WingSkin_*`.
+3. Copy the six new meshes into `unreal/Strand/Content/StrandData` and the six 4096 textures into `unreal/Strand/Art/Textures`, then open the editor to import them.
+4. Do not commit them. They do not fit the 54-joint stand-in that is tracked.
+
+**Look at:** scales that stand out and don't look dented; wing color in sun and shade, and shimmer from far off; eye glow; the rider's seat; the collar on the neck; the view from the saddle; the step between detail levels; frame time.
 
 ## 5. Two inns and a stable
 
-**Brief:** `<Code>\AGOT-test\unreal\Strand\References\Tumbleton\Briefs\01-Claude-Landmarks.md`. It allows changes only to the generator and the staging folder, and forbids commits, Unreal runs and edits to `Art/Town`.
+**State:** finished and baked. Its agent reports that every geometry and clearance check passed. The previews are Blender renders; nothing has been tried in Unreal. What is left is placing them, which is job 7.
 
-**State at 18:10 UTC:** the generator is written and all three pieces are baked, with previews and a plan of the stable. There was no `HANDOFF.md` in the staging folder yet. If one is there now, trust it over this section.
+**Read first:** `<Code>\AGOT-test\unreal\Strand\Saved\Scenery\Handoff\Landmarks\HANDOFF.md`. The pieces, previews and checks are in the same folder, with `south_stable_plan.json` and `.svg` showing solid and open ground for the collider.
 
 - Generator: `<Code>\AGOT-test\tools\battlefield\town_landmarks.py`
-- Staging: `<Code>\AGOT-test\unreal\Strand\Saved\Scenery\Handoff\Landmarks\`
-  - `badger_house.sprop`, `caltrops_house.sprop`, `south_stable.sprop`
-  - `south_stable_plan.json` and `.svg`: solid and open ground for the collider
-  - `verify.py`, `render.py`, `sprop.py`, `env.sh` (which Python to use), `previews\`
+- Brief: `<Code>\AGOT-test\unreal\Strand\References\Tumbleton\Briefs\01-Claude-Landmarks.md`
 
-**Commands**
+To bake and check again, from the root of `AGOT-test`, with the Python named in the folder's `env.sh`:
 
 ```sh
 python tools/battlefield/town_landmarks.py unreal/Strand/Saved/Scenery/Handoff/Landmarks
 python unreal/Strand/Saved/Scenery/Handoff/Landmarks/verify.py
 ```
-
-**Left:** pass `verify.py`; look at each preview against the brief; write `HANDOFF.md` with the build command, sizes, triangle counts, clearances and anything unverified. Placement belongs to job 7.
 
 ## 6. Grass banks, hedgerows and muddy edges
 
