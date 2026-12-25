@@ -136,13 +136,60 @@ void AStrandBattle::Measure(double Crowd)
 void AStrandBattle::BuildSiege()
 {
     const TCHAR* Pieces[]={TEXT("ladder"),TEXT("steps"),TEXT("walk"),TEXT("ram"),TEXT("horse"),TEXT("leg"),TEXT("shelter"),TEXT("engine"),TEXT("black"),TEXT("green"),TEXT("beam"),TEXT("civil"),TEXT("ditch"),TEXT("tent"),TEXT("wall"),TEXT("wreck"),TEXT("bolt"),TEXT("inn"),TEXT("forge"),TEXT("sept"),TEXT("stakes"),TEXT("cover"),TEXT("climber"),TEXT("limb")};
-    constexpr int Caps[]={2,2,1,1,64,248,1,1,32,20,1,74,9,32,12,2,1,1,1,1,9,2,8,64};
+    constexpr int Caps[]={4,2,1,1,64,248,1,1,32,20,1,74,9,32,12,2,1,1,1,1,9,2,24,192};
     auto* M=StrandAssets::Material(TEXT("M_FieldTown"));
     for(int K=0;K<UE_ARRAY_COUNT(Pieces);++K)
     {
+        if(!Town::IsSiege() && K!=0 && K!=3 && K<22) continue;      // the open battle has only the ladders, the ram and the men on the rungs
         auto* Asset=StrandAssets::LoadMesh(this,{FString::Printf(TEXT("field_siege_%s_lod0.smesh"),Pieces[K])},M);
         Keep.Add(Asset); if(Asset) MakePool(Props[K],Asset,M,Caps[K],K!=12);
     }
+}
+// A man on a ladder, in either battle. Each contact stays on its rung during the support half of the cycle.
+void AStrandBattle::DrawClimber(int I)
+{
+    FRungs R; if(!Sim->OnRungs(I,R)) return;
+    static const float V[6]={};
+    const float U=FMath::Min(1.f,R.Rung/LadderCrest)*R.Long;
+    auto Rung=[&](float Along){return FVec{R.X,R.Y+LadderUp*Along,R.Z+LadderIn*Along};};
+    const FVec Root{Sim->X[I],Sim->Y[I],Sim->Z[I]-.31f};
+    const bool First=I==Sim->Player && bFirstPerson && !bDemo;
+    if(!First && Props[22].Mesh) Props[22].Add(ToUnreal(Root.X,Root.Y,Root.Z+.31f),V,FQuat(FVector::ForwardVector,-.29f));
+    auto Segment=[&](FVec From,FVec To){
+        const FVector D=At(To)-At(From);
+        if(Props[23].Mesh) Props[23].Add(At(From),V,FQuat::FindBetweenNormals(FVector::UpVector,D.GetSafeNormal()),FVector(1,1,D.Size()*.01));
+    };
+    for(int Hand:{-1,1}) for(int Arm=0;Arm<2;++Arm)
+    {
+        const float Shift=((Hand==1)^bool(Arm))?.36f:0;
+        const float N=(U+Shift)/.72f;
+        const float W=FMath::SmoothStep(.40f,.98f,FMath::Frac(N));
+        const float Index=(FMath::FloorToFloat(N)+W)*.72f-Shift+(Arm?1.8f:.36f);
+        const FVec Tip=Rung(Index)+FVec{Hand*(Arm?.35f:.19f),.09f,-.18f*FMath::Sin(W*UE_PI)};
+        const FVec Base=Root+FVec{Hand*(Arm?.19f:.14f),Arm?1.36f:.84f,Arm?.68f:.54f};
+        const FVec Bend=(Base+Tip)*.5f+FVec{Hand*(Arm?.14f:.04f),Arm?-.13f:.14f,Arm?-.15f:.16f};
+        Segment(Base,Bend); Segment(Bend,Tip);
+    }
+}
+// The ladders and the ram of the open battle, wherever their bearers have got to.
+void AStrandBattle::DrawStorm()
+{
+    const FStorm& S=Sim->Storm; static const float V[6]={};
+    if(Props[0].Mesh) for(int K=0;K<FStorm::Many;++K)
+    {
+        const FLadder& L=S.Ladders[K]; if(S.Bearer[K]<0) continue;
+        const float Carried=(1.f-L.Raise)*(L.Recover>0.f ? .15f : 1.37f);      // on their shoulders, or on the ground after it was thrown down
+        Props[0].Add(ToUnreal(L.X,HeightAt(L.X,L.Z)+Carried,L.Z),V,FQuat(FVector::ForwardVector,L.Raise*1.1605f-.16f*L.Lean*L.Raise),FVector(1.f,S.Long(K)/LadderLong,1.f));
+    }
+    if(Props[3].Mesh && S.Bearer[FStorm::Ram]>=0)
+    {
+        const float DX=FMath::Sin(S.RamYaw),DZ=FMath::Cos(S.RamYaw), Thrust=.7f*FMath::Pow(S.Swing,6.f)-.35f*FMath::Sin(S.Swing*UE_PI), X=S.RamX+DX*Thrust, Z=S.RamZ+DZ*Thrust;
+        const float Incline=FMath::Atan2(HeightAt(X+DX*2.5f,Z+DZ*2.5f)-HeightAt(X-DX*2.5f,Z-DZ*2.5f),5.f);
+        Props[3].Add(ToUnreal(X,HeightAt(X,Z),Z),V,FQuat(FVector::UpVector,-S.RamYaw)*FQuat(FVector::ForwardVector,Incline));
+    }
+    for(const FStorm::FClimb& C:S.Climbs) DrawClimber(C.Man);
+    for(int K:{0,3,22,23}) if(Props[K].Mesh) Props[K].Flush();
+    if(S.Over>=6 && !bWallSaid && Phase==EStrandPhase::Playing) { bWallSaid=true; Say(TEXT("The Blacks are over the wall"),3.5f); }
 }
 void AStrandBattle::DrawSiege()
 {
@@ -189,34 +236,8 @@ void AStrandBattle::DrawSiege()
         }
     };
     if(!Cavalry->Horsemen()) for(int I=300;I<360;++I) if(!Sim->Out[I] && !Sim->Dead[I]) Horse({Sim->X[I],Sim->Y[I],Sim->Z[I]},Sim->Yaw[I],S.Charge?1:.07f);
-    // Each contact stays on its rung during the support half of the cycle.
-    auto Climber=[&](int I){
-        if(!S.Climbing(I) || Sim->Out[I]) return;
-        auto& F=S.Feet[I];
-        const float X=S.Ladders[F.File].X;
-        const float U=FMath::Min(1.f,F.Rung/.88f)*8.73f;
-        auto Rung=[&](float Along){return FVec{X,11+.9165f*Along,628+.399f*Along};};
-        FVec Root=Rung(U)+FVec{0,0,-.31f+1.72f*FMath::Clamp((F.Rung-.88f)/.12f,0.f,1.f)};
-        const bool First=I==Sim->Player && bFirstPerson && !bDemo;
-        if(!First) Put(22,X,Root.Y,Root.Z+.31f,0,-.29f);
-        auto Segment=[&](FVec A,FVec B){
-            FVector D=At(B)-At(A);
-            Props[23].Add(At(A),V,FQuat::FindBetweenNormals(FVector::UpVector,D.GetSafeNormal()),FVector(1,1,D.Size()*.01));
-        };
-        for(int Side:{-1,1}) for(int Arm=0;Arm<2;++Arm)
-        {
-            float Shift=((Side==1)^bool(Arm))?.36f:0;
-            float N=(U+Shift)/.72f;
-            float W=FMath::SmoothStep(.40f,.98f,FMath::Frac(N));
-            float Index=(FMath::FloorToFloat(N)+W)*.72f-Shift+(Arm?1.8f:.36f);
-            auto Tip=Rung(Index)+FVec{Side*(Arm?.35f:.19f),.09f,-.18f*FMath::Sin(W*UE_PI)};
-            FVec Base=Root+FVec{Side*(Arm?.19f:.14f),Arm?1.36f:.84f,Arm?.68f:.54f};
-            FVec Bend=(Base+Tip)*.5f+FVec{Side*(Arm?.14f:.04f),Arm?-.13f:.14f,Arm?-.15f:.16f};
-            Segment(Base,Bend); Segment(Bend,Tip);
-        }
-    };
-    for(int I:S.Active) Climber(I);
-    Climber(Sim->Player);
+    for(int I:S.Active) DrawClimber(I);
+    DrawClimber(Sim->Player);
     if(S.Mounted && Fighter && !Cavalry->Horsemen()) Horse(Fighter->Pos,Fighter->Yaw,Fighter->Amp);
     for(auto& P:Props) if(P.Mesh) P.Flush();
     for(int I=0;I<2;++I)

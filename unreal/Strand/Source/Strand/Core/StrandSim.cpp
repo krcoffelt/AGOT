@@ -197,7 +197,7 @@ FBattle::FBattle(uint32_t InSeed, float Scale) : Points{{{"Sept Hill", -10.f, -2
 	Legs.assign(N, 1.f); for (int I = 0; I < Count; ++I) Legs[I] = FigureOf(I).Stride;
 	Company.assign(N, -1); Slot.assign(N, 0); Target.assign(N, -1); NextIn.assign(N, -1); Head.assign(size_t(GX) * GZ, -1);
 	for (FHoldPoint& P : Points) { P.Y = HeightAt(P.X, P.Z); P.Owner = &P == &Points[0] ? Attacker : Holder; P.Hold = P.Owner ? 1.f : -1.f; }
-	Muster(InSeed); Stamp.assign(N, 0.f); for (int I = 0; I < Count; ++I) Stamp[I] = StampOf(I, Seed[I]);
+	Muster(InSeed); Storm.Muster(*this); Stamp.assign(N, 0.f); for (int I = 0; I < Count; ++I) Stamp[I] = StampOf(I, Seed[I]);
 	Out[Player] = 1; Health[Player] = 1.f; BuildGrid(); Census(); Look();
 }
 void FBattle::Muster(uint32_t InSeed)
@@ -703,6 +703,7 @@ void FBattle::Stand(int Id, float Dt, bool bShutOut)
 		else if (Will.Plan == EPlan::Advance && U.Mind.Temper.Bold < .4f && U.NearFoe > 38.f && std::hypot(U.X - U.PostX, U.Z - U.PostZ) < 20.f) Speed = 0.f;      // a careful captain keeps his ground and lets them come
 		else { TX = Will.X; TZ = Will.Z; Speed = Will.Pace; }
 	}
+	if (!Story && !bAway && Best < 0 && Storm.Over > 5 && (Storm.Answer[0] == Id || Storm.Answer[1] == Id)) { TX = Storm.AlarmX; TZ = std::max(645.f, Storm.AlarmZ); Speed = 3.8f; }      // they are over the wall
 	Speed *= U.Hand.Haste; if (Speed > 0.f) March(U, TX, TZ, Speed, Dt, bAway ? 18.f : 13.f); else U.Speed = 0.f;
 	if (U.Line == AtWalls && U.Arm == Bow && !U.bFalling) U.Yaw = U.PostYaw;
 	else if (!U.bFalling && (U.Speed == 0.f || std::hypot(TX - U.X, TZ - U.Z) < 20.f)) { const float Way = Best >= 0 ? std::atan2(Companies[Best].X - U.X, Companies[Best].Z - U.Z) : U.PostYaw; U.Yaw += std::clamp(Wrap(Way - U.Yaw), -.5f * Dt, .5f * Dt); }
@@ -729,6 +730,7 @@ void FBattle::Assault(int Id, float Dt)
 	else if (Best >= 0 && U.Arm == Bow) { TX = Companies[Best].X; TZ = Companies[Best].Z; if (U.Distance < (Front >= AtWalls ? 110.f : 145.f)) Speed = 0.f; }
 	else if (Best >= 0) { const bool bOwn = Will.Foe == Best; TX = bOwn ? Will.X : Companies[Best].X; TZ = bOwn ? Will.Z : Companies[Best].Z; Speed = !bOwn ? 3.7f : Will.Pace <= 0.f || U.Distance < 75.f ? Will.Pace : std::max(Will.Pace, Front == AtBridge ? 0.f : 3.3f); }
 	else if (Front <= AtFord) { const FHoldPoint& P = Points[Front == AtBridge ? 1 : 2]; TX = P.X + (U.X - P.X) * (Front == AtBridge ? .75f : .5f); TZ = P.Z; }
+	else if (Storm.Post(*this, Id, TX, TZ)) { Speed = 3.2f; U.Open += std::clamp(.85f - U.Open, -.7f * Dt, 0.f); }
 	else
 	{
 		const bool bInside = (OpenNow & 7u) != 0u;
@@ -805,6 +807,14 @@ int FBattle::GiveOrder(EOrder Order, int ForSide, float AtX, float AtZ, float Ra
 	return N;
 }
 void FBattle::PlacePlayer(float AtX, float AtZ, int OnSide) { X[Player] = AtX; Z[Player] = AtZ; Y[Player] = HeightAt(AtX, AtZ); Side[Player] = uint8_t(OnSide); Out[Player] = 0; Dead[Player] = 0; }
+bool FBattle::Climbing(int I) const { return Story ? Story->Climbing(I) : Storm.State[size_t(I)] == FStorm::Climbing; }
+bool FBattle::OnRungs(int I, FRungs& At) const
+{
+	if (!Climbing(I) || Out[I]) return false;
+	if (Story) { const FAccess& F = Story->Feet[size_t(I)]; At = {Story->Ladders[size_t(F.File)].X, 11.f, 628.f, LadderLong, F.Rung}; return true; }
+	for (const FStorm::FClimb& C : Storm.Climbs) if (C.Man == I) return Storm.Hold(C.File, C.Rung, At);
+	return false;
+}
 void FBattle::RemovePlayer() { Out[Player] = 1; }
 
 // ---------------------------------------------------------------- soldiers
@@ -945,7 +955,7 @@ void FBattle::Think(int I, float Dt)
 	}
 	else
 	{
-		int Foe = Target[I]; const bool bEngaged = !U.bFalling && (U.State == EState::Melee || U.Distance < 45.f);
+		int Foe = Target[I]; const bool bOver = !Story && Storm.State[I] == FStorm::Within, bCalled = !Story && Storm.Over > 5 && (Storm.Answer[0] == Company[I] || Storm.Answer[1] == Company[I]), bEngaged = bOver || (!U.bFalling && (bCalled || U.State == EState::Melee || U.Distance < 45.f));
 		if (Foe >= 0) { const float A = X[Foe] - PX, B = Z[Foe] - PZ; if (Dead[Foe] > 0.f || Out[Foe] || A * A + B * B > 60.f || U.bFalling) Foe = -1; }
 		if (U.Plan == EPlan::Scatter && Pressed[I] == 0) Foe = -1;      // run now, fight later
 		else if (Act[I] == EAct::Ready && !U.bFalling && (Foe < 0 ? (bEngaged && (Frame / Slices + I / 3) % 2) || ((Frame + I) & 15) < Slices : (Frame + I * 7) % 40 < Slices)) Foe = PickFoe(I, bEngaged ? 5.5f : 3.f);
@@ -990,6 +1000,14 @@ void FBattle::Think(int I, float Dt)
 				}
 				else Swing(I,Foe);
 			}
+		}
+		else if (bOver)
+		{      // over the wall, with his friends still outside: down the bank and along to the gate, to let them in
+			if (!Path(PX, PZ, (Seed[I] - .5f) * 6.f, 641.f, DX, DZ)) DX = DZ = 0.f; const float L = std::hypot(PX, PZ - 641.f), V = L < 3.f ? 0.f : 3.6f; DX *= V; DZ *= V; Face(I, L < 3.f ? 0.f : std::atan2(DX, DZ), Dt * 5.f);
+		}
+		else if (!Story && Storm.State[I] == FStorm::Called)
+		{
+			float X1 = 0, Z1 = 0; Storm.Foot(PX, X1, Z1); DX = X1 - PX; DZ = Z1 - PZ; const float L = std::max(.01f, std::hypot(DX, DZ)), V = std::min(3.2f, L * 2.f); DX *= V / L; DZ *= V / L; Face(I, std::atan2(DX, DZ), Dt * 6.f);
 		}
 		else if (U.State == EState::Melee && T != Bow && U.Foe >= 0)
 		{
@@ -1163,7 +1181,7 @@ void FBattle::Strike(int I)
 void FBattle::Step(float Dt)
 {
 	Dt = std::clamp(Dt, 0.f, 0.05f); if (Dt <= 0.f) return; Time += Dt; ++Frame; Tide = Story ? TideLow:TideAt(Time); BuildGrid(); Ways.Step();
-	if (Story) Story->Step(Dt);
+	if (Story) Story->Step(Dt); else Storm.Step(*this, Dt);
 	for (int U = Frame % 15; U < int(Companies.size()); U += 15) Command(U, Dt * 15.f);
 	if (Frame % 15 == 0)
 	{
@@ -1181,7 +1199,7 @@ void FBattle::Step(float Dt)
 	// can cancel a selected attack before the player ever sees it.
 	for (int I=0; I<Count; ++I)
 		if (Act[I]==EAct::Swing && Move[I]!=3) LastSwing[I]=Move[I];
-	for (int I = Frame % Slices; I < Count; I += Slices) if (Dead[I] == 0.f && !Out[I] && !(Story && Story->Cohort[I] >= 0)) Think(I, Dt * Slices);
+	for (int I = Frame % Slices; I < Count; I += Slices) if (Dead[I] == 0.f && !Out[I] && !(Story ? Story->Cohort[I] >= 0 : Storm.State[I] == FStorm::Climbing)) Think(I, Dt * Slices);
 	// a man on his feet can choose where he goes; one who has been knocked off balance slides on until friction stops him
 	const float Firm = 1.f - std::exp(-Dt * 7.f), Loosely = 1.f - std::exp(-Dt * 3.2f);
 	const float Response = 1.f - std::exp(-Dt * 12.f);
@@ -1199,6 +1217,7 @@ void FBattle::Step(float Dt)
 			continue;
 		}
 		if (Dead[I] > 0.f) { if (Dead[I] < 1.f) { const float Was = Dead[I]; Dead[I] = std::min(1.f, Dead[I] + Dt * (.88f + .44f * std::fmod(Seed[I] * 53.f, 1.f))); VX[I] -= VX[I] * Loosely; VZ[I] -= VZ[I] * Loosely; X[I] += VX[I] * Dt; Z[I] += VZ[I] * Dt; PierPush(X[I], Z[I], 0.35f); Town::Push(X[I], Z[I], 0.35f, OpenNow); Y[I] = HeightAt(X[I], Z[I]); if (Was < 0.55f && Dead[I] >= 0.55f) Tell(EEvent::Fall, I, 0.1f, std::sin(Yaw[I] + Fall[I]), std::cos(Yaw[I] + Fall[I]), Side[I], EMet::Armour, 1.f, true); } continue; }
+		if (!Story && Storm.State[I] == FStorm::Climbing) continue;      // Storm moves him
 		const float K = Act[I] == EAct::Ready || Act[I] == EAct::Swing || Act[I] == EAct::Loose || Act[I] == EAct::Rise ? Firm : Loosely;
 		if ((Act[I]==EAct::Swing || Act[I]==EAct::Parry) && Target[I]>=0 && ActT[I]<.54f)
 		{

@@ -108,6 +108,9 @@ private:
     void SiegeInput(Strand::FHeroInput& In,float Dt);
     void SiegeView(Strand::FVec& Want,Strand::FVec& Look,float& Fov);
     void DrawSiege();
+    void DrawStorm();
+    void DrawClimber(int I);
+    bool bWallSaid=false;
     void Measure(double Crowd);
     int32 LastStage=0, TourTicks=0, SiegeShot=0, Film=0;
     double LastTime=0;

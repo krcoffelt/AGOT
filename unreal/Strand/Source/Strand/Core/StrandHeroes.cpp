@@ -370,9 +370,10 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 	const float Contact = std::min(95.f * Dt, 3.f / std::max(.001f, std::hypot(OutX, OutZ)));
 	VX += OutX * Contact; VZ += OutZ * Contact;
 	if(Battle.Story) Battle.Story->Move(Battle.Player,Pos.X,Pos.Y,Pos.Z,VX,VZ,Dt);
+	else if (Battle.Storm.Player(Battle, In.Forward, LookYaw, Dt, Pos.X, Pos.Y, Pos.Z)) { VX = VZ = Attack = Draw = 0.f; }
     else MoveOnGround(Pos.X, Pos.Y, Pos.Z, VX, VZ, Dt, .4f, HalfW - 90.f, 150.f - HalfD, HalfD - 8.f, Battle.Open());
 	Battle.PlacePlayer(Pos.X, Pos.Z, Hero.Side);
-    if(Battle.Story) Battle.Y[Battle.Player]=Pos.Y;
+    if(Battle.Story || Battle.Climbing(Battle.Player)) Battle.Y[Battle.Player]=Pos.Y;
 	Battle.Presence(Pos.X, Pos.Z, 1.f - Health / Hero.Health, true);
 	const float Across=std::abs(VX*C-VZ*S), Along=std::abs(VX*S+VZ*C);
 	const float GuardStride=(Guard>.05f || Attack>0.f || Draw>0.f) ? .68f-.16f*Across/(Along+Across+.0001f) : 0.f;

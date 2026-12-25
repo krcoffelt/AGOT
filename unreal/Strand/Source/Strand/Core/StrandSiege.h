@@ -11,10 +11,6 @@ enum class ETask : uint8_t { None, Signal, Carry, Raise, Climb, Tip, Beam, Shoot
 enum class EFlight : uint8_t { Assault, Rogue, Grounded, Relief };
 struct FMountState { EFlight Identity; int Allegiance; bool Flying, Player; FVec At{}; float Heading=0; };
 struct FAccess { EDeck Deck=EDeck::Ground; int File=-1; float Rung=0; bool Descend=false; };
-struct FLadder {
-    float X=0,Z=484, Raise=0, Recover=0, Lean=0;
-    int Crew=0, Climbers=0, Over=0, Drops=0;
-};
 struct FFireLane { float Heat=0; bool Safe=false; };
 struct FEvac {
     FVec P{}; int Group=0, Status=0; // waiting, moving, saved, lost

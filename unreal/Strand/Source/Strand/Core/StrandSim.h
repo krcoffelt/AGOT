@@ -5,6 +5,7 @@
 #include "StrandCaptain.h"
 #include "StrandDeeds.h"
 #include "StrandHost.h"
+#include "StrandStorm.h"
 #include "StrandTown.h"
 #include <algorithm>
 #include <array>
@@ -91,6 +92,7 @@ struct FSiege;
 class FBattle
 {
     friend struct FSiege;
+	friend struct FStorm;
 public:
     FSiege* Story=nullptr;
 	static constexpr int MaxArrows = 3000;
@@ -147,6 +149,9 @@ public:
 	std::vector<FBattleEvent> Events;                     // the renderer reads these after each step, then clears them
 	class FScorpions* Engines = nullptr;                  // the scorpions on the castle, if there are any; see StrandScorpion.h
 	std::function<EBlow(float Damage, float DirX, float DirZ)> OnPlayerHit;      // what the player did about a blow, and the way it came
+	FStorm Storm;                                         // the ladders and the ram of the open battle
+	bool Climbing(int I) const;                           // on a ladder, in either battle
+	bool OnRungs(int I, FRungs& Out) const;               // which, and how far up
 	bool WasChecked(int I) const { return Struck[I]==2; }
 	bool Busy(int I) const { return Act[I] != EAct::Ready; }
 
