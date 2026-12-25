@@ -831,8 +831,8 @@ const char* FSiege::Objective() const
 }
 const char* FSiege::Action() const
 {
-    constexpr const char* Words[]={"","Signal / deploy squad","Take a carrier's place","Steady and raise","Climb ladder","Lean and push","Lift beam","Take engine","Drop stones","Pour oil","Quench this section","Work postern","Push ram","Mount / dismount","Raise the banner","Help the rider's family","Send families to shelter","Sound the warning","Build barricade","Clear obstruction","Rally survivors","Halt incoming column","Help the wounded","Brace spear","Hold rearguard"};
-    return Engine?"Fire engine / cycle target":Climbing(B.Player)?"Climb / back to descend":Words[int(Task)];
+    constexpr const char* Words[]={"","Sound the advance","Take a carrier's place","Steady and raise","Climb ladder","Lean and push","Lift beam","Take engine","Drop stones","Pour oil","Quench this section","Work postern","Push ram","Mount","Raise the banner","Help the rider's family","Send families to shelter","Sound the warning","Build barricade","Clear obstruction","Rally survivors","Halt incoming column","Help the wounded","Brace spear","Stand as rearguard"};
+    return Engine?"Loose":Task==ETask::Signal && Side?"Send the squad":Task==ETask::Mount && Mounted?"Dismount":Words[int(Task)];
 }
 void FSiege::Input(FFighter& F,FHeroInput& In,FSiegeKey Keys,float Dt)
 {

@@ -53,6 +53,8 @@ Connect a DualSense or DualSense Edge to Windows via USB or Bluetooth and focus 
 | Zoom during orbit | L1 / R1 |
 | On a dragon: bite, land or take off | R1, Circle |
 | Charge, follow, hold | D-pad up, left, down |
+| In the siege on foot: act, let go, next choice, other choice, power | Cross, Square, Triangle, R1, Create |
+| Siege or open battle, in the menu | R2 |
 | Restart with a different fighter at Stone Bridge | D-pad right, then choose a fighter and press Cross |
 | Pause or resume | Options |
 | Fighter selection | D-pad to choose, L1 / R1 for faction, Triangle for settings, Square for the chronicle |

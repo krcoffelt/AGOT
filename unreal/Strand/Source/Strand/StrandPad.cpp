@@ -11,6 +11,7 @@
 
 #if PLATFORM_WINDOWS
 #include "Framework/Application/SlateApplication.h"
+#include "Widgets/SWidget.h"
 #include "Windows/WindowsApplication.h"
 #include "Null/NullPlatformApplicationMisc.h"
 #include "Windows/WindowsHWrapper.h"
@@ -29,6 +30,50 @@ class FStrandPad final : public IWindowsMessageHandler
     const bool SiegeKeys=FParse::Param(FCommandLine::Get(),TEXT("SiegeKeysTest"));
     const bool Test=SiegePad || SiegeKeys || FParse::Param(FCommandLine::Get(),TEXT("StrandPadTest"));
 	int32 Frame=0;
+	double LastPacket=0, NextCheck=0, NextNote=0;
+
+	static bool InFront()
+	{
+		DWORD Process=0;
+		::GetWindowThreadProcessId(::GetForegroundWindow(),&Process);
+		return Process==::GetCurrentProcessId();
+	}
+	// Whatever takes the focus from the game (a tool window, a changed display mode, a window that opened behind another) used to
+	// silence the controller until the mouse was used, because only the mouse gives the focus back. A press on the controller now
+	// does it too, and the log names what had taken it.
+	bool Reclaim(FViewport& View)
+	{
+		const bool Asked=Latched || Current.Buttons || FMath::Max(FMath::Abs(Current.Axis[0]),FMath::Abs(Current.Axis[1]))>.6f;
+		if (!Asked || !InFront()) return false;
+		auto& Slate=FSlateApplication::Get();
+		const double Clock=FPlatformTime::Seconds();
+		if (Clock>=NextNote)
+		{
+			NextNote=Clock+2.;
+			const TSharedPtr<SWidget> Holder=Slate.GetUserFocusedWidget(0);
+			UE_LOG(LogTemp,Warning,TEXT("StrandPad: the game had lost the focus to %s (application active %d). Taking it back."),
+				Holder ? *Holder->ToString() : TEXT("nothing"),int(Slate.IsActive()));
+		}
+		Slate.SetAllUserFocusToGameViewport(EFocusCause::SetDirectly);
+		return View.HasFocus();
+	}
+	// Another library may take the registration away. Without it Windows sends no more reports, and nothing says so.
+	void KeepListening()
+	{
+		const double Clock=FPlatformTime::Seconds();
+		if (!App || Clock<NextCheck) return;
+		NextCheck=Clock+2.;
+		if (Clock-LastPacket<2. || !InFront()) return;
+		UINT N=0;
+		if (::GetRegisteredRawInputDevices(nullptr,&N,sizeof(RAWINPUTDEVICE))==UINT(-1)) return;
+		TArray<RAWINPUTDEVICE> Now;
+		Now.SetNumUninitialized(N);
+		if (N && ::GetRegisteredRawInputDevices(Now.GetData(),&N,sizeof(RAWINPUTDEVICE))==UINT(-1)) return;
+		for (const auto& R:Now) if (R.usUsagePage==1 && R.usUsage==5) return;
+		const RAWINPUTDEVICE Gamepad{1,5,RIDEV_DEVNOTIFY,nullptr};
+		Registered=::RegisterRawInputDevices(&Gamepad,1,sizeof(Gamepad))!=0;
+		UE_LOG(LogTemp,Warning,TEXT("StrandPad: the registration was gone. Registered again: %d"),int(Registered));
+	}
 
 	void Receive(const uint8* Bytes,uint32 Size)
 	{
@@ -37,6 +82,7 @@ class FStrandPad final : public IWindowsMessageHandler
 		Latched|=Next.Buttons&~Current.Buttons;
 		Current=Next;
 		Connected=true;
+		LastPacket=FPlatformTime::Seconds();
 	}
 
 public:
@@ -96,7 +142,8 @@ public:
 				Info.dwType!=RIM_TYPEHID || Info.hid.usUsagePage!=1 || Info.hid.usUsage!=5 ||
 				Info.hid.dwVendorId!=0x054c || (Info.hid.dwProductId!=0x0ce6 && Info.hid.dwProductId!=0x0df2))
 			{ Ignored=Header.hDevice; return false; }
-			if (Device) return false;
+			// A controller that comes back over Bluetooth, or by cable, has a new handle. Let it replace one that has gone quiet.
+			if (Device && FPlatformTime::Seconds()-LastPacket<.5) return false;
 			Device=Header.hDevice;
 			UE_LOG(LogTemp,Display,TEXT("StrandPad: DualSense connected"));
 		}
@@ -188,10 +235,11 @@ public:
 			if (Frame>=225) Packet[6]=255; }
 			Receive(Packet,sizeof(Packet));
 		}
+		if (!Test) KeepListening();
 		if (!Connected && !Previous) return;
 		auto* Client=PC.GetWorld()->GetGameViewport();
 		FViewport* View=Client ? Client->Viewport : nullptr;
-		if (!Test && (!View || !View->HasFocus())) { Current={}; Latched=0; }
+		if (!Test && (!View || (!View->HasFocus() && !Reclaim(*View)))) { Current={}; Latched=0; }
 		const FKey Keys[]={EKeys::Gamepad_FaceButton_Bottom,EKeys::Gamepad_FaceButton_Right,
 			EKeys::Gamepad_FaceButton_Left,EKeys::Gamepad_FaceButton_Top,EKeys::Gamepad_LeftShoulder,
 			EKeys::Gamepad_RightShoulder,EKeys::Gamepad_LeftTrigger,EKeys::Gamepad_RightTrigger,
