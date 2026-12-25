@@ -9,6 +9,7 @@ class UDecalComponent;
 class UInstancedStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UPointLightComponent;
+namespace Strand { struct FCombatant; }
 
 class FStrandEffects
 {
@@ -17,9 +18,13 @@ public:
 	void Reset();
 	void Event(const Strand::FBattle& Battle, const Strand::FBattleEvent& E);
 	void Guard(const Strand::FFighter& Fighter);
-	void Frame(const Strand::FBattle& Battle, TConstArrayView<Strand::FBreather> Dragons, const FVector& InEye, const FVector& Look, float Dt);      // up to three dragons, always in the same order
-	void SetTown(std::vector<Strand::FHouse> Houses) { Fx.Town.Build(MoveTemp(Houses)); }      // call after Open, and again only if the town itself changes
-	Strand::FTownFire& Town() { return Fx.Town; }      // State says how black and how burnt each house is; Events says what caught or fell in the last Frame.
+	// the attack has reached this spot of the town: roofs near it catch one by one until this many burn in all
+	void TownBurns(const Strand::FVec& At, int32 Roofs) { Fx.Town.Reach(At, Roofs); }
+	void Claw(const Strand::FBattle& Battle, const Strand::FClawNote& Note, float Length) { Fx.Claw(Battle, Note, Length); }
+	Strand::FFx& Cardmaker() { return Fx; }      // for whoever has an effect of its own to ask for
+	void Touches(Strand::FCombatant* Actors, int32 Count);
+	bool bBowView = false;
+	void Frame(const Strand::FBattle& Battle, const Strand::FDragon& Pale, const Strand::FDragon& Rust, const FVector& InEye, const FVector& Look, float Dt);
 
 private:
 	static constexpr int32 Sheets = int32(Strand::ESheet::Count), Floats = 18, MaxStuck = 1800, MaxMarks = 72, MaxBlood = 48;
@@ -27,9 +32,15 @@ private:
 	UInstancedStaticMeshComponent* Pool(UStaticMesh* Mesh, UMaterialInterface* Material, int32 Count, int32 NumFloats);
 	void Arrows(const Strand::FBattle& Battle, const FVector& Look);
 	void Leave(const Strand::FScorch& Mark);
+	void GroundDetail(const Strand::FVec& Camera);
+	Strand::FRandom Scatter{51731};
+	float WindTime = 0.f;
+	TArray<Strand::FBattleEvent, TInlineAllocator<16>> Impacts;
+	bool bGuarded = false;
+	Strand::FVec GuardSpot;
 
 	AActor* Owner = nullptr; Strand::FFx Fx; FVector Eye = FVector::ZeroVector;
-	UInstancedStaticMeshComponent *Cards[Sheets] = {}, *Flying = nullptr, *Stuck = nullptr; UMaterialInstanceDynamic* Skins[Sheets] = {}; int32 NextCard[Sheets] = {}, NextStuck = 0, WereFlying = 0, NextMark[2] = {}; bool bStuckMoved = false;
+	UInstancedStaticMeshComponent *Cards[Sheets] = {}, *Flying = nullptr, *Stuck = nullptr; UMaterialInstanceDynamic* Skins[Sheets] = {}; int32 NextStuck = 0, WereFlying = 0, NextMark[2] = {}; bool bStuckMoved = false;
 	TArray<UPointLightComponent*> Lights; TArray<FMark> Marks[2];      // 0 scorched, 1 blood
 	TArray<FTransform> Shafts;
 };

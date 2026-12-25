@@ -23,4 +23,8 @@ class AStrandController : public APlayerController
 public:
 	AStrandController();
 	virtual void BeginPlay() override;
+	virtual void ProcessPlayerInput(float DeltaTime, bool bGamePaused) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+private:
+	TSharedPtr<class FStrandPad> Pad;
 };

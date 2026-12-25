@@ -84,133 +84,227 @@
   },
   {
    "file": "dragon_pale.glb",
-   "triangles": {
-    "lod0": 192286,
-    "lod1": 58004,
-    "lod2": 16042
-   },
-   "joints": 54,
-   "clips": [
-    "Idle",
-    "Walk",
-    "Fly",
-    "Glide",
-    "Dive",
-    "Land",
-    "Breathe",
-    "Bite",
-    "Roar",
-    "Death"
-   ],
+   "type": "dragon",
    "materials": [
     {
-     "name": "hide",
-     "BaseColor": "Textures/T_Pale_Hide_BaseColor.jpg",
-     "Normal": "Textures/T_Pale_Hide_Normal.jpg",
-     "ORM": "Textures/T_Pale_Hide_ORM.jpg",
-     "TwoSided": false
-    },
-    {
      "name": "wingskin",
+     "TwoSided": true,
      "BaseColor": "Textures/T_Pale_WingSkin_BaseColor.jpg",
      "Normal": "Textures/T_Pale_WingSkin_Normal.jpg",
-     "Roughness": 0.62,
-     "TwoSided": true
+     "ORM": "Textures/T_Pale_WingSkin_ORM.jpg"
+    },
+    {
+     "name": "hide",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_Hide_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_Hide_Normal.jpg",
+     "ORM": "Textures/T_Pale_Hide_ORM.jpg"
+    },
+    {
+     "name": "knight",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_Knight_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_Knight_Normal.jpg",
+     "ORM": "Textures/T_Pale_Knight_ORM.jpg"
     }
    ],
-   "type": "dragon",
+   "joints": 310,
    "points": {
-    "eye": [
-     0.41600000000000004,
-     8.09,
-     9.296499999999998
-    ],
     "mouth": [
-     0.0,
-     7.7299999999999995,
-     10.622499999999999
+     1.144503278709209e-05,
+     4.3483130852896865,
+     8.426055761872538
     ],
     "saddle": [
-     0.0,
-     4.99949814126394,
-     1.25
+     4.410679211566024e-06,
+     5.991668865400818,
+     1.4867757416353449
+    ],
+    "eye": [
+     1.1371492795094687e-05,
+     4.9962894364910015,
+     6.484031389576375
     ]
-   }
+   },
+   "triangles": {
+    "lod0": 216952,
+    "lod1": 68887,
+    "lod2": 25082
+   },
+   "clips": [
+    "Glide",
+    "Fly",
+    "Dive",
+    "Breathe",
+    "FlyFire",
+    "DiveFire"
+   ]
   },
   {
    "file": "dragon_pale_lod1.glb",
-   "materials": [],
-   "type": "dragon"
+   "type": "dragon",
+   "materials": [
+    {
+     "name": "wingskin",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_WingSkin_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_WingSkin_Normal.jpg",
+     "ORM": "Textures/T_Pale_WingSkin_ORM.jpg"
+    },
+    {
+     "name": "hide",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_Hide_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_Hide_Normal.jpg",
+     "ORM": "Textures/T_Pale_Hide_ORM.jpg"
+    },
+    {
+     "name": "knight",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_Knight_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_Knight_Normal.jpg",
+     "ORM": "Textures/T_Pale_Knight_ORM.jpg"
+    }
+   ]
   },
   {
    "file": "dragon_pale_lod2.glb",
-   "materials": [],
-   "type": "dragon"
+   "type": "dragon",
+   "materials": [
+    {
+     "name": "wingskin",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_WingSkin_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_WingSkin_Normal.jpg",
+     "ORM": "Textures/T_Pale_WingSkin_ORM.jpg"
+    },
+    {
+     "name": "hide",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_Hide_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_Hide_Normal.jpg",
+     "ORM": "Textures/T_Pale_Hide_ORM.jpg"
+    },
+    {
+     "name": "knight",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Pale_Knight_BaseColor.jpg",
+     "Normal": "Textures/T_Pale_Knight_Normal.jpg",
+     "ORM": "Textures/T_Pale_Knight_ORM.jpg"
+    }
+   ]
   },
   {
    "file": "dragon_rust.glb",
-   "triangles": {
-    "lod0": 213656,
-    "lod1": 59458,
-    "lod2": 17554
-   },
-   "joints": 54,
-   "clips": [
-    "Idle",
-    "Walk",
-    "Fly",
-    "Glide",
-    "Dive",
-    "Land",
-    "Breathe",
-    "Bite",
-    "Roar",
-    "Death"
-   ],
+   "type": "dragon",
    "materials": [
     {
-     "name": "hide",
-     "BaseColor": "Textures/T_Rust_Hide_BaseColor.jpg",
-     "Normal": "Textures/T_Rust_Hide_Normal.jpg",
-     "ORM": "Textures/T_Rust_Hide_ORM.jpg",
-     "TwoSided": false
-    },
-    {
      "name": "wingskin",
+     "TwoSided": true,
      "BaseColor": "Textures/T_Rust_WingSkin_BaseColor.jpg",
      "Normal": "Textures/T_Rust_WingSkin_Normal.jpg",
-     "Roughness": 0.62,
-     "TwoSided": true
+     "ORM": "Textures/T_Rust_WingSkin_ORM.jpg"
+    },
+    {
+     "name": "hide",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_Hide_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_Hide_Normal.jpg",
+     "ORM": "Textures/T_Rust_Hide_ORM.jpg"
+    },
+    {
+     "name": "knight",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_Knight_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_Knight_Normal.jpg",
+     "ORM": "Textures/T_Rust_Knight_ORM.jpg"
     }
    ],
-   "type": "dragon",
+   "joints": 310,
    "points": {
-    "eye": [
-     0.59,
-     5.0686,
-     7.298
-    ],
     "mouth": [
-     0.0,
-     4.573,
-     8.8025
+     1.348186065598136e-05,
+     5.122165414027682,
+     9.925608058476973
     ],
     "saddle": [
-     0.0,
-     5.193036831132731,
-     1.1
+     5.195630596675231e-06,
+     7.057982816022998,
+     1.7513714244687537
+    ],
+    "eye": [
+     1.3395233038289505e-05,
+     5.885459590442791,
+     7.6379691792467455
     ]
-   }
+   },
+   "triangles": {
+    "lod0": 216952,
+    "lod1": 68887,
+    "lod2": 27338
+   },
+   "clips": [
+    "Glide",
+    "Fly",
+    "Dive",
+    "Breathe",
+    "FlyFire",
+    "DiveFire"
+   ]
   },
   {
    "file": "dragon_rust_lod1.glb",
-   "materials": [],
-   "type": "dragon"
+   "type": "dragon",
+   "materials": [
+    {
+     "name": "wingskin",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_WingSkin_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_WingSkin_Normal.jpg",
+     "ORM": "Textures/T_Rust_WingSkin_ORM.jpg"
+    },
+    {
+     "name": "hide",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_Hide_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_Hide_Normal.jpg",
+     "ORM": "Textures/T_Rust_Hide_ORM.jpg"
+    },
+    {
+     "name": "knight",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_Knight_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_Knight_Normal.jpg",
+     "ORM": "Textures/T_Rust_Knight_ORM.jpg"
+    }
+   ]
   },
   {
    "file": "dragon_rust_lod2.glb",
-   "materials": [],
-   "type": "dragon"
+   "type": "dragon",
+   "materials": [
+    {
+     "name": "wingskin",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_WingSkin_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_WingSkin_Normal.jpg",
+     "ORM": "Textures/T_Rust_WingSkin_ORM.jpg"
+    },
+    {
+     "name": "hide",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_Hide_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_Hide_Normal.jpg",
+     "ORM": "Textures/T_Rust_Hide_ORM.jpg"
+    },
+    {
+     "name": "knight",
+     "TwoSided": true,
+     "BaseColor": "Textures/T_Rust_Knight_BaseColor.jpg",
+     "Normal": "Textures/T_Rust_Knight_Normal.jpg",
+     "ORM": "Textures/T_Rust_Knight_ORM.jpg"
+    }
+   ]
   },
   {
    "file": "levy_archer.glb",

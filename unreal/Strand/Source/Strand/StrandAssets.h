@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 class UStaticMesh;
+struct FStrandNeck;
 class UTexture2D;
 class UMaterialInterface;
 
@@ -13,6 +14,9 @@ struct FStrandClip { FString Name; float First = 0, Last = 0, Seconds = 1; float
 struct FStrandRig
 {
 	TArray<FStrandClip> Clips; UTexture2D* Bones = nullptr; int32 Rows = 0, Joints = 0;
+	TArray<FTransform> Saddle;
+	TArray<float> Poses;
+	FTransform SeatAt(float Row) const;
 	const FStrandClip& Clip(const TCHAR* Name) const;
 	const FStrandClip& Clip(const TCHAR* Name, const FStrandClip& Otherwise) const { const FStrandClip& C = Clip(Name); return C.Last > C.First ? C : Otherwise; }
 };
@@ -20,7 +24,7 @@ struct FStrandVertex { FVector3f P, N; FVector2f UV; FVector4f Joint = FVector4f
 
 namespace StrandAssets
 {
-	UStaticMesh* LoadMesh(UObject* Outer, const TArray<FString>& LodFiles, UMaterialInterface* Material);
+	UStaticMesh* LoadMesh(UObject* Outer, const TArray<FString>& LodFiles, UMaterialInterface* Material, FStrandNeck* Neck = nullptr);
 	UStaticMesh* BuildMesh(UObject* Outer, const TArray<TArray<FStrandVertex>>& Verts, const TArray<TArray<uint32>>& Indices, UMaterialInterface* Material);
 	bool LoadRig(UObject* Outer, const FString& File, FStrandRig& Out);
 	UMaterialInterface* Material(const TCHAR* Name);

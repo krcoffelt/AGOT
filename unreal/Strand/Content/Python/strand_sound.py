@@ -6,7 +6,7 @@ import json, os
 import unreal
 
 ROOT = '/Game/Strand/Sound'
-LOOPS = ('wind', 'meadow', 'river', 'ford', 'wading', 'town_fire', 'bells', 'crowd_far', 'fight_near_', 'march', 'breath_', 'burning', 'music_calm', 'music_battle', 'music_peak')
+LOOPS = ('wind', 'surf', 'lapping', 'crowd_far', 'fight_near_', 'march', 'breath_', 'burning', 'music_calm', 'music_battle', 'music_peak')
 
 
 def build(force=False):
@@ -23,7 +23,7 @@ def build(force=False):
         if not force and done.get(f) == sizes[f] and assets.does_asset_exist(f'{ROOT}/{name}'): continue
         t = unreal.AssetImportTask(); t.filename = os.path.join(folder, f); t.destination_path = ROOT; t.automated = True; t.replace_existing = True; t.save = False; jobs.append(t)
     if not jobs: return
-    unreal.log(f'Gullmarch Strand: importing {len(jobs)} sounds.'); unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(jobs); failed = []
+    unreal.log(f'Tumbleton: importing {len(jobs)} sounds.'); unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(jobs); failed = []
     for t in jobs:
         f = os.path.basename(t.filename); name = os.path.splitext(f)[0]; wave = unreal.load_asset(f'{ROOT}/{name}')
         if wave is None: failed.append(f); continue
@@ -31,5 +31,5 @@ def build(force=False):
         assets.save_loaded_asset(wave); done[f] = sizes[f]
     os.makedirs(os.path.dirname(note), exist_ok=True)
     with open(note, 'w') as f: json.dump(done, f)
-    if failed: unreal.log_error('Gullmarch Strand: these sounds did not import: ' + ', '.join(failed))
-    else: unreal.log('Gullmarch Strand: sounds ready.')
+    if failed: unreal.log_error('Tumbleton: these sounds did not import: ' + ', '.join(failed))
+    else: unreal.log('Tumbleton: sounds ready.')

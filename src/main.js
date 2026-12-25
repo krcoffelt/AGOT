@@ -338,6 +338,17 @@ game.step = (seconds = 1, keys = [], hz = 60, draw = true) => {
 
 let last = performance.now();
 let govT = 0, govN = 0, govSlow = 0, govFast = 0, govCap = 1, govCapT = 0, sdt = 16.7;
+function updateMountedRider(dt) {
+  const { dragon, rider, flight } = game;
+  const p = dragon.pose;
+  const speed = Math.max(0, flight.speed) * (1 - p.landed);
+  rider.speed = THREE.MathUtils.damp(rider.speed ?? speed, speed, 5, dt);
+  rider.setWind(Math.min(1, rider.speed / 60), dt);
+  const phase = dragon.wph ?? dragon.phase / (2 * Math.PI);
+  const effort = (.18 + .82 * (dragon.beatS ?? p.flap)) * (1 - p.landed) + .09 * p.landed;
+  rider.pose(p.bank, Math.min(1, rider.speed / 80), p.lookYaw, p.lookPitch, p.landed, phase, effort);
+}
+
 function frame() {
   const now = performance.now(); const rawDt = now - last; last = now;
   game.frameTimes[game.frameIdx++ % 240] = rawDt;
@@ -384,13 +395,13 @@ function update(dt) {
     if (k.has('KeyD')) camera.position.addScaledVector(right, sp); if (k.has('KeyA')) camera.position.addScaledVector(right, -sp);
     camera.updateMatrixWorld();
     game.dragon.update(dt, game.animOverride || fl.anim);
+    updateMountedRider(dt);
   } else if (game.state === 'playing') {
     fl.update(dt, inp);
     fl.applyTo(game.dragon.group);
     firing = fl.firing;
     game.dragon.update(dt, fl.anim);
-    game.rider.setWind(Math.min(1, fl.speed / 60));
-    game.rider.pose(fl.roll, fl.mode === 'fly' ? Math.min(1, fl.speed / 80) : 0, fl.anim.lookYaw, fl.anim.lookPitch, game.dragon.pose.landed);
+    updateMountedRider(dt);
     if (input.hit('KeyC')) { game.chase.cycle(); ui.hint({ chase: 'Camera: chase', close: 'Camera: over the shoulder', wide: 'Camera: wide' }[game.chase.modeName]); clearTimeout(game._camT); game._camT = setTimeout(() => ui.hint(''), 1500); }
     if (input.hit('KeyR')) { if (game.audio) game.audio.roar(1); fl.shake = Math.max(fl.shake, 0.35); game.roarT = 1.4; if (game.dragon.roar) game.dragon.roar(); }
     if (input.hit('KeyH')) document.getElementById('help').classList.toggle('off');
@@ -435,8 +446,8 @@ function update(dt) {
     fl.update(dt, { mx: 0, my: 0, turn: 0, pitch: 0, throttle: 0, boost: false, fire: false, wheel: 0 });
     fl.applyTo(game.dragon.group);
     fl.anim.lookYaw = Math.sin(game.menuT * 0.3) * 0.5; fl.anim.lookPitch = 0.1 + Math.sin(game.menuT * 0.21) * 0.12;
-    game.dragon.update(dt, fl.anim); game.rider.setWind(0.18);
-    game.rider.pose(0, 0, Math.sin(game.menuT * 0.23) * 0.5, Math.sin(game.menuT * 0.17) * 0.15, 1);
+    game.dragon.update(dt, fl.anim); game.rider.setWind(0.18, dt);
+    game.rider.pose(0, 0, Math.sin(game.menuT * 0.23) * 0.5, Math.sin(game.menuT * 0.17) * 0.15, 1, game.menuT*.25, .18);
     const s = fl.scale, a = fl.yaw + 0.62 + Math.sin(game.menuT * 0.07) * 0.5, R = 31 * Math.pow(s, 0.85);
     camera.position.set(fl.pos.x + Math.sin(a) * R, fl.pos.y - 0.6 * s + Math.sin(game.menuT * 0.11) * 1.5, fl.pos.z - Math.cos(a) * R);
     const gy = game.field.surfaceAt(camera.position.x, camera.position.z) + 2.2; if (camera.position.y < gy) camera.position.y = gy;

@@ -11,14 +11,19 @@ class FStrandSound
 {
 public:
 	void Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& Keep);      // Keep holds what is made here against garbage collection
-	void Reset() { Scape.Reset(); Waiting.Reset(); }                     // a new battle
+	void Reset();
+	float Speak(const char* Clip, float Level);
+	void SetDialogueEnabled(bool Enabled);
+	bool DialogueEnabled() const { return bDialogue; }
 	void Hold(bool bHeld);                                               // stops the battle's sound while paused, and lets the music go on
-	void Tick(float Dt, const Strand::FBattle& Battle, const Strand::FDragons& Dragons, const Strand::FEars& Ears);
-	void Happens(Strand::EHappening Scene, const Strand::FVec& At) { Scape.Happens(Scene, At); }
+	void Tick(float Dt, const Strand::FBattle& Battle, const Strand::FDragon& Pale, const Strand::FDragon& Rust, const Strand::FEars& Ears);
+	void Ask(Strand::ESound What, const Strand::FVec& At, float Loud = 1.f, float Delay = 0.f) { Scape.Asked.push_back({What, At, Loud, 1.f, Delay, false}); }      // a sound that no battle event brings
 	void SetVolume(Strand::EBus Bus, float Volume) { Volumes[int32(Bus)] = FMath::Clamp(Volume, 0.f, 1.f); }      // for a settings screen: 0 to 1
 	float GetVolume(Strand::EBus Bus) const { return Volumes[int32(Bus)]; }
 	float Master = 1.f;
 private:
+	UAudioComponent* Speech = nullptr;
+	bool bDialogue = true;
 	struct FVoice { UAudioComponent* Out = nullptr; float Until = 0, Loud = 0; };
 	struct FWait { Strand::FCue Cue; float Left; };
 	UAudioComponent* Make(USoundAttenuation* Shape);
