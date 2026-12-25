@@ -78,8 +78,10 @@ SETUP = '''
 #define NOISE3(P) Noise.SampleLevel(View.SharedTrilinearWrappedSampler, (P), 0).rgb
 float2 Layer = float2(Base, Top); float Time = Now;
 '''
+# Along points from the eye to what stands there. In the open sky it is some 1e19 cm long, and its square no longer fits a float beyond 57 degrees
+# from the middle of the view: the engine's own camera vector is nought there, and the corners of the rider's wide view went black. So it is made shorter first.
 SIGHT = SETUP + '''
-float3 Eye = EyeAt.xzy * 0.01, Dir = normalize(-Toward.xzy); float Far = Depth.r * 0.01 / max(dot(-Toward, View.ViewForward), 0.05), IsSky = Far > 60000.0 ? 1.0 : 0.0;
+float3 Eye = EyeAt.xzy * 0.01, Dir = normalize(Along.xzy * 1e-16); float Far = Depth.r * 0.01 / max(dot(Dir.xzy, View.ViewForward), 0.05), IsSky = Far > 60000.0 ? 1.0 : 0.0;
 float4 Lamp0 = float4(LampAt0, Glow0), Lamp1 = float4(LampAt1, Glow1), Lamp2 = float4(LampAt2, Glow2), Wake0 = float4(WakeAt0, Half0), Wake1 = float4(WakeAt1, Half1), Wake2 = float4(WakeAt2, Half2);
 '''
 GRAIN = 'float Grain = frac(52.9829189 * frac(dot(floor(Parameters.SvPosition.xy) + 5.588238 * float(View.StateFrameIndexMod8), float2(0.06711056, 0.00583715))));'
@@ -106,7 +108,7 @@ def build(context, force=False):
 
     m = a.material(NAMES[0], material_domain=E.MaterialDomain.MD_POST_PROCESS, blendable_location=E.BlendableLocation.BL_SCENE_COLOR_BEFORE_DOF)
     def picture(kind, y): return (a.node(m, E.MaterialExpressionSceneTexture, -1300, y, scene_texture_id=kind), 'Color')
-    feed = {**shared(m), 'Thick': number(m, 'Thick', 0.042, 320), 'Above': number(m, 'Above', 0, 400), 'EyeAt': a.node(m, E.MaterialExpressionCameraPositionWS, -1300, 480), 'Toward': a.node(m, E.MaterialExpressionCameraVectorWS, -1300, 560), 'Depth': picture(E.SceneTextureId.PPI_SCENE_DEPTH, 640)}
+    feed = {**shared(m), 'Thick': number(m, 'Thick', 0.042, 320), 'Above': number(m, 'Above', 0, 400), 'EyeAt': a.node(m, E.MaterialExpressionCameraPositionWS, -1300, 480), 'Along': a.node(m, E.MaterialExpressionWorldPosition, -1300, 560, world_position_shader_offset=E.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE), 'Depth': picture(E.SceneTextureId.PPI_SCENE_DEPTH, 640)}
     for i in range(3): feed.update({f'LampAt{i}': triple(m, f'LampAt{i}', (0, -9000, 0), 800 + i * 400), f'Glow{i}': number(m, f'Glow{i}', 0, 880 + i * 400), f'WakeAt{i}': triple(m, f'WakeAt{i}', (0, -9000, 0), 960 + i * 400), f'Half{i}': number(m, f'Half{i}', 1, 1040 + i * 400)})
     cloud = a.custom(m, hlsl(SIGHT + GRAIN + SHAPE + MARCH), {**feed, 'Count': number(m, 'Count', 26, 720)}, E.CustomMaterialOutputType.CMOT_FLOAT4)
     over = {**feed, **{n: triple(m, n, (1, 1, 1), 2100 + i * 90) for i, n in enumerate(('SunTint', 'DayTint', 'HorizonTint', 'LampTint0', 'LampTint1', 'LampTint2'))}, 'Cloud': cloud, 'Picture': picture(E.SceneTextureId.PPI_POST_PROCESS_INPUT0, 2700)}
