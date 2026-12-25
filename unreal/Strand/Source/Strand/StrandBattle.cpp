@@ -986,8 +986,8 @@ void AStrandBattle::Tick(float Dt)
 		if (Fighter && !bDemo)
 		{
 			// What he sees is what he aims at: the lens of the picture that is on the screen.
-			const FVector Lens=Camera->GetComponentLocation()*.01, Ahead=Camera->GetForwardVector();
-			In.Eye={float(Lens.X),float(Lens.Z),float(Lens.Y)};
+			const FVector Seen=Camera->GetComponentLocation()*.01, Ahead=Camera->GetForwardVector();
+			In.Eye={float(Seen.X),float(Seen.Z),float(Seen.Y)};
 			In.View={float(Ahead.X),float(Ahead.Z),float(Ahead.Y)};
 			In.bEye=true;
 		}
