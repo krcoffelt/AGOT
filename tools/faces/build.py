@@ -561,7 +561,7 @@ def complexion(c, on, index):
     return np.stack([red, red / rg, red / rb], -1)
 
 
-def textures(s, strands, maps, name, index):
+def textures(s, strands, maps, name, index, tag=None):
     v, n, f, raw = low(s)
     px = place(raw)[f]
     who, bary = raster(px)
@@ -635,7 +635,7 @@ def textures(s, strands, maps, name, index):
     rough[320:, 1280:], ao[320:, 1280:] = .46, 1
     alpha = np.ones((H, W))
     alpha[320:, 1280:] = solid
-    save = lambda im, kind, q: im.save(os.path.join(ART, f'T_Face{index:02d}_{kind}.jpg'), quality=q, subsampling=0)
+    save = lambda im, kind, q: im.save(os.path.join(ART, f'T_Face{tag or format(index, "02d")}_{kind}.jpg'), quality=q, subsampling=0)
     byte = lambda z: Image.fromarray((np.clip(z, 0, 1) * 255 + .5).astype(np.uint8))
     save(byte(srgb(colour)), 'BaseColor', 90)
     save(byte(normal * .5 + .5).resize((W // 2, H // 2), Image.BOX), 'Normal', 92)

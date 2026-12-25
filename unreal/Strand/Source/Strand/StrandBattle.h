@@ -68,6 +68,15 @@ struct FStrandCrowd
 	bool HasMiddle=false;
 };
 
+// What makes one of the eight playable people unlike a soldier of the same kind: a head, armour and cloth of their own over the
+// tunic of their army. The files are hero_N_head, hero_N_armour and hero_N_dress; without them the player looks like a soldier.
+struct FStrandHeroLook
+{
+	FStrandPool Head, Armour, Dress;
+	FStrandPool CoatShade, KitShade, BoardShade;      // the shared parts, for the shadow only
+	bool Ready=false, HasDress=false;
+};
+
 UCLASS()
 class AStrandBattle : public AActor
 {
@@ -164,6 +173,7 @@ private:
 	int32 EntryFrames=0;
 	bool AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share);
 	void BuildHeads();
+	void BuildHeroLooks();
 	int32 HouseOf(int32 Who, float Seed) const;
 	void ShowSoldier(int32 Crowd, int32 Lod, const FVector& At, float Yaw, float RowA, float RowB, float Blend, float Seed, float Hurt, int32 Who);
 
@@ -182,6 +192,7 @@ private:
 	// One mesh a face, shared by every kind of soldier in both armies.
 	FStrandPool Heads[Strand::FaceCount], MiddleHeads[Strand::FaceCount];
 	bool HasHeads=false;
+	FStrandHeroLook HeroLooks[8];
 	float MiddleEdge=0.f;      // metres; how far out the middle distance reaches just now
 	float BowRecovery = 0.f, BowZoom = 0.f, LastDraw = 0.f;
 	StrandField::FGates Gates;

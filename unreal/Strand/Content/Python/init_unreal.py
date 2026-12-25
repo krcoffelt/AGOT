@@ -33,6 +33,8 @@ struct FSkin
 };
 FSkin K; float2 Size = float2(BoneColumns, BoneRows);
 float4 J = float4(UV4.xy, UV5.xy), W = float4(UV6.xy, UV7.xy); float3 Rest = float3(UV1.xy, UV2.x), N = float3(UV2.y, UV3.xy);
+// Riders are posed by nineteen joints. A head made for a face and hair that move turns as a whole there: joint 4 is the skull.
+J = lerp(J, 4.0, step(BoneColumns, J * 3.0 + 2.5));
 '''
 # Extra.y holds a man's height and build in sixteen steps each; see StampOf in Core/StrandFigure.h. The build widens him in the rest
 # pose, away from the middle of the trunk, leg or arm it belongs to. Things that stick out, like a blade or a shield, only move along.
@@ -226,7 +228,7 @@ def import_textures(refresh_dragons=False):
         def stale(f):
             asset = os.path.join(dest, os.path.splitext(f)[0] + '.uasset')
             return not os.path.isfile(asset) or os.path.getmtime(asset) < os.path.getmtime(os.path.join(folder, f))
-        files = [f for f in files if f.startswith(('T_Pale_', 'T_Rust_', 'T_Close_', 'T_Face', 'T_SurfaceDetail', 'T_Wardens', 'T_Levy', 'T_HouseArms')) and stale(f)]
+        files = [f for f in files if f.startswith(('T_Pale_', 'T_Rust_', 'T_Close_', 'T_Face', 'T_SurfaceDetail', 'T_Wardens', 'T_Levy', 'T_HouseArms', 'T_Hero')) and stale(f)]
         if not files: return {}
         unreal.log(f'Refreshing {len(files)} mount and close-up textures')
     for f in files:
@@ -240,7 +242,7 @@ def import_textures(refresh_dragons=False):
         if name == 'T_SurfaceDetail':
             t.set_editor_property('srgb', False)
             t.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_BC7)
-        if name.startswith(('T_Close_', 'T_Face', 'T_SurfaceDetail', 'T_HouseArms')) or '_Scutes_' in name:
+        if name.startswith(('T_Close_', 'T_Face', 'T_SurfaceDetail', 'T_HouseArms', 'T_Hero')) or '_Scutes_' in name:
             t.set_editor_property('never_stream', True)
         ASSETS.save_loaded_asset(t); found[name] = t
     return found
@@ -277,6 +279,8 @@ def near_surface(m, name, extra, where, normal, channels):
     # the seventh per-soldier number: how far he has faded in, from 0 to 1
     fade = node(m, unreal.MaterialExpressionPerInstanceCustomData, -900, 1750, data_index=6)
     if name == 'M_StrandPortrait':
+        # The playable people have no helmet, so no shade of one falls on their faces.
+        inputs['Helmet'] = node(m, unreal.MaterialExpressionScalarParameter, -900, 1240, parameter_name='Helmet', default_value=1.0)
         # The red channel of light travels furthest through skin, so the edge of a shadow on it turns warm.
         out(custom(m,detail.PORTRAIT,inputs),P.MP_BASE_COLOR)
         out(custom(m,detail.PORTRAIT_ROUGH,inputs,FLOAT1,y=730),P.MP_ROUGHNESS)

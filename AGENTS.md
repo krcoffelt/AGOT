@@ -41,6 +41,7 @@ The rules for units, events, ground, models and frame time are in [TEAM.md](unre
 | Town, castle, bridge, camp | `Core/StrandTown`, `StrandTownKit`, `StrandPieces`, `Art/Town` |
 | Castle scorpions | `Core/StrandScorpion`, `StrandScorpions` |
 | Soldiers up close, faces, armour | `StrandTroupe`, `StrandCast.h`, `Core/StrandFigure.h`, `Core/StrandFaces.h` |
+| The playable people's own heads, armour and clothes | `tools/faces/hero.py`, `tools/battle/hero_armour.py`, `BuildHeroLooks` in `StrandBattle` |
 | Screens and settings | `StrandScreens`, `StrandSettings` |
 | Sound and voices | `Core/StrandSoundscape`, `Core/StrandDialogue`, `StrandSound` |
 

@@ -1,0 +1,334 @@
+"""What the people the player can be wear over the tunic of their army: armour of their own, and cloth of their own.
+
+  python tools/battle/hero_armour.py jeyne      one or more names, separated by commas
+  python tools/battle/hero_armour.py cloth      the cloth texture that all of them share
+
+Writes Content/StrandData/hero_N_armour.smesh (material: the weapons' atlas T_Close) and hero_N_dress.smesh (material:
+T_HeroCloth), where N is the number in Core/StrandHeroes.cpp. They follow the painted portraits in Content/Interface.
+Same space and joints as soldier_armour.py.
+"""
+import os
+import sys
+from math import pi, tau
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.join(HERE, "..", "faces")]
+import smesh
+import soldier_armour as SA
+from soldier_armour import X, Y, Z, unit, rivet, strip, links, HIDE, IRON, BRASS, STEEL, FORGED, POLISHED, BUFF, Weapon
+
+CHEST, NECK = 2, 3
+
+
+def sstep(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+# ------------------------------------------------------------------ cloth texture: four cells across, drawn in the upper half
+# and the lower left quarter, because the material reads the lower right quarter as the front of a shield
+CELLS = dict(red=(0, 0), grey=(1, 0), green=(2, 0), vine=(3, 0), linen=(0, 1), wine=(1, 1), quilt=(2, 1), black=(3, 1))
+DYES = dict(red=(.092, .0095, .0125), grey=(.040, .040, .043), green=(.022, .062, .026), vine=(.022, .062, .026),
+            linen=(.42, .38, .30), wine=(.085, .012, .018), quilt=(.040, .058, .026), black=(.014, .014, .016))
+
+
+def cell_uv(cell, s, t):
+    """Texture coordinates inside a cell. s and t count cells and are folded back and forth, so that cloth may be long."""
+    fold = lambda x: np.abs((np.asarray(x) % 2) - 1) * .96 + .02
+    c, r = CELLS[cell]
+    return np.stack(np.broadcast_arrays((c + fold(s)) / 4, (r + fold(t)) / 4), -1)
+
+
+def paint_cloth(size=2048):
+    from PIL import Image
+    from scipy.ndimage import gaussian_filter
+    n = size // 4
+    rng = np.random.default_rng(5)
+    colour = np.full((size, size, 3), .02)
+    height, rough = np.zeros((size, size)), np.full((size, size), .86)
+    y, x = np.mgrid[0:n, 0:n] / n
+    for name, (c, r) in CELLS.items():
+        soft = lambda s: (lambda g: (g - g.mean()) / g.std())(gaussian_filter(rng.normal(size=(n, n)), s, mode='wrap'))
+        blot, streak, fluff = soft(38), gaussian_filter(rng.normal(size=(n, n)), (30, 1.2), mode='wrap'), soft(1.6)
+        streak /= streak.std()
+        base = np.array(DYES[name])[None, None] * np.clip(1 + .16 * blot + .10 * streak + .10 * fluff, .45, 1.7)[..., None]
+        # wear: threadbare places are paler, damp and dirt settle in others
+        bare, dirt = sstep(1.1, 2.4, soft(14) + .4 * fluff), sstep(.9, 2.2, soft(30))
+        base = base * (1 - .30 * bare[..., None]) + bare[..., None] * .30 * (base.mean() * .5 + np.array((.09, .075, .06)))
+        base *= 1 - .45 * dirt[..., None] * np.array((.8, .9, 1.))
+        h = .5 * soft(9) + .35 * fluff + .5 * streak
+        if name == 'quilt':
+            d = np.minimum(np.abs(((x + y) * 6) % 1 - .5), np.abs(((x - y) * 6) % 1 - .5)) * 2
+            seam = np.minimum(np.abs(((x + y) * 6 + .5) % 1 - .5), np.abs(((x - y) * 6 + .5) % 1 - .5)) * 2
+            h = h * .5 + 26 * np.sqrt(np.clip(seam, 0, 1))
+            base *= (.45 + .75 * sstep(0, .25, seam))[..., None]
+        if name == 'vine':
+            # a woven border along one edge: a stem, leaves to either side, and a gold cord above and below
+            stem = .10 + .012 * np.sin(x * tau * 4)
+            gold = np.exp(-((y - stem) / .0045) ** 2)
+            for k in range(24):
+                cx, up = (k + .5) / 24, 1 if k % 2 else -1
+                u, v = x - cx, (y - .10 - .012 * np.sin(cx * tau * 4)) * up
+                a, b = .75 * u + .66 * v, -.66 * u + .75 * v
+                gold = np.maximum(gold, sstep(1, .75, ((a - .020) / .020) ** 2 + (b / .0080) ** 2))
+            for e in (.040, .160): gold = np.maximum(gold, np.exp(-((y - e) / .006) ** 2) * (.7 + .3 * np.sin(x * tau * 90 + y * 900)))
+            gold *= .85 + .15 * np.clip(fluff, -2, 1)
+            base = base * (1 - gold[..., None]) + gold[..., None] * np.array((.30, .19, .055)) * (1 + .25 * streak[..., None])
+            h += 5 * gold
+            rough[r * n:(r + 1) * n, c * n:(c + 1) * n] = .86 - .34 * gold
+        s = np.s_[r * n:(r + 1) * n, c * n:(c + 1) * n]
+        colour[s], height[s] = base, h
+    gy, gx = np.gradient(height)
+    k = np.stack([-gx * .10, gy * .10, np.ones_like(gx)], -1)
+    k = k / np.linalg.norm(k, axis=-1, keepdims=True)
+    srgb = np.where(colour <= .0031308, colour * 12.92, 1.055 * np.maximum(colour, 1e-6) ** (1 / 2.4) - .055)
+    art = os.path.join(HERE, '..', '..', 'unreal', 'Strand', 'Art', 'Textures')
+    byte = lambda a: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8))
+    byte(srgb).save(os.path.join(art, 'T_HeroCloth_BaseColor.jpg'), quality=91, subsampling=0)
+    byte(k * .5 + .5).save(os.path.join(art, 'T_HeroCloth_Normal.jpg'), quality=91, subsampling=0)
+    byte(np.stack([np.ones_like(rough), rough, 0 * rough], -1)).save(os.path.join(art, 'T_HeroCloth_ORM.jpg'), quality=91, subsampling=0)
+
+
+# ------------------------------------------------------------------ draping
+class Under:
+    """Everything a cloth lies on, seen from the neck outwards: for each direction, the highest point at each distance."""
+    N, R = 144, np.linspace(.055, .36, 62)
+
+    def __init__(self, parts):
+        p = np.concatenate([v[f].mean(1) if q else v for v, f in parts for q in (0, 1)])[:, :3]
+        p = p[(p[:, 1] > 1.02) & (p[:, 1] < 1.64)]
+        a, r = np.arctan2(p[:, 0], p[:, 2] + .01), np.hypot(p[:, 0], p[:, 2] + .01)
+        i, j = np.round(a / tau * self.N).astype(int) % self.N, np.round((r - self.R[0]) / (self.R[1] - self.R[0])).astype(int)
+        ok = (j >= 0) & (j < len(self.R))
+        top = np.full((self.N, len(self.R)), -1.)
+        np.maximum.at(top, (i[ok], j[ok]), p[ok, 1])
+        for _ in range(2): top = np.maximum(top, np.maximum(np.roll(top, 1, 0), np.roll(top, -1, 0)))
+        self.top = top
+
+    def line(self, k, start):
+        """The taut line from a start (r, y) over everything and down, as points an even step apart."""
+        y = self.top[k]
+        ok = (y > 0) & (self.R > start[0])
+        pts = [start] + list(zip(self.R[ok], y[ok]))
+        # upper hull: cloth bridges hollows
+        hull = []
+        for q in pts:
+            while len(hull) > 1 and (hull[-1][0] - hull[-2][0]) * (q[1] - hull[-2][1]) - (hull[-1][1] - hull[-2][1]) * (q[0] - hull[-2][0]) >= 0: hull.pop()
+            hull.append(q)
+        hull = np.array(hull)
+        # it leaves the body where that falls away steeply, and hangs
+        slope = np.diff(hull[:, 1]) / np.maximum(np.diff(hull[:, 0]), 1e-4)
+        stop = np.flatnonzero(slope < -2.6)
+        if len(stop): hull = hull[:stop[0] + 1]
+        hull = np.concatenate([hull, [[hull[-1, 0] + .035, hull[-1, 1] - .60]]])
+        L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(hull, axis=0), axis=1))]
+        at = np.arange(0, .5, .004)
+        return np.stack([np.interp(at, L, hull[:, 0]), np.interp(at, L, hull[:, 1])], 1)
+
+
+def shawl(under, cell, length, folds=4.2, depth=.018, seed=1, neck=(.080, 1.560), lift=.010, rows=46, around=145):
+    """A wide scarf wound round the neck. length(a) is how far it comes down in each direction, 0 being the front."""
+    from scipy.ndimage import gaussian_filter, gaussian_filter1d
+    rng = np.random.default_rng(seed)
+    n = under.N
+    lines = np.stack([under.line(k, neck) for k in range(n)])
+    lines = gaussian_filter1d(lines, 2.2, axis=0, mode='wrap')
+    lines = gaussian_filter1d(lines, 3., axis=1, mode='nearest')
+    a = np.arange(n + 1) / n * tau
+    lines = np.concatenate([lines, lines[:1]])
+    signed = (a + pi) % tau - pi
+    L = gaussian_filter1d(length(signed)[:-1], 2., mode='wrap')
+    L = np.r_[L, L[0]]
+    t = np.linspace(0, 1, rows)
+    s = t[None] * L[:, None]
+    at = np.arange(0, .5, .004)
+    r = np.stack([np.interp(s[i], at, lines[i, :, 0]) for i in range(n + 1)])
+    y = np.stack([np.interp(s[i], at, lines[i, :, 1]) for i in range(n + 1)])
+    dr, dy = np.gradient(r, axis=1), np.gradient(y, axis=1)
+    k = np.maximum(np.hypot(dr, dy), 1e-6)
+    nr, ny = -dy / k, dr / k
+    # folds run round the neck, drift down across the breast, and die out towards the hem
+    wander = gaussian_filter(rng.normal(size=(n, rows)), (9, 5), mode=('wrap', 'nearest'))
+    wander = np.concatenate([wander / wander.std(), wander[:1] / wander.std()])
+    drift = .55 * np.sin(a + 1.9) + .30 * np.sin(2 * a + .4)
+    phase = folds * (s / .16) + drift[:, None] + .30 * wander
+    ridge = np.abs(np.sin(pi * phase)) ** .75
+    small = np.abs(np.sin(pi * (2.3 * phase + .7 * np.sin(3 * a)[:, None] + .5 * wander)))
+    size = depth * (1.15 - .75 * t)[None] * (1 + .35 * np.sin(a * 3 + 1.)[:, None])
+    out = lift + size * ridge * 1.4 + .28 * size * small + .002 * wander
+    out *= sstep(0, .10, t)[None] * .85 + .15
+    r, y = r + nr * out, y + ny * out
+    # the hem turns under
+    r = np.concatenate([r, r[:, -1:] - .004, r[:, -1:] - .012], 1)
+    y = np.concatenate([y, y[:, -1:] - .003, y[:, -1:] + .010], 1)
+    p = np.stack([np.sin(a)[:, None] * r, y, np.cos(a)[:, None] * r - .01], -1).transpose(1, 0, 2)
+    m = Weapon(CHEST)
+    s2 = np.concatenate([s, s[:, -1:] + .004, s[:, -1:] + .015], 1).T
+    outward = np.stack([np.sin(a), np.full(n + 1, .5), np.cos(a)], -1)[None]
+    m.panel(p, np.broadcast_to(outward, p.shape), (0, 0, 1, 1), cell_uv(cell, a[None] / tau * 6, s2 / .16))
+    v = m.vertices[-1]
+    shade = np.concatenate([.42 + .58 * sstep(0, .8, ridge), np.full((n + 1, 2), .4)], 1).T
+    v[:, 16] = shade.ravel()
+    high = sstep(1.535, 1.590, v[:, 1])
+    v[:, 8:10], v[:, 12], v[:, 13] = (CHEST, NECK), 1 - .7 * high, .7 * high
+    return m
+
+
+def tail(m, under, cell, path, width, seed=2, rows=40, across=15):
+    """The loose end of a scarf, hanging down from it."""
+    rng = np.random.default_rng(seed)
+    path = np.asarray(path, float)
+    L = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]
+    at = np.linspace(0, L[-1], rows)
+    from scipy.interpolate import PchipInterpolator
+    c = PchipInterpolator(L, path)(at)
+    side = unit(np.cross(np.gradient(c, axis=0), c * (1, 0, 1)))
+    out = unit(np.cross(side, np.gradient(c, axis=0)))
+    out *= np.sign((out * c * (1, 0, 1)).sum(1, keepdims=True))
+    x = np.linspace(-1, 1, across)
+    wide = np.interp(at / L[-1], [0, .15, 1], [.55, .8, 1.]) * width / 2
+    wave = .010 * np.cos(x[None] * 7 + at[:, None] * 6 + seed) * np.interp(at / L[-1], [0, 1], [.8, 1.2])[:, None]
+    ragged = rng.uniform(-.012, .008, across) * sstep(.85, 1, at / L[-1])[:, None]
+    p = c[:, None] + side[:, None] * (x[None] * wide[:, None])[..., None] + out[:, None] * wave[..., None] + Y * ragged[..., None]
+    for face in (1, -1):
+        m.panel(p + face * .0015 * out[:, None], face * out[:, None], (0, 0, 1, 1), cell_uv(cell, x[None] * width * 3 + .5, at[:, None] / .16))
+        v = m.vertices[-1]
+        v[:, 16] = np.clip(.72 + 20 * (wave * face), .35, 1).ravel()
+
+
+# ------------------------------------------------------------------ armour
+def mail_collar(m, w, low=1.462):
+    """Mail that stands up round the neck and spreads over the collarbones."""
+    m.joint = CHEST
+    count, rows = 70, 11
+
+    def hang(t, j, inside=0.):
+        s = j / (rows - 1)
+        front = np.maximum(np.cos(t), 0.) ** 2
+        r = .070 + .010 * sstep(0, .35, s) + .098 * sstep(.25, 1, s) - inside
+        return np.sin(t)[:, None] * X * (r * (1 + .10 * s)) + np.cos(t)[:, None] * Z * (r * .94) + (1.566 - (1.566 - low) * s - .030 * front * s - .012 * front)[:, None] * Y - .006 * Z
+    for j in range(rows):
+        t = (np.arange(count) + .5 * (j % 2)) * tau / count
+        normal = np.sin(t)[:, None] * X + np.cos(t)[:, None] * Z
+        sideways = np.cos(t)[:, None] * X - np.sin(t)[:, None] * Z
+        links(m, hang(t, j), .94 * sideways + (.342 if j % 2 else -.342) * normal, unit(np.broadcast_to(Y, normal.shape) - .55 * (j / rows) * normal), .0078, lambda i: STEEL if i % 4 == 0 else IRON)
+        for v in m.vertices[-count:]:
+            up = float(sstep(1.50, 1.57, v[:, 1].mean())) * .8
+            v[:, 8:10], v[:, 12], v[:, 13] = (CHEST, NECK), 1 - up, up
+    t = np.linspace(0, tau, 49)
+    n = np.sin(t)[:, None] * X + np.cos(t)[:, None] * Z
+    m.panel([hang(t, 0, -.001) + .010 * Y - .012 * n, hang(t, 0, .001) + .012 * Y] + [hang(t, j, .006) for j in np.linspace(0, rows - 1, 7)], n, HIDE)
+    v = m.vertices[-1]
+    up = sstep(1.50, 1.57, v[:, 1]) * .8
+    v[:, 8:10], v[:, 12], v[:, 13] = (CHEST, NECK), 1 - up, up
+
+
+def ridged_plate(m, cloth, shell, trim):
+    """A plain, strong breastplate: a sharp ridge down the middle, an upper plate lapped over a belly plate, straps on top."""
+    start = len(m.vertices)
+    m.joint = CHEST
+    a = np.linspace(-1.44, 1.44, 49)[:, None]
+    n = X * np.sin(a) + Z * np.cos(a)
+
+    def edge(t, off, low, upper):
+        y = low + (upper - low) * t
+        keel = .026 * np.exp(-np.abs(a) * 6.5) * np.clip((1.47 - y) / .10, .25, 1)
+        breast = .017 * np.exp(-((np.abs(a) - .42) / .34) ** 2) * np.exp(-((y - 1.315) / .070) ** 2)
+        waist = .006 * np.exp(-((y - 1.12) / .05) ** 2)
+        return cloth(y, a, .009 + off) + n * (keel + breast - waist)
+    throat = 1.436 - .040 * np.exp(-(a / .32) ** 2) - .165 * np.clip((np.abs(a) - .60) / .84, 0, 1) ** 1.35
+    point = 1.155 + .050 * np.exp(-(np.abs(a) / .30)) + .018 * a ** 2
+    belly = lambda t, off: edge(t, off, 1.078 + .010 * np.cos(2 * a), 1.262)
+    chest = lambda t, off: edge(t, off + .006, point, throat)
+    for at, rows in ((belly, 9), (chest, 13)):
+        m.panel([at(0, -.012), at(.010, .003), at(.045, .001)] + [at(t, 0) for t in np.linspace(.1, .9, rows)] + [at(.955, .001), at(.99, .003), at(1, -.012)], n, shell)
+        for t in ((.02,) if at is belly else (.018, .982)):
+            m.panel([at(t - .012, .002), at(t - .006, .0065), at(t + .006, .0065), at(t + .012, .002)], n, trim)
+    for i in (4, 9, 14, 19, 29, 34, 39, 44): rivet(m, chest(.055, .003)[i], n[i], .0046, POLISHED)
+    for i in range(3, 47, 6): rivet(m, belly(.07, .003)[i], n[i], .0042, POLISHED)
+    # shoulder straps with buckles, from the plate over the collarbones
+    for s in (-1, 1):
+        i = 24 + s * 13
+        top = chest(.93, .006)[i]
+        path = np.array([top - .055 * Y + .004 * n[i], top + .004 * n[i], top + np.array([s * .004, .040, -.022]), top + np.array([s * .006, .070, -.062])])
+        ns = unit(np.array([n[i], n[i] + .3 * Y, n[i] + 1.2 * Y, n[i] + 4 * Y]))
+        strip(m, path, .030, ns, HIDE, .0034)
+        for e in (-1, 1):
+            m.lathe(path[1] - .012 * Y + e * .0165 * X + .004 * n[i], Y, [(-.015, .0026), (.015, .0026)], BRASS, 6)
+            m.lathe(path[1] + (-.012 + e * .0145) * Y + .004 * n[i], X, [(-.018, .0026), (.018, .0026)], BRASS, 6)
+        rivet(m, path[0] + .003 * n[i], n[i], .0050, BRASS)
+    for y in (1.15, 1.27):
+        b = np.linspace(1.38, tau - 1.38, 25)[:, None]
+        nb = X * np.sin(b) + Z * np.cos(b)
+        m.panel([cloth(y + d, b, o) for d, o in ((-.014, .001), (-.012, .006), (.012, .006), (.014, .001))], nb, HIDE)
+    SA.follow_spine(m, start)
+
+
+def baldric(m, cloth):
+    """A strap from her right shoulder to the left hip, over the plate, with a square buckle."""
+    start = len(m.vertices)
+    t = np.linspace(0, 1, 15)
+    a = np.interp(t, [0, 1], [-.72, .98])
+    y = np.interp(t, [0, .5, 1], [1.425, 1.245, 1.080])
+    n = X * np.sin(a)[:, None] + Z * np.cos(a)[:, None]
+    p = cloth(y, a, .024 + .012 * np.exp(-(a / .25) ** 2) + .010 * np.exp(-((y - 1.31) / .07) ** 2))
+    strip(m, p, .034, n, HIDE, .0040)
+    d, j = unit(p[6] - p[4]), 5
+    u = unit(np.cross(d, n[j]))
+    for e in (-1, 1):
+        m.lathe(p[j] + e * .021 * u + .005 * n[j], d, [(-.023, .0032), (.023, .0032)], BRASS, 6)
+        m.lathe(p[j] + e * .021 * d + .005 * n[j], u, [(-.021, .0032), (.021, .0032)], BRASS, 6)
+    for j in (2, 8, 10, 12): rivet(m, p[j] + .003 * n[j], n[j], .0038, BRASS)
+    SA.follow_spine(m, start)
+
+
+def finish(name, m, dress):
+    v, f = SA.data(m)
+    f = np.asarray(f).reshape(-1, 3)
+    smesh.write(f'hero_{name}_armour', v, f)
+    print('armour', len(v), 'points', len(f), 'triangles')
+    if dress:
+        v, f = SA.data(dress)
+        f = np.asarray(f).reshape(-1, 3)
+        smesh.write(f'hero_{name}_dress', v, f)
+        print('dress', len(v), 'points', len(f), 'triangles')
+
+
+def with_fittings(shell, trim, work):
+    """Runs work with one hero's metals in place of the armouries' choice."""
+    usual = SA.fittings
+    SA.fittings = lambda *_: (shell, trim)
+    try: work()
+    finally: SA.fittings = usual
+
+
+def jeyne():
+    """A sworn sword of the Footlys: strong plain plate over mail, a dark red scarf, no helmet."""
+    army, kind = 'wardens', 'swordsman'
+    m, cloth = Weapon(CHEST), SA.Cloth(army, kind)
+
+    def plates():
+        for side in (-1, 1):
+            SA.shoulder(m, side, True, kind, 2)
+            SA.boots(m, side, True, kind, 0)
+        mail_collar(m, True)
+        ridged_plate(m, cloth, FORGED, POLISHED)
+    with_fittings(FORGED, POLISHED, plates)
+    baldric(m, cloth)
+    SA.tassets(m, True, kind)
+    SA.belt(m, True, kind, 0)
+    SA.wear(m, 4100)
+    v, f = SA.data(m)
+    tunic = smesh.read(f'{army}_{kind}_tunic')
+    torso = tunic[0][:, 8].astype(int) <= CHEST
+    under = Under([(v, np.asarray(f).reshape(-1, 3)), (tunic[0][torso], np.zeros((0, 3), int))])
+    # longest over the breast and her left shoulder, short on the sword arm's side
+    dress = shawl(under, 'red', lambda a: .135 + .055 * np.exp(-((a - .75) / .75) ** 2) + .030 * np.exp(-(np.abs(np.abs(a) - pi) / .7) ** 2) - .030 * np.exp(-((a + 1.5) / .5) ** 2))
+    tail(dress, under, 'red', [(.07, 1.50, -.165), (.085, 1.44, -.205), (.090, 1.33, -.215), (.095, 1.20, -.205), (.10, 1.08, -.215)], .15)
+    finish(0, m, dress)
+
+
+if __name__ == '__main__':
+    for who in sys.argv[1].split(','): (paint_cloth if who == 'cloth' else globals()[who])()

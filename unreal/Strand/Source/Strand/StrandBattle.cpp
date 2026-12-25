@@ -713,6 +713,49 @@ void AStrandBattle::BuildHeads()
 		}
 	}
 }
+void AStrandBattle::BuildHeroLooks()
+{
+	const FString Data=FPaths::ProjectContentDir()/TEXT("StrandData");
+	const FStrandRig& Rig=CloseCombat.Palette;
+	for (int32 I=0; I<8 && HasHeads; ++I)
+	{
+		auto& Look=HeroLooks[I];
+		auto File=[I](const TCHAR* Part){ return FString::Printf(TEXT("hero_%d_%s.smesh"),I,Part); };
+		if (!FPaths::FileExists(Data/File(TEXT("head"))) || !FPaths::FileExists(Data/File(TEXT("armour")))) continue;
+		const int32 Kind=Heroes[I].Side*3+int32(Heroes[I].Kind);
+		if (Heroes[I].Kind==EHeroKind::Rider || KindCrowds[Kind].IsEmpty() || !Crowds[KindCrowds[Kind][0]].Detailed) continue;
+		auto Part=[&](FStrandPool& Pool,const TCHAR* Name,UMaterialInstanceDynamic* Mat)
+		{
+			auto* Mesh=StrandAssets::LoadMesh(this,{File(Name)},Mat);
+			if (!Mesh) return false;
+			Keep.Add(Mesh);
+			// The whole body moves inside the shader: allow for a raised arm, a roll and a fall.
+			Mesh->SetNegativeBoundsExtension(FVector(145,165,164));
+			Mesh->SetPositiveBoundsExtension(FVector(145,165,60));
+			Mesh->CalculateExtendedBounds();
+			MakePool(Pool,Mesh,Mat,1,true,7);
+			return true;
+		};
+		auto* Skin=Skinned(FString::Printf(TEXT("FaceHero%d"),I),Rig,false);
+		Skin->SetScalarParameterValue(TEXT("Helmet"),0.f);
+		Look.Ready=Part(Look.Head,TEXT("head"),Skin) && Part(Look.Armour,TEXT("armour"),Skinned(TEXT("Close"),Rig,false,false,true));
+		Look.HasDress=Look.Ready && FPaths::FileExists(Data/File(TEXT("dress"))) && Part(Look.Dress,TEXT("dress"),Skinned(TEXT("HeroCloth"),Rig,false));
+		if (!Look.Ready) continue;
+		// A soldier's shadow wears his helmet, so this one is cast by the parts themselves.
+		const auto& Crowd=Crowds[KindCrowds[Kind][0]];
+		auto Shade=[&](FStrandPool& Pool,const FStrandPool& From)
+		{
+			if (!From.Mesh) return;
+			auto* Cast=MakePool(Pool,From.Mesh->GetStaticMesh(),From.Mesh->GetMaterial(0),1,true,7);
+			Cast->SetBoundsScale(1.4f);
+			Cast->SetCastHiddenShadow(true);
+			Cast->SetHiddenInGame(true);
+		};
+		Shade(Look.CoatShade,Crowd.Coat);
+		Shade(Look.KitShade,Crowd.Kit);
+		if (Crowd.HasBoards) Shade(Look.BoardShade,Crowd.Boards[(StyleOf(I)>>16)&3u]);
+	}
+}
 void AStrandBattle::BuildArmies()
 {
 	CloseCombat.Open();
@@ -736,6 +779,7 @@ void AStrandBattle::BuildArmies()
 		const FString Base=SoldierNames[K], Combat=Base+TEXT("_combat.sanim");
 		FStrandRig Rig; if (StrandAssets::LoadRig(this, FPaths::FileExists(Data / Combat) ? Combat : Base+TEXT(".sanim"), Rig) && AddCrowd(SoldierNames[K], Skinned(K < 3 ? TEXT("Wardens") : TEXT("Levy"), Rig, false), Rig, 1.f)) KindCrowds[K] = {Crowds.Num() - 1};
 	}
+	BuildHeroLooks();
 	bBeasts = true;
 	for (int32 S = 0; S < 2; ++S) { if (StrandAssets::LoadRig(this, FString(DragonFiles[S]) + TEXT(".sanim"), DragonRigs[S])) Keep.Add(DragonRigs[S].Bones); if (!DragonRigs[S].Bones || !OpenBeast(S, DragonFiles[S])) bBeasts = false; }
 	for (int32 S = 0; S < 2; ++S)
@@ -1348,6 +1392,20 @@ void AStrandBattle::DrawArmies(float Dt)
 		(Stowed || Lone ? Crowd.Hands : Crowd.Kit).Add(Spot,D);
 		if (Stowed) Crowd.Stow.Add(Spot,D);
 		else if (Lone) Crowd.Held.Add(Spot,D);
+		if (Seed>1.5f && I<8 && HeroLooks[I].Ready)      // the player
+		{
+			auto& Own=HeroLooks[I];
+			Own.Head.Add(Spot,D);
+			Own.Armour.Add(Spot,D);
+			if (Own.HasDress) Own.Dress.Add(Spot,D);
+			Own.CoatShade.Add(Spot,D);
+			if (!Stowed)
+			{
+				Own.KitShade.Add(Spot,D);
+				if (Own.BoardShade.Mesh) Own.BoardShade.Add(Spot,D);
+			}
+			return;
+		}
 		(Lone ? Crowd.LoneShadow : Crowd.Shadow).Add(Spot,D);
 		Heads[FaceOf(I)].Add(Spot,D);
 		Crowd.Armour[V].Add(Spot,D);
@@ -1570,7 +1628,8 @@ void AStrandBattle::DrawArmies(float Dt)
 				Crowds[Crowd].Grip.Reset();
 				Crowds[Crowd].Coat.Add(Spot,D);
 				Crowds[Crowd].Hands.Add(Spot,D);
-				Crowds[Crowd].Bare[StyleOf(HeroIndex)%3u].Add(Spot,D);
+				if (HeroLooks[HeroIndex].Ready) HeroLooks[HeroIndex].Armour.Add(Spot,D);      // it has no helmet to look out of
+				else Crowds[Crowd].Bare[StyleOf(HeroIndex)%3u].Add(Spot,D);
 				Crowds[Crowd].Shadow.Add(Spot,D);
 			}
 		}
@@ -1616,6 +1675,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		Heads[I].Flush();
 		MiddleHeads[I].Flush();
 	}
+	for (auto& Look : HeroLooks) for (FStrandPool* P : {&Look.Head,&Look.Armour,&Look.Dress,&Look.CoatShade,&Look.KitShade,&Look.BoardShade}) P->Flush();
 	for (FStrandCrowd& Crowd : Crowds)
 	{
 		for (auto& Suits : Crowd.Pools) for (FStrandPool& P : Suits) P.Flush();
