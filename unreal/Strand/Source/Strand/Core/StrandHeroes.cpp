@@ -123,7 +123,7 @@ void FDragon::Breathe(FBattle& Battle, float Dt, bool bBreathe, bool bByPlayer)
 		// Carry sub-frame time through successive pulses without banking
 		// damage while the flame is in open air.
 		FireTick = std::max(-Dt, FireTick-Dt);
-		if (bScorching && FireTick <= 0.f) { FireTick += .09f; FireKills += Battle.Burn(Hit.X + Aim.X * 2.f, Hit.Z + Aim.Z * 2.f, 4.6f, 0.45f, Side, bByPlayer); }
+		if (bScorching && FireTick <= 0.f) { FireTick += .09f; FireKills += Battle.Burn(Hit.X + Aim.X * 2.f, Hit.Z + Aim.Z * 2.f, 4.6f, bByPlayer ? .45f : .3f, Side, bByPlayer); }
 	}
 }
 bool FDragon::Scald(FDragon& Foe, float Dt) const
