@@ -79,22 +79,29 @@ struct FTown
 			}
 			for (int I = 0; I < 14; ++I)
 			{
-				Length(S * 161.f, 647.f + 12 * I, 90, -1);
+				Length(S * 161.f, 647.f + 12 * I, S * 90.f, -1);      // the battlements look outwards on both sides
 				if (I == 5 || I == 10) Drum(S * 161.f, 647.f + 12 * I, 1.1f);
 			}
 			for (int I = 0; I < 8; ++I) Box(Put(RedStall + I % 2, S * 9.f, 664.f + 6.6f * I, S * 90.f, .94f, HeightAt(S * 9.f, 664.f + 6.6f * I)), 0, 0, 2.f, 1.2f, 2.f);
 		}
-		constexpr float HalfX[] = {3.5f, 3.8f, 2.95f, 3.85f, 2.9f, 3.45f}, HalfZ[] = {5.65f, 4.55f, 5.75f, 5.2f, 5.2f, 4.65f}, High[] = {8.f, 6.5f, 8.f, 11.f, 8.f, 6.f};
+		// the market cross on its steps, and carts left where they stopped
+		Box(Put(Cross, 0, 700.f, 12.f, 1.f, HeightAt(0, 700.f)), 0, 0, 0, 0, 4.6f, 1.75f);
+		constexpr float Carts[][3] = {{-16.5f, 671.f, 74.f}, {17.f, 683.f, -98.f}, {-17.2f, 702.f, 101.f}, {15.8f, 718.f, 62.f}, {-15.f, 733.f, -70.f}, {-4.6f, 746.f, 15.f}};
+		for (const auto& C : Carts) Box(Put(Cart, C[0], C[1], C[2], 1.f, HeightAt(C[0], C[1])), 0, 0, .85f, 1.15f, 1.35f);
+		// Houses stand in facing pairs of rows: a street before their doors, a lane behind. home0 to home5 of tools/battlefield/siege_town.py, half as wide and as deep.
+		constexpr float HalfX[] = {3.2f, 4.f, 3.f, 4.4f, 3.4f, 3.7f}, HalfZ[] = {4.7f, 4.2f, 4.5f, 4.3f, 4.9f, 3.9f}, High[] = {8.f, 6.f, 10.f, 9.f, 8.f, 7.f};
+		int Nth = 0;
 		for (int Line = 0; Line < 9; ++Line)
 		{
-			const float Z = 648.f + Line * 16.f;
+			const float Z = 648.f + Line * 16.f + (Line % 2 ? 1.2f : -1.2f);
 			for (int Col = -13; Col <= 13; ++Col)
 			{
 				const float X = Col * 11.f + 3.6f * std::sin(Z * .057f + Col * .46f), P = Z + 2.4f * std::sin(X * .052f + Line * .39f);
 				if (std::abs(X) < (Line < 5 ? 22 : 11) || std::abs(Col) == 7 || (X > 30 && P > 684 && X < 132) || R.Next() < .13f) continue;
-				const int Kind = R.Pick(6); const float Turn = (Line % 2 ? 180.f : 0.f) + R.Range(-11, 11), Scale = R.Range(.83f, 1.14f);
+				const int Kind = R.Pick(6); const float Turn = (Line % 2 ? 180.f : 0.f) + R.Range(-7, 7), Scale = R.Range(.92f, 1.08f);
 				if (Line == 0) continue;      // the lane behind the wall, where the defenders stand
-				Box(Put(Kind, X, P, Turn, Scale, HeightAt(X, P)), 0, 0, HalfX[Kind], HalfZ[Kind], High[Kind]);
+				FPiece& House = Put(Kind, X, P, Turn, Scale, HeightAt(X, P)); House.Look = Nth++ % 2;
+				Box(House, 0, 0, HalfX[Kind], HalfZ[Kind], High[Kind]);
 			}
 		}
 		for (int I = 0; I < int(Solids.size()); ++I)
