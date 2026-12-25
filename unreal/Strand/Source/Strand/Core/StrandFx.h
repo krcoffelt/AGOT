@@ -47,7 +47,7 @@ public:
 	void Scuff(const FBattle& B, const FVec& At, const FVec& Way, float Far);
 	void Guard(const FVec& At, const FVec& Facing);      // the player's own guard takes a blow
 
-	struct FJet { static constexpr size_t Size = 88; std::array<FCard, Size> Cards; FVec From, Run, Vel, Aim, Bow; float Front = 0, Back = 0, Flow = 0, Flight = 0.5f; bool bOn = false, bBlowing = false; };
+	struct FJet { static constexpr size_t Size = 118; std::array<FCard, Size> Cards; FVec From, Run, Vel, Aim, Bow; float Start = 0, End = 0, Force = 1, Flow = 0, Flight = 0.5f; bool bOn = false, bBlowing = false; };
 	std::array<FJet, 2> Jets;                            // each dragon's stream of fire, laid anew every frame. They own the first JetSlots places of the fire sheet.
 	static constexpr int JetSlots = int(FJet::Size) * 2;
 	int Place(size_t Sheet, const FCard& C);             // the slot to draw a new card in: one whose card is over, or if there is none, the next in turn
@@ -61,7 +61,11 @@ public:
 
 private:
 	std::array<std::vector<float>, size_t(ESheet::Count)> Ends; std::array<int, size_t(ESheet::Count)> NextSlot{};      // when each slot is free again. Kept over a reset, because Now goes on.
-	struct FBed { FVec At; float Size, Birth, Life, Tint, NextFlame, NextSmoke; };
+	struct FBed { FVec At; float Size, Birth, Life, Tint, NextFlame, NextSmoke, NextCreep = 0; int Creeps = 0; };      // Creeps: how often the fire may still spread from here
+	using FBlaze = std::array<float, 4>;
+	void Blaze(FBlaze& Due, const FVec& At, float HalfX, float HalfZ, float High, float Fierce, float Flames, const FVec& Eye, float Dt);      // At.Y below -500: on the ground
+	void SiegeFires(const FBattle& B, const FVec& Eye, float Dt);
+	std::array<FBlaze, 17> SiegeDue{}; std::vector<FGlow> Hearth;
 	void Stream(const FBattle& B, const FDragon& D, int S, float Dt);
 	void Breath(const FBattle& B, const FDragon& D, int S, float Dt);
 	void Wind(const FBattle& B, const FDragon& D, int S, float Dt);

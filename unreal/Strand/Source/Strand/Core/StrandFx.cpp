@@ -30,7 +30,7 @@ float FCard::Size(float T) const { return Size0 + (Size1 - Size0) * std::sqrt(st
 
 void FFx::Reset()
 {
-	for (auto& N : New) N.clear(); Marks.clear(); Glows.clear(); Burning.clear(); WasPhase.clear(); WasDead.clear(); Fires.clear(); NextFire = OwedDust = OwedVeil = 0; OwedCamp.clear(); OwedHaze = OwedMist = 0; bFirstMist = true; OwedPall = 0; OwedTown.clear(); Town.Reset(); OwedSmoke = OwedWind = Heat = WasFlap = NextBed = {}; Jets = {};
+	for (auto& N : New) N.clear(); Marks.clear(); Glows.clear(); Burning.clear(); WasPhase.clear(); WasDead.clear(); Fires.clear(); NextFire = OwedDust = OwedVeil = 0; OwedCamp.clear(); OwedHaze = OwedMist = 0; bFirstMist = true; OwedPall = 0; OwedTown.clear(); Town.Reset(); OwedSmoke = OwedWind = Heat = WasFlap = NextBed = {}; Jets = {}; SiegeDue = {}; Hearth.clear();
 }
 int FFx::Place(size_t Sheet, const FCard& C)
 {
@@ -46,27 +46,32 @@ FVec FFx::Ball(float R) { FVec V; do V = {Roll(-1, 1), Roll(-1, 1), Roll(-1, 1)}
 // on the curve when the graphics card gets it a frame late.
 void FFx::Stream(const FBattle& B, const FDragon& D, int S, float Dt)
 {
+	constexpr float Swell = 0.45f, Fade = 0.4f;      // seconds in which the breath gathers its full strength, and in which it dies down at the jaws
 	FJet& J = Jets[S]; const FVec M = D.Mouth(), Want = D.Hit - M; const float Wide = S ? 1.2f : 1.f;
 	if (D.bBreathing)
 	{
-		if (!J.bBlowing) { J.Front = 0; J.Run = Want; J.Aim = D.Aim; J.Bow = {}; }
+		if (!J.bBlowing && (!J.bOn || Now - J.End > Fade)) { J.Start = Now; J.Run = Want; J.Aim = D.Aim; J.Bow = {}; }      // caught again before it has died down, it goes on
 		if (Dt > 0.f) { FVec Swing = (D.Aim - J.Aim) * (1.f / Dt); if (const float L = Swing.Length(); L > 1.5f) Swing = Swing * (1.5f / L); J.Bow = J.Bow + (Swing - J.Bow) * std::min(1.f, Dt * 5.f); J.Aim = D.Aim; }
-		J.Run = J.Run + (Want - J.Run) * std::min(1.f, Dt * 16.f); J.From = M; J.Vel = D.Vel; J.Back = 0; J.bOn = true;
+		J.Run = J.Run + (Want - J.Run) * std::min(1.f, Dt * 16.f); J.End = 1e9f; J.bOn = true; J.Force = 0.72f + 0.28f * std::clamp(D.Fuel * 4.f, 0.f, 1.f);      // the last of the fire comes out weaker
 	}
-	else if (J.bOn) { J.From = J.From + J.Vel * Dt; J.Back += Dt / J.Flight; if (J.Back > 1.2f) J.bOn = false; }      // the breath has stopped, and the last of it flies on
-	J.bBlowing = D.bBreathing; for (FCard& C : J.Cards) { C = {}; C.Look = ELook::Burst; C.Birth = -1e6f; } if (!J.bOn) return;
-	const float Reach = J.Run.Length(), Full = std::clamp(Reach / 60.f, 0.45f, 1.1f) * Wide; J.Flight = std::clamp(Reach / 125.f, 0.16f, 0.8f); J.Front = std::min(1.2f, J.Front + Dt / J.Flight); J.Flow += Dt / J.Flight;
+	else if (J.bBlowing) J.End = Now;
+	J.bBlowing = D.bBreathing; if (J.bOn && Now - J.End > Fade + 1.2f * J.Flight) J.bOn = false;
+	for (FCard& C : J.Cards) { C = {}; C.Look = ELook::Burst; C.Birth = -1e6f; } if (!J.bOn) return;
+	if (Now - J.End < Fade) { J.From = M; J.Vel = D.Vel; } else J.From = J.From + J.Vel * Dt;      // once it has died down, the last of it flies on
+	const float Reach = J.Run.Length(), Full = std::clamp(Reach / 60.f, 0.45f, 1.1f) * Wide; J.Flight = std::clamp(Reach / 125.f, 0.16f, 0.8f); J.Flow = std::fmod(J.Flow + Dt / J.Flight, 4096.f);
 	const auto Hash = [](int K, int N) { const float V = std::sin(float(K) * 12.9898f + float(N % 4096) * 78.233f) * 43758.547f; return V - std::floor(V); };
-	constexpr int Core = 58, All = int(FJet::Size);
-	for (int K = 0; K < All; ++K)
+	struct FLayer { int Count; float First, Length, Loose, Size0, Size1, Life, Power; };
+	// a bright, close-packed throat at the jaws, the white hot core, and rolling fire around it that opens a little way out
+	const FLayer Layers[] = {{30, 0.f, 0.24f, 0.5f, 1.3f, 5.5f, 2.6f, 1.3f}, {58, 0.f, 1.f, 1.1f, 2.f, 10.f * Full, 1.18f, 1.f}, {30, 0.14f, 0.9f, 3.2f * Full, 3.2f, 18.f * Full, 1.08f, 0.75f}};
+	int Slot = 0;
+	for (const FLayer& L : Layers) for (int I = 0; I < L.Count; ++I, ++Slot)
 	{
-		// a tight, white hot core, and around it rolling fire that opens a little way out
-		const bool bCore = K < Core; const float First = bCore ? 0.f : 0.14f, Phase = bCore ? float(K) / float(Core) + J.Flow : float(K - Core) / float(All - Core) + J.Flow * 0.95f; const int Round = int(std::floor(Phase));
-		const float Q = First + (Phase - float(Round)), Past = Q - First, Lot = Hash(K, Round), Lot2 = Hash(K + 101, Round), Lot3 = Hash(K + 211, Round); if (Q > J.Front || Q < J.Back) continue;
-		const float Loose = (bCore ? 1.1f : 3.2f) * Full * Q; const FVec Off{(Lot * 2.f - 1.f) * Loose, (Lot2 * 2.f - 1.f) * Loose + (bCore ? 0.f : 2.f * Past * Past), (Lot3 * 2.f - 1.f) * Loose};
+		const float Phase = float(I) / float(L.Count) + J.Flow / L.Length; const int Round = int(std::floor(Phase)); const float Past = (Phase - float(Round)) * L.Length, Q = L.First + Past;
+		const float Left = Now - Q * J.Flight, Power = J.Force * Ramp(0.f, Swell, Left - J.Start) * (1.f - Ramp(0.f, Fade, Left - J.End)); if (Power < 0.03f) continue;      // as strong as the breath was when this part of it left the jaws
+		const float Lot = Hash(Slot, Round), Lot2 = Hash(Slot + 151, Round), Lot3 = Hash(Slot + 307, Round), Loose = L.Loose * Q; const FVec Off{(Lot * 2.f - 1.f) * Loose, (Lot2 * 2.f - 1.f) * Loose + (L.First > 0.f ? 2.f * Past * Past : 0.f), (Lot3 * 2.f - 1.f) * Loose};
 		const FVec P = J.From + J.Run * Q - J.Bow * (Reach * J.Flight * 0.7f * Q * std::max(0.f, 1.f - Q)) + Off;      // it lags behind a turning head in the middle, but both ends are held
-		FCard& C = J.Cards[size_t(K)]; const float Age = Past * J.Flight; C.Life = J.Flight * (bCore ? 1.18f : 1.08f); C.Birth = Now - Age; C.Vel = J.Run * (1.f / J.Flight) + J.Vel; C.At = P - C.Vel * Age;
-		C.Size0 = bCore ? 1.9f + 0.6f * Lot2 : 2.6f + 1.2f * Lot2; C.Size1 = (bCore ? 8.f + 4.f * Lot3 : 15.f + 7.f * Lot3) * Full; C.Seed = Lot; C.Tint = float(S); C.Strength = bCore ? 0.9f + 0.25f * Lot2 : 0.6f + 0.3f * Lot2; C.Floor = Surface(B, P.X, P.Z);
+		const float Grown = 0.4f + 0.6f * Power, Age = Past * J.Flight; FCard& C = J.Cards[size_t(Slot)]; C.Life = J.Flight * L.Length * L.Life; C.Birth = Now - Age; C.Vel = J.Run * (1.f / J.Flight) + J.Vel; C.At = P - C.Vel * Age;
+		C.Size0 = L.Size0 * (0.85f + 0.3f * Lot2) * Grown; C.Size1 = L.Size1 * (0.8f + 0.4f * Lot3) * Grown; C.Seed = Lot; C.Tint = float(S); C.Strength = L.Power * (0.88f + 0.24f * Lot2) * std::sqrt(Power); C.Floor = Surface(B, P.X, P.Z);
 	}
 }
 void FFx::Breath(const FBattle& B, const FDragon& D, int S, float Dt)
@@ -80,8 +85,16 @@ void FFx::Breath(const FBattle& B, const FDragon& D, int S, float Dt)
 	{
 		const float Q = Roll(0.45f, 1.05f); FCard C; C.Look = ELook::Smoke; C.Birth = Now; C.At = M + D.Aim * (Reach * Q) + Ball(2.f) + FVec{0, 1.5f + 2.f * Q, 0}; C.Vel = D.Vel * 0.8f + D.Aim * 22.f + FVec{0, 3.f, 0} + Ball(2.f); C.Drag = 1.3f; C.Lift = 0.5f; C.Life = Roll(2.6f, 4.6f); C.Size0 = 3.5f + 2.f * Q; C.Size1 = Roll(11.f, 17.f); C.Seed = Rand.Next(); C.Strength = 0.6f; Add(C);
 	}
-	if (!D.bScorching) return;
+	if (!D.bScorching || Now - Jets[size_t(S)].Start < Jets[size_t(S)].Flight * 0.9f) return;      // the fire is still in the air
 	if (!Town.Houses.empty()) Town.Scorch(D.Hit, 5.f);
+	if (D.Hit.Y > Surface(B, D.Hit.X, D.Hit.Z) + 2.5f)      // a wall or a roof stopped it: the fire breaks over it, clings there and climbs, and none of it appears on the ground below
+	{
+		const FVec Out = FVec{-D.Aim.X, 0, -D.Aim.Z}.Unit();
+		for (int I = 0, N = int(Dt * 46.f + Rand.Next()); I < N; ++I) { FCard C; C.Look = ELook::Burst; C.Birth = Now; C.At = D.Hit + Out * 0.6f + Ball(1.2f); C.Vel = Side * Roll(-15.f, 15.f) + Out * Roll(1.f, 6.f) + FVec{0, Roll(-3.f, 9.f), 0}; C.Drag = 2.6f; C.Lift = 4.f; C.Life = Roll(0.45f, 0.95f); C.Size0 = Roll(2.f, 3.4f); C.Size1 = Roll(4.5f, 8.f); C.Floor = Surface(B, D.Hit.X, D.Hit.Z); C.Seed = Rand.Next(); C.Tint = Tint; C.Strength = Roll(0.7f, 1.f); Add(C); }
+		if (Now >= NextBed[S]) { NextBed[S] = Now + 0.16f; FCard C; C.Look = ELook::Flame; C.Birth = Now; C.Life = Roll(3.f, 6.f); C.At = D.Hit + Out * 0.4f + Side * Roll(-4.f, 4.f) + FVec{0, Roll(-0.8f, 0.2f), 0}; C.Size0 = Roll(2.f, 3.4f); C.Size1 = 0.8f; C.Seed = Rand.Next(); C.Tint = 1.f; C.Strength = 0.9f; Add(C); }
+		if (Rand.Next() < Dt * 6.f) { FCard C; C.Look = ELook::Smoke; C.Birth = Now; C.At = D.Hit + Ball(2.f) + FVec{0, 2.f, 0}; C.Vel = {Roll(1.f, 2.f), Roll(3.f, 5.f), Roll(-0.8f, 0.f)}; C.Drag = 0.12f; C.Life = Roll(8.f, 12.f); C.Size0 = 3.5f; C.Size1 = Roll(15.f, 22.f); C.Seed = Rand.Next(); C.Strength = 0.6f; New[size_t(ESheet::Pall)].push_back(C); }
+		return;
+	}
 	const float G = Surface(B, D.Hit.X, D.Hit.Z), Wet = GroundWet(D.Hit.X, D.Hit.Z, B.Tide); const bool bSea = Afloat(B, D.Hit.X, D.Hit.Z, 0.05f); const FVec Flat = FVec{D.Aim.X, 0, D.Aim.Z}.Unit();
 	// where it lands the fire bursts forward and to both sides, along the ground
 	for (int I = 0, N = int(Dt * 58.f + Rand.Next()); I < N; ++I)
@@ -94,7 +107,7 @@ void FFx::Breath(const FBattle& B, const FDragon& D, int S, float Dt)
 	if (Now >= NextBed[S])
 	{
 		NextBed[S] = Now + 0.045f; const FVec P{D.Hit.X + Flat.X * 2.f + Roll(-4.f, 4.f), 0, D.Hit.Z + Flat.Z * 2.f + Roll(-4.f, 4.f)}; int Close = 0; for (const FBed& Q : Burning) Close += std::hypot(Q.At.X - P.X, Q.At.Z - P.Z) < 1.9f; if (Close >= 2) return;
-		FBed Q; Q.At = {P.X, HeightAt(P.X, P.Z), P.Z}; Q.Size = Roll(3.2f, 6.4f); Q.Birth = Now; Q.Life = Roll(7.f, 15.f) * (1.f - 0.6f * Wet); Q.Tint = Tint; Q.NextFlame = Now; Q.NextSmoke = Now + Roll(0.3f, 2.f); if (Burning.size() >= MaxBeds) Burning.erase(Burning.begin()); Burning.push_back(Q);
+		FBed Q; Q.At = {P.X, HeightAt(P.X, P.Z), P.Z}; Q.Size = Roll(3.4f, 6.6f); Q.Birth = Now; Q.Life = Roll(7.f, 15.f) * (1.f - 0.6f * Wet); Q.Tint = Tint; Q.NextFlame = Now; Q.NextSmoke = Now + Roll(0.3f, 2.f); Q.NextCreep = Roll(0.7f, 1.6f); Q.Creeps = Wet > 0.5f ? 0 : 2; if (Burning.size() >= MaxBeds) Burning.erase(Burning.begin()); Burning.push_back(Q);
 		Kindle(B, Q.At, Roll(120.f, 200.f), Roll(0.7f, 1.f));
 		if (Close == 0) Marks.push_back({Q.At, Roll(5.5f, 8.f), Roll(0.f, 6.283f), Now, Tint, false});
 	}
@@ -103,17 +116,43 @@ void FFx::Beds(const FBattle& B, const FVec& Eye)
 {
 	for (size_t I = Burning.size(); I-- > 0;)
 	{
-		FBed& Q = Burning[I]; const float Age = (Now - Q.Birth) / Q.Life; if (Age >= 1.f || Afloat(B, Q.At.X, Q.At.Z, 0.05f)) { Burning.erase(Burning.begin() + long(I)); continue; }
-		const float Far = (Q.At - Eye).Length(), Vigour = 1.f - Age * Age;
+		FBed Q = Burning[I]; const float Age = (Now - Q.Birth) / Q.Life; if (Age >= 1.f || Afloat(B, Q.At.X, Q.At.Z, 0.05f)) { Burning.erase(Burning.begin() + long(I)); continue; }
+		const float Far = (Q.At - Eye).Length(), Vigour = Ramp(-0.4f, 1.f, Now - Q.Birth) * (1.f - Age * Age);      // it takes a moment to catch and a long time to die
+		if (Q.Creeps > 0 && Now - Q.Birth > Q.NextCreep)      // the fire eats into the grass around it, farthest where the wind drives it
+		{
+			--Q.Creeps; Q.NextCreep += Roll(0.8f, 1.8f); const float A = Roll(0.f, 6.2831853f); const FVec P{Q.At.X + std::cos(A) * Roll(2.f, 3.4f) + Roll(0.3f, 1.8f), 0, Q.At.Z + std::sin(A) * Roll(2.f, 3.4f) - Roll(0.f, 0.8f)}; bool bFree = Burning.size() < MaxBeds && GroundWet(P.X, P.Z, B.Tide) < 0.5f && !Afloat(B, P.X, P.Z, 0.f);
+			for (const FBed& O : Burning) bFree &= std::hypot(O.At.X - P.X, O.At.Z - P.Z) > 1.7f; if (bFree) { FBed N = Q; N.At = {P.X, HeightAt(P.X, P.Z), P.Z}; N.Size = Q.Size * Roll(0.55f, 0.8f); N.Birth = Now; N.Life = Q.Life * Roll(0.55f, 0.85f); N.NextFlame = Now; N.NextSmoke = Now + Roll(1.f, 4.f); N.NextCreep = Roll(1.f, 2.2f); N.Creeps = std::max(0, Q.Creeps - 1); Burning.push_back(N); }
+		}
 		if (Now >= Q.NextFlame)      // each card burns for a while and is relit before it goes out
 		{
-			FCard C; C.Look = ELook::Flame; C.Birth = Now; C.Life = Roll(1.6f, 2.6f); C.Size0 = C.Size1 = Q.Size * (0.45f + 0.75f * Vigour) * Roll(0.8f, 1.2f); C.At = Q.At + FVec{Roll(-0.7f, 0.7f), 0, Roll(-0.7f, 0.7f)}; C.Seed = Rand.Next(); C.Tint = Q.Tint; C.Strength = 0.5f + 0.5f * Vigour; Add(C); Q.NextFlame = Now + C.Life * 0.6f;
+			FCard C; C.Look = ELook::Flame; C.Birth = Now; C.Life = Roll(1.6f, 2.6f); C.Size0 = C.Size1 = Q.Size * (0.35f + 0.85f * Vigour) * Roll(0.75f, 1.25f); C.At = Q.At + FVec{Roll(-0.9f, 0.9f), 0, Roll(-0.9f, 0.9f)}; C.Seed = Rand.Next(); C.Tint = Q.Tint; C.Strength = 0.5f + 0.5f * Vigour; Add(C); Q.NextFlame = Now + C.Life * 0.6f;
 		}
-		if (Now >= Q.NextSmoke)
+		if (Now >= Q.NextSmoke)      // few and large, so that they join into one drifting bank and not into a row of balls
 		{
-			FCard C; C.Look = ELook::Smoke; C.Birth = Now; C.At = Q.At + FVec{0, Q.Size * 0.7f, 0}; C.Vel = {Roll(0.6f, 1.6f), Roll(1.6f, 3.f), Roll(-0.4f, 0.5f)}; C.Drag = 0.12f; C.Life = Roll(4.f, 7.f); C.Size0 = 1.6f; C.Size1 = Roll(7.f, 12.f); C.Seed = Rand.Next(); C.Strength = 0.42f * (0.4f + 0.6f * Vigour); Add(C); Q.NextSmoke = Now + Roll(1.6f, 3.4f) * (Far > 180.f ? 2.f : 1.f);
+			FCard C; C.Look = ELook::Smoke; C.Birth = Now; C.At = Q.At + FVec{0, Q.Size * 0.6f, 0}; C.Vel = {Roll(1.f, 2.f), Roll(1.4f, 2.8f), Roll(-0.9f, -0.1f)}; C.Drag = 0.1f; C.Life = Roll(8.f, 13.f); C.Size0 = 2.5f; C.Size1 = Roll(13.f, 21.f); C.Seed = Rand.Next(); C.Strength = 0.4f * (0.4f + 0.6f * Vigour); New[size_t(ESheet::Pall)].push_back(C); Q.NextSmoke = Now + Roll(3.f, 5.5f) * (Far > 180.f ? 1.5f : 1.f);
 		}
+		Burning[I] = Q;
 	}
+}
+// fire over an area: standing flames of mixed height, tongues that leap off them, sparks near the eye, and smoke that joins into one bank
+void FFx::Blaze(FBlaze& Due, const FVec& At, float HalfX, float HalfZ, float High, float Fierce, float Flames, const FVec& Eye, float Dt)
+{
+	if (Fierce <= 0.03f) return; const float Far = (At - Eye).Length(), Big = 0.45f + 0.55f * Fierce; const auto Spot = [&](float Up) { const float X = At.X + Roll(-HalfX, HalfX), Z = At.Z + Roll(-HalfZ, HalfZ); return FVec{X, At.Y > -500.f ? At.Y + Up : HeightAt(X, Z) + Up, Z}; };
+	for (Due[0] += Dt * Flames * Big; Due[0] >= 1.f; Due[0] -= 1.f) { FCard C; C.Look = ELook::Flame; C.Birth = Now; C.Life = Roll(1.4f, 2.3f); C.At = Spot(-0.15f); C.Size0 = High * Roll(0.9f, 1.8f) * Big; C.Size1 = C.Size0 * Roll(0.85f, 1.25f); C.Seed = Rand.Next(); C.Tint = 1.f; C.Strength = 0.7f + 0.3f * Fierce; Add(C); }
+	for (Due[1] += Dt * Flames * 0.25f * Big; Due[1] >= 1.f; Due[1] -= 1.f) { FCard C; C.Look = ELook::Burst; C.Birth = Now; C.Life = Roll(0.35f, 0.6f); C.At = Spot(High * Roll(0.1f, 0.3f)); C.Vel = {Roll(0.6f, 2.f), Roll(1.6f, 3.2f), Roll(-0.9f, 0.f)}; C.Drag = 0.3f; C.Lift = 1.8f; C.Size0 = High * Roll(0.3f, 0.45f) * Big; C.Size1 = High * Roll(0.55f, 0.9f) * Big; C.Seed = Rand.Next(); C.Tint = 1.f; C.Strength = 0.6f + 0.3f * Fierce; Add(C); }
+	for (Due[2] += Dt * Flames * 0.22f * Big; Due[2] >= 1.f; Due[2] -= 1.f) { FCard C; C.Look = ELook::Smoke; C.Birth = Now; C.Life = Roll(9.f, 13.f); C.At = Spot(High * 0.6f); C.Vel = {Roll(1.5f, 2.6f), Roll(2.2f, 3.8f), Roll(-1.1f, -0.3f)}; C.Drag = 0.07f; C.Size0 = High * 1.3f; C.Size1 = Roll(17.f, 27.f) * Big; C.Seed = Rand.Next(); C.Strength = 0.4f * Big; New[size_t(ESheet::Pall)].push_back(C); }
+	if (Far < 90.f) for (Due[3] += Dt * 7.f * Fierce; Due[3] >= 1.f; Due[3] -= 1.f) { FCard C; C.Birth = Now; C.At = Spot(1.f); C.Vel = FVec{Roll(0.8f, 3.f), Roll(2.5f, 6.5f), Roll(-1.5f, 0.3f)} + Ball(1.3f); C.Drag = 0.5f; C.Lift = Roll(-1.f, 0.8f); C.Life = Roll(1.4f, 3.4f); C.Size0 = Roll(0.04f, 0.09f); C.Size1 = 0.015f; C.Seed = Rand.Next(); C.Tint = 1.f; New[size_t(ESheet::Spark)].push_back(C); }
+	if (Far < 160.f) Hearth.push_back({At.Y > -500.f ? At + FVec{0, High * 0.5f, 0} : FVec{At.X, HeightAt(At.X, At.Z) + High * 0.5f, At.Z}, 26.f, 0.32f * Fierce * (0.86f + 0.14f * std::sin(Now * 11.f + At.X) * std::sin(Now * 17.f + At.Z)), 1.f});
+}
+// what the nine-phase siege has set alight: the ditch, the lanes of the town, the camp and the splintered gate
+void FFx::SiegeFires(const FBattle& B, const FVec& Eye, float Dt)
+{
+	Hearth.clear(); if (!B.Story) return; const FSiege& T = *B.Story; constexpr float OnGround = -1000.f; size_t K = 0;
+	for (size_t J = 0; J < T.Trench.size(); ++J, ++K) Blaze(SiegeDue[K], {14.f * float(J) - 56.f, OnGround, Ditch}, 7.f, 1.1f, 3.6f, T.Trench[J].Heat, 6.5f, Eye, Dt);
+	for (size_t J = 0; J < T.District.size(); ++J, ++K) Blaze(SiegeDue[K], Hearths[J] + FVec{0, 1.f, 0}, 3.f, 2.f, 4.f + 2.5f * T.District[J], T.District[J] > 0.f ? 0.3f + 0.7f * T.District[J] : 0.f, 6.f, Eye, Dt);
+	if (T.Camp) Blaze(SiegeDue[K], {38.f, OnGround, 408.f}, 34.f, 11.f, 4.2f, 1.f, 16.f, Eye, Dt); ++K;
+	if (T.Broken && T.Stage < 7) Blaze(SiegeDue[K], {0, 11.f, 633.f}, 3.2f, 0.7f, 1.7f, 0.6f, 4.f, Eye, Dt);
+	std::sort(Hearth.begin(), Hearth.end(), [&](const FGlow& P, const FGlow& Q) { const FVec A = P.At - Eye, C = Q.At - Eye; return A.Dot(A) < C.Dot(C); }); if (Hearth.size() > 3) Hearth.resize(3);
 }
 
 // ---------------------------------------------------------------- the burning town
@@ -328,7 +367,7 @@ void FFx::CampFires(const FVec& Eye, float Dt)
 	for (size_t I = 0; I < Items.size(); ++I)
 	{
 		const Ground::FCampItem& Q = Items[I]; if (Q.Kind != Ground::ECamp::Fire) continue; const FVec At{Q.X, HeightAt(Q.X, Q.Z), Q.Z}; const float Far = (At - Eye).Length(), Wide = std::clamp(Q.Radius, 0.5f, 1.2f);
-		for (OwedCamp[I][0] += Dt * (Far < 250.f ? 1.6f : 0.8f); OwedCamp[I][0] >= 1.f; OwedCamp[I][0] -= 1.f) { FCard C; C.Look = ELook::Flame; C.Birth = Now; C.Life = Roll(1.4f, 2.2f); C.Size0 = C.Size1 = Wide * Roll(1.f, 1.6f); C.At = At + FVec{Roll(-0.2f, 0.2f), 0.1f, Roll(-0.2f, 0.2f)}; C.Seed = Rand.Next(); C.Tint = 0.6f; C.Strength = 0.8f; Add(C); }
+		for (OwedCamp[I][0] += Dt * (Far < 250.f ? 1.6f : 0.8f); OwedCamp[I][0] >= 1.f; OwedCamp[I][0] -= 1.f) { FCard C; C.Look = ELook::Flame; C.Birth = Now; C.Life = Roll(1.4f, 2.2f); C.Size0 = C.Size1 = Wide * Roll(0.8f, 1.3f); C.At = At + FVec{Roll(-0.2f, 0.2f), 0.1f, Roll(-0.2f, 0.2f)}; C.Seed = Rand.Next(); C.Tint = 0.6f; C.Strength = 0.8f; Add(C); }
 		if (Thick > 0.f) for (OwedCamp[I][1] += Dt * 1.3f; OwedCamp[I][1] >= 1.f; OwedCamp[I][1] -= 1.f) { FCard C; C.Look = ELook::Steam; C.Birth = Now; C.Life = Roll(10.f, 14.f); C.At = At + FVec{0, 0.8f, 0}; C.Vel = {Roll(0.7f, 1.f), Roll(1.7f, 2.1f), Roll(-0.5f, -0.3f)}; C.Drag = 0.04f; C.Size0 = 1.2f; C.Size1 = Roll(8.f, 12.f); C.Seed = Rand.Next(); C.Strength = std::min(0.4f, 0.24f * Thick); New[size_t(ESheet::Pall)].push_back(C); }
 		if (Far < 70.f && Lit < 2 && Glows.size() + 2 < size_t(MaxGlows)) { ++Lit; Glows.push_back({At + FVec{0, 1.f, 0}, 13.f, 0.05f * (0.85f + 0.15f * std::sin(Now * 12.f + Q.X) * std::sin(Now * 19.f)), 1.f}); }
 	}
@@ -389,29 +428,13 @@ void FFx::Wind(const FBattle& B, const FDragon& D, int S, float Dt)
 void FFx::Step(const FBattle& B, const FDragon* const Dragons[2], const FVec& Eye, const FVec& Look, float Dt)
 {
 	Now += Dt; Glows.clear();
-    if(B.Story && int(Now*4)!=int((Now-Dt)*4))
-    {
-        auto& S=*B.Story;
-        auto Fire=[&](FVec P,float Size){
-            FCard C; C.Look=ELook::Flame; C.At=P; C.Birth=Now; C.Life=1.1f;
-            C.Size0=Size; C.Size1=Size*1.25f; C.Seed=Rand.Next(); C.Strength=.92f; C.Tint=1; Add(C);
-            if(Rand.Next()<.55f) return;
-            C.At.Y+=Size*.4f; C.Look=ELook::Smoke; C.Vel={2,3.6f,.2f}; C.Life=6;
-            C.Size0=Size*.6f; C.Size1=Size*3; C.Strength=.54f; Add(C);
-        };
-        for(int J=0;J<9;++J) if(S.Trench[J].Heat>.05f)
-            for(int K=0;K<5;++K) {float X=14*J-62+3*K; Fire({X,HeightAt(X,Ditch),Ditch},S.Trench[J].Heat*4.3f);}
-        for(int J=0;J<6;++J) if(S.District[J]>0)
-            Fire(Hearths[J]+FVec{Roll(-3,3),Roll(0,4),Roll(-2,2)},4+S.District[J]*6);
-        if(S.Camp) for(int I=0;I<14;++I) Fire({6+I*5.f,1,Roll(397,419)},10);
-        if(S.Broken && S.Stage<7) for(float X:{-3.f,3.f}) Fire({X,11,633},3);
-    }
-     Feet(B, Eye, Look); Beds(B, Eye); Haze(B, Eye, Dt); Columns(B, Dt); CampFires(Eye, Dt); Pall(B, Eye, Dt); Mist(B, Eye, Look, Dt); TownFires(Eye, Dt);
+	SiegeFires(B, Eye, Dt); Feet(B, Eye, Look); Beds(B, Eye); Haze(B, Eye, Dt); Columns(B, Dt); CampFires(Eye, Dt); Pall(B, Eye, Dt); Mist(B, Eye, Look, Dt); TownFires(Eye, Dt);
 	for (int S = 0; S < 2; ++S)
 	{
 		const FDragon& D = *Dragons[S]; Breath(B, D, S, Dt); Wind(B, D, S, Dt); if (Heat[S] <= 0.01f) continue; const float Waver = Heat[S] * (0.85f + 0.15f * std::sin(Now * 31.f) * std::sin(Now * 47.f + S)); const FVec M = D.Mouth(); const float Reach = D.bBreathing ? (D.Hit - M).Length() : 10.f;
-		Glows.push_back({M + D.Aim * (Reach * 0.35f), 45.f, 1.f * Waver, float(S)}); if (D.bScorching) Glows.push_back({D.Hit + FVec{0, 3.5f, 0}, 55.f, 1.4f * Waver, float(S)});
+		Glows.push_back({M + D.Aim * (Reach * 0.35f), 45.f, 1.f * Waver, float(S)}); if (D.bScorching && Now - Jets[size_t(S)].Start > Jets[size_t(S)].Flight * 0.9f) Glows.push_back({D.Hit + FVec{0, 3.5f, 0}, 55.f, 1.4f * Waver, float(S)});
 	}
+	for (const FGlow& G : Hearth) if (Glows.size() < size_t(MaxGlows)) Glows.push_back(G);
 	TownGlows(Eye);
 	// one light stands for each cluster of burning patches, nearest first
 	std::vector<const FBed*> Order; for (const FBed& Q : Burning) Order.push_back(&Q); std::sort(Order.begin(), Order.end(), [&](const FBed* P, const FBed* Q) { const FVec A = P->At - Eye, C = Q->At - Eye; return A.Dot(A) < C.Dot(C); });
