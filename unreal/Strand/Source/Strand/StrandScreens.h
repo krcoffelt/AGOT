@@ -39,6 +39,11 @@ private:
 	void Menu(AStrandBattle& B);
 	void Display(AStrandBattle& B);
 	void PauseMenu(AStrandBattle& B);
+	void Remember(const AStrandBattle& B);
+	static constexpr int32 Places=5;
+	int32 PlaceSeen[Places]={}, LastPlace=-1, SeenHero=-1;
+	float PlaceNews[Places]={}, KeysLeft=0, SeenTime=0;      // seconds left to show a changed place's name, and the list of keys
+	bool bAsking=false, bSeenWalking=false, bSeenPad=false;      // bAsking: the player holds the button for names and keys
 	void Chronicle();
 	void Subtitle(const AStrandBattle& B, float Y);
 	void PauseAction(AStrandBattle& B,int Index);
