@@ -237,6 +237,7 @@ void AStrandHUD::CaptureInterface(AStrandBattle& B)
 void AStrandHUD::DrawHUD()
 {
 	Super::DrawHUD();
+	if (FParse::Param(FCommandLine::Get(),TEXT("SiegeScenery")) || FParse::Param(FCommandLine::Get(),TEXT("TumbletonPlan"))) return;
 	auto* Mode=GetWorld()->GetAuthGameMode<AStrandGameMode>();
 	auto* PC=GetOwningPlayerController();
 	if (!Mode || !Mode->Battle || !Mode->Battle->Sim || !PC || !Canvas) return;

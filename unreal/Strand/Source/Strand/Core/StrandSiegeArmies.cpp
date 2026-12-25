@@ -8,8 +8,7 @@ namespace Strand {
 namespace {
 constexpr float HalfTurn=3.14159265f, RampartZ=633, TowerDeck=23.1f;
 // Free ground in the town, in the order in which it is filled: the lane behind the wall and the squares between the houses.
-constexpr float Yards[][2]={{-78,667},{62,664},{-106,664},{92,664},{-135,668},{122,672},{30,722},{-32,728},{-62,728},{0,742},{-90,697},{140,700},{-120,722},{34,746},{-34,752},{-140,697},{-70,758},{0,765},{-110,758},{142,664}};
-constexpr float Tents[2]={410,428};
+constexpr float Yards[][2]={{-78,667},{62,664},{-106,664},{92,664},{-135,668},{122,672},{34,672},{-32,728},{-62,728},{0,742},{-90,697},{153,698},{-120,722},{-78,740},{-34,752},{-140,697},{-70,758},{0,765},{-110,758},{142,664}};
 FVec Stood(float X,float Z) { return {X,HeightAt(X,Z),Z}; }
 float Lanes(int N,int Of,float Lo,float Hi) { return Of<2 ? (Lo+Hi)*.5f : Lo+(Hi-Lo)*(N+.5f)/Of; }
 }
@@ -61,6 +60,7 @@ void FSiege::Array()
         else if(N<6) Send(Bows[1][N],ECorps::Wing,N%2 ? (N<4 ? 96.f : 144.f) : (N<4 ? -110.f : -175.f),616,4);
         else { const int K=N-6; Send(Bows[1][N],ECorps::UnderWall,(K%2?1.f:-1.f)*(48.f+27.f*float(K/2)),651,0); }
 
+    std::vector<FVec> Moved;
     for(int S=0;S<2;++S)
     {
         std::vector<FStation> Stand; std::vector<int> Who; std::vector<std::vector<FPlace>> Places;
@@ -87,8 +87,16 @@ void FSiege::Array()
             {
                 const int I=U.First+M; B.PlaceRight[I]=Places[K][M].Right; B.PlaceAhead[I]=Places[K][M].Ahead;
                 float X,Z; B.SlotOf(U,I,X,Z);
-                for(int T=0;T<6 && (PierPush(X,Z,.4f) || Town::Push(X,Z,.45f,0));++T) {}
-                if(!S && Z>Tents[0] && Z<Tents[1] && std::abs(X)<104 && std::abs(X)>11) Z=Z<419?Tents[0]-B.Seed[I]*2:Tents[1]+B.Seed[I]*2;
+                // A tent, a house or a tree stands where he would: he takes the nearest free ground that nobody has taken.
+                for(int T=0;T<240;++T)
+                {
+                    const float Far=.42f*std::sqrt(float(T)), Way=2.39996f*T, TryX=X+Far*std::cos(Way), TryZ=Z+Far*std::sin(Way);
+                    float GoX=TryX, GoZ=TryZ;
+                    if(PierPush(GoX,GoZ,.4f) || Town::Push(GoX,GoZ,.45f,0)) continue;
+                    if(T && std::any_of(Moved.begin(),Moved.end(),[&](const FVec& P){ return std::hypot(P.X-TryX,P.Z-TryZ)<.55f; })) continue;
+                    if(T) { X=TryX; Z=TryZ; Moved.push_back({X,0,Z}); }
+                    break;
+                }
                 X=std::clamp(X,-232.f,232.f); Z=std::max(Z,291.f+B.Seed[I]*3);
                 Homes[I]=Stood(X,Z); B.X[I]=X; B.Z[I]=Z; B.Y[I]=Homes[I].Y; B.Yaw[I]=U.Yaw+(B.Seed[I]-.5f)*.3f;
             }

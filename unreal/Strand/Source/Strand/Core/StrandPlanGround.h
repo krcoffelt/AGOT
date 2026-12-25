@@ -1,0 +1,191 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+
+// Metres relative to market square. X east, Z north, water level zero.
+namespace Strand::Plan
+{
+namespace Landform
+{
+inline float Sat(float T) { return T < 0.f ? 0.f : T > 1.f ? 1.f : T; }
+inline float Blend(float A, float B, float T) { return A + (B - A) * T; }
+inline float Ease(float A, float B, float V)
+{
+    const float T = Sat((V - A) / (B - A));
+    return T * T * (3.f - 2.f * T);
+}
+inline float Radius(float X, float Z) { return std::sqrt(X * X + Z * Z); }
+inline float Mound(float X, float Z) { return Ease(1.f, 0.f, Radius(X, Z)); }
+
+// Hermite knots keep opposite banks parallel through the tight turn below the bridge.
+inline float Channel(float Z)
+{
+    struct Knot { float North, East, Slope; };
+    constexpr Knot Bend[] = {
+        {-800,-2400,2}, {-280,-1200,2.05f}, {-165,-975,2.2f}, {-110,-810,3.35f},
+        {-25,-560,2.5f}, {32,-405,2.2f}, {85,-336,.63f}, {131,-318,0},
+        {190,-326,0}, {266,-342,0}, {380,-287,.63f}, {520,-205,.51f},
+        {650,-140,.35f}, {800,-102,.3f}
+    };
+    for (int I = 1; I < int(sizeof Bend / sizeof Bend[0]); ++I)
+    {
+        const Knot A = Bend[I-1], B = Bend[I];
+        if (Z > B.North) continue;
+        const float D = B.North - A.North;
+        const float T = Sat((Z - A.North) / D);
+        return Blend(A.East, B.East, T*T*(3-2*T))
+            + D*T*(1-T)*((1-T)*A.Slope - T*B.Slope);
+    }
+    const float T=Z-800.f;
+    return -102.f+.3f*T+96.f*(1.f-std::cos(T*.0105f));
+}
+}
+
+inline float RiverX(float Z) { return Landform::Channel(Z); }
+
+// Horizontal half-width, including the apparent widening where the river turns west.
+inline float RiverWidth(float Z)
+{
+    using namespace Landform;
+    const float West = Ease(98, -28, Z);
+    const float Pond = Ease(131, 190, Z) * Ease(292, 190, Z);
+    return 24.f + 24.f * Pond + 43.f * West
+        + (1.f - Pond) * (1.f + West) * 2.f * std::sin((Z - 131.f) * .033f);
+}
+
+// The castle occupies a shelf on a spur extending west from the eastern ridge.
+// Castle Street gains elevation across the entire approach with gentle landings.
+constexpr float KeepLevel=21.f;
+inline float Approach(float X)
+{
+    const float T=Landform::Sat((X-38.f)/123.f);
+    // Twenty percent easements, constant grade between them.
+    const float Rise=T<.2f ? 2.5f*T*T : T>.8f ? .8f-2.5f*(1-T)*(1-T) : T-.1f;
+    return Landform::Blend(6.f,KeepLevel,Rise/.8f);
+}
+
+inline float Height(float X, float Z)
+{
+    using namespace Landform;
+    const float Town = Radius(X / 240.f, Z / 192.5f);
+    const float Fields = Ease(1.f, 2.25f, Town);
+    const float East = Ease(390, 1000, X);
+    const float North = Ease(387, 810, Z) * Ease(150, 590, std::abs(X));
+    const float Ridges = East + (1.f - East) * North;
+    const float Roll = std::sin(X * .009f + Z * .008f) + .53f * std::cos(Z * .015f - X * .011f);
+    const float Soil = 6.f + .31f * std::sin(X * .019f) * std::cos(Z * .023f)
+        + Fields * (2.6f + 1.9f * Roll) + Ridges * (40.f + 18.f * Roll + 6.f * std::cos(X * .022f));
+    // Open water meadows give way to the western orchards, southern downs
+    // and a paired wooded ridge beyond the east gate. The two saddle lines
+    // stay low enough to see the camp and the castle from the main roads.
+    float H=Soil;
+    const float Uplands=Ease(1.04f,1.83f,Town);
+    const float Fold=3.6f*std::sin(X*.017f+.75f*std::sin(Z*.021f))+
+        2.1f*std::cos(.026f*Z-.007f*X)+.68f*std::sin(.061f*X-.033f*Z);
+    H+=Uplands*(4.1f+Fold+1.35f*std::sin(.037f*Z+.022f*X));
+    H+=13*Mound((X-304)/197,(Z+265)/144)+16*Mound((X+411)/200,(Z+388)/175)
+       +19*Mound((X-348)/202,(Z-312)/167)+12*Mound((X+118)/132,(Z-364)/148)
+       +24*Mound((X+594)/256,(Z-222)/130)+14*Mound((X-30)/220,(Z+712)/165);
+    // A gradual fall toward the river, and smaller rises under the sept and the
+    // south quarter. Keep the stalls, towers and gate thresholds on firm ground.
+    H-=2.15f*Ease(-42,-230,X)*Ease(256,106,std::abs(Z));
+    H+=2.15f*Mound((X+71)/108,(Z-100)/89)+2.8f*Mound((X-24)/164,(Z+130)/88)
+       +1.3f*Mound((X+121)/76,(Z+87)/69);
+    H=Blend(H,6.f,Ease(40,17,std::abs(Z))*Ease(82,42,std::abs(X)));
+    const float Axis=41.f+11.f*std::sin(.017f*(X-159.f));
+    float WestFace=Approach(X);
+    const float Flank=Ease(148,39,std::abs(Z-Axis))*Ease(431,230,X)*Ease(10,45,X);
+    H=Blend(H,WestFace,Flank);
+    // Preserve the flat castle foundation, while the outer hillside continues
+    // across the curtain instead of forming a circular mound at the last house.
+    H=Blend(H,KeepLevel,Ease(44,31,Radius(X-192,Z-48)));
+    // Fold the upper river into wooded foothills beyond the northern ford.
+    H += Ease(575,840,Z)*Ease(530,220,std::abs(X))*
+        (36.f+10.f*std::cos(.018f*X+.007f*Z)+7.f*std::sin(.016f*Z-.021f*X));
+    H += 8.f * Mound((X+150)/126, (Z+560)/99);
+    H = Blend(H, 8.f, Ease(199, 70, Radius(X-200, Z+440)));
+    H = Blend(H, 11.5f, Ease(164, 86, Radius(X-130, Z-560)));
+    H = Blend(H, 6.f, Ease(121, 57, Radius(X+400, Z+160)));
+
+    // Older field banks at the margins of the gate roads. Keep their crowns
+    // away from the cart ruts and taper the ends into the pasture.
+    if (Z>205 && Z<348)
+    {
+        const float RoadX=20+.19f*(Z-192)+.24f*std::max(0.f,Z-263);
+        H+=Ease(205,232,Z)*Ease(348,297,Z)*(1.36f*Ease(12,0,std::abs(X-RoadX-17-2*std::sin(Z*.064f)))
+          +.68f*Ease(9,0,std::abs(X-RoadX+11)));
+    }
+    if (Z<-210 && Z>-360)
+    {
+        const float RoadX=-40+.27f*(Z+190);
+        H+=Ease(-210,-248,Z)*Ease(-360,-326,Z)*(.93f*Ease(10,0,std::abs(X-RoadX-10))
+          +1.6f*Ease(16,0,std::abs(X-RoadX+22+3*std::sin(.059f*Z))));
+    }
+    // A shallow dry ditch follows the outer curtain. Keep the gate approaches level.
+    if (Town>1.025f && Town<1.105f)
+    {
+        const float RoadGap=Z>165 ? std::abs(X-21) : Z<-168 ? std::abs(X+43) :
+            X<-180 ? std::min(std::abs(Z-103),std::abs(Z+20)) : 99.f;
+        H-=.88f*Ease(.033f,0,std::abs(Town-1.064f))*Ease(6,15,RoadGap);
+    }
+    const float West = Ease(98, -28, Z);
+    const float Margin = (std::abs(X - RiverX(Z)) - RiverWidth(Z)) / (1.f + 1.62f * West);
+    if (Margin > 96.f) return H;
+    // Fords follow the road across the current, not along its valley.
+    const float FordWest = Ease(22, 7, std::abs(.92f*(X+560) + .39f*(Z+25))) * Ease(102, 45, std::abs(Z+25));
+    const float FordNorth = Ease(22, 7, std::abs(.45f*(X+205) + .89f*(Z-520))) * Ease(100, 45, std::abs(Z-520));
+    const float Ford = FordWest + FordNorth;
+    if (Margin < 0.f)
+    {
+        const float Depth = Blend(4.5f, 3.f, Ease(78, 28, std::abs(Z-190)));
+        return -Blend(Depth, .44f, Ford) * Ease(0, 17 - Ford*12, -Margin);
+    }
+
+    const float Bank = Blend(.2f, .085f, Ford) * Margin;
+    H = Blend(Bank, H, Ease(7, 58 + Ford*38, Margin));
+    // Leave a low mill yard and bring both bridge abutments to the deck.
+    H = Blend(H, 1.2f, Ease(22, 6, Radius(X+272, Z-190)) * Ease(0, 3, Margin));
+    H = Blend(H, 4.f, Ease(29, 6, std::abs(Z-131)) * Ease(92, 65, std::abs(X+318)) * Ease(0, 23, Margin));
+    return H;
+}
+
+inline float Road(float X, float Z)
+{
+    struct Point { float X, Z; };
+    float Best = 10000.f;
+    auto Path = [&](const auto& Points)
+    {
+        Point A = Points[0];
+        for (const Point B : Points)
+        {
+            const float DX = B.X-A.X, DZ = B.Z-A.Z;
+            const float L = DX*DX + DZ*DZ;
+            if (L == 0) continue;
+            const float T = Landform::Sat(((X-A.X)*DX + (Z-A.Z)*DZ) / L);
+            const float U = X-A.X-DX*T, V = Z-A.Z-DZ*T;
+            if (U*U + V*V < Best) Best = U*U + V*V;
+            A = B;
+        }
+    };
+    constexpr Point Kings[] = {{20,192},{34,263},{68,341},{78,414},{112,451},{258,555},{465,700},{538,810}};
+    constexpr Point Ridge[] = {{78,414},{282,423},{419,398},{648,335},{804,318},{1210,358}};
+    constexpr Point North[] = {{78,414},{58,532},{11,663},{22,810}};
+    constexpr Point West[] = {{-208,95},{-258,131},{-378,131},{-495,187},{-702,265},{-937,302},{-1210,326}};
+    constexpr Point Mill[] = {{-258,131},{-260,162},{-272,190}};
+    constexpr Point South[] = {{-40,-190},{-77,-327},{-123,-427},{-226,-532},{-313,-644},{-410,-810}};
+    constexpr Point Ford[] = {{-702,265},{-640,137},{-582,27},{-538,-77},{-400,-160},{-267,-264},{-95,-366}};
+    constexpr Point High[] = {{-702,265},{-511,407},{-368,492},{-265,550},{-145,490},{58,532},{130,560}};
+    constexpr Point Sally[] = {{-239,-14},{-273,-79},{-400,-160}};
+    if (Z>391 && Z<678 && X>0 && X<301)
+    {
+        constexpr Point Spur[]={{78,414},{93,476},{121,512},{128,557},{113,609},{67,633},{27,620}};
+        constexpr Point Train[]={{50,554},{81,564},{128,557},{173,566},{220,557},{258,555}};
+        Path(Spur); Path(Train);
+    }
+    Path(Kings); Path(Ridge); Path(North); Path(West); Path(Mill);
+    Path(South); Path(Ford); Path(High); Path(Sally);
+    return std::sqrt(Best);
+}
+}
+

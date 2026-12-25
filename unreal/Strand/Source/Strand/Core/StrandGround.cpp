@@ -94,7 +94,7 @@ struct FGroves
 			const float Wide = (P.Kind == Town::Keep ? 34.f : P.Kind == Town::Gate ? 15.f : 7.f) + 7.f;
 			for (int J = Row(P.Z - Wide); J <= Row(P.Z + Wide) + 1; ++J) for (int I = Column(P.X - Wide); I <= Column(P.X + Wide) + 1; ++I)
 			{
-				float Top = P.Y + (P.Kind == Town::Keep ? (std::hypot(I * Cell - HalfW - P.X, J * Cell - HalfD - P.Z) < 27.f ? 46.f : 21.f) : P.Kind == Town::Gate ? 25.f : P.Kind == Town::Tower ? 24.f : P.Kind == Town::Wall ? 8.5f : P.Kind == Town::Home2 || P.Kind == Town::Home3 ? 15.f : P.Kind >= Town::Cart ? 5.f : 14.f);
+				float Top = P.Y + (P.Kind == Town::Keep ? (std::hypot(I * Cell - HalfW - P.X, J * Cell - HalfD - P.Z) < 27.f ? 46.f : 21.f) : P.Kind == Town::Gate ? 27.f : P.Kind == Town::Tower ? 24.f : P.Kind == Town::Wall ? 8.5f : P.Kind == Town::Home2 || P.Kind == Town::Home3 ? 15.f : P.Kind >= Town::Cart ? 5.f : 14.f);
 				float& Corner = Tops[J * (Columns + 1) + I]; Corner = std::max(Corner, Top);
 			}
 		}
@@ -208,8 +208,47 @@ float Foothills(float X, float Z)
 	return Field + Rise * (29.f + 14.f*Fold + 9.f*Ridge + 1.55f*Dune);
 }
 
+// The siege deploys on the north terrace. Use one placement list for render,
+// collision and fire emitters. Leave the reserve at (30..56,396..411),
+// the mounted column and all three wagon lanes clear.
+static std::vector<FCampItem> ForwardCamp()
+{
+	std::vector<FCampItem> Items;
+	FRandom R(50231);
+	auto Put = [&](ECamp Kind, float X, float Z, float Yaw, float Scale, float Radius)
+	{
+		if (Lane(X,Z) < Radius+2.5f || std::fabs(X) < 10.f ||
+		    (X > 26.f && X < 61.f && Z < 415.f)) return;
+		for (const auto& P : Items)
+			if (std::hypot(X-P.X,Z-P.Z) < Radius+P.Radius+1.3f) return;
+		Items.push_back({Kind,X,Z,Yaw,Scale,Radius});
+	};
+	Put(ECamp::Pavilion, 15.f, 423.f, 164.f, 1.22f, 4.1f);
+	Put(ECamp::Pavilion,-39.f, 404.f, -12.f, 1.06f, 3.7f);
+	Put(ECamp::Pavilion, 82.f, 404.f,  15.f, 1.05f, 3.7f);
+	for (int Side : {-1,1}) for (int Row=0; Row<4; ++Row)
+	{
+		const float Depth[] = {401.f, 407.f, 422.f, 432.f};
+		for (int K=0; K<16; ++K)
+		{
+			const float X = Side*(13.f+9.3f*K+5.5f*R.Next());
+			const float Z = Depth[Row]+3.7f*(R.Next()-.5f)+1.6f*std::sin(.12f*X);
+			const float Yaw = (Row<2 ? 0.f : 180.f)+76.f*(R.Next()-.5f);
+			const float Size = .94f+.25f*R.Next();
+			const float Roll = R.Next();
+			if (Roll < .11f) Put(ECamp::Wagon,X,Z,Yaw+64.f,Size,2.f);
+			else if (Roll < .23f) Put(ECamp::Stores,X,Z,Yaw,Size,1.5f);
+			else if (Roll < .32f) Put(ECamp::Fire,X,Z,Yaw,Size,.76f);
+			else if (Roll < .55f) Put(ECamp::TentB,X,Z,Yaw,Size,1.78f*Size);
+			else Put(ECamp::TentA,X,Z,Yaw,Size,2.35f*Size);
+		}
+	}
+	return Items;
+}
+
 const std::vector<FCampItem>& Camp()
 {
+	if (Town::IsSiege()) { static const auto Forward = ForwardCamp(); return Forward; }
 	static const std::vector<FCampItem> Items = []
 	{
 		std::vector<FCampItem> List; uint32_t Seed = 90210u;
@@ -241,7 +280,8 @@ const std::vector<FCampItem>& Camp()
 
 bool Clear(float& X, float& Z, float Radius)
 {
-	if (Z < -384.f && Z > -456.f && std::abs(X) < 349.f) for (const FCampItem& C : Camp())
+	const bool ByCamp = Town::IsSiege() ? (Z>394.f && Z<441.f && std::abs(X)<166.f) : (Z < -384.f && Z > -456.f && std::abs(X) < 349.f);
+	if (ByCamp) for (const FCampItem& C : Camp())
 	{
 		const float DX = X - C.X, DZ = Z - C.Z, R = C.Radius + Radius, D = std::hypot(DX, DZ);
 		if (D >= R || D < 1e-4f) continue;

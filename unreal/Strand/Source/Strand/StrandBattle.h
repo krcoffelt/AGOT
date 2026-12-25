@@ -130,6 +130,8 @@ private:
 	Strand::EOrder SpokenOrder = Strand::EOrder::None;
 	void Muster();
 	void BuildField();
+    bool bMapPreview=false, bPlanWalk=false;
+    int32 PlanFrame=0;
 	void BuildArmies();
     TUniquePtr<Strand::FSiege> Story;
     FStrandPool Props[11], ExtraMount[2][3];
@@ -188,6 +190,7 @@ private:
 	void HideRider(int32 S);      // ends the frame for his parts: what was not added since the last time is not drawn
 	int32 HouseOf(int32 Who, float Seed) const;
 	void ShowSoldier(int32 Crowd, int32 Lod, const FVector& At, float Yaw, float RowA, float RowB, float Blend, float Seed, float Hurt, int32 Who);
+	void TestView(Strand::FVec& Want, Strand::FVec& Look, float& Fov);      // unattended runs only
 
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Water;
@@ -215,7 +218,7 @@ private:
 	FVector Eye = FVector::ZeroVector;
 	Strand::FResponse Stroke[2], Tempo[2], MouthOpen[2], Lens, CameraKick, CameraBob, CameraSide;
 	float LastJolt=0.f, GroundView=0.f;
-	void Demo(float Dt); void FlyDemo(Strand::FHeroInput& In, float Dt); int32 DemoPrey = -1; float DemoAway = 0; bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames; double DemoCost[8] = {};
+	void Demo(float Dt); void FlyDemo(Strand::FHeroInput& In, float Dt); void ShowRider(Strand::FHeroInput& In, float Dt, const FString& Show); void WatchView(Strand::FVec& Want, Strand::FVec& Look, float& Fov, const FString& What); int32 DemoPrey = -1; float DemoAway = 0; bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames; double DemoCost[8] = {};
 	double ResolutionSum=0;
 	float MinResolution=100, MaxResolution=0; bool bDemoProfiled = false;      // unattended runs, see Demo()
 };

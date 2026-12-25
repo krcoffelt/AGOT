@@ -164,8 +164,6 @@ void AStrandBattle::BuildSiege()
         Set(TEXT("siege_steps"),I*27,11,658);
         const float X=I<0?-33:33, Z=I<0?538:550; Set(TEXT("siege_cover"),X,HeightAt(X,Z),Z);
         for(int K=0;K<4;++K) Set(TEXT("flag"),I*(19+K*13),19,639,Windward+.09f*FMath::Sin(K*2.f+I));
-        const TCHAR* const Tents[]={TEXT("tent_b"),TEXT("tent_a"),TEXT("tent_c")};
-        for(int K=0;K<10;++K) Kit.Stand(Tents[(K*2+(I>0))%3],I*(17+K*9),419+1.6f*FMath::Sin(K*2.7f+I),23.f*FMath::Sin(K*4.1f+I),1,.04f,true);
     }
     for(int K=0;K<9;++K)
     {
@@ -211,7 +209,8 @@ void AStrandBattle::DrawSiege()
     // They stand still, so they are sent to the renderer only when they come or go, and the shadows they lie in are kept.
     const bool SameScreens=(Props[PropScreen].LastUsed>0)==(S.Timber>0);
     if(S.Timber>0 && !SameScreens) for(int I:{-1,1}) for(float X:{17.f,22.3f,27.6f,32.9f,43.2f,56.8f,62.1f,67.4f}) Put(PropScreen,I*X,19,633);
-    for(int I=0;I<8;++I) if(!S.Camp) Put(PropBlack,6+I*9,HeightAt(6+I*9,405),405,Windward+.09f*FMath::Sin(I*2.f));
+    if(!S.Camp) for (float X : {-93.f,-62.f,-28.f,-11.f,21.f,41.f,69.f,98.f})
+        Put(PropBlack,X,HeightAt(X,417),417,Windward+.09f*FMath::Sin(X));
     for(auto& L:S.Ladders)
     {
         const FVec Foot=S.Foot(L);

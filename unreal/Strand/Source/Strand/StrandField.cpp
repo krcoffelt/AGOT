@@ -510,6 +510,7 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates)
 		const bool bDry = bTerrace && Z > 262.f;
 		if (H < (bDry ? .5f : 1.f) || (!bDry && ((FMath::Abs(X) < 6.f && Z < 590.f) || Ground::Standing(X,Z) > .2f))) return true;
 		if (bDry && FMath::Abs(X) < 65.f && FMath::Abs(Z-572.f) < 4.6f) return true;      // the fire ditch
+		if (bDry && Ground::Lane(X,Z) < 2.45f) return true;
 		if (Z < 594.f || FMath::Abs(X) > 172.f) return false;
 		if ((Z > 634.f && Z < 792.f && FMath::Abs(X) < 167.f && Ground::Street(X,Z) < 6.f) || Town::InBailey(X,Z)) return true;
 		return Town::Near(X,Z) && Town::Push(X,Z,.45f,0);
@@ -704,7 +705,7 @@ void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates)
 		int32 Still=1;
 		FParse::Value(FCommandLine::Get(),TEXT("StrandStill="),Still);
 		if (Still) C->ShadowCacheInvalidationBehavior=EShadowCacheInvalidationBehavior::Static;
-		C->AddInstances(Groups[K], false, true);
+		C->AddInstances(Groups[K], false, true); C->ComponentTags.Add(TEXT("Plant"));
 		C->RegisterComponent();
 		UE_LOG(LogTemp, Display, TEXT("StrandField: %d %s"), Groups[K].Num(), Form.File);
 	}

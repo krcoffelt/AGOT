@@ -17,12 +17,12 @@ public:
 	void Step(AStrandBattle& Game, float Dt, bool bField);   // the squadrons, before the sounds and the effects read the events
 	bool View(AStrandBattle& Game, float Dt, Strand::FVec& Want, Strand::FVec& Look, float& Fov, float& Follow);      // false: the camera is not ours now
 	void Draw(AStrandBattle& Game, float Dt);
-	bool Horsemen() const { return bReady; }      // the siege's riders have real horses. Without the models it puts simple ones under them
 	bool HidesPlayer() const { return bReady && (Saddle.State > Strand::EMount::Reach || bBody); }      // drawn here, on the horse or thrown from it
 	int32 Offer() const { return bReady ? Saddle.Offer : -1; }
 	bool Riding() const { return bReady && Saddle.Mounted(); }
 	bool TakesHold() const { return Offer() >= 0 || Riding(); }      // E means the horse and not "Hold the line"
 	const Strand::FSaddle& Player() const { return Saddle; }
+	const Strand::FCavalry* Horsemen() const { return bReady ? Rules.Get() : nullptr; }
 
 private:
 	enum { Coats = 12, Builds = 3, BodyLods = 4, Lods = 3, Kits = 5, Most = 150, Men = 19, Folk = 8 };
