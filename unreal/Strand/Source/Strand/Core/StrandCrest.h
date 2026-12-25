@@ -6,8 +6,8 @@ namespace Strand
 {
 struct FCrest
 {
-	static constexpr int NX=96, NZ=122;
-	static constexpr float X0=-1.5f, Z0=.2f, Cell=1.f/32.f;
+	static constexpr int NX=96, NZ=212;
+	static constexpr float X0=-1.5f, Z0=-2.6125f, Cell=1.f/32.f;
 	std::array<float,NX*NZ> Heights;
 	void Clear() { Heights.fill(-100.f); }
 	FReinField Field() const { return {NX,NZ,X0,Z0,Cell,Heights.data()}; }

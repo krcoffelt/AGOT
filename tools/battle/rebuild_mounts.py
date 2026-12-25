@@ -267,6 +267,8 @@ def build(folder):
         print(kind,counts,flush=True)
     (art/'manifest.json').write_text(json.dumps({'models':manifest},indent=1))
     bake.main()
+    # the skeletons Core/StrandBeast.cpp poses, beside the .sanim files
+    subprocess.run([sys.executable,'tools/dragonkit/beast_rig.py',str(folder)],check=True)
 
 def verify_wings(folder, stem, matrices):
     """Measure the runtime skin rows after baking, including each loop seam."""

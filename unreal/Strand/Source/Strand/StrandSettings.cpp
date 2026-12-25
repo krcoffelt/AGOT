@@ -36,6 +36,7 @@ const FChoice Choices[]={
 	{TEXT("Mouse"),TEXT("Mouse sensitivity"),25,225,5},
 	{TEXT("Stick"),TEXT("Right stick sensitivity"),25,225,5},
 	{TEXT("Invert"),TEXT("Invert vertical look"),0,1,1},
+	{TEXT("Blur"),TEXT("Motion blur"),0,150,25},
 	{TEXT("Map"),TEXT("Tactical map"),0,1,1},
 	{TEXT("Subtitles"),TEXT("Dialogue subtitles"),0,1,1}
 };
@@ -65,7 +66,7 @@ FStrandSettings& FStrandSettings::Get()
 FStrandSettings::FStrandSettings()
 {
 	static_assert(UE_ARRAY_COUNT(Choices)==Count);
-	Defaults={0,0,1,0,2,2,2,0,100,100,0,1,1};
+	Defaults={0,0,1,0,2,2,2,0,100,100,0,100,1,1};
 	Current=Draft=Defaults;
 }
 
@@ -195,6 +196,7 @@ FString FStrandSettings::Value(int I) const
 	case Rate: return Caps[N] ? FString::Printf(TEXT("%d fps"),Caps[N]) : FString(TEXT("Uncapped"));
 	case Upscale: return Render[N];
 	case Shadows: case Lighting: case Effects: return Quality[N];
+	case Blur: if (!N) return TEXT("Off"); [[fallthrough]];
 	case Mouse: case Stick: return FString::Printf(TEXT("%d%%"),N);
 	default: return N ? TEXT("On") : TEXT("Off");
 	}
@@ -305,11 +307,11 @@ void FStrandSettings::Draw(AStrandHUD& HUD)
 	}
 	if (Page)
 	{
-		HUD.Text(TEXT("BATTLE CONTROLS"),Left,621*U,Brass,20);
+		HUD.Text(TEXT("BATTLE CONTROLS"),Left,651*U,Brass,20);
 		HUD.Text(Pad ? TEXT("R2    Strike or shoot      L2    Guard or aim      Circle    Dodge") :
-			TEXT("Left click    Strike or shoot      Right click    Guard or aim      Space    Dodge"),Left,660*U,Bone,23);
+			TEXT("Left click    Strike or shoot      Right click    Guard or aim      Space    Dodge"),Left,689*U,Bone,23);
 		HUD.Text(Pad ? TEXT("In flight     R2    Breathe fire      L2    Orbit      Right stick    Steer") :
-			TEXT("In flight     Left click    Breathe fire      Right click    Orbit      Mouse    Steer"),Left,705*U,Muted,23);
+			TEXT("In flight     Left click    Breathe fire      Right click    Orbit      Mouse    Steer"),Left,731*U,Muted,23);
 	}
 	HUD.Text(Pad ? TEXT("L1 / R1    Tabs       D-pad    Adjust       Square    Apply       Circle    Back") :
 		TEXT("Tab    Switch page       Arrows    Adjust       Space    Apply       Esc    Back"),Mid,799*U,Muted,21,.5f);
@@ -330,7 +332,7 @@ void FStrandSettings::Draw(AStrandHUD& HUD)
 		else Save();
 		return;
 	}
-	const TCHAR* Hint=Page ? TEXT("Look sensitivity affects both ground combat and flight.") :
+	const TCHAR* Hint=Focus==Blur ? TEXT("Blur rises when you sprint, are hit or fly fast, and stays low while you turn.") : Page ? TEXT("Look sensitivity affects both ground combat and flight.") :
 		Focus==Upscale ? TEXT("Adaptive TSR varies internal resolution to keep the frame rate steady.") :
 		Focus==Resolution || Focus==Display ? TEXT("Borderless uses the desktop resolution. Confirm a new mode within 15 seconds.") :
 		TEXT("4K adaptive targets 60 fps at 3840 × 2160 with dynamic resolution.");

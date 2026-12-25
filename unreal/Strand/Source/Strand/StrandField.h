@@ -1,5 +1,6 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "Core/StrandTownFire.h"
 
 namespace Strand { class FBattle; }
 
@@ -19,4 +20,6 @@ namespace StrandField
 		void Show(const Strand::FBattle& Battle, float Dt);
 	};
 	void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates);
+	// the houses of the town as Open placed them, for the fires
+	const std::vector<Strand::FHouse>& Homes();
 }

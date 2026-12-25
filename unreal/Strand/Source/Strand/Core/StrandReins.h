@@ -87,6 +87,7 @@ struct FRein
 	std::array<float, Links> Length{};
 	float Pressure = 0, GripSpeed = 0, Remainder = 0;
 	bool Active = false, OnBoard = false;
+	FVec Back{};      // how far behind the saddle the player's own hands hold it. The leather stretches to reach
 
 	static FVec Handle(int Side) { return {.32f*Side,.94f,1.02f}; }
 	static FVec Ring(int Side, float Scale) { return FVec{.936f*Side,.315f,2.99f}*Scale; }
@@ -100,7 +101,7 @@ struct FRein
 		OnBoard = Mounted;
 		Active = true;
 		Pressure = GripSpeed = Remainder = 0;
-		const FVec Hold = Mounted ? Handle(Side) : FVec{.32f*Side,.52f,.44f};
+		const FVec Hold = Mounted ? Handle(Side) + FVec{Back.X*Side,Back.Y,Back.Z} : FVec{.32f*Side,.52f,.44f};
 		for (int I = 0; I <= Links; ++I)
 		{
 			const float T = float(I)/Links;
@@ -152,7 +153,7 @@ struct FRein
 			// A damped wrist takes up slack before the inside rein tightens.
 			GripSpeed += H*(240.f*(std::clamp(Pull,0.f,1.f)-Pressure)-26.f*GripSpeed);
 			Pressure = std::clamp(Pressure+GripSpeed*H,0.f,1.f);
-			const FVec Hand = Mounted ? Handle(Side) : FVec{.32f*Side,.52f,.44f};
+			const FVec Hand = Mounted ? Handle(Side) + FVec{Back.X*Side,Back.Y,Back.Z} : FVec{.32f*Side,.52f,.44f};
 			Pos[0] = Hand + FVec{.048f*Side,.055f,-.098f}*(Pressure*(Mounted ? 1.f : .4f));
 			for (int I = 1; I < Links; ++I)
 			{

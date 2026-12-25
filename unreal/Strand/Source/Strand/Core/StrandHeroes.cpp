@@ -1,5 +1,7 @@
 #include "StrandHeroes.h"
+#include "StrandCloud.h"
 #include "StrandGround.h"
+#include "StrandScorpion.h"
 
 namespace Strand
 {
@@ -31,9 +33,16 @@ void FDragon::Reset()
 	Pos = bHome ? FVec{-90.f, 135.f, 640.f} : FVec{90.f, 105.f, -520.f}; Vel = {}; Goal = Pos; Yaw = bHome ? 2.f * HalfPi : 0.f;
 	Pitch = Roll = YawRate = 0; Speed = 30; Health = MaxHealth = Heroes[Side * 4 + 3].Health;
 	FireKills = 0; Fuel = 1; Down = Clock = FireTick = 0; bBreathing = bScorching = false; Mode = EMode::Wait; Prey = -1; Aim = Heading(Yaw, 0);
+	bGrounded = bPosed = false; Blow = {}; BlowSpin = Lost = 0; Stung = 0;
 }
 void FDragon::Harm(float Amount) { if (Down > 0.f) return; Health -= Amount; if (Health <= 0.f) { Health = 0; Down = 14.f; } }
-FVec FDragon::Mouth() const { return Pos + Heading(Yaw, Pitch) * (Side ? 11.1f : 9.5f) + FVec{0, Side ? .28f : .24f, 0}; }      // measured from the baked flight clips
+void FDragon::Pierce(float Amount, const FVec& At, const FVec& Way, bool bWing)
+{
+	Harm(Amount); ++Stung; Blow = Blow + Way.Unit() * (bWing ? 5.f : 8.f);
+	// a bolt in the wing turns the dragon over that wing; one in the body only shakes it
+	const FVec Left{std::cos(Yaw), 0.f, -std::sin(Yaw)}; const float Across = (At - Pos).Dot(Left); BlowSpin += std::clamp(Across * 0.2f, -1.f, 1.f) * (bWing ? 1.7f : 0.7f); Speed *= bWing ? 0.86f : 0.92f;
+}
+FVec FDragon::Mouth() const { return bPosed ? Pos + Jaws : Pos + Heading(Yaw, Pitch) * (Side ? 11.1f : 9.5f) + FVec{0, Side ? .28f : .24f, 0}; }      // measured from the baked flight clips
 void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, float Throttle, bool bBreathe, bool bByPlayer)
 {
 	const FHero& Spec = Heroes[Side * 4 + 3];
@@ -95,10 +104,16 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 	if (bByPlayer) { Battle.Champion(Side * 4 + 3, Side); Battle.Presence(Pos.X, Pos.Z, 1.f - Health / MaxHealth, Down <= 0.f); }
 	const float Floor = FloorAt(Pos.X, Pos.Z);
 	if (Pos.Y < Floor) { Pos.Y = Floor; Pitch = std::max(Pitch, 0.f); Vel.Y = std::max(Vel.Y, 0.f); }
-	Pos.Y = std::min(Pos.Y, 330.f); Pos.X = std::clamp(Pos.X, -HalfW + 60.f, HalfW - 60.f); Pos.Z = std::clamp(Pos.Z, -HalfD + 40.f, HalfD + 200.f);
+	Pos.Y = std::min(Pos.Y, SkyCeiling); Pos.X = std::clamp(Pos.X, -HalfW + 60.f, HalfW - 60.f); Pos.Z = std::clamp(Pos.Z, -HalfD + 40.f, HalfD + 200.f);
 	const float Beat = std::max(0.f, Pitch)*2.6f + Throttle*.75f + .18f + .34f*Load*Load;
 	Flap = std::fmod(Flap + Dt * (2.f + Beat * 2.9f), 6.2831853f);
 	FlapAmount = Toward(FlapAmount,std::min(1.f,.26f + Beat*.52f),2.f,Dt);
+	Breathe(Battle, Dt, bBreathe, bByPlayer);
+	if (Down <= 0.f && Pos.Y - HeightAt(Pos.X, Pos.Z) < 62.f) { int Archers = 0; Battle.Near(Pos.X, Pos.Z, 50.f, [&](int K, float) { if (Battle.Side[K] != Side && Battle.Arm[K] == Bow) ++Archers; }); if (Archers) Harm(Archers * 0.011f * Dt); }
+}
+void FDragon::Breathe(FBattle& Battle, float Dt, bool bBreathe, bool bByPlayer)
+{
+	const FHero& Spec = Heroes[Side * 4 + 3];
 	bBreathing = bBreathe && Fuel > (bBreathing ? 0.f : 0.12f); Fuel = std::clamp(Fuel + (bBreathing ? -0.21f / Spec.Breath : 0.095f) * Dt, 0.f, 1.f); Glow += ((bBreathing ? 1.f : 0.f) - Glow) * std::min(1.f, Dt * 7.f); bScorching = false;
 	if (bBreathing)
 	{
@@ -110,21 +125,30 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 		FireTick = std::max(-Dt, FireTick-Dt);
 		if (bScorching && FireTick <= 0.f) { FireTick += .09f; FireKills += Battle.Burn(Hit.X + Aim.X * 2.f, Hit.Z + Aim.Z * 2.f, 4.6f, 0.45f, Side, bByPlayer); }
 	}
-	if (Down <= 0.f && Pos.Y - HeightAt(Pos.X, Pos.Z) < 62.f) { int Archers = 0; Battle.Near(Pos.X, Pos.Z, 50.f, [&](int K, float) { if (Battle.Side[K] != Side && Battle.Arm[K] == Bow) ++Archers; }); if (Archers) Harm(Archers * 0.011f * Dt); }
 }
 bool FDragon::Scald(FDragon& Foe, float Dt) const
 {
 	if (!bBreathing) return false;
 	const FVec To = Foe.Pos - Mouth(); const float D = To.Length(); if (D > 85.f || To.Dot(Aim) < D * 0.965f) return false; Foe.Harm(21.f * Dt); return true;
 }
-// circles, picks a company, makes one burning pass and climbs away
+// circles, picks a company, makes one burning pass and climbs away. Badly hurt, it hides in the cloud; what it cannot see it looks for where it saw it last
 void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 {
 	Clock -= Dt; const float Flat = std::hypot(Goal.X - Pos.X, Goal.Z - Pos.Z); bool bAway = false;
+	const float FoeFar = (Foe.Pos - Pos).Length(); const bool bSees = FoeFar < 30.f || (FoeFar < 700.f && std::exp(-CloudBetween(Pos, Foe.Pos, Battle.Time)) > .12f);
+	if (bSees) { SeenAt = Foe.Pos + Foe.Vel; Lost = 0.f; } else Lost += Dt;
+	if (Mode != EMode::Hide && Mode != EMode::Wait && Down <= 0.f && Foe.Down <= 0.f && Health < MaxHealth * .4f && bSees && FoeFar < 170.f)
+	{
+		const FVec Off = (Pos - Foe.Pos).Unit(); Mode = EMode::Hide; Clock = 16.f; Goal = {std::clamp(Pos.X + Off.X * 220.f, -600.f, 600.f), .5f * (CloudBase + CloudTop), std::clamp(Pos.Z + Off.Z * 220.f, -420.f, 640.f)};
+	}
 	if (Mode == EMode::Wait) { Goal = {std::sin(Battle.Time * 0.18f) * 170.f, Side == Holder ? 120.f : 105.f, (Side == Holder ? 470.f : -400.f) + std::cos(Battle.Time * 0.18f) * 150.f}; if (Battle.Time > 48.f + Side * 9.f) Mode = EMode::Climb; }
 	else if (Mode == EMode::Climb)
 	{
-		if (Clock <= 0.f || Flat < 40.f)
+		if (Clock > 0.f && Flat < 40.f)
+		{
+			const float A = Yaw + 1.9f; Goal = {std::clamp(Pos.X + std::sin(A) * 220.f, -600.f, 600.f), Goal.Y, std::clamp(Pos.Z + std::cos(A) * 220.f, -420.f, 640.f)};
+		}
+		else if (Clock <= 0.f)
 		{
 			// Prefer an approach with room to descend, priority targets near
 			// a crossing, and a clear exit instead of firing into our own line.
@@ -147,8 +171,10 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 				Score+=Rand.Next()*.22f;
 				if (Score>Best) { Prey=I; Best=Score; }
 			}
-			if (Foe.Down<=0.f && (Foe.Pos-Pos).Length()<225.f && (Foe.bBreathing || Rand.Next()<(bFoeIsPlayer ? .5f : .3f)))
-				{ Mode=EMode::Duel; Clock=11.f; }
+			// It goes up after a rider who fights from the clouds, though not every time.
+			const bool bHigh=Foe.Pos.Y>200.f && !Foe.bGrounded && bFoeIsPlayer && FoeFar<460.f && Rand.Next()<.4f;
+			if (Foe.Down<=0.f && Health>MaxHealth*.4f && bSees && (bHigh || (FoeFar<225.f && (Foe.bBreathing || Rand.Next()<(bFoeIsPlayer ? .5f : .3f)))))
+				{ Mode=EMode::Duel; Clock=bHigh ? 24.f : 12.f; }
 			else if (Prey>=0 && Fuel>.28f) { Mode=EMode::Dive; Clock=15.f; }
 			else Clock=3.f;
 		}
@@ -159,16 +185,23 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 		Goal={U.X,HeightAt(U.X,U.Z)+17.f,U.Z};
 		bAway=U.State>=EState::Rout || U.Alive<12 || Fuel<.045f || std::hypot(U.X-Pos.X,U.Z-Pos.Z)<24.f || Clock<=0.f;
 	}
+	else if (Mode == EMode::Hide)
+	{
+		if (Flat < 50.f) { const float A = Rand.Next() * 6.2831853f; Goal.X = std::clamp(Pos.X + std::sin(A) * 190.f, -600.f, 600.f); Goal.Z = std::clamp(Pos.Z + std::cos(A) * 190.f, -420.f, 640.f); }
+		Health = std::min(MaxHealth * .62f, Health + 1.6f * Dt); if (Clock <= 0.f || Foe.Down > 0.f) { Mode = EMode::Climb; Clock = 1.f; }
+	}
 	else
 	{
-		const float Range=(Foe.Pos-Pos).Length();
-		Goal=Foe.Pos+Foe.Vel*std::clamp(Range/(Speed+25.f),.15f,1.55f);
-		bAway=Range<22.f || Clock<=0.f || Foe.Down>0.f || Fuel<.06f;
+		const float Range=FoeFar;
+		if (bSees) Goal=Foe.Pos+Foe.Vel*std::clamp(Range/(Speed+25.f),.15f,1.55f); else Goal=SeenAt;
+		bAway=Range<15.f || Clock<=0.f || Foe.Down>0.f || Fuel<.02f || Lost>6.f;
 	}
-	if (bAway) { const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -600.f, 600.f), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, -420.f, 640.f)}; Mode = EMode::Climb; Clock = 8.f; }
+	if (bAway) { const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -600.f, 600.f), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, -420.f, 640.f)}; Mode = EMode::Climb; Clock = 14.f + Rand.Next() * 6.f; }      // a long turn between passes, so that the men below decide the day
 	const FVec To = Goal - Pos; const float D = std::max(0.01f, To.Length()), Ahead = Heading(Yaw, Pitch).Dot(To) / D; bool bFire = false; Aim = Heading(Yaw, Pitch);
-	if (Mode == EMode::Dive) { bFire = D < 88.f && Ahead > 0.72f; Aim = (FVec{Goal.X, Goal.Y - 15.f, Goal.Z} - Mouth()).Unit(); } else if (Mode == EMode::Duel) { bFire = D < 75.f && Ahead > 0.9f; Aim = (Foe.Pos - Mouth()).Unit(); }
-	Fly(Battle, Dt, std::atan2(To.X, To.Z), std::atan2(To.Y, std::hypot(To.X, To.Z)), Mode == EMode::Dive ? 0.75f : 0.55f, bFire, false); Scald(Foe, Dt);
+	if (Mode == EMode::Dive) { bFire = D < 88.f && Ahead > 0.72f; Aim = (FVec{Goal.X, Goal.Y - 15.f, Goal.Z} - Mouth()).Unit(); } else if (Mode == EMode::Duel) { bFire = bSees && D < 75.f && Ahead > 0.9f; Aim = (Foe.Pos - Mouth()).Unit(); }
+	float WantYaw = std::atan2(To.X, To.Z), WantPitch = std::atan2(To.Y, std::hypot(To.X, To.Z)), Throttle = Mode == EMode::Dive ? 0.75f : Mode == EMode::Hide ? 1.1f : 0.55f;
+	if (Battle.Engines && Battle.Engines->Evade(*this, WantYaw, WantPitch)) Throttle = std::max(Throttle, 1.f);      // a bolt is coming
+	Fly(Battle, Dt, WantYaw, WantPitch, Throttle, bFire, false); Scald(Foe, Dt);
 }
 
 // ---------------------------------------------------------------- on foot
@@ -200,6 +233,7 @@ void FFighter::Spawn()
 	for (const FCompany& U : Battle.Companies) if (U.Side == Hero.Side && U.State < EState::Rout && U.Alive > 40 && !U.bFalling) { const float S = std::min(U.Distance, 400.f) + std::fabs(U.X) * .5f - U.Z * Armies[U.Side].Dir * .4f + (U.State == EState::Melee ? 25.f : 0.f); if (S < Score) { Score = S; Best = &U; } }
 	const float Way = Best ? Best->Yaw : Armies[Hero.Side].Dir > 0.f ? 0.f : 2.f * HalfPi, Ahead = Best && Best->State == EState::Melee ? -9.f : 9.5f;
 	Pos.X = (Best ? Best->X : 0.f) + std::sin(Way) * Ahead; Pos.Z = (Best ? Best->Z : -200.f * Armies[Hero.Side].Dir) + std::cos(Way) * Ahead; LookYaw = Yaw = Way; LookPitch = -.1f;
+	if (std::fabs(Pos.X) < 8.f && Pos.Z < Town::NearZ) Pos.X = Pos.X < 0.f ? -8.f : 8.f;      // not with a pier of the bridge in their face
 	for (int I = 0; I < 6 && Town::Push(Pos.X, Pos.Z, .5f, Battle.Open()); ++I) {}
 	PierPush(Pos.X, Pos.Z, .4f);
 	PendingGuard=false; StrikeBrake=GuardRecoil=0.f; Health = Hero.Health; Stamina = 1.f; Dead = Attack = Draw = Dodge = VX = VZ = 0;
