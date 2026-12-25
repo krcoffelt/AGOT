@@ -17,43 +17,52 @@ struct FCloud
     {
         float High = (P.y - Base) / (Top - Base); if (High <= 0.0 || High >= 1.0) return 0.0;
         float X = P.x - Now * 4.0, Z = P.z - Now * 1.2;
-        float Cover = min(1.0, 0.66 + Extra + 0.34 * sin(X * 0.0061 + 1.3 * sin(Z * 0.0043)) * sin(Z * 0.0071 + 1.1 * sin(X * 0.0037)));
+        float Cover = min(1.0, 0.62 + Extra + 0.36 * sin(X * 0.0061 + 1.3 * sin(Z * 0.0043)) * sin(Z * 0.0071 + 1.1 * sin(X * 0.0037)));
         float Head = 0.5 + 0.5 * saturate(Cover), Shape = smoothstep(0.0, 0.14, High) * (1.0 - smoothstep(Head * 0.6, Head, High));
         float3 W = float3(X, P.y, Z); float Body = saturate((NOISE3(W / 420.0).r * Shape - (1.0 - Cover) * 0.72) / 0.34); if (Body <= 0.0) return 0.0;
-        float Fine = bFine ? NOISE3(W / 95.0).g : 0.6; return saturate((Body - (1.0 - Fine) * 0.5 * (1.0 - 0.5 * Body)) * 1.5) * (1.0 - 0.75 * (1.0 - smoothstep(0.35, 0.85, Fine)) * (1.0 - smoothstep(0.4, 0.7, High)));
+        float Fine = bFine ? NOISE3(W / 95.0).g : 0.6; return saturate((Body - (1.0 - Fine) * 0.5 * (1.0 - 0.5 * Body)) * 1.5) * (1.0 - 0.9 * (1.0 - smoothstep(0.4, 0.8, Fine)) * (1.0 - smoothstep(0.45, 0.75, High)));
     }
 };
 '''
 # In: Eye, Dir, Far (metres to what stands there), Sun (towards it), Above, Grain (0 to 1, different at each pixel and frame), Count, Time, Thick, Wake0 to 2 (dragons: place and half length).
-# Out: x sunlight scattered this way, y how much is covered, z daylight scattered this way.
+# Out: x sunlight scattered this way, y how much is covered, z daylight scattered this way, w how far off the cloud is.
+# Long steps through clear air; at the first cloud it steps back and goes on in short ones, so that edges stay sharp however far off they are.
 MARCH = '''
 FCloud C; C.Base = Layer.x; C.Top = Layer.y; C.Now = Time;
-float2 Span = float2(0.0, 0.0); float Up = abs(Dir.y) < 0.0005 ? 0.0005 : Dir.y; float A = (C.Base - Eye.y) / Up, B = (C.Top - Eye.y) / Up; Span = float2(max(0.0, min(A, B)), min(max(A, B), Far)); if (Span.x >= Span.y || Span.x > 24000.0) return float3(0.0, 0.0, 0.0);
-float Long = min(Span.y - Span.x, 2600.0 + Span.x * 0.5), K = log(1.0 + Long / (Span.x + 45.0)), Q = max(exp(K) - 1.0, 0.00001);      // short steps near the eye, long ones far off
-float Clear = 1.0, Lit = 0.0, Day = 0.0, Cos = dot(Dir, Sun), Last = 0.0; float Glow = lerp(0.8, (1.0 - 0.42) / pow(1.0 + 0.42 - 1.3 * Cos, 1.5), 0.6);
-for (int I = 0; I < int(Count); I++)
+float Up = abs(Dir.y) < 0.0005 ? 0.0005 : Dir.y, A = (C.Base - Eye.y) / Up, B = (C.Top - Eye.y) / Up, T = max(0.0, min(A, B)), End = min(max(A, B), Far); if (T >= End || T > 24000.0) return float4(0.0, 0.0, 0.0, 0.0);
+End = min(End, T * 1.5 + 5000.0); float First = T, Clear = 1.0, Lit = 0.0, Day = 0.0, Deep = 0.0, Cos = dot(Dir, Sun), Close = 26.0 / Count; int Empty = 99;
+float3 Key = normalize(Sun + float3(0.0, 0.42, 0.0));      // the billows are modelled by a light somewhat higher than the low sun, or each would stand in the next one's shade
+float Silver = 0.9 * pow(saturate(Cos * 0.5 + 0.5), 14.0) + 2.6 * pow(saturate(Cos), 60.0);
+float Inner = 0.16 * pow(saturate(Cos * 0.6 + 0.4), 5.0);      // deep inside, one still sees which way the sun is
+T += (6.0 + T * 0.02) * Grain;
+for (int I = 0; I < int(Count * 2.6); I++)
 {
-    float T = Long * (exp(K * (float(I) + Grain) / Count) - 1.0) / Q, Next = Long * (exp(K * (float(I) + 1.0) / Count) - 1.0) / Q, Step = Next - Last; Last = Next; T += Span.x; float3 P = Eye + Dir * T;
+    if (T >= End) break;
+    float Long = 16.0 + T * 0.05, Short = min((3.2 + T * 0.016) * Close, Long), Step = min(Short, End - T); float3 P = Eye + Dir * (T + Step * 0.5);
     // from the ground the cloud thins out far away, so that the sky and the low sun still show; from above it is a sea to the horizon
-    float D = C.At(P, lerp(-1.1, 0.45, Above) * smoothstep(1300.0, 3600.0, T), T < 1500.0); if (D <= 0.0) continue;
+    float D = C.At(P, lerp(-1.1, 0.45, Above) * smoothstep(1500.0, 4200.0, T), T < 5000.0);
+    if (Empty > 5) { if (D <= 0.0) { T += Long; continue; } Empty = 0; T = max(T - Long + Short * (1.0 + Grain), First); continue; }
+    if (D <= 0.0) { Empty++; T += Short; continue; }
+    Empty = 0; float Wisp = 1.0; if (T < 420.0) { Wisp = smoothstep(0.22, 0.82, NOISE3((P + float3(-Time * 4.0, 0.0, -Time * 1.2)) / 34.0).g); D *= lerp(0.25 + 1.35 * Wisp, 1.0, smoothstep(160.0, 420.0, T)); }
     float3 W0 = P - Wake0.xyz, W1 = P - Wake1.xyz, W2 = P - Wake2.xyz; D *= saturate(min(min(dot(W0, W0) / (Wake0.w * Wake0.w), dot(W1, W1) / (Wake1.w * Wake1.w)), dot(W2, W2) / (Wake2.w * Wake2.w)) * 0.8 + 0.12);      // wings beat a hollow in it
-    float Shade = C.At(P + Sun * 22.0, 0.0, false) * 34.0 + C.At(P + Sun * 75.0, 0.0, false) * 70.0, High = saturate((P.y - C.Base) / (C.Top - C.Base)), Took = 1.0 - exp(-D * Thick * Step);
-    // thin wisps are brighter than thick ones, and the way up brighter than the way down
-    Lit += Clear * Took * (exp(-Shade * Thick) + 0.32 * exp(-Shade * Thick * 0.22)) * Glow; Day += Clear * Took * (0.3 + 0.7 * High * High) * lerp(0.55, 1.2, exp(-Shade * Thick * 0.3)) * (1.45 - 0.85 * D) * (1.0 + 0.35 * Dir.y); Clear *= 1.0 - Took; if (Clear < 0.015) { Clear = 0.0; break; }
+    float Shade = (C.At(P + Key * 15.0, 0.0, T < 1200.0) * 34.0 + C.At(P + Key * 58.0, 0.0, false) * 90.0) * Thick, High = saturate((P.y - C.Base) / (C.Top - C.Base)), Took = 1.0 - exp(-D * Thick * Step), Body = saturate(D * 1.4);
+    // light that has bounced once, a few times, and many times: each goes deeper and is dimmer. The last factor keeps thin fringes from glaring
+    float Reach = exp(-Shade) * 0.52 + exp(-Shade * 0.3) * 0.13; Reach *= lerp(0.3, 1.0, High) * (0.45 + 0.55 * Body) * lerp(0.75, 1.0, Wisp);
+    Lit += Clear * Took * (Reach + Silver * exp(-Shade * 1.3) * (1.0 - 0.75 * Body) + Inner * exp(-Shade * 0.12) * lerp(0.6, 1.0, Wisp)); Day += Clear * Took * lerp(0.5, 0.95, High) * lerp(0.5, 1.1, exp(-Shade * 0.35)) * (1.25 - 0.5 * Body) * lerp(0.7, 1.1, Wisp) * (1.0 + 0.3 * Dir.y);
+    Deep += Clear * Took * T; Clear *= 1.0 - Took; if (Clear < 0.015) { Clear = 0.0; break; } T += Short;
 }
-return float3(Lit, 1.0 - Clear, Day);
+return float4(Lit, 1.0 - Clear, Day, Deep / max(1.0 - Clear, 0.001));
 '''
 # In: Back (the picture), Cloud (from MARCH), Lamp0 to 2 (a dragon's mouth and how bright), LampTint0 to 2, SunTint, DayTint, HorizonTint (the far air), IsSky (1 where nothing stands).
 OVER = '''
-float3 C = Back; float Sunny = max(0.0, dot(Dir, Sun));
-float Up = abs(Dir.y) < 0.0005 ? 0.0005 : Dir.y, Start = max(0.0, min((Layer.x - Eye.y) / Up, (Layer.y - Eye.y) / Up)); float3 Air = lerp(HorizonTint, SunTint * 0.55, 0.45 * pow(Sunny, 3.0));
-float3 In = SunTint * Cloud.x * 0.42 + DayTint * Cloud.z * 1.15;
+float3 C = Back; float Sunny = max(0.0, dot(Dir, Sun)); float3 Air = HorizonTint + SunTint * 0.22 * pow(Sunny, 4.0);
+float3 In = SunTint * Cloud.x + DayTint * Cloud.z;
 float4 Lamps[3]; Lamps[0] = Lamp0; Lamps[1] = Lamp1; Lamps[2] = Lamp2; float3 Tints[3]; Tints[0] = LampTint0; Tints[1] = LampTint1; Tints[2] = LampTint2;
 for (int I = 0; I < 3; I++)
 {   // a flame seen through cloud: the light that reaches this line of sight from beside it
     if (Lamps[I].w <= 0.0) continue; float3 To = Lamps[I].xyz - Eye; float Near = clamp(dot(To, Dir), 0.0, Far), Off = length(To - Dir * Near) + 5.0; In += Tints[I] * Lamps[I].w * Cloud.y * exp(-Off * 0.05 - Near * 0.009) * 9.0 / Off;
 }
-In = lerp(In, Air * Cloud.y, 1.0 - exp(-Start / 9000.0)); C = C * (1.0 - Cloud.y) + In;
+In = lerp(In, Air * Cloud.y, 1.0 - exp(-Cloud.w / 9000.0)); C = C * (1.0 - Cloud.y) + In;
 // the far edge of the sea of cloud, too distant to look through step by step
 float Sea = Above * max(IsSky, smoothstep(6000.0, 12000.0, Far)) * (1.0 - smoothstep(-0.001, 0.003, Dir.y)) * (1.0 - Cloud.y); return max(lerp(C, Air, Sea), 0.0);
 '''
@@ -99,7 +108,7 @@ def build(context, force=False):
     def picture(kind, y): return (a.node(m, E.MaterialExpressionSceneTexture, -1300, y, scene_texture_id=kind), 'Color')
     feed = {**shared(m), 'Thick': number(m, 'Thick', 0.042, 320), 'Above': number(m, 'Above', 0, 400), 'EyeAt': a.node(m, E.MaterialExpressionCameraPositionWS, -1300, 480), 'Toward': a.node(m, E.MaterialExpressionCameraVectorWS, -1300, 560), 'Depth': picture(E.SceneTextureId.PPI_SCENE_DEPTH, 640)}
     for i in range(3): feed.update({f'LampAt{i}': triple(m, f'LampAt{i}', (0, -9000, 0), 800 + i * 400), f'Glow{i}': number(m, f'Glow{i}', 0, 880 + i * 400), f'WakeAt{i}': triple(m, f'WakeAt{i}', (0, -9000, 0), 960 + i * 400), f'Half{i}': number(m, f'Half{i}', 1, 1040 + i * 400)})
-    cloud = a.custom(m, hlsl(SIGHT + GRAIN + SHAPE + MARCH), {**feed, 'Count': number(m, 'Count', 26, 720)})
+    cloud = a.custom(m, hlsl(SIGHT + GRAIN + SHAPE + MARCH), {**feed, 'Count': number(m, 'Count', 26, 720)}, E.CustomMaterialOutputType.CMOT_FLOAT4)
     over = {**feed, **{n: triple(m, n, (1, 1, 1), 2100 + i * 90) for i, n in enumerate(('SunTint', 'DayTint', 'HorizonTint', 'LampTint0', 'LampTint1', 'LampTint2'))}, 'Cloud': cloud, 'Picture': picture(E.SceneTextureId.PPI_POST_PROCESS_INPUT0, 2700)}
     a.out(a.custom(m, SIGHT + 'float3 Back = Picture.rgb;' + OVER, over, y=500), a.P.MP_EMISSIVE_COLOR); a.finish(m)
 
