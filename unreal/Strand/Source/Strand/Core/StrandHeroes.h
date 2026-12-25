@@ -56,7 +56,7 @@ class FFighter
 {
 public:
 	FFighter(FBattle& InBattle, const FHero& InHero);
-	~FFighter() { Battle.OnPlayerHit = nullptr; Battle.RemovePlayer(); }
+	~FFighter() { Battle.OnPlayerHit = nullptr; Battle.RemovePlayer(); Battle.Champion(-1, 0); }
 	FFighter(const FFighter&) = delete; FFighter& operator=(const FFighter&) = delete;
 	void Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon);
 	int Command(EOrder Order) { return Battle.GiveOrder(Order, Hero.Side, Pos.X, Pos.Z); }
