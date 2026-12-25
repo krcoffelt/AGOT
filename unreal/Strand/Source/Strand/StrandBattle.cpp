@@ -1535,14 +1535,14 @@ void AStrandBattle::DrawArmies(float Dt)
 				DustPool.Add(Spot,Plume,Face,FVector(25.f+Seed*9.f,Height,1));
 			}
 		}
-		if (U.State >= EState::Rout || (Story && (U.Z>414 || (Story->Camp && U.Z>380)))) continue;
+		if (U.State >= EState::Rout || U.bTold) continue;
 		const float D[6] = {float(U.Side), Id * .37f, 0, 0, 0, 0};
 		// The banner goes with the man who carries it, and with the next one when he falls. No two poles are the same height or quite upright.
-		float X = U.X, Z = U.Z;
-		for (int32 M = U.First, End = FMath::Min(U.First + 12, U.First + U.Men); M < End; ++M) if (B.Dead[M] == 0.f && !B.Out[M]) { X = B.X[M]; Z = B.Z[M]; break; }
+		float X = U.X, Z = U.Z, Foot = HeightAt(X, Z);
+		for (int32 M = U.First, End = FMath::Min(U.First + 12, U.First + U.Men); M < End; ++M) if (B.Dead[M] == 0.f && !B.Out[M]) { X = B.X[M]; Z = B.Z[M]; Foot = B.Y[M]; break; }
 		const float Tall = 1.f + .24f*FMath::Sin(Id*2.39f);
 		const FRotator Turn(5.f*FMath::Sin(Id*3.1f),25.f+12.f*FMath::Sin(Id*1.73f),6.f*FMath::Sin(Id*4.7f+.4f*B.Time));
-		FlagPool.Add(ToUnreal(X,HeightAt(X,Z),Z),D,Turn.Quaternion(),FVector(.85f+.15f*Tall,.85f+.15f*Tall,Tall));
+		FlagPool.Add(ToUnreal(X,Foot,Z),D,Turn.Quaternion(),FVector(.85f+.15f*Tall,.85f+.15f*Tall,Tall));
 	}
 	FlagPool.Flush();
 	DustPool.Flush();
