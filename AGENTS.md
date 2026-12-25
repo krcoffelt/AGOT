@@ -33,6 +33,7 @@ The rules for units, events, ground, models and frame time are in [TEAM.md](unre
 | Climbing and carrying ladders in both battles; ladders and ram in the open one | `Core/StrandClimb.h`, `Core/StrandStorm` |
 | Playable people and dragons | `Core/StrandHeroes`, `Core/StrandDeeds` |
 | Dragon bodies, landing, biting | `Core/StrandBeast`, `Core/StrandClaws` |
+| Whose arms a company bears, on banner and shields | `Core/StrandHouses.h`, `tools/armoury/houses.py` |
 | Horses and riders | `Core/StrandHorse`, `Core/StrandSaddle`, `StrandCavalry` |
 | Dragonfire, smoke, dust, sparks, fires | `Core/StrandFx`, `StrandEffects` |
 | Clouds | `Core/StrandCloud`, `StrandClouds` |

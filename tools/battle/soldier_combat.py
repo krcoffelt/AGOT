@@ -177,6 +177,59 @@ class Skeleton:
         self.put('handL', elbow+rotate(forearm, lower), forearm)
 
 
+    def draw_in(self, centre, axis):
+        """Bring a sword held in both hands near enough for the left arm, whose fist is GRIP metres behind the right one."""
+        # The pommel stays in front of his ribs, however he leans.
+        chest = self.pose[:,self.index['chest'],:,:3]
+        ribs = self.point('spine','chest')
+        for back in (.19,0.):
+            d = rotate(chest.transpose(0,2,1),centre-back*axis-ribs)
+            near = np.exp(-(d[:,0]/.24)**4)*np.exp(-((d[:,1]+.02)/.36)**4)
+            centre = centre+(near*np.logaddexp(0.,(.225-d[:,2])/.03)*.03)[:,None]*chest[:,:,2]
+        root = self.point('chest','armAL')
+        reach = self.length('armAL','armBL')+self.length('armBL','handL')-.02
+        for _ in range(3):
+            d = centre-GRIP*axis-root
+            far = np.linalg.norm(d,axis=1,keepdims=True)
+            centre = centre-d/far*np.logaddexp(0.,(far-reach)/.03)*.03
+        return centre
+
+    def second_hand(self, spear):
+        """Close the left fist round the shaft that the right hand holds: behind it on a sword, ahead of it on a spear. Where the
+        arm is too short to keep GAP metres between the hands, the fist slides back along the shaft."""
+        hold, along = (SPEAR_HOLD, Z) if spear else (SWORD_HOLD, unit(Z+.22*Y))
+        right = self.pose[:,self.index['handR']]
+        centre = rotate(right[:,:,:3],hold)+right[:,:,3]
+        axis = rotate(right[:,:,:3],along)
+        root = self.point('chest','armAL')
+        gap = np.full(len(axis),-GRIP)
+        if spear:
+            # Where the shaft leaves the sphere that he can reach.
+            d, reach = centre-root, self.length('armAL','armBL')+self.length('armBL','handL')+.04
+            b = (d*axis).sum(1)
+            far = -b+np.sqrt(np.maximum(reach**2-(d*d).sum(1)+b*b,.01))
+            gap = GAP-.07*np.logaddexp(0.,(GAP-far)/.07)
+            gap = .15+.03*np.logaddexp(0.,(gap-.15)/.03)
+        target = centre+gap[:,None]*axis
+        chest = self.pose[:,self.index['chest'],:,:3]
+        # The wrist gives: the fist follows the forearm, but keeps much of its place against the other fist.
+        fore = unit(target-root-rotate(chest,[.13,-.24,.06]))
+        fore = fore+(.4 if spear else 1.6)*rotate(right[:,:,:3],BESIDE[int(spear)])
+        q = frame(axis,fore) @ frame(along,self.rest['handL']-self.rest['armBL']).T
+        self.limb('armAL','armBL','handL',root,target-rotate(q,hold*[-1,1,1]-self.rest['handL']),rotate(chest,[.72,-1.,-.10]),q)
+
+    def idle_hand(self, swing):
+        """The left arm hangs by his side, and swings as he walks."""
+        root = self.point('chest','armAL')
+        lower = self.rest['handL']-self.rest['armBL']
+        goal = root+np.stack((.115+0*swing,-.495+.03*swing**2,.055+.13*swing),-1)
+        way = np.stack((-.02+0*swing,-1.+0*swing,.26+.25*swing),-1)
+        self.limb('armAL','armBL','handL',root,goal,[.5,-.2,-1.],align(np.broadcast_to(lower,way.shape),way))
+
+
+# Middle of the right fist round the shaft
+BESIDE = np.array([[-.933,.317,-.171],[-.325,.800,.505]])    # where the left forearm points at rest, in the bind pose of the right hand
+SWORD_HOLD, SPEAR_HOLD, GRIP, GAP = np.array([-.5357,.9431,.0463]), np.array([-.5400,.9360,.0150]), .125, .56
 HANG = (.0,.85,-.95)
 # How a man stands or strolls with nobody to fight: the weapon out of the way.
 IDLE_SWORD = np.array([-.355,.94,-.05,-.87,-.40,0.])
@@ -271,6 +324,68 @@ def weapon_pose(t, spear, attack, move, checked, body, sway, brace, kick, slip, 
 
 
 
+# The same moves for a man without a shield, with both hands on the shaft. Attack 8 puts it across the other man's chest and shoves.
+SWORD_2H = (
+    ((-.12,1.66,.15, 2.05,-.10,.05), (-.09,1.33,.62,-.05,.10,.12), (.02,.98,.48,-.80,.42,.40)),
+    ((-.30,1.40,.10, .75,-1.05,.62), (-.09,1.25,.62,.09,.12,.95), (.13,1.18,.46,-.05,1.05,1.05)),
+    ((-.22,1.12,.10, .10,.05,.40), (-.07,1.26,.70,.10,.08,.60), (-.07,1.24,.62,.14,.10,.62)),
+    ((-.13,1.56,.20, 1.50,-.15,.16), (-.08,.94,.58,-.84,.14,.30), (-.03,.80,.44,-1.02,.30,.44)),
+    ((-.30,.92,.16,-.50,-.70,.30),(-.10,1.18,.60,.16,.16,.60),(.02,1.52,.42,1.25,.40,.80)),
+    ((.10,1.56,.22,1.30,1.00,1.20),(-.05,1.42,.58,.05,.06,1.20),(-.30,1.12,.32,-.35,-.85,.90)),
+    ((-.17,1.30,.16,.32,-.05,.60),(-.07,1.14,.66,-.05,.08,.70),(-.10,1.18,.50,.10,.05,.60)),
+    ((-.12,1.18,.22,1.25,.25,.20),(-.12,1.27,.56,1.15,.50,.40),(-.12,1.22,.42,1.20,.30,.30)),
+    ((-.10,1.62,.22,1.60,-.05,.02),(-.07,1.20,.64,-.20,.08,.10),(-.01,.84,.46,-1.05,.12,.20)),
+    ((-.31,1.05,.12,.15,-1.15,1.10),(-.10,.98,.60,-.20,.08,1.25),(.12,1.00,.44,-.14,.95,1.30)),
+)
+SPEAR_2H = (
+    ((-.22,1.36,-.10,.06,.10,.50),(-.13,1.35,.46,-.05,.09,.55),(-.145,1.30,.34,-.10,.12,.55)),
+    ((-.25,1.02,-.08,.00,-.10,.80),(-.13,1.08,.44,.08,.09,.82),(-.125,1.12,.34,.09,.20,.84)),
+    ((-.27,1.18,-.07,.02,.04,.70),(-.165,1.20,.54,.01,.08,.70),(-.18,1.18,.44,-.02,.10,.70)),
+    ((-.24,1.34,-.05,-.10,.10,.70),(-.145,1.02,.38,-.45,.12,.62),(-.20,.96,.20,-.50,.12,.64)),
+    ((-.24,.92,-.05,-.18,-.05,.60),(-.10,1.05,.44,.06,.10,.64),(-.15,1.22,.24,.30,.16,.62)),
+    ((-.26,1.50,-.04,.10,.06,.30),(-.20,1.48,.42,-.16,.10,.34),(-.24,1.28,.26,-.24,.10,.44)),
+    ((-.27,1.10,-.01,.08,.06,.66),(-.21,1.18,.52,.10,.09,.64),(-.23,1.18,.30,.14,.10,.62)),
+    ((-.26,1.02,.12,.75,.70,.50),(-.24,1.08,.44,.68,.92,.60),(-.25,1.04,.28,.70,.80,.55)),
+    ((-.22,1.60,-.02,.16,.05,.24),(-.13,1.36,.46,-.27,.10,.30),(-.145,1.18,.32,-.38,.10,.40)),
+    ((-.26,.98,-.10,-.06,-.04,.74),(-.105,.98,.50,-.16,.09,.72),(-.16,1.00,.28,-.12,.09,.72)),
+)
+READY_2H = np.array([-.12,1.03,.33,.98,.12,.12]), np.array([-.20,1.05,.02,.24,.17,.66])
+# Before his face, over his head, down by his legs, and a beat across.
+PARRY_2H = (np.array([[-.10,1.18,.40,1.30,.32,.30],[-.20,1.58,.28,.28,1.05,.50],[-.12,.98,.42,-.62,.45,.60],[.02,1.18,.44,.80,.62,.50]]),
+            np.array([[-.22,1.12,.20,.86,.46,.55],[-.25,1.50,.20,.24,1.05,.45],[-.24,1.06,.16,-.42,.34,.60],[-.14,1.14,.20,.44,.50,.55]]))
+
+
+def both_hands(t, spear, attack, move, checked, body, sway, brace, kick, slip, recoil, style):
+    """What weapon_pose does, for a weapon held in both hands."""
+    start = READY_2H[int(spear)]
+    if attack:
+        wind, strike, finish = map(np.array, (SPEAR_2H if spear else SWORD_2H)[move])
+        rest = .55*start+.45*finish
+        if checked:
+            # The shafts meet and his own springs back.
+            finish = strike+np.array([-.03,.05,-.17,.16 if spear else .55,-.12,.05])
+            rest = .8*start+.2*finish
+        times = [0,.27 if move < 4 else (.29,.31,.30,.24,.31,.30)[move-4],.50,.625 if checked else .655,.84,1.]
+        keys = [start,wind,strike,finish,rest,start]
+        p = curve(t,times,keys)
+        times[1] += .025
+        p[:,3:] = curve(t,times,keys)[:,3:]
+    else:
+        p = np.tile(start,(len(t),1))
+        p[:,:3] += body-[0.,.935,0.]
+        p[:,1] += .022*sway-.13*slip-.12*recoil
+        p[:,2] -= .07*slip+.08*recoil
+        p[:,3] += .05*sway-(.10 if spear else .55)*recoil
+        if not spear:
+            p[:,2] += .16*recoil
+            p[:,4] += .30*recoil
+        p += brace[:,None]*(PARRY_2H[int(spear)][style]-start)
+        p[:,:3] += kick[:,None]*np.array([.02 if style == 3 else 0.,-.03 if style == 1 else 0.,.05 if style == 3 else -.06])
+    elev, az, roll = p[:,3:].T
+    q = turn(-elev,az,roll)
+    return p[:,:3], q[:,:,2], -q[:,:,1]
+
+
 def foot_cycle(phase, motion, travel, running, stride):
     """Constant ground velocity in stance, Hermite recovery with matching end velocities."""
     duty = .305 if running else .53 if travel else .52
@@ -293,7 +408,7 @@ def foot_cycle(phase, motion, travel, running, stride):
     return offset[:,None]*motion+lift[:,None]*Y, pitch
 
 
-def bake(name, seconds, kind, names, rest):
+def bake(name, seconds, kind, names, rest, two=False):
     # A man at rest moves slowly enough for a quarter of the rows.
     t = np.linspace(0., 1., 2*round(seconds*(8 if name.startswith('Rest') else 30))+1)
     actor = Skeleton(names, rest, len(t))
@@ -442,6 +557,9 @@ def bake(name, seconds, kind, names, rest):
             twist = .06+.36*counter
             cant = -.085*sway
             body[:,1] -= .012*np.cos(4*np.pi*(t-.12))
+    if two and not easy:
+        # His left shoulder leads, since both hands are on the shaft.
+        twist = (-.50+.46*(twist+.18)) if spear else -.10+.86*(twist+.18)
     actor.put('hips', body, turn(.15*lean, pelvis, .17*cant))
     actor.put('spine', actor.point('hips','spine'), turn(.56*lean, .65*twist, .54*cant))
     actor.put('chest', actor.point('spine','chest'), turn(lean, twist, cant))
@@ -532,26 +650,39 @@ def bake(name, seconds, kind, names, rest):
         actor.limb('armAR','armBR','handR', actor.point('chest','armAR'),goal,
                    [-.91,-.85,-.43],turn(-1.09,-.13,.57))
     else:
-        actor.guard(opening+.30*beat+.55*(gallop==3),brace*(.35 if style==3 else 1.)+.62*(gallop==2),hit,kick,high,slip,beneath,(hit-.45*wind)*shoving,float(easy))
-        centre, axis, palm = weapon_pose(t,spear,attack,move,checked,body,sway,brace,kick,slip,recoil,style,easy)
+        if not two:
+            actor.guard(opening+.30*beat+.55*(gallop==3),brace*(.35 if style==3 else 1.)+.62*(gallop==2),hit,kick,high,slip,beneath,(hit-.45*wind)*shoving,float(easy))
+        if two and not easy:
+            centre, axis, palm = both_hands(t,spear,attack,move,checked,body,sway,brace,kick,slip,recoil,style)
+        else:
+            centre, axis, palm = weapon_pose(t,spear,attack,move,checked,body,sway,brace,kick,slip,recoil,style,easy)
         if gallop > 1:
             aloft = gallop == 3
-            centre = centre+([-.10,.20 if spear else .43,-.16] if aloft else [-.10,-.22,-.26])
+            if two:
+                centre = centre+([-.02,.16 if spear else .36,.02] if aloft else [-.06,-.10,-.06])
+            else:
+                centre = centre+([-.10,.20 if spear else .43,-.16] if aloft else [-.10,-.22,-.26])
             tilt = turn(*((-.30,.0,.10) if spear else (-.55,.10,.16)) if aloft else ((.16,-.10,0.) if spear else (1.05,-.25,.10)))
             axis, palm = rotate(tilt,axis), rotate(tilt,palm)
+        if two and not easy and not spear:
+            centre = actor.draw_in(centre,axis)
         actor.grip('R',centre,axis,palm,[-1.,-.65,-.36],spear=spear)
-    for side,sign in [('L',1),('R',-1)]:
+    for side,sign in [('L',1),('R',-1)][int(two):]:
         if motion is not None:
             # Propagate the stride from the shoulder to the wrist, with
             # less amplitude on the shield side and a reverse swing backing up.
             shoulder = actor.point('chest','armA'+side)
-            amount = sign*(.41 if running else .245 if travel else .128)*(.45 if side=='L' else 1.)
+            amount = sign*(.41 if running else .245 if travel else .128)*(.45 if side=='L' else .3 if two and not easy else 1.)
             for part,lag,gain in [('armA',.062,1.),('armB',.093,.63),('hand',.119,.43)]:
                 bone = part+side
                 pivot = shoulder if part=='armA' else actor.point(('armA' if part=='armB' else 'armB')+side,bone)
                 angle = amount*gain*np.cos(2*np.pi*(t-lag))
                 actor.put(bone,pivot,turn(angle*motion[2],0,angle*motion[0]) @ actor.pose[:,actor.index[bone],:,:3])
         actor.relax(('chest','armA'+side,'armB'+side,'hand'+side),1.73,loop=motion is not None)
+    if two and easy:
+        actor.idle_hand(np.cos(2*np.pi*(t-.13)) if motion is not None else 0*t)
+    elif two:
+        actor.second_hand(spear)
     transforms = actor.pose.astype('<f4')
     assert np.isfinite(transforms).all()
     assert np.allclose(np.linalg.det(transforms[..., :3]), 1., atol=1.e-4)
@@ -802,6 +933,9 @@ def expand(kind, names, rest, clips):
     for manner in (2,3):
         for side in 'BFLR':
             extra[f'Death{side}{manner}'] = collapse(side,names,rest,ready,manner=manner)
+    if kind!='archer':
+        # Some men have no shield. They fall like the others, but stand, walk and fight with both hands on the shaft.
+        extra.update({name+'_2h':bake(name,duration,kind,names,np.asarray(rest,dtype=float),two=True) for name,duration in lengths.items()})
     if kind=='archer':
         extra['Shoot'] = (clips['Attack'][0],shoot(names,rest,clips['Attack'][1]))
     return extra

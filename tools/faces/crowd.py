@@ -6,17 +6,21 @@ KIND_crowdL_V.smesh is detail level L (0 to 3) of armour set V. Everything a lev
 T_ARMYCrowd: the clothes top left, metal and leather top right, bottom left the 24 faces in cells of 256 x 128, and
 bottom right a picture of each whole man, front and back, for level 2. A mesh of level 0 or 1 points at the first face;
 the material moves on to the soldier's own.
+
+KIND_bareL_V.smesh is the same man without a shield, his weapon in both hands. python crowd.py bare makes only those, in seconds;
+run tools/battle/soldier_stow.py first.
 """
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [HERE]
+sys.path[:0] = [HERE, os.path.join(HERE, '..', 'battle')]
 import bpy
 import numpy as np
 from PIL import Image
 from scipy.ndimage import distance_transform_edt
 import lighter as LT
+from soldier_stow import longsword
 from smesh import KINDS, DATA, JOINT, N, P, UV, WEIGHT, merge, read, write
 
 ART = os.path.join(HERE, '..', '..', 'unreal', 'Strand', 'Art', 'Textures')
@@ -35,8 +39,9 @@ def moved(v, to):
     return v
 
 
-def parts(kind, variant):
+def parts(kind, variant, bare=False):
     """(vertices, triangles, place in the texture) of the near model's five parts."""
+    if bare: return [(HEAD, FACE), (f'{kind}_tunic', CLOTHES), (f'{kind}_armour{variant}', METAL), (f'{kind}_hands', METAL), (f'{kind}_held', METAL)]
     shield = os.path.isfile(os.path.join(DATA, f'{kind}_tunic.smesh'))
     out = [(HEAD, FACE), (f'{kind}_tunic' if shield else f'{kind}_coat', CLOTHES), (f'{kind}_armour{variant}', METAL), (f'{kind}_kit', METAL)]
     return out + ([(f'{kind}_board{variant}', CLOTHES)] if shield else [])
@@ -151,9 +156,9 @@ def wrap(v, f, target, cell, sheets=None):
     return out[first], again.ravel().reshape(-1, 3)
 
 
-def level(kind, variant, number, sheets):
+def level(kind, variant, number, sheets, without=False):
     meshes = []
-    for i, (name, to) in enumerate(parts(kind, variant)):
+    for i, (name, to) in enumerate(parts(kind, variant, without)):
         v, f = simplified(name, NEARER[i], .02 if name == HEAD else NEARER_SMALLEST) if number == 1 else read(name + '_mid')
         if name == HEAD:
             v, f = bare(v, f)
@@ -168,12 +173,31 @@ def level(kind, variant, number, sheets):
             left[:, [0, 3]] *= -1
             left[:, JOINT] = np.where((v[:, JOINT] >= 11) & (v[:, JOINT] <= 13), v[:, JOINT] - 6, v[:, JOINT])      # arm, forearm, hand
             v, f = merge((right, g), (left, g[:, ::-1]))
+            # Without what no triangle uses: a mirrored left hand would lend its joints to the skin of the right one.
+            used, g = np.unique(f, return_inverse=True)
+            v, f = v[used], g.reshape(-1, 3)
         meshes.append((moved(v, to), f))
     if number < 2: return merge(*meshes)
     place = KINDS.index(kind) % 3 * 3 + variant
     cell = (1024 + place % 3 * 341, 1024 + place // 3 * 341, 340, 340)
     if number == 3: return merge(wrap(*merge(*meshes), FARTHEST, cell), *carried(kind, variant, 16))
     return merge(wrap(*merge(*meshes), SKIN, cell, sheets), *carried(kind, variant))
+
+
+def without_shield(kind):
+    """Near the camera he is put together from his own parts. Farther away the skin and its picture never had a shield, so
+    it is enough to leave out the painted boards, which are all that points at the clothes, and to give him the longer sword."""
+    for variant in range(3):
+        for number in (0, 1): write(f'{kind}_bare{number}_{variant}', *level(kind, variant, number, None, True))
+    for name in ('2_0', '2_1', '2_2', '3_0'):
+        v, f = read(f'{kind}_crowd{name}')
+        f = f[(v[f][:, :, UV] >= .5).any(2).all(1)]
+        used, g = np.unique(f, return_inverse=True)
+        v = v[used].copy()
+        if 'swordsman' in kind:
+            held = (v[:, UV][:, 0] >= .5) & (v[:, UV][:, 1] < .5) & (v[:, JOINT][:, 0] == 13)
+            v[held] = longsword(v[held])
+        write(f'{kind}_bare{name}', v, g.reshape(-1, 3))
 
 
 def textures(army):
@@ -192,6 +216,10 @@ def textures(army):
 
 if __name__ == '__main__':
     bpy.ops.wm.read_factory_settings(use_empty=True)
+    if 'bare' in sys.argv:
+        for kind in KINDS:
+            if '_archer' not in kind: without_shield(kind)
+        sys.exit()
     for army in ('Wardens', 'Levy'):
         sheets = textures(army)
         for kind in KINDS:
@@ -204,4 +232,5 @@ if __name__ == '__main__':
                     sizes.append(len(f))
                 print(kind, 'armour', variant, 'triangles', *sizes, flush=True)
             write(f'{kind}_crowd3_0', *level(kind, 0, 3, sheets))
+            if '_archer' not in kind: without_shield(kind)
         for what, sheet in sheets.items(): Image.fromarray(sheet).save(os.path.join(ART, f'T_{army}Crowd_{what}.jpg'), quality=93, subsampling=0)

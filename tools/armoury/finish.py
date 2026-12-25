@@ -38,14 +38,16 @@ class Nodes:
 
 def scaled(c, f): return tuple(min(1., x * f) for x in c)
 
-def steel(name, base=(.50, .50, .49), rough=.24, rust=.25, scale=0., grime=.6, hammer=0., dents=.35):
+def steel(name, base=(.50, .50, .49), rough=.24, rust=.25, scale=0., grime=.6, hammer=0., dents=.35, ripple=0.):
     """ground steel. scale > 0 leaves black forge scale everywhere but the sharpened edge"""
     k = Nodes(name); big = k.noise(13, 6, .62); mid = k.noise(80, 6, .65); fine = k.noise(650, 4, .6); edge = k.attr('edge'); edge = k.step(.38, .62, k.add(edge, k.mul(k.sub(mid, .5), .9), k.mul(k.sub(big, .5), .5))); worn = k.worn(.0011); hollow = k.hollow()
     grind = k.noise(1., 4, .7, k.where((60, 900, 900))); hatch = k.n('TexNoise', i={'Vector': k.where((90, 90, 1500), (0, .35, 0)), 'Scale': 1., 'Detail': 3}).outputs[0]
     scr = k.mul(k.max(k.scratches((.4, .7, .3), 420, .012), k.scratches((-.6, .2, 1.2), 300, .009), k.scratches((1.2, -.5, -.6), 500, .010)), k.step(.42, .62, k.noise(38, 4)))
     ru = k.math('MULTIPLY', k.add(k.step(.50, .70, k.add(k.mul(mid, .55), k.mul(big, .48))), k.mul(k.step(.15, .65, hollow), .8)), rust, True); ru = k.mul(ru, k.inv(k.mul(k.max(worn, edge), .85)))
     dirt = k.math('MULTIPLY', k.add(k.step(.18, .75, hollow), k.mul(k.step(.48, .72, big), k.step(.35, .65, mid), .35)), grime, True)
-    c = k.mix(k.step(.3, .7, grind), scaled(base, .90), scaled(base, 1.08)); met = 1.; ro = k.add(rough, k.mul(k.sub(mid, .5), .26), k.mul(k.sub(hatch, .5), .10))
+    c = k.mix(k.step(.3, .7, grind), scaled(base, .90), scaled(base, 1.08)); met = 1.
+    if ripple: q = k.noise(9, 7, .62, k.where((2.6, 1., .55)), 1.6); c = k.mix(k.mul(k.step(.35, .95, k.math('ABSOLUTE', k.math('SINE', k.mul(q, 95.)))), ripple), c, scaled(base, 2.1))      # the folded, smoky pattern of the old dragon-forged blades
+    ro = k.add(rough, k.mul(k.sub(mid, .5), .26), k.mul(k.sub(hatch, .5), .10))
     if scale:
         skin = k.math('MULTIPLY', k.mul(k.inv(k.max(edge, k.mul(worn, .9))), k.step(.70, .50, k.add(k.mul(mid, .5), k.mul(big, .5)))), scale, True); c = k.mix(skin, c, k.mix(mid, (.022, .021, .021), (.075, .070, .066))); ro = k.add(ro, k.mul(skin, .24)); met = k.inv(k.mul(skin, .35))
     c = k.mix(k.mul(k.max(worn, edge), .6), c, scaled(base, 1.55)); c = k.mix(k.mul(scr, .30), c, scaled(base, 1.5)); c = k.mix(ru, c, k.mix(k.step(.35, .65, fine), (.070, .028, .012), (.19, .078, .028))); c = k.mix(k.mul(dirt, .75), c, (.022, .017, .012))
@@ -98,4 +100,3 @@ def feather(name, colour):
 def horn(name, dark=(.030, .022, .016), light=(.34, .255, .155)):
     """layered ox horn: pale at the bell, near black at the tip"""
     k = Nodes(name); v = k.n('SeparateXYZ', k.n('UVMap').outputs[0]).outputs[1]; g = k.noise(9, 7, .7, k.where((3, 3, 3)), 1.5); fine = k.noise(160, 5, .6); c = k.mix(k.step(.18, .82, k.add(k.mul(v, .8), k.mul(k.sub(g, .5), 1.1))), dark, light); c = k.mix(k.mul(k.step(.45, .75, fine), .35), c, scaled(dark, 1.4)); c = k.mix(k.mul(k.step(.1, .7, k.hollow(.006)), .8), c, (.012, .009, .006)); return k.done(Base_Color=c, Roughness=k.add(.27, k.mul(fine, .22)), Normal=k.bump(k.add(g, k.mul(fine, .25)), .0012, .5), IOR=1.54)
-def glow(name): k = Nodes(name); k.put(k.out.inputs[0], k.n('Emission', i={'Color': (1., .56, .20), 'Strength': 5.})); return k.m

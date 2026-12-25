@@ -182,7 +182,23 @@ def bow(F, half, brace, wide, deep, recurve, mat, wrap, nock, seed=0, oval=1.):
         for sx in (1, -1): F.binding(f'whip{sx}', *sorted((sx * half * .60, sx * half * .60 + sx * .022)), rr, 'thread', .0016, .8, at)
         for sx in (1, -1): e = A(0, sx * half, z[-1] if sx > 0 else z[0]); dr = unit(e - A(0, sx * half * .97, np.interp(sx * half * .97, y, z))); lathe(F, f'nock{sx}', e - dr * .012, dr, thin(F, [(0, w[0] * 1.10), (.004, w[0] * 1.2), (.016, w[0] * .92), (.020, w[0] * 1.02), (.036, .0018)], 4), nock, (24, 6))
     tip = np.interp(half * .985, y, z); n = F.n(80, 5, 3, 3, 2); q = np.linspace(-1, 1, n); F.sweep('string', np.c_[0 * q, q * half * .985, -brace + (tip + brace) * np.abs(q) ** (9 if F.full else 4)], A(1, 0, 0), round_section(.0015, F.n(10, 3, 3)), 'string', last=2)
+    F.line = (y, z, half, brace)
     if F.full: F.binding('serving', -.055, .055, .0015, 'thread', .0010, .9, lambda q: np.c_[0 * q, 0 * q - brace])
+def drawn(F, reach=.70):
+    """the bow just built, now at full draw: the limbs bend, more toward the tips, until the string reaches the nock at z = -reach"""
+    y, z, half, brace = F.line; a = np.linspace(0, half, 200); L = half * .985; pulled = []
+    def bent(rest, big): t = big * smooth(.04, 1., a / half); d = np.diff(np.c_[a, rest], axis=0); c, s = np.cos(t[1:]), np.sin(t[1:]); return np.r_[[[0, rest[0]]], np.cumsum(np.c_[d[:, 0] * c + d[:, 1] * s, d[:, 1] * c - d[:, 0] * s], 0) + [0, rest[0]]], t
+    for f in (1, -1):
+        rest = np.interp(a * f, y, z); lo, hi = 0., 2.
+        for _ in range(30): m = (lo + hi) / 2; p = bent(rest, m)[0][-1]; lo, hi = (m, hi) if np.hypot(p[0], p[1] + reach) > np.hypot(L, rest[-1] + brace) else (lo, m)
+        pulled.append((f, rest, *bent(rest, lo)))
+    for p in F.parts:
+        v, new = p['v'], p['v'].copy(); q = np.abs(v[:, 1])
+        for f, rest, line, t in pulled:
+            m = (v[:, 1] >= 0) if f > 0 else (v[:, 1] < 0)
+            if p['name'].startswith(('string', 'serving')): g = q / L; new[m] = np.c_[v[:, 0], f * g * line[-1, 0], -reach + g * (line[-1, 1] + reach) + v[:, 2] + brace - (rest[-1] + brace) * g ** 4][m]
+            else: Y, Z, w = (np.interp(q, a, k) for k in (line[:, 0], line[:, 1], t)); off, past = v[:, 2] - np.interp(q, a, rest), np.maximum(q - half, 0); new[m] = np.c_[v[:, 0], f * (Y + off * np.sin(w) + past * np.cos(w)), Z + off * np.cos(w) - past * np.sin(w)][m]
+        p['v'] = new
 def warden_bow(F, v=0): bow(F, .90, .170, .0165, .0150, (0., .018)[v], 'yew', 'leather', 'horn', v)
 def levy_bow(F, v=0): bow(F, .725, .170, (.0195, .0175)[v], .0125, (.030, .046)[v], 'hill_ash', ('rag', 'cord')[v], 'horn', 5 + v)
 def arrow(F, v=0, base=A(0, 0, 0), roll=0., only_tail=False, tag=''):
@@ -227,14 +243,12 @@ def levy_horn(F, v=0): horn(F, v, True)
 def cloth(F, name, w, h, folds, mat, mid=0., hem=None):
     """a hanging or flying cloth: folds(u, v) -> point, u across 0..1, v down 0..1; its texture is laid flat"""
     n, k = F.n(260, 20, 10, 5, 3), F.n(200, 14, 8, 5, 3); u, v = np.meshgrid(np.linspace(0, 1, k), np.linspace(0, 1, n)); v = v * (hem(u) if hem else 1); P = folds(u, v); F.sheet(name, P, mat, (w, h), plan=np.stack([u, 1 - v], -1), flip=True, fine=.5)
-def lantern_finial(F, y, s):
-    """the Wardens carry a working storm lantern at the head of the pole"""
-    lathe(F, 'lamp_foot', (0, y, 0), (0, 1, 0), thin(F, [(-.05, .017), (0, .019), (.008, .030), (.018, .52 * s), (.030, .54 * s), (.036, .46 * s)], 4, 3, 2), 'brass'); lathe(F, 'lamp_hood', (0, y + 1.30 * s, 0), (0, 1, 0), thin(F, [(0, .47 * s), (.006, .60 * s), (.014, .60 * s), (.40 * s, .20 * s), (.46 * s, .22 * s), (.50 * s, .12 * s), (.62 * s, .07 * s), (.64 * s, .003)], 6, 4, 3), 'brass', (6 * 8, 12, 6, 4)); lathe(F, 'lamp_glass', (0, y + .036, 0), (0, 1, 0), [(0, .34 * s), (1.30 * s - .036, .34 * s)], 'glow', (30, 8, 5, 4))
-    for q in range(6): a = q * TAU / 6; d = A(np.sin(a), 0, np.cos(a)); g = np.linspace(0, 1, F.n(20, 2)); F.sweep(f'lamp_bar{q}', d * .45 * s + A(0, 1, 0) * (y + .030 + g * (1.30 * s - .026))[:, None], d, bar_section(.010, .007, F.n(16, 4)), 'brass', last=1)
-    a = np.linspace(0, TAU, F.n(50, 10), endpoint=False); F.sweep('lamp_ring', np.c_[0 * a, y + 2.05 * s + np.cos(a) * .15 * s, np.sin(a) * .15 * s], np.c_[0 * a, np.cos(a), np.sin(a)], round_section(.0042, F.n(12, 4)), 'brass', closed=True, last=1)
+def spear_finial(F, y, s, mat):
+    """a leaf blade at the head of a banner pole"""
+    socket(F, 'head_socket', y - .05, y + .07, .0175, .0105, mat); n = len(F.parts); spear_blade(F, y + .055, .16 * s, .020 * s, .0062, mat, .32, 72, 5); F.parts[n]['name'] = 'head_blade'; moved(F, n, np.array([[0., 0, 1], [0, 1, 0], [-1, 0, 0]]))      # its flat faces the way the cloth does
 def warden_banner(F, v=0):
     """the pole is held at the origin. 0 a company's hanging banner, 1 the army standard"""
-    top = (2.35, 3.0)[v]; W, H = ((.72, 1.45), (1.10, 2.10))[v]; F.shaft('haft', -1.0, top, lambda s: .0175 - .0015 * s, 'haft', None, 1., (260, 8, 4, 2, 2), grips=(0, .5), seed=71); lathe(F, 'butt', (0, -1.06, 0), (0, 1, 0), thin(F, [(0, .002), (.05, .012), (.056, .0185), (.12, .0185)], 4, 3, 2), 'iron'); lantern_finial(F, top + .02, (.075, .10)[v]); y = top - .10; zb = .030
+    top = (2.35, 3.0)[v]; W, H = ((.72, 1.45), (1.10, 2.10))[v]; F.shaft('haft', -1.0, top, lambda s: .0175 - .0015 * s, 'haft', None, 1., (260, 8, 4, 2, 2), grips=(0, .5), seed=71); lathe(F, 'butt', (0, -1.06, 0), (0, 1, 0), thin(F, [(0, .002), (.05, .012), (.056, .0185), (.12, .0185)], 4, 3, 2), 'iron'); spear_finial(F, top, (1., 1.35)[v], 'steel'); y = top - .10; zb = .030
     x = np.linspace(-1, 1, F.n(60, 5, 3, 2)); F.sweep('yard', np.c_[x * (W / 2 + .05), y + .006 * x ** 2, 0 * x + zb], A(0, 1, 0), round_section(.0115, F.n(24, 6, 4)), 'haft', plank=.4)
     for sx in (1, -1): lathe(F, f'yard_end{sx}', (sx * (W / 2 + .045), y + .006, zb), (sx, 0, 0), thin(F, [(0, .013), (.004, .0165), (.016, .0175), (.026, .012), (.030, .003)], 4, 3), 'brass', last=1)
     F.binding('yard_lash', y - .022, y + .022, .018, 'cord', .0042); rng = np.random.default_rng(8 + v); ph = rng.random(6) * 6
@@ -243,19 +257,12 @@ def warden_banner(F, v=0):
     if F.level < 1:
         for i in range(8): c = (i / 7 - .5) * (W - .05); a = np.linspace(0, TAU, F.n(40, 8), endpoint=False); F.sweep(f'loop{i}', np.c_[0 * a + c, y - .004 + np.cos(a) * .020, zb + np.sin(a) * .0150], np.c_[0 * a, np.cos(a), np.sin(a)], bar_section(.030, .0024, F.n(14, 4)), 'cloth_plain', closed=True)
 def levy_banner(F, v=0):
-    """0 a village flag on a crooked pole, 1 the great harrow standard with its iron teeth"""
+    """a flag tied to a crooked pole: 0 a company's, 1 a lord's"""
     top = (2.45, 3.05)[v]; W, H = ((1.25, .85), (1.75, 1.20))[v]; crook = lambda s: .016 * np.sin(s * 6.) * s; F.shaft('haft', -1.0, top, lambda s: .0185 - .0025 * s + .0009 * np.sin(s * 31), 'haft', crook, 1., (300, 12, 6, 3, 2), rough=.035, grips=(0, .5), seed=81 + v); rng = np.random.default_rng(18 + v); ph = rng.random(8) * 6; Y = top - (.12, .42)[v]; z0 = crook(.95)
     def fly(u, q): sag = .42 * u ** 1.5; x = .012 + W * (u * (1 - .10 * u)) * .93; return np.stack([x, Y - q * H * (1 - .05 * u) - sag * W * .42 - .03 * u * np.sin(u * 7 + ph[0]), z0 + u ** .8 * (.13 * np.sin(u * 9.5 + q * 1.6 + ph[1]) + .050 * np.sin(u * 19 - q * 3.0 + ph[2] + np.sin(q * 4))) + .012 * np.sin(q * 15 + ph[3]) * u], -1)
     cloth(F, 'cloth', W, H, fly, 'cloth')
     for i in range(5): c = Y - (i + .5) / 5 * H; F.binding(f'tie{i}', c - .010, c + .010, .0172, 'cord', .0042, .8, lambda q: np.c_[0 * q, 0 * q + z0])
-    if v == 0:                                                          # last year's corn tied under an iron spike
-        socket(F, 'spike_socket', top - .03, top + .05, .0165, .010, 'forged'); F.blade('spike', top + .04, .15, lambda s: .011 * (1 - s) + .0004, lambda s: .011 * (1 - s) + .0004, lambda s: .008 * (1 - .9 * s), 'forged', bevel=.3, steps=(80, 5, 3, 2))
-        for i in range(F.n(70, 14, 7, 4)): a = rng.random() * TAU; s = np.linspace(0, 1, F.n(14, 4, 3, 2)); r = .018 + .085 * s ** 1.7 * rng.uniform(.5, 1.2); L = rng.uniform(.18, .30); F.sweep(f'straw{i}', np.c_[np.cos(a) * r, top - .06 + s * L - .10 * s ** 3 * rng.random(), z0 + np.sin(a) * r], A(np.sin(a), 0, -np.cos(a)), np.array([round_section(.0017 * (1 + 2.4 * smooth(.72, .84, q) - 2.6 * smooth(.93, 1., q)), F.n(7, 3)) for q in s]), 'straw', last=2)
-        F.binding('straw_tie', top - .062, top - .030, .021, 'cord', .0040, .8, lambda q: np.c_[0 * q, 0 * q + z0])
-    else:
-        for i, (yy, w_) in enumerate(((top - .04, .40), (top - .22, .40))): x = np.linspace(-1, 1, F.n(40, 3, 2)); F.sweep(f'beam{i}', np.c_[x * w_, 0 * x + yy, 0 * x + z0 + .026], A(0, 0, 1), bar_section(.044, .034, F.n(28, 4)), 'haft', plank=.2 + .3 * i)
-        for i in range(5):
-            x = (i - 2) * .17; F.sweep(f'post{i}', [(x, top - .26, z0 + .044), (x, top + .0, z0 + .044)], A(0, 0, 1), bar_section(.030, .018, F.n(28, 4)), 'haft', plank=.1 * i) if i != 2 else None; F.blade(f'tooth{i}', top - .01, .17 + .03 * (i == 2), lambda s: .010 * (1 - s) + .0004, lambda s: .010 * (1 - s) + .0004, lambda s: .008 * (1 - .92 * s), 'forged', bevel=.3, steps=(60, 4, 3, 2)); [p.update(v=p['v'] + A(x, 0, z0 + .030)) for p in F.parts if p['name'].startswith(f'tooth{i}')]
+    spear_finial(F, top, (.9, 1.5)[v], 'forged')
 def levy_maul(F, v=0):
     """a fencing mallet bound in iron, for men with nothing better"""
     F.shaft('haft', -.17, .60, lambda s: .0150 + .0020 * smooth(.1, 0, s), 'haft', None, 1.12, (220, 7, 4, 2, 2), grips=(0,), seed=44); p = [(-.085, .046), (-.080, .054), (0, .0585), (.080, .054), (.085, .046)]; lathe(F, 'head', (0, .535, 0), (0, 0, 1), thin(F, p, 5, 4, 3, 2), 'grip_wood', (60, 10, 7, 5, 4), plank=.3)
@@ -266,52 +273,73 @@ def levy_maul(F, v=0):
 def moved(F, start, turn=None, by=(0, 0, 0)):
     """shift (and turn) everything added since part number start"""
     for p in F.parts[start:]: p['v'] = (p['v'] @ np.asarray(turn).T if turn is not None else p['v']) + np.asarray(by, float)
-def marr_sword(F, v=0):
-    """Ysolde Marr, Lampwright Captain: a long plain blade whose pommel is a little caged lamp"""
-    tip = .91; w = lambda s: .0262 * (1 - .36 * s ** 1.5) * tapered_tip(s, tip); F.blade('blade', .072, .83, w, w, lambda s: .0030 * (1 - .42 * s) * (.12 + .88 * tapered_tip(s, tip, .8)), 'steel', fuller=(0, .22, .0017, .74), nicks=14, seed=101, tip=tip); cross_guard(F, .065, .104, .0062, 'brass', .014, 1.7); wound_grip(F, -.053, .058, lambda y: .0134 + .0022 * np.cos((y - .003) / .115 * np.pi), 'leather', .0040, (-.045, -.02, .028, .050))
-    n = len(F.parts); lantern_finial(F, 0, .026); F.parts[n:] = [p for p in F.parts[n:] if 'foot' not in p['name'] and 'ring' not in p['name']]; moved(F, n, np.diag([1., -1., -1.]), (0, -.050, 0)); lathe(F, 'lamp_cap', (0, -.056, 0), (0, 1, 0), thin(F, [(-.028, .0145), (-.004, .0160), (0, .0175), (.004, .0150)], 4, 3, 2), 'brass')
-def marr_shield(F, v=0):
-    R = .41; c = lambda x: np.sqrt(np.maximum(R * R - x * x, 0)); b = Board(R, c, lambda x: -c(x), lambda x, y: .054 - .050 * (x * x + y * y) / R ** 2, 8); boards(F, b, seed=101); hide_rim(F, b, w=.024); boss(F, b, .108, .060, 'boss_iron', 'brass', .25, 12); hand_bar(F, b, .009, .20); battens(F, b, .009, (.20, -.20), .30)
-    a = np.arange(16) / 16 * TAU; p = np.c_[np.sin(a), np.cos(a)] * .335; F.domes('stud', lift(b, p, .001), bowed(b, p[:, 0], p[:, 1]), .0088, .0058, 'brass', big=True)
-def teck_harpoon(F, v=0):
-    """Orrin Teck, harpooner: a whaler's iron with a hinged barb and its line still seized to the shaft"""
-    F.shaft('haft', -1.05, 1.13, lambda s: .0172 - .0014 * s + .0004 * np.sin(s * 40), 'haft', lambda s: .006 * np.sin(s * 5) * s, 1., (300, 10, 4, 2, 2), rough=.03, grips=(0, .65), seed=102); socket(F, 'socket', 1.10, 1.23, .0172, .0085, 'forged'); y = np.linspace(1.22, 1.60, F.n(60, 4, 3, 2)); F.sweep('iron', np.c_[0 * y, y, 0 * y], A(1, 0, 0), np.array([round_section(.0078 - .002 * (q - 1.22), F.n(24, 6, 4, 3)) for q in y]), 'forged')
-    F.blade('head', 1.56, .20, lambda s: .003 + .040 * (1 - s) ** 1.15 * smooth(-.01, .14, s), lambda s: .003 + .017 * (1 - s) ** .9 * smooth(-.01, .10, s), lambda s: .0052 * (1 - .85 * s), 'forged', bevel=.26, nicks=6, seed=103, steps=(300, 11, 6, 4, 3)); t = np.linspace(0, 1, F.n(60, 6, 4, 3)); F.sweep('barb', np.c_[0 * t, 1.60 - .078 * t, .030 + .024 * t ** 1.6], A(1, 0, 0), np.array([bar_section(.015 * (1 - .88 * q), .0055 * (1 - .6 * q), F.n(20, 4, 3)) for q in t]), 'forged', last=2); F.domes('pin', [(sx * .0055, 1.60, .012) for sx in (1, -1)], [(1, 0, 0), (-1, 0, 0)], .0050, .0026, 'iron')
-    F.binding('line', .34, .545, .0168, 'cord', .0072, .9); F.binding('seize0', 1.05, 1.10, .0162, 'cord', .0036); F.binding('wrap', -.08, .08, .0172, 'cord', .0042); t = np.linspace(0, 1, F.n(160, 9, 5)); F.sweep('slack', np.c_[.020 + .016 * np.sin(t * 9), .545 + .51 * t, .012 + .042 * np.sin(np.pi * t)], A(1, 0, 0), round_section(.0036, F.n(10, 4, 3)), 'cord', last=1); lathe(F, 'butt', (0, -1.055, 0), (0, 1, 0), thin(F, [(0, .010), (.004, .0180), (.05, .0186), (.053, .0172)], 4, 3, 2), 'iron')
-def quill_bow(F, v=0):
-    """Isaura Quill, marsh fowler: a long pale bow, reeded at the grip and hung with heron feathers"""
-    bow(F, .94, .170, .0158, .0148, .026, 'yew', 'teal_cord', 'horn', 104); charm(F, (.0, -.30, -.012), 2, 1.)
-def ames_bow(F, v=0):
-    """Nettle Ames, crow-scarer: a short, hard-bent hill bow, crow feathers tied below the hand"""
-    bow(F, .70, .170, .0190, .0128, .060, 'hill_ash', 'rag', 'horn', 105); F.binding('tape', .11, .15, lambda y: np.c_[0 * y + .0190, 0 * y + .0122], 'rag', .008, .4, lambda q: np.c_[0 * q, 0 * q - .008]); charm(F, (.0, -.20, -.010), 3, .85)
+def round_board(F, R, planks, thick, curve, seed, gap=.0011, uneven=.0008): c = lambda x: np.sqrt(np.maximum(R * R - x * x, 0)); b = Board(R, c, lambda x: -c(x), curve, planks); boards(F, b, thick, gap, seed, uneven); return b
+def dustin_sword(F, v=0):
+    """Lord Roderick Dustin: an old, broad northern sword with a plain iron hilt"""
+    tip = .86; w = lambda s: (.0325 - .006 * s) * np.clip(1 - np.clip((s - tip) / (1 - tip), 0, 1) ** 1.35, 0, 1); F.blade('blade', .068, .78, w, w, lambda s: (.0038 - .0014 * s) * (1 - .8 * smooth(.92, 1, s)), 'forged', fuller=(0, .50, .0014, .66), nicks=26, seed=107, tip=tip, bevel=.20); z = np.linspace(-1, 1, F.n(60, 7, 4, 2)); F.sweep('guard', np.c_[0 * z, .062 + .010 * np.abs(z) ** 3, z * .080], A(0, 1, 0), np.array([bar_section(.021 - .005 * abs(q), .0130, F.n(28, 6, 4)) for q in z]), 'iron', last=2); wound_grip(F, -.056, .055, .0142, 'leather', .0060)
+    lathe(F, 'pommel', (0, -.070, 0), (0, 1, 0), thin(F, [(-.020, .004), (-.016, .0135), (-.006, .0205), (.004, .0215), (.011, .0185), (.013, .012)], 6, 4, 3, 2), 'iron', k=(48, 12, 8, 5, 4))
+def dustin_shield(F, v=0):
+    """a battered round shield, iron all round its edge"""
+    R = .405; b = round_board(F, R, 6, .013, lambda x, y: .052 - .026 * (x * x + y * y) / R ** 2, 108, .0022, .0014); iron_rim(F, b, [(.005, .245), (.255, .495), (.505, .745), (.755, .995)], 108, .034); boss(F, b, .094, .062, 'boss_black', 'iron', .35, 6); hand_bar(F, b, .013, .20, wrap='cord_flat'); battens(F, b, .013, (.21, -.21), .30, w=.046)
+def long_blade(F, L, wide, narrow, fuller, seed, nicks, mat='smoky'): tip = .91; w = lambda s: wide * (1 - narrow * s ** 1.5) * tapered_tip(s, tip); F.blade('blade', .072, L, w, w, lambda s: .0031 * (1 - .42 * s) * (.12 + .88 * tapered_tip(s, tip, .8)), mat, fuller=fuller, nicks=nicks, seed=seed, tip=tip)
+def vigilance(F, v=0):
+    """Lord Ormund Hightower's Vigilance: dark, rippled steel. The guard's ends and the pommel are little stepped towers"""
+    long_blade(F, .85, .0268, .38, (0, .24, .0016, .62), 101, 3); cross_guard(F, .065, .106, .0060, 'silvered', .004, 1.1); wound_grip(F, -.053, .058, lambda y: .0134 + .0022 * np.cos((y - .003) / .115 * np.pi), 'grey_leather', .0040, (-.045, -.02, .028, .050))
+    steps = lambda s: [(0, .0100 * s), (.006 * s, .0165 * s), (.010 * s, .0165 * s), (.011 * s, .0140 * s), (.024 * s, .0132 * s), (.0245 * s, .0152 * s), (.028 * s, .0152 * s), (.029 * s, .0110 * s), (.040 * s, .0104 * s), (.0405 * s, .0126 * s), (.044 * s, .0126 * s), (.045 * s, .0060 * s), (.047 * s, .0015 * s)]
+    lathe(F, 'pommel', (0, -.056, 0), (0, -1, 0), thin(F, steps(1.), 13, 5, 3, 2), 'silvered', k=(8, 8, 8, 5, 4))
+    if F.level < 1: [lathe(F, f'end{sx}', (0, .068, sx * .101), (0, 0, sx), thin(F, steps(.55), 7), 'silvered', k=(8, 8)) for sx in (1, -1)]; F.domes('flame', [(sx * .0085, .066, 0) for sx in (1, -1)], [(1, 0, 0), (-1, 0, 0)], .0055, .0030, 'copper')
+def orphan_maker(F, v=0):
+    """Ser Jon Roxton's Orphan-Maker: a hand-and-a-half sword of dark, rippled steel, gold rings about the hilt"""
+    long_blade(F, .94, .0272, .46, (0, .30, .0016, .46), 111, 2); cross_guard(F, .065, .122, .0056, 'silvered', -.014, 1.3); wound_grip(F, -.118, .058, lambda y: .0136 + .0018 * np.cos((y + .03) / .18 * np.pi), 'blue_leather', .0040, (-.03,))
+    for q, y in enumerate((-.116, -.030, .055)): lathe(F, f'ring{q}', (0, y, 0), (0, 1, 0), [(-.0035, .0165), (-.002, .0190), (.002, .0190), (.0035, .0165)], 'brass', (48, 12, 6), last=1)
+    a = np.linspace(0, TAU, F.n(90, 14, 8, 5, 4), endpoint=False); [F.sweep(f'pommel{q}', np.c_[np.sin(a) * .0165 * abs(q), -.143 + np.cos(a) * .0165, np.sin(a) * .0165 * (1 - abs(q))], np.c_[np.sin(a) * abs(q), np.cos(a), np.sin(a) * (1 - abs(q))], round_section(.0050, F.n(18, 6, 4, 3)), 'brass', closed=True) for q in (0, 1)]
+def bryndon_axe(F, v=0):
+    """Ser Bryndon Hightower's longaxe, for two hands: right at the origin, left from 0.35 to 0.45 m up the shaft"""
+    r = lambda s: .0158 + .0014 * smooth(.08, 0, s) + .0008 * smooth(.9, 1, s); T = 1.76; F.shaft('haft', -.42, 1.34, r, 'ash_dark', None, 1.16, (300, 9, 5, 3, 2), grips=(0, .40), seed=110); axe_head(F, 1.250, 0., .185, .092, .150, 'steel', .0225, .026, .022, .032, .80, 110); rr = lambda q: np.c_[r((q + .42) / T), r((q + .42) / T) * 1.16]
+    k = np.linspace(0, 1, F.n(40, 5, 3, 2)); F.sweep('back_spike', np.c_[0 * k, 1.253 - .010 * k ** 1.6, -.030 - .085 * k], A(1, 0, 0), np.array([bar_section(.032 * (1 - .93 * q), .026 * (1 - .92 * q), F.n(24, 6, 4, 3)) for q in k]), 'steel'); F.blade('top_spike', 1.335, .150, lambda s: .0100 * (1 - s) + .0004, lambda s: .0100 * (1 - s) + .0004, lambda s: .0070 * (1 - .9 * s), 'steel', bevel=.3, steps=(80, 5, 3, 2)); lathe(F, 'top', (0, 1.300, 0), (0, 1, 0), thin(F, [(0, .0185), (.030, .0185), (.045, .0110)], 3, 2), 'steel', (40, 8, 6), last=1)
+    for sx in (1, -1): y = np.linspace(.78, 1.21, F.n(50, 3)); F.sweep(f'langet{sx}', np.c_[0 * y + sx * .0168, y, 0 * y], A(sx, 0, 0), np.array([bar_section(.016 * (1 - .5 * smooth(.81, .78, q)), .0036, F.n(20, 4)) for q in y]), 'steel', last=1); F.domes(f'langet_pin{sx}', [(sx * .0186, q, 0) for q in (.82, .94, 1.06, 1.17)], A(sx, 0, 0), .0044, .0026, 'brass')
+    F.binding('wrap', -.10, .10, rr, 'grey_leather', .0075, .4); F.binding('wrap2', .30, .50, rr, 'grey_leather', .0075, .4); F.binding('tie', .70, .74, rr, 'green_cord', .0040, .8); lathe(F, 'butt', (0, -.455, 0), (0, 1, 0), thin(F, [(0, .003), (.022, .012), (.028, .0185), (.055, .0180)], 4, 3, 2), 'steel')
+def rivers_bow(F, v=0):
+    """Red Robb Rivers's longbow: dark-stringed yew with raven feathers and a scarlet binding"""
+    bow(F, .95, .170, .0172, .0158, .004, 'yew', 'leather', 'horn', 104); [F.binding(f'tape{q}', a, b, lambda y: np.c_[0 * y + .0172, 0 * y + .0156], 'scarlet_cord', .0032, .8, lambda q: np.c_[0 * q, 0 * q - .004]) for q, (a, b) in enumerate(((.060, .078), (-.078, -.060)))]; charm(F, (.0, -.20, -.008), 3, 1.05)
+def vyne_bow(F, v=0):
+    """Harlon Vyne's longbow: the Hightower archers' pattern, bound in grey and green"""
+    bow(F, .94, .170, .0168, .0152, .010, 'yew', 'grey_leather', 'horn', 105); [F.binding(f'tape{q}', a, b, lambda y: np.c_[0 * y + .0168, 0 * y + .0150], 'green_cord', .0032, .8, lambda q: np.c_[0 * q, 0 * q - .005]) for q, (a, b) in enumerate(((.060, .086), (-.086, -.060)))]
 def charm(F, at, count, size):
     n = len(F.parts)
     for i in range(count):
         s = np.linspace(0, 1, F.n(40, 5, 3, 2)); u = np.linspace(-1, 1, F.n(13, 3, 2)); w = .013 * size * np.sin(np.pi * np.clip(s * .93 + .07, 0, 1)) ** .6; y = -.035 - (.10 + .015 * i) * size * s; F.sheet(f'plume{i}', np.stack([(.014 + .020 * s ** 2)[:, None] + .004 * u ** 2, np.repeat(y[:, None], len(u), 1) - .010 * np.abs(u), w[:, None] * u + ((i - (count - 1) / 2) * (.006 + .045 * s))[:, None]], -1), 'plume', fine=1.4, last=2, both=True); F.sweep(f'thong{i}', [(.012, .004, 0), (.016, -.02, (i - 1) * .004), (.0145, -.040, (i - (count - 1) / 2) * .007)], A(1, 0, 0), round_section(.0013, F.n(8, 3)), 'leather', last=0)
     moved(F, n, by=at)
-def sallow_goad(F, v=0):
-    """Bram Sallow, rider of Kittiwake: a light hooked goad to steer a dragon and fight from its back"""
-    F.shaft('haft', -.46, 1.02, lambda s: .0152 - .0022 * s, 'haft', None, 1., grips=(0,), seed=106); socket(F, 'socket', .99, 1.09, .0136, .0085, 'steel'); spear_blade(F, 1.075, .165, .0145, .0058, 'steel', .2, 106, 4); t = np.linspace(0, 1, F.n(90, 10, 6, 3, 2)); F.sweep('hook', np.c_[0 * t, 1.055 + .062 * np.sin(t * 2.9) - .02 * t ** 2, .008 + .078 * (1 - np.cos(t * 2.35)) / 1.7], A(1, 0, 0), np.array([round_section(.0075 * (1 - .82 * q ** 1.5), F.n(22, 6, 4, 3)) for q in t]), 'steel')
-    lathe(F, 'collar', (0, .985, 0), (0, 1, 0), thin(F, [(-.012, .0140), (-.008, .0185), (0, .0170), (.008, .0185), (.012, .0145)], 4, 3, 2), 'brass', last=2); F.binding('wrap', -.10, .10, .0148, 'leather', .0060, .5); F.binding('band', .60, .66, .0135, 'teal_cord', .0032); lathe(F, 'butt', (0, -.50, 0), (0, 1, 0), thin(F, [(0, .004), (.006, .014), (.020, .0185), (.034, .0150), (.044, .0165)], 5, 3, 2), 'brass')
-def roe_sword(F, v=0):
-    """Dagna Roe, Ploughguard: a broad, square-shouldered sword beaten out of a plough"""
-    tip = .86; w = lambda s: (.0335 - .004 * s) * np.clip(1 - np.clip((s - tip) / (1 - tip), 0, 1) ** 1.35, 0, 1); F.blade('blade', .068, .78, w, w, lambda s: (.0040 - .0014 * s) * (1 - .8 * smooth(.92, 1, s)), 'forged', fuller=(0, .50, .0012, .60), nicks=22, seed=107, tip=tip, bevel=.20); z = np.linspace(-1, 1, F.n(60, 7, 4, 2)); F.sweep('guard', np.c_[0 * z, .062 + .016 * np.abs(z) ** 3, z * .088], A(0, 1, 0), np.array([bar_section(.021 - .006 * abs(q), .0120, F.n(28, 6, 4)) for q in z]), 'iron', last=2); wound_grip(F, -.056, .055, .0142, 'leather', .0060); p = [(-.010, .012), (-.0095, .021), (-.006, .027), (.006, .027), (.0095, .021), (.010, .012)]; lathe(F, 'pommel', (0, -.082, 0), (1, 0, 0), thin(F, p, 6, 4, 3, 2), 'iron', k=(6, 6, 6, 4, 4))
-def roe_shield(F, v=0):
-    """a barn-door round shield faced with an iron share"""
-    R = .405; c = lambda x: np.sqrt(np.maximum(R * R - x * x, 0)); b = Board(R, c, lambda x: -c(x), lambda x, y: .052 - .026 * (x * x + y * y) / R ** 2, 6); boards(F, b, .013, .0022, 108, .0014); iron_rim(F, b, [(.005, .245), (.255, .495), (.505, .745), (.755, .995)], 108, .034); hand_bar(F, b, .013, .20, wrap='cord_flat'); battens(F, b, .013, (.21, -.21), .30, w=.046)
-    s = np.linspace(0, 1, F.n(120, 11, 6, 4, 3)); half = np.interp(s, [0, .10, .30, .62, 1], [.050, .098, .104, .070, .004]); y = .205 - .43 * s; u = np.linspace(-1, 1, F.n(41, 7, 5, 3, 3)); X = half[:, None] * u; Y = np.repeat(y[:, None], len(u), 1) - .012 * u ** 2; Z = b.dish(X, Y) + .003 + .046 * (np.sin(np.clip(s * 1.05, 0, 1) * np.pi)[:, None] ** .7) * (1 - np.abs(u) ** 1.6); F.sheet('share', np.stack([X, Y, Z], -1), 'boss_black', flip=True, fine=1.2); q = np.array([(-.075, .175), (.075, .175), (-.082, .07), (.082, .07), (-.052, -.05), (.052, -.05), (0, -.205)]); F.domes('share_nail', lift(b, q, .0045), A(0, 0, 1), .0080, .0050, 'iron', big=True, square=True)
-def thatch_spear(F, v=0):
-    """Corvin Thatch, hedge captain: a boar spear bound with blackthorn, long in the blade"""
-    F.shaft('haft', -.95, 1.13, lambda s: .0166 - .0010 * s + .0011 * np.maximum(0, np.sin(s * 52)) ** 6, 'blackthorn', lambda s: .008 * np.sin(s * 6.5) * s, 1., (420, 12, 5, 2, 2), rough=.035, grips=(0, .62), seed=109); socket(F, 'socket', 1.11, 1.23, .0168, .0095, 'forged'); spear_blade(F, 1.215, .285, .0285, .0066, 'forged', .22, 109, 12)
-    for sx in (1, -1): t = np.linspace(0, 1, F.n(50, 6, 4, 2)); F.sweep(f'lug{sx}', np.c_[0 * t, 1.165 + .040 * t ** 1.8, sx * (.008 + .062 * t)], A(1, 0, 0), np.array([bar_section(.016 * (1 - .72 * q), .0078 * (1 - .4 * q), F.n(22, 6, 4)) for q in t]), 'forged', last=2)
-    F.binding('lash', 1.05, 1.11, .0160, 'rust_cord', .0036, .8, lambda q: np.c_[0 * q, .008 * np.sin((q + .95) / 2.08 * 6.5) * (q + .95) / 2.08]); F.binding('wrap', -.09, .09, .0172, 'leather', .0075, .4); n = len(F.parts); charm(F, (0.004, 1.045, 0), 2, .8); lathe(F, 'butt', (0, -.985, 0), (0, 1, 0), thin(F, [(0, .003), (.030, .013), (.036, .0178), (.066, .0172)], 4, 3, 2), 'iron')
-def oster_axe(F, v=0):
-    """Hale Oster, rider of Old Furrow: a long-hafted axe that can reach the ground from a dragon's shoulder"""
-    bend = lambda s: .016 * np.sin(s * np.pi) - .020 * smooth(.2, 0, s); r = lambda s: .0156 + .0030 * smooth(.10, 0, s) + .0010 * smooth(.85, 1, s); F.shaft('haft', -.38, .925, r, 'haft', bend, 1.18, (300, 11, 6, 3, 2), grips=(0, .32), seed=110); axe_head(F, .865, .006, .175, .070, .135, 'forged', .0225, .024, .020, .032, .82, 110)
-    k = np.linspace(0, 1, F.n(40, 5, 3, 2)); F.sweep('back_spike', np.c_[0 * k, .868 - .022 * k ** 1.6, -.024 - .078 * k], A(1, 0, 0), np.array([bar_section(.030 * (1 - .93 * q), .026 * (1 - .92 * q), F.n(24, 6, 4, 3)) for q in k]), 'forged')
-    for sx in (1, -1): y = np.linspace(.60, .83, F.n(40, 3)); F.sweep(f'langet{sx}', np.c_[0 * y + sx * .0168, y, .006 + bend((y + .38) / 1.305)], A(sx, 0, 0), np.array([bar_section(.016 * (1 - .5 * smooth(.63, .60, q)), .0036, F.n(20, 4)) for q in y]), 'iron', last=1); F.domes(f'langet_pin{sx}', [(sx * .0186, q, .006 + float(bend(np.array([(q + .38) / 1.305]))[0])) for q in (.63, .70, .77)], A(sx, 0, 0), .0044, .0026, 'iron')
-    ax = lambda q: np.c_[0 * q, bend((q + .38) / 1.305)]; rr = lambda q: np.c_[r((q + .38) / 1.305), r((q + .38) / 1.305) * 1.18]; F.binding('wrap', -.08, .08, rr, 'leather', .0090, .34, ax); F.binding('wrap2', .26, .38, rr, 'leather', .0090, .34, ax); F.binding('tie', .55, .59, rr, 'rust_cord', .0040, .8, ax)
+def hugh_hammer(F, v=0):
+    """Hugh Hammer's warhammer: a smith's work and too heavy for most men. A square striking face, a stout spike behind"""
+    r = lambda s: .0175 + .0020 * smooth(.08, 0, s); F.shaft('haft', -.24, .80, r, 'ash_dark', None, 1.14, (260, 8, 5, 3, 2), grips=(0, .30), seed=112); rr = lambda q: np.c_[r((q + .24) / 1.04), r((q + .24) / 1.04) * 1.14]; Y = .735
+    prof = [(-.052, .040, .042), (-.040, .046, .049), (.030, .046, .049), (.046, .033, .036), (.060, .036, .040), (.110, .043, .047), (.128, .048, .052), (.134, .048, .052), (.139, .043, .047)]; m = (9, 9, 5, 3, 2)[F.level + 1]
+    if F.full: p = np.array(prof); q = np.linspace(0, 1, 90); prof = np.c_[[np.interp(q, np.linspace(0, 1, len(p)), p[:, i]) for i in range(3)]].T
+    else: prof = [prof[i] for i in np.unique(np.linspace(0, len(prof) - 1, m).round().astype(int))]
+    k = F.n(64, 12, 8, 4); F.tube('head', [np.c_[(s := bar_section(2 * a, 2 * b, k))[:, 0], Y + s[:, 1], np.repeat(z, k)] for z, a, b in prof], 'forged', fine=1.3, edge=np.array([np.repeat(float(z > .127), k) for z, _, _ in prof]))
+    t = np.linspace(0, 1, F.n(60, 6, 4, 2)); F.sweep('back_spike', np.c_[0 * t, Y - .030 * t ** 2, -.048 - .120 * t], A(1, 0, 0), np.array([bar_section(.056 * (1 - .95 * q ** .9), .056 * (1 - .95 * q ** .9), F.n(32, 6, 4, 3)) for q in t]), 'forged')
+    for sx in (1, -1): y = np.linspace(.42, .69, F.n(50, 3)); F.sweep(f'strap{sx}', np.c_[0 * y + sx * .0188, y, 0 * y], A(sx, 0, 0), bar_section(.022, .0048, F.n(20, 4)), 'iron', last=1); F.domes(f'strap_pin{sx}', [(sx * .0212, q, 0) for q in (.45, .55, .65)], A(sx, 0, 0), .0062, .0040, 'iron')
+    F.binding('wrap', -.12, .10, rr, 'leather', .0100, .36); F.binding('wrap2', .24, .37, rr, 'leather', .0100, .36); lathe(F, 'cap', (0, .795, 0), (0, 1, 0), thin(F, [(-.012, .024), (.004, .024), (.012, .015), (.014, .004)], 4, 3, 2), 'iron', last=2); lathe(F, 'butt', (0, -.262, 0), (0, 1, 0), thin(F, [(0, .010), (.004, .0225), (.030, .0225), (.034, .0200)], 4, 3, 2), 'iron')
+def daeron_sword(F, v=0):
+    """Prince Daeron: a slim rider's sword, blue-black at the hilt with copper wings for a guard"""
+    long_blade(F, .80, .0225, .40, (0, .26, .0015, .60), 113, 2, 'steel')
+    for sx in (1, -1):
+        t = np.linspace(0, 1, F.n(70, 8, 4, 2)); F.sweep(f'wing{sx}', np.c_[0 * t, .064 + .030 * t ** 2.2, sx * (.004 + .092 * t)], A(1, 0, 0), np.array([bar_section(.0135 * (1 - .75 * q ** 1.5), .0110 * (1 - .55 * q), F.n(24, 6, 4)) for q in t]), 'copper', last=2)
+        if F.level < 1: [F.sweep(f'rib{sx}{i}', np.c_[0 * t, .062 - (.010 + .004 * i) * np.sin(t * 1.6), sx * (.014 + .016 * i + .030 * t)], A(1, 0, 0), np.array([bar_section(.0062 * (1 - .85 * q), .0070 * (1 - .6 * q), F.n(16, 4)) for q in t]), 'copper') for i in range(3)]
+    wound_grip(F, -.053, .056, lambda y: .0128 + .0020 * np.cos((y - .003) / .115 * np.pi), 'blue_leather', .0034, (-.045, .048)); lathe(F, 'pommel', (0, -.056, 0), (0, -1, 0), thin(F, [(0, .0105), (.003, .0150), (.010, .0165), (.020, .0135), (.034, .0070), (.044, .0012)], 6, 4, 3, 2), 'copper', k=(48, 10, 6, 4, 4))
+def pate_spear(F, v=0):
+    """Ser Pate of Longleaf's spear: a knight's, long in the blade, on a dark ash shaft"""
+    F.shaft('haft', -.95, 1.13, lambda s: .0164 - .0010 * s, 'ash_dark', None, 1., (420, 9, 4, 2, 2), grips=(0, .62), seed=109); socket(F, 'socket', 1.11, 1.23, .0164, .0092, 'steel'); spear_blade(F, 1.215, .300, .0245, .0068, 'steel', .20, 109, 9); z = np.linspace(-1, 1, F.n(50, 7, 3)); F.sweep('wings', np.c_[0 * z, 1.172 + .020 * np.abs(z) ** 1.6, z * .052], A(1, 0, 0), np.array([bar_section(.017 * (1 - .60 * abs(q)), .0100 * (1 - .4 * abs(q)), F.n(22, 6, 4)) for q in z]), 'steel', last=2)
+    for sx in (1, -1): y = np.linspace(.90, 1.115, F.n(40, 3)); F.sweep(f'langet{sx}', np.c_[0 * y + sx * .0156, y, 0 * y], A(sx, 0, 0), bar_section(.0135, .0034, F.n(20, 4)), 'steel', last=0); F.domes(f'langet_pin{sx}', [(sx * .0174, q, 0) for q in (.92, 1.0, 1.08)], A(sx, 0, 0), .0038, .0022, 'brass')
+    F.binding('lash', .80, .87, .0156, 'red_cord', .0036); F.binding('wrap', -.09, .09, .0164, 'leather', .0075, .4); lathe(F, 'butt', (0, -.985, 0), (0, 1, 0), thin(F, [(0, .003), (.030, .013), (.036, .0178), (.066, .0172)], 4, 3, 2), 'steel')
+def levy_mace(F, v=0):
+    """an iron-spiked mace, as the northmen carry"""
+    F.shaft('haft', -.17, .50, lambda s: .0152 + .0022 * smooth(.1, 0, s) + .0040 * smooth(.7, 1, s), 'haft', None, 1.10, (220, 7, 4, 2, 2), grips=(0,), seed=45 + v); Y = .505; lathe(F, 'head', (0, Y, 0), (0, 1, 0), thin(F, [(-.052, .021), (-.048, .027), (-.030, .037), (0, .043), (.030, .037), (.046, .022), (.050, .004)], 7, 5, 4, 3), 'forged', (60, 12, 8, 6, 5))
+    rows = ((-.026, 6, .5, -.45), (.004, 6, 0., 0.), (.030, 5, .3, .65)) if F.level < 2 else ((.002, 6, 0., 0.),); q = 0
+    for h, n, off, up in rows:
+        for i in range(n): a = (i + off) / n * TAU; d = unit(A(np.sin(a), up, np.cos(a))); base = A(0, Y + h, 0) + d * A(1, 0, 1) * .030 + A(0, d[1] * .006, 0); lathe(F, f'spike{q}', base, d, thin(F, [(0, .0090), (.010, .0080), (.0385, .0006)], 3, 2), 'forged', (14, 5, 4, 3, 3), last=2); q += 1
+    F.binding('wrap', -.075, .06, lambda y: np.c_[0 * y + .0156, 0 * y + .0172], ('leather', 'rag')[v], (.0085, .012)[v], .4); lathe(F, 'collar', (0, .452, 0), (0, 1, 0), thin(F, [(-.010, .0185), (-.006, .0225), (.004, .0225), (.008, .0205)], 4, 3), 'iron', last=1)
 
-ITEMS = dict(warden_sword=(warden_sword, 3), levy_blade=(levy_blade, 3), levy_axe=(levy_axe, 3), levy_maul=(levy_maul, 1), warden_spear=(warden_spear, 2), levy_spear=(levy_spear, 3), warden_round=(warden_round, 4), warden_kite=(warden_kite, 4), levy_round=(levy_round, 4), levy_board=(levy_board, 4),
+ITEMS = dict(warden_sword=(warden_sword, 3), levy_blade=(levy_blade, 3), levy_axe=(levy_axe, 3), levy_maul=(levy_maul, 1), levy_mace=(levy_mace, 2), warden_spear=(warden_spear, 2), levy_spear=(levy_spear, 3), warden_round=(warden_round, 4), warden_kite=(warden_kite, 4), levy_round=(levy_round, 4), levy_board=(levy_board, 4),
              warden_bow=(warden_bow, 2), levy_bow=(levy_bow, 2), arrow=(arrow, 2), warden_quiver=(warden_quiver, 1), levy_quiver=(levy_quiver, 1), warden_horn=(warden_horn, 1), levy_horn=(levy_horn, 1), warden_banner=(warden_banner, 2), levy_banner=(levy_banner, 2),
-             marr_sword=(marr_sword, 1), marr_shield=(marr_shield, 1), teck_harpoon=(teck_harpoon, 1), quill_bow=(quill_bow, 1), sallow_goad=(sallow_goad, 1), roe_sword=(roe_sword, 1), roe_shield=(roe_shield, 1), thatch_spear=(thatch_spear, 1), ames_bow=(ames_bow, 1), oster_axe=(oster_axe, 1))
+             dustin_sword=(dustin_sword, 1), dustin_shield=(dustin_shield, 1), vigilance=(vigilance, 1), bryndon_axe=(bryndon_axe, 1), rivers_bow=(rivers_bow, 1), hugh_hammer=(hugh_hammer, 1), daeron_sword=(daeron_sword, 1), pate_spear=(pate_spear, 1), vyne_bow=(vyne_bow, 1), orphan_maker=(orphan_maker, 1))

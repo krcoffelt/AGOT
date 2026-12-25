@@ -1,14 +1,15 @@
-"""The arms of the houses at First Tumbleton, drawn by us from the words in unreal/Strand/TEAM.md, not from anybody's pictures.
+"""The arms of the houses at First Tumbleton, drawn by us from written descriptions, not from anybody's pictures.
 
 Each house paints any Sheet it is given: a round shield, a tall one, or a banner. ORDER is the number the game uses to pick a house.
     python houses.py <out.jpg>      a page with every house on both shield shapes
+    python houses.py --game         Art/Textures/T_HouseArms.jpg, which the game's banners and shields take their arms from
 """
 import numpy as np
 from paint import Sheet, hand_painted
 
 BLACK, WHITE, SMOKE, FLAME, EMBER = (24, 22, 23), (198, 192, 178), (98, 101, 104), (176, 62, 24), (206, 128, 44)
-YELLOW, RUSTED, SCARLET, DEEP_RED, SILVER = (184, 140, 44), (112, 56, 32), (138, 26, 22), (84, 20, 19), (164, 166, 166)
-SKY, GOLD, ORANGE, GREEN, SEA, FALCON_BLUE, BLOOD = (92, 134, 162), (178, 134, 50), (176, 88, 28), (40, 72, 46), (42, 96, 92), (62, 94, 136), (140, 24, 22)
+YELLOW, RUSTED, SCARLET, DEEP_RED, SILVER = (172, 134, 54), (112, 56, 32), (122, 28, 24), (84, 20, 19), (164, 166, 166)
+SKY, GOLD, ORANGE, GREEN, SEA, FALCON_BLUE, BLOOD = (92, 134, 162), (178, 134, 50), (154, 82, 36), (40, 72, 46), (42, 96, 92), (88, 128, 160), (140, 24, 22)
 
 
 def curve(pts, n=14):
@@ -65,25 +66,25 @@ def dragon(p, c, ground):
         for t in fingers[:-1]: q.stroke([tuple(wrist - .02), tuple((wrist + t) / 2 + (.02, .0)), tuple(np.array(t) * .96)], (.013, .010, .003), ground)
         q.stroke([(.07, .16), (.20, .44), (.20, .66), (.33, .86)], (.085, .065, .052, .055), c); head(Pen(p.S, *q.at((.33, .87))[0], p.s, 0, f), c, ground)
         q.stroke([(.08, -.34), (.26, -.46), (.22, -.64)], (.09, .06, .03), c); [q.stroke([(.22, -.62), (.22 + g, -.70), (.22 + g * 1.4, -.78)], (.026, .02, .003), c) for g in (-.07, .02, .10)]
-    p.stroke([(0, .95), (-.015, .60), (0, .30), (0, -.05), (0, -.40)], (.06, .062, .085, .155, .10), c); head(Pen(p.S, *p.at((0, .97))[0], p.s * 1.05, -28, 1), c, ground)
+    p.stroke([(0, .95), (-.015, .60), (0, .30), (0, -.05), (0, -.40)], (.06, .062, .085, .155, .10), c); head(Pen(p.S, *p.at((0, .97))[0], p.s * 1.05, 62, 1), c, ground)
     p.stroke([(0, -.36), (-.02, -.62), (-.20, -.84), (-.02, -1.02), (.24, -.92), (.40, -.98)], (.10, .068, .048, .038, .028, .012), c); p.shape(p_tip := [(.36, -1.06), (.60, -1.0), (.40, -.90)], c); [p.stroke([(-.085 + .02 * abs(y), y), (0, y - .035), (.085 - .02 * abs(y), y)], (.004, .008, .004), ground) for y in (.10, 0., -.10, -.20, -.30)]
 def head(q, c, ground):
+    q.stroke([(.27, -.035), (.42, .01), (.54, -.05), (.72, .05)], (.012, .050, .038, .004), c); q.stroke([(.38, -.02), (.50, -.10), (.63, -.11)], (.02, .028, .004), c); q.stroke([(.38, .02), (.48, .09), (.58, .13)], (.02, .025, .004), c)      # fire
     q.shape(curve([(-.09, -.04), (-.07, .08), (.05, .10), (.17, .055), (.30, .05), (.31, .005), (.17, -.005), (.10, -.01)]), c); q.shape(curve([(.0, -.03), (.12, -.035), (.24, -.075), (.22, -.105), (.08, -.10), (-.06, -.08)]), c); q.shape([(-.05, .07), (-.24, .19), (-.09, .0)], c); q.shape([(-.06, .02), (-.22, .05), (-.08, -.05)], c); q.disc(.07, .055, .017, ground)
 def seahorse(p, c, ground):
     p.stroke([(.02, .66), (-.10, .44), (-.20, .12), (-.02, -.18), (.10, -.44), (.02, -.74), (-.20, -.78), (-.24, -.60), (-.12, -.56)], (.12, .15, .22, .20, .13, .085, .055, .04, .02), c); p.stroke([(-.02, .72), (.22, .66), (.48, .54)], (.17, .075, .05), c); [p.shape([(x, y), (x - .20, y + .13), (x + .05, y + .15)], c) for x, y in ((-.02, .78), (-.16, .56), (-.28, .32))]; p.shape(curve([(-.34, .20), (-.66, .30), (-.58, .02), (-.62, -.18), (-.26, -.10)]), c); p.disc(.06, .74, .035, ground); [p.stroke([(-.32 + .2 * q, .10 - .16 * q), (-.14 + .16 * q, .02 - .18 * q), (.0 + .13 * q, .02 - .15 * q)], (.006, .012, .006), ground) for q in range(4)]
-def falcon(p, c, ground):
-    """a falcon rising before a crescent moon"""
-    a = np.linspace(.35 * np.pi, 1.65 * np.pi, 60); p.shape(np.r_[np.c_[np.cos(a) * .92, np.sin(a) * .92], np.c_[.20 + np.cos(a[::-1]) * .78, np.sin(a[::-1]) * .76]], c)
-    p.stroke([(.10, -.52), (.16, -.10), (.24, .22)], (.07, .17, .11), c); p.disc(.26, .32, .115, c); p.shape([(.32, .40), (.48, .30), (.34, .26)], c); p.shape([(.03, -.45), (.17, -.45), (.20, -.86), (-.06, -.86)], c)
-    for f, r in ((-1, (.08, .10)), (1, (.30, .10))): [p.stroke([r, (r[0] + f * .30, .30 - .09 * i), (r[0] + f * (.44 - .05 * i), .62 - .32 * i)], (.09, .075, .012), c) for i in range(4)]
-
+def falcon(p, moon, c):
+    """a falcon flying across a full moon"""
+    p.disc(0, 0, .94, moon); p.stroke([(-.62, -.30), (-.28, -.10), (.10, .04), (.42, .16)], (.05, .11, .15, .09), c); p.disc(.50, .20, .115, c); p.shape([(.57, .29), (.77, .16), (.57, .11)], c); [p.stroke([(-.42, -.18), (-.66, -.34 + g * .5), (-.80, -.42 + g)], (.07, .055, .03), c) for g in (-.10, .02, .14)]
+    for root, tips in (((.10, .08), ((-.62, .54), (-.50, .66), (-.34, .74), (-.16, .78), (.02, .78))), ((.14, .02), ((.16, -.74), (.30, -.70), (.43, -.62), (.54, -.50)))):
+        for t in tips: m = ((root[0] + t[0]) / 2 + .12, (root[1] + t[1]) / 2 + .02); p.stroke([root, m, t], (.13, .11, .016), c)
 
 # ------------------------------------------------------------------ houses
 def ground(S, c): S.im.paste(c, [0, 0, *S.im.size])
 def room(S): return min(S.w, S.h * .80) / 2                                # how large one charge may be, half its height
 def lift_(S): return .06 * S.h if S.h > S.w * 1.2 else 0.                     # tall shapes carry their charge above the middle
 def dustin(S):
-    ground(S, YELLOW); r = min(S.w * .60, S.h * .44); y = lift_(S) * .3; [longaxe(Pen(S, f * r * .03, y - r * .10, r * .88, 38 * f, f), RUSTED, BLACK) for f in (1, -1)]; crown(Pen(S, 0, y + r * .60, r * .27), BLACK, YELLOW)
+    ground(S, YELLOW); r = min(S.w * .60, S.h * .44); y = lift_(S) * .3; [longaxe(Pen(S, 0, y - r * .10, r * .90, -40 * f, f), RUSTED, BLACK) for f in (1, -1)]; crown(Pen(S, 0, y + r * .66, r * .29), BLACK, YELLOW)
 def blackwood(S):
     ground(S, SCARLET); y = lift_(S); r = room(S); w, h = r * .56, r * .68; e = np.r_[[(-1, .92), (1, .92)], curve([(1, .92), (.97, .0), (.62, -.62), (0, -1)]), curve([(0, -1), (-.62, -.62), (-.97, .0), (-1, .92)])] * [w, h] + [0, y]; S.poly(e, BLACK); weirwood(Pen(S, 0, y + h * .02, h * .80), WHITE)
     n = 11
@@ -94,11 +95,12 @@ def footly(S):
     ground(S, BLACK); rng = np.random.default_rng(4); d = min(S.w, S.h) * .235; k = 0
     for i in range(-3, 4):
         for j in range(-6, 7): x, y = (i + .5 * (j % 2)) * d + rng.normal(0, .06) * d, j * d * .86 + rng.normal(0, .06) * d; caltrop(Pen(S, x, y, d * .34, rng.uniform(-40, 40)), SILVER)
-def three_heads(S, c): ground(S, BLACK); r = min(S.w * .47, S.h * .44); dragon(Pen(S, 0, lift_(S) + r * .02, r * .93), c, BLACK)
+def three_heads(S, c): ground(S, BLACK); r = min(S.w * .45, S.h * (.40 if S.h > S.w * 1.2 else .37)); dragon(Pen(S, 0, lift_(S) - r * .20, r * .80), c, BLACK)
 def rhaenyra(S):
-    y = lift_(S) * .6; W, H = S.w, S.h; q = min(W * .25, H * .24)
+    y = lift_(S) * .3; W, H = S.w, S.h; q = min(W * .25, H * .24)
     for x0, y0, c in ((-W, y, BLACK), (0, y, FALCON_BLUE), (-W, y - H, SEA), (0, y - H, BLACK)): S.poly([(x0, y0), (x0 + W, y0), (x0 + W, y0 + H), (x0, y0 + H)], c)
-    up, dn = min((H / 2 - y) * .48, q * 1.12), min((H / 2 + y) * .48, q * 1.12); u = q * .86; dragon(Pen(S, -q * .92, y + up * .98, u), BLOOD, BLACK); falcon(Pen(S, q * .92, y + up * .95, u * .92), WHITE, FALCON_BLUE); seahorse(Pen(S, -q * .84, y - dn * .95, u), SILVER, SEA); dragon(Pen(S, q * .92, y - dn * .92, u), BLOOD, BLACK)
+    u = min(W * .21, H * .195); x = W * .238; top, low = y + min((H / 2 - y) / 2, u * 1.30), y - min((H / 2 + y) / 2, u * 1.24)
+    dragon(Pen(S, -x, top - u * .24, u * .82), BLOOD, BLACK); falcon(Pen(S, x, top, u), WHITE, FALCON_BLUE); dragon(Pen(S, x, low - u * .24, u * .82), BLOOD, BLACK); seahorse(Pen(S, -x + u * .08, low, u), SILVER, SEA)
 def plain(c): return lambda S: ground(S, c)
 def halves(a, b): return lambda S: (ground(S, a), S.poly([(0, -S.h), (S.w, -S.h), (S.w, S.h), (0, S.h)], b))
 def band(a, b): return lambda S: (ground(S, a), S.poly([(-S.w, S.h * .02), (S.w, S.h * .02), (S.w, S.h * .22), (-S.w, S.h * .22)], b))
@@ -120,14 +122,64 @@ ORDER = [('dustin', dustin), ('blackwood', blackwood), ('footly', footly), ('rha
 HOUSES = dict(ORDER)
 SHAPES = ((.80, .80), (.60, 1.05))                                          # what a round and a tall shield measure
 def painting(house, w, h, ppm, seed=0, streak=.09): S = Sheet(w, h, ppm, BLACK); HOUSES[house](S); return hand_painted(S, seed, .0016, streak)
-def atlas(cell=1024):
-    """every house on both shapes: 8 across, a round row then a tall row. The game stretches a cell over the shield's own box"""
-    from PIL import Image; out = np.zeros((4 * cell, 8 * cell, 3), np.uint8)
-    for i, (n, _) in enumerate(ORDER):
-        for k, (w, h) in enumerate(SHAPES): ppm = cell / w; a = Image.fromarray((painting(n, w, h, ppm, 300 + i * 2 + k) * 255 + .5).astype(np.uint8)).resize((cell, cell), Image.LANCZOS); y, x = (i // 8 * 2 + k) * cell, i % 8 * cell; out[y:y + cell, x:x + cell] = a
+
+
+# ------------------------------------------------------------------ the texture the game uses
+# The order of Core/StrandHouses.h: four houses of the Blacks, then four of the Greens.
+IN_GAME = ('footly', 'dustin', 'blackwood', 'rhaenyra', 'hightower', 'roxton', 'peake', 'aegon')
+BANNER, HEATER, ROUND = (1.49, 2.02), (.54, .82), (.74, .74)                 # metres, as BuildStandard and tools/battle/close_weapons.py make them
+SIDES = ((96, 16, 15), (22, 66, 36))                                        # the red of the Blacks and the green of the Greens, round every banner and shield
+
+
+def heater_edge(x, up):
+    """Where a point lies on a heater shield: 0 in the middle, 1 at the rim. Up is measured from the boss."""
+    narrow = np.maximum(.12, 1 + .9 * np.minimum(0, up / .52)) ** .45
+    return np.hypot(x / (.27 * narrow), np.where(up > 0, up / .30, up / .52))
+
+
+def cell(house, side, size, kind, seed):
+    """One house on a banner, a heater or a round shield, edged in its side's colour and stretched over a square."""
+    from PIL import Image
+    w, h = kind
+    ppm = size / min(w, h)
+    art = painting(house, w, h, ppm, seed, .11 if kind == BANNER else .16)
+    rows, columns = art.shape[:2]
+    x = (np.arange(columns) + .5) / columns * w - w / 2
+    down = ((np.arange(rows) + .5) / rows * h)[:, None]
+    if kind == BANNER:
+        inside = np.minimum(np.minimum(x + w / 2, w / 2 - x), np.minimum(down, h - down))
+        edge, line = .085, .012
+    else:
+        inside = (.37 - np.hypot(x, down - .37)) if kind == ROUND else (1 - heater_edge(x, .30 - down)) * .27
+        edge, line = .054 if kind == ROUND else .042, .006      # the outer 4.5 cm of a round shield are pinched together at its sides
+    soft = 1.5 / ppm
+    border = np.clip((edge - inside) / soft + .5, 0, 1)[..., None]
+    gilt = np.clip((line - np.abs(inside - edge)) / soft + .5, 0, 1)[..., None]
+    brushed = art.mean(-1, keepdims=True) / max(float(art.mean()), .01)
+    brushed = 1 + .10 * np.clip(brushed - 1, -1, 1)
+    art = art + (np.array(SIDES[side]) / 255 * brushed - art) * border
+    art = art + (np.array((168, 128, 52)) / 255 - art) * gilt
+    return np.asarray(Image.fromarray((np.clip(art, 0, 1) * 255 + .5).astype(np.uint8)).resize((size, size), Image.LANCZOS))
+
+
+def game_texture(size=1024):
+    """Four across: the banners of the Blacks, those of the Greens, the Blacks' heaters and the Greens' round shields."""
+    out = np.zeros((4 * size, 4 * size, 3), np.uint8)
+    for i, house in enumerate(IN_GAME):
+        side, column = divmod(i, 4)
+        for row, kind in ((side, BANNER), (2 + side, ROUND if side else HEATER)):
+            out[row * size:(row + 1) * size, column * size:(column + 1) * size] = cell(house, side, size, kind, 300 + 8 * row + column)
     return out
+
+
 if __name__ == '__main__':
-    import sys; from PIL import Image; page = Image.new('RGB', (8 * 310, 2 * (310 + 535)), (70, 68, 64))
+    import os, sys
+    from PIL import Image
+    if sys.argv[1] == '--game':
+        here = os.path.dirname(os.path.abspath(__file__))
+        Image.fromarray(game_texture()).save(os.path.join(here, '../../unreal/Strand/Art/Textures/T_HouseArms.jpg'), quality=91, subsampling=0)
+        raise SystemExit
+    page = Image.new('RGB', (8 * 310, 2 * (310 + 535)), (70, 68, 64))
     for i, (n, _) in enumerate(ORDER):
         for k, (w, h) in enumerate(SHAPES): a = Image.fromarray((painting(n, w, h, 375 if k == 0 else 500, i) * 255).astype(np.uint8)); page.paste(a, (i % 8 * 310 + 5, i // 8 * 845 + k * 310 + 5))
     page.save(sys.argv[1], quality=92)

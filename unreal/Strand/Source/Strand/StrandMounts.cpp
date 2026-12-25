@@ -83,12 +83,12 @@ void AStrandBattle::ShowBeasts(float Dt, bool bRider)
 			const float Far = FVector::Dist(ToUnreal(N.At.X, N.At.Y, N.At.Z), Eye) / 100.f, Felt = N.Force * FMath::Clamp(1.3f - Far / 70.f, 0.f, 1.f); Effects.Claw(*Sim, N, C.Length); if (bMine && N.Kills > 0) { MarkKind = 1; MarkLeft = 0.2f; }
 			switch (N.What)
 			{
-			case EClawEvent::Touchdown: Sound.Ask(ESound::Fall, N.At, 1.6f); Sound.Ask(ESound::ClashHeavy, N.At, 0.35f); Shake = FMath::Max(Shake, 0.55f * Felt); break;
-			case EClawEvent::Step: Sound.Ask(ESound::Fall, N.At, 0.45f + 0.5f * N.Force); Shake = FMath::Max(Shake, 0.10f * Felt); break;
+			case EClawEvent::Touchdown: Sound.Ask(ESound::DragonLand, N.At); Shake = FMath::Max(Shake, 0.55f * Felt); break;
+			case EClawEvent::Step: Sound.Ask(ESound::DragonStep, N.At, 0.45f + 0.5f * N.Force); Shake = FMath::Max(Shake, 0.10f * Felt); break;
 			case EClawEvent::Leap: Sound.Ask(S ? ESound::FlapRust : ESound::FlapPale, N.At, 1.f); Shake = FMath::Max(Shake, 0.18f * Felt); break;
-			case EClawEvent::Snap: Sound.Ask(ESound::Shield, N.At, 1.1f); break;
+			case EClawEvent::Snap: Sound.Ask(ESound::DragonSnap, N.At); break;
 			case EClawEvent::Bite:
-				Sound.Ask(ESound::Flesh, N.At, 1.8f); Sound.Ask(ESound::Armor, N.At, 0.7f); Shake = FMath::Max(Shake, 0.45f * Felt); if (C.Prey) Sound.Ask(S ? ESound::RoarPale : ESound::RoarRust, N.At, 1.f, 0.12f); if (bMine) { MarkKind = 1; MarkLeft = 0.3f; if (Story && C.Prey && Story->Stage == 8) Story->Passed = true; }
+				Sound.Ask(ESound::DragonBite, N.At); Shake = FMath::Max(Shake, 0.45f * Felt); if (C.Prey) Sound.Ask(S ? ESound::RoarPale : ESound::RoarRust, N.At, 1.f, 0.12f); if (bMine) { MarkKind = 1; MarkLeft = 0.3f; if (Story && C.Prey && Story->Stage == 8) Story->Passed = true; }
 				if (C.Prey && bTheirs) { Say(FString::Printf(TEXT("%s has you in its jaws"), ANSI_TO_TCHAR(DragonNames[S])), 1.6f); DragonHurt = 0.6f; } break;
 			case EClawEvent::LetGo: Sound.Ask(Roar, N.At, 0.9f, 0.1f); break;
 			case EClawEvent::Pierced: Sound.Ask(Roar, N.At, 1.f); Sound.Ask(ESound::ArrowWood, N.At, 1.6f); if (bMine) { Shake = FMath::Max(Shake, 0.5f); DragonHurt = 0.6f; } break;

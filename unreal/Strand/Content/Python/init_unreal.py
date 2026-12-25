@@ -121,29 +121,11 @@ wave += (4.6*crease + 1.7*sin(11*v-u*9+t*.6)*cos(v*7+u*8))*smoothstep(0,.12,u);
 float sag=-(11+14*(1-gust))*u*u+sin(a)*4*u;
 return float3(-(9+3.8*cos(a))*u,wave,sag);
 '''
+# Side.z is the house of the company, as in Core/StrandHouses.h; see SHIELD_ARMS in strand_surfaces.py for its texture.
 FLAG_COLOUR = '''
-float2 P = UV * 2 - 1; P.y *= -1.4;
-float3 Gold = float3(.72, .41, .105);
-float3 C = Side.x < .5 ? float3(.034, .021, .024) : float3(.014, .142, .061);
-if (abs(P.x) > .92 || abs(P.y) > 1.32) C = Gold;
-float2 Q = P - float2(-.07, 0);
-if (Side.x < .5) {
-    // Footly caltrops in a red canton under the black banner.
-    if (abs(Q.x) + abs(Q.y)*.68 < .86) C = float3(.395, .025, .013);
-    for (int i = 0; i < 3; ++i) {
-        float2 R = Q - float2(i == 2 ? 0 : (i == 0 ? -.24 : .24), i == 2 ? -.31 : .24);
-        float d = abs(R.x);
-        if ((R.y > -.05 && R.y < .32 && d < .068-.19*R.y) ||
-            (R.y < .06 && d < .19 && abs(R.y + d*.91) < .075-.27*d)) C = float3(.023, .015, .019);
-    }
-} else {
-    // A stepped ivory beacon over a green field.
-    float w = abs(Q.x);
-    if (Q.y > -.89 && Q.y < .45 && w < .235+.072*floor((.45-Q.y)*3)) C = float3(.74, .68, .52);
-    if (Q.y > .39 && Q.y < .55 && w < .31) C = Gold;
-    if (Q.y > -.84 && Q.y < .34 && w < .052 && frac((Q.y+.84)*3) < .54) C = float3(.019,.033,.021);
-    if (Q.y > .56 && Q.y < 1.11 && abs(Q.x-.047*sin(14*Q.y)) < .37*(1.11-Q.y)) C = Gold;
-}
+float house = max(1, floor(Side.z+.5));
+float2 cell = (float2(fmod(house-1,4),step(4.5,house))+clamp(UV,.004,.996))*.25;
+float3 C = Texture2DSample(Arms,ArmsSampler,cell).rgb;
 float fibre = 1+.64*(Grain.r-.52)+.29*(Grain.b-.5);
 if (Part.x > 1.5) return float3(.45,.238,.074)*fibre;
 if (Part.x > .5) return float3(.123,.049,.017)*fibre;
@@ -163,10 +145,15 @@ return C*fibre*fade*gathered*(1-.52*dirt)*(1-.51*seam);
 CROWD_FACE = '''
 if (Atlas < 0.5 || ST.x >= 0.5 || ST.y < 0.5) return ST;
 float Face = floor(Extra.z * 0.5 + 0.001);
+Face -= 32.0 * floor(Face / 32.0);      // his house comes above that
 return ST + float2((Face - 4.0 * floor(Face / 4.0)) * 0.125, floor(Face / 4.0) * 0.0625);
 '''
 # The same variation from man to man as M_StrandCloth, M_FirstPersonSteel and M_StrandPortrait give him close by.
-CROWD_COLOUR = '''
+# His clothes and his shield fill the upper left quarter of the crowd's texture.
+CROWD_COLOUR = 'float house = Atlas > 0.5 ? floor(Extra.z / 64.0 + 0.0001) : 0.0; float2 front = ST * 2.0;' + detail.SHIELD_ARMS + '''
+float3 Paint = Base;
+[branch] if (house > 0.5 && front.x > 0.5 && front.x < 0.75 && front.y > 0.51 && front.y < 0.875)
+    Paint = Texture2DSampleGrad(Houses, HousesSampler, arms, armsX, armsY).rgb;
 float Hurt = Atlas < 0.5 ? Extra.z : Extra.z - 2.0 * floor(Extra.z * 0.5 + 0.001);
 float V = Extra.y == 0.0 ? 1.0 : Extra.y > 1.5 ? 1.18 : 0.78 + 0.4 * frac(Extra.y * 91.7);
 float3 Tint = V * lerp(float3(1, 1, 1), float3(1.06, 1, 0.92), frac(Extra.y * 37.3));
@@ -177,11 +164,11 @@ if (Atlas > 0.5)
     float3 Skin = 0.86 * lerp(float3(0.78, 0.77, 0.76), float3(1.07, 1.06, 1.05), frac(Extra.y * 43.9));
     // Haze and shade turn a distant army into one dark mass, so dyed cloth gains some light and strength with distance.
     float Far = smoothstep(3500.0, 11000.0, Depth);
-    float Dyed = saturate((max(Base.r, max(Base.g, Base.b)) - min(Base.r, min(Base.g, Base.b))) / (max(Base.r, max(Base.g, Base.b)) + 0.001) * 2.0 - 0.7);
+    float Dyed = saturate((max(Paint.r, max(Paint.g, Paint.b)) - min(Paint.r, min(Paint.g, Paint.b))) / (max(Paint.r, max(Paint.g, Paint.b)) + 0.001) * 2.0 - 0.7);
     Cloth *= 1.0 + Far * (0.45 + 0.75 * Dyed);
     Tint = ST.y < 0.5 ? (ST.x < 0.5 ? Cloth : Metal) : (ST.x < 0.5 ? Skin : lerp(Cloth, Metal, 0.5 - 0.4 * Far * Dyed));
 }
-return Base * Tint + Hurt * float3(0.25, 0.02, 0.01);
+return Paint * Tint + Hurt * float3(0.25, 0.02, 0.01);
 '''
 
 
@@ -239,7 +226,7 @@ def import_textures(refresh_dragons=False):
         def stale(f):
             asset = os.path.join(dest, os.path.splitext(f)[0] + '.uasset')
             return not os.path.isfile(asset) or os.path.getmtime(asset) < os.path.getmtime(os.path.join(folder, f))
-        files = [f for f in files if f.startswith(('T_Pale_', 'T_Rust_', 'T_Close_', 'T_Face', 'T_SurfaceDetail', 'T_Wardens', 'T_Levy')) and stale(f)]
+        files = [f for f in files if f.startswith(('T_Pale_', 'T_Rust_', 'T_Close_', 'T_Face', 'T_SurfaceDetail', 'T_Wardens', 'T_Levy', 'T_HouseArms')) and stale(f)]
         if not files: return {}
         unreal.log(f'Refreshing {len(files)} mount and close-up textures')
     for f in files:
@@ -253,7 +240,7 @@ def import_textures(refresh_dragons=False):
         if name == 'T_SurfaceDetail':
             t.set_editor_property('srgb', False)
             t.set_editor_property('compression_settings', unreal.TextureCompressionSettings.TC_BC7)
-        if name.startswith(('T_Close_', 'T_Face', 'T_SurfaceDetail')) or '_Scutes_' in name:
+        if name.startswith(('T_Close_', 'T_Face', 'T_SurfaceDetail', 'T_HouseArms')) or '_Scutes_' in name:
             t.set_editor_property('never_stream', True)
         ASSETS.save_loaded_asset(t); found[name] = t
     return found
@@ -274,6 +261,11 @@ def material_grain(m):
     return node(m, unreal.MaterialExpressionTextureObjectParameter, -1500, 960,
                 parameter_name='SurfaceDetail', texture=unreal.load_asset(ROOT+'/Textures/T_SurfaceDetail'),
                 sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+
+
+def house_arms(m, y):
+    return node(m, unreal.MaterialExpressionTextureObjectParameter, -1500, y, parameter_name='HouseArms',
+                texture=unreal.load_asset(ROOT+'/Textures/T_HouseArms'), sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_COLOR)
 
 
 def near_surface(m, name, extra, where, normal, channels):
@@ -302,7 +294,7 @@ def near_surface(m, name, extra, where, normal, channels):
     if name == 'M_StrandCloth':
         weave = custom(m,detail.WEAVE,{'A':a,'B':b},FLOAT1,x=-720,y=530)
         fabric = {**inputs,'Weave':weave}
-        out(custom(m,detail.CLOTH,fabric),P.MP_BASE_COLOR)
+        out(custom(m,detail.CLOTH,{**fabric,'Arms':house_arms(m,1240),'Clip':per_instance(m,0,1320)}),P.MP_BASE_COLOR)
         out(custom(m,detail.CLOTH_ROUGH,fabric,FLOAT1,y=730),P.MP_ROUGHNESS)
         height = custom(m,detail.CLOTH_HEIGHT,fabric,FLOAT1,y=470)
     else:
@@ -455,7 +447,7 @@ float3 Q = lerp(A,B,Clip.z);
         # Atlas is 1 for crowds with a texture from tools/faces/crowd.py; Extra.z then holds twice the number of his face as well.
         atlas, st = node(m, unreal.MaterialExpressionScalarParameter, -1300, 100, parameter_name='Atlas', default_value=0.0), uv(m, 0, 60)
         at = custom(m, CROWD_FACE, {'ST': st, 'Extra': extra, 'Atlas': atlas}, unreal.CustomMaterialOutputType.CMOT_FLOAT2, x=-1150)
-        base = surface(m, tex, smooth, tint=(CROWD_COLOUR, {'Extra': extra, 'ST': st, 'Atlas': atlas, 'Depth': node(m, unreal.MaterialExpressionPixelDepth, -1300, 200)}), at=at)
+        base = surface(m, tex, smooth, tint=(CROWD_COLOUR, {'Extra': extra, 'ST': st, 'Atlas': atlas, 'Houses': house_arms(m, 260), 'Depth': node(m, unreal.MaterialExpressionPixelDepth, -1300, 200)}), at=at)
     if wing: out(custom(m, 'return Base * float3(1.0, 0.62, 0.4) * 0.8;', {'Base': (base, 'RGB')}, y=1100), P.MP_SUBSURFACE_COLOR)
     finish(m, unreal.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
 
@@ -490,7 +482,7 @@ def build_standards(force=False):
     st, side, part = uv(m,0,0), per_instance(m,0,100), uv(m,4,180)
     grain = custom(m,'return Texture2DSample(Tile,TileSampler,ST*float2(2.4,3.2)).rgb;',
                    {'Tile':material_grain(m),'ST':st},x=-680,y=-200)
-    dye = custom(m,FLAG_COLOUR,{'UV':st,'Side':side,'Part':part,'Grain':grain})
+    dye = custom(m,FLAG_COLOUR,{'UV':st,'Side':side,'Part':part,'Grain':grain,'Arms':house_arms(m,-420)})
     out(dye,P.MP_BASE_COLOR)
     out(custom(m,'return Part.x < .5 ? Dye*.39 : float3(0,0,0);',
                {'Dye':dye,'Part':part},y=230),P.MP_SUBSURFACE_COLOR)

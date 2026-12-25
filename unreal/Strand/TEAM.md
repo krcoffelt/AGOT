@@ -13,6 +13,7 @@ The battle thread owns this project, merges everyone's branches and runs all tes
 | Screens | new `StrandScreens.*` (take `AStrandHUD` out of `StrandGameMode.*`) | the additions listed below |
 | People | `Art/People`, `tools/battlekit` | none |
 | Dragons | `Art/Dragons` | none |
+| Arms of the houses on banners and shields | `Core/StrandHouses.h`, `Art/Textures/T_HouseArms.jpg`, `SHIELD_ARMS` in `strand_surfaces.py`, `FLAG_COLOUR` in `init_unreal.py`, `tools/armoury` | none |
 
 In files you do not own, change only the lines that hook you in. Each Python file is called by one line at the end of `build()` in `init_unreal.py`. Never commit the editor's own changes to `DefaultEngine.ini` or `DefaultInput.ini`, and never commit bought or downloaded packs.
 

@@ -161,6 +161,18 @@ float over = sin(st.x*3.14159265)*sin(st.y*3.14159265);
 return (lerp(yarn.x,yarn.y,.5+.5*over)*.48+.18*over)*visible;
 """
 
+# T_HouseArms, drawn by tools/armoury/houses.py, holds four by four pictures: the banners of the Blacks' four houses, those of
+# the Greens', the Blacks' heater shields and the Greens' round ones. House is the number in Core/StrandHouses.h; 0 has no arms.
+# A shield's own coordinates say where its front is, near by and in the crowd alike, and also when it hangs on his back.
+# The code before it gives house and front, the point in the texture coordinates of a near shield.
+SHIELD_ARMS = """
+float greens = step(4.5,house);
+float2 fromBoss = (front-float2(.625,.6875))*float2(8./3,28./9);      // metres across and down
+float2 board = lerp((fromBoss+float2(.27,.30))/float2(.54,.82),(fromBoss+.37)/.74,greens);
+float2 arms = (float2(fmod(max(house,1)-1,4),2+greens)+clamp(board,.004,.996))*.25;
+float2 armsX = ddx(arms), armsY = ddy(arms);
+"""
+
 FABRIC = SHIELD + """
 // The high quadrant on the small soldier atlas is reserved for shield fronts.
 // Paint loss follows scores in the wood and the edge of the central iron boss.
@@ -168,15 +180,20 @@ float shield = step(.5,ST.x)*step(.51,ST.y);
 float painted = shield*(1-step(.75,ST.x));
 float ironBoss = shield*(1-smoothstep(.087,.107,bossDistance));
 float chips = smoothstep(.26,.48,G.y+.63*abs(G.x)+.38*abs(G.z));
-float stripped = painted*saturate(chips+abrasion*.49);
+// Blows and rain take it off the rim and the foot of the board first, and more from some men's than from others'.
+float dye = frac(Extra.y*91.7);
+float worn = smoothstep(.17,.46,length(plank*float2(1,.72)))*.30+smoothstep(.12,.42,-plank.y)*.16;
+float stripped = painted*smoothstep(.27,.33,chips*.34+abrasion*.12+.42*G.z+worn*(.55+.9*dye));
 float dirt = smoothstep(.16,.38,-plank.y-.15*G.x)*shield;
 float fibre = (1-shield)*(1-smoothstep(.56,.85,Pack.b))*smoothstep(.32,.67,Pack.g);
 float hem = (1-shield)*(1-smoothstep(.46,.85,A.y+G.x*.21));
 """
 
-CLOTH = FABRIC + """
-float dye = frac(Extra.y*91.7);
-float3 c = Base*lerp(.71,1.18,dye);
+CLOTH = FABRIC + "float house = floor(.5-Clip.z); float2 front = ST;" + SHIELD_ARMS + """
+float3 paint = Base;
+[branch] if (painted > .5 && house > .5)
+    paint = Texture2DSampleGrad(Arms,ArmsSampler,arms,armsX,armsY).rgb;
+float3 c = paint*lerp(.71,1.18,dye);
 c *= lerp(float3(.88,.99,1.13),float3(1.09,.97,.81),frac(Extra.y*37.3));
 float3 oak = float3(.156,.085,.039)*(1+.61*G.z+.10*streak);
 c = lerp(c,oak,stripped);

@@ -12,15 +12,15 @@ from forge import *
 import arms, store
 
 GROUPS = dict(
-    HeroArms=[(q, 0) for q in ('marr_sword', 'marr_shield', 'teck_harpoon', 'quill_bow', 'sallow_goad', 'roe_sword', 'roe_shield', 'thatch_spear', 'ames_bow', 'oster_axe')],
+    HeroArms=[(q, 0) for q in ('dustin_sword', 'dustin_shield', 'vigilance', 'bryndon_axe', 'rivers_bow', 'hugh_hammer', 'daeron_sword', 'pate_spear', 'vyne_bow', 'orphan_maker')],
     WardenArms=[('warden_sword', 0), ('warden_sword', 1), ('warden_sword', 2), ('warden_spear', 0), ('warden_spear', 1), ('warden_bow', 0), ('warden_bow', 1), ('warden_quiver', 0), ('warden_horn', 0), ('arrow', 0), ('arrow', 1), ('warden_banner', 0), ('warden_banner', 1)],
-    LevyArms=[('levy_blade', 0), ('levy_blade', 1), ('levy_blade', 2), ('levy_axe', 0), ('levy_axe', 1), ('levy_axe', 2), ('levy_maul', 0), ('levy_spear', 0), ('levy_spear', 1), ('levy_spear', 2), ('levy_bow', 0), ('levy_bow', 1), ('levy_quiver', 0), ('levy_horn', 0), ('levy_banner', 0), ('levy_banner', 1)],
+    LevyArms=[('levy_blade', 0), ('levy_blade', 1), ('levy_blade', 2), ('levy_axe', 0), ('levy_axe', 1), ('levy_axe', 2), ('levy_maul', 0), ('levy_mace', 0), ('levy_mace', 1), ('levy_spear', 0), ('levy_spear', 1), ('levy_spear', 2), ('levy_bow', 0), ('levy_bow', 1), ('levy_quiver', 0), ('levy_horn', 0), ('levy_banner', 0), ('levy_banner', 1)],
     WardenShields=[('warden_round', q) for q in range(4)] + [('warden_kite', q) for q in range(4)],
     LevyShields=[('levy_round', q) for q in range(4)] + [('levy_board', q) for q in range(4)])
 
 TALL = ('warden_kite', 'levy_board')
 
-def tile(name): return re.sub(r'^a\d+_', 'a_', re.sub(r'_under$|(?<=boss_nail)\d+|(?<=straw)\d+(?=$|_)|(?<=loop)\d+|(?<=tie)\d+|(?<=vane)\d+', '', name))     # small repeated parts share one place in the texture
+def tile(name): return re.sub(r'^a\d+_', 'a_', re.sub(r'_under$|(?<=boss_nail)\d+|(?<=loop)\d+|(?<=tie)\d+|(?<=spike)\d+|(?<=vane)\d+', '', name))     # small repeated parts share one place in the texture
 def built(item, v, level): F = Forge(level); arms.ITEMS[item][0](F, v); return [p for p in F.parts if p['name'] != 'cloth']
 def pack(rects, size, gap=5):
     """largest common density at which every rectangle fits, on shelves, long sides lying down"""
@@ -100,23 +100,35 @@ def without_wear(mats):
             for l in [l for g in x.outputs for l in g.links]: a, b = l.from_socket, l.to_socket; cut.append((k, a, b)); k.links.new(still, b)
     return cut
 def banners(size, out):
-    """cloths have a texture each, cut out by its alpha, and their own light meshes. size is the longer side"""
+    """a cloth texture for every house, cut out by its alpha: hanging for the greens, flying for the blacks. Then the light meshes. size is the longer side"""
     os.makedirs(out + '/Textures', exist_ok=True); info = {}
-    for item, v in (('warden_banner', 0), ('warden_banner', 1), ('levy_banner', 0), ('levy_banner', 1)):
-        bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.use_denoising = False; name = f'{item}_{v}_cloth'; look = store.surfaces(item, v)('cloth'); torn, w, h = store.flag(item, v)[2:]; W, H = (size, round(size * h / w)) if w > h else (round(size * w / h), size)
+    for item, house in [('levy_banner', q) for q in ('dustin', 'blackwood', 'footly', 'rhaenyra', 'river_red')] + [('warden_banner', q) for q in ('hightower', 'roxton', 'peake', 'aegon')]:
+        bpy.ops.wm.read_factory_settings(use_empty=True); s = bpy.context.scene; s.render.engine = 'CYCLES'; s.cycles.use_denoising = False; look = store.surfaces(item, 0, house=house)('cloth'); torn, w, h = store.flag(item, house)[2:]; W, H = (size, round(size * h / w)) if w > h else (round(size * w / h), size)
         F = Forge(0); F.sheet('cloth', np.array([[(-w / 2, h / 2, 0), (w / 2, h / 2, 0)], [(-w / 2, -h / 2, 0), (w / 2, -h / 2, 0)]]), 'cloth', (w, h), plan=np.array([[(0, 1), (1, 1)], [(0, 0), (1, 0)]], float), flip=True); o = join(F.parts, 'flat'); o.data.materials.append(look); bpy.context.view_layer.objects.active = o; o.select_set(True); k = look.node_tree; out_ = next(x for x in k.nodes if x.type == 'OUTPUT_MATERIAL'); p = next(x for x in k.nodes if x.type == 'BSDF_PRINCIPLED'); im = k.nodes.new('ShaderNodeTexImage'); k.nodes.active = im; px = {}
         for n in ('N', 'C'):
             i = bpy.data.images.new(n, W, H); i.colorspace_settings.name = 'sRGB' if n == 'C' else 'Non-Color'; im.image = i; s.cycles.samples = 6
             if n == 'C': e = k.nodes.new('ShaderNodeEmission'); k.links.new(p.inputs['Base Color'].links[0].from_socket, e.inputs[0]); k.links.new(e.outputs[0], out_.inputs[0])
             else: k.links.new(p.outputs[0], out_.inputs[0])
             bpy.ops.object.bake(type='EMIT' if n == 'C' else 'NORMAL', margin=0); a = np.empty(W * H * 4, np.float32); i.pixels.foreach_get(a); px[n] = a.reshape(H, W, 4)[::-1, :, :3]
-        mask = np.asarray(Image.open(torn).convert('L').resize((W, H), Image.LANCZOS), np.float32) / 255; N = px['N']; put = lambda a, n: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{out}/Textures/T_{name}_{n}.png'); put(np.dstack([px['C'], mask]), 'BaseColor'); put(np.stack([N[..., 0], 1 - N[..., 1], N[..., 2]], -1), 'Normal'); bpy.data.objects.remove(o); tris = []
-        for level in range(4):
-            F = Forge(level); arms.ITEMS[item][0](F, v); o = game_mesh([q for q in F.parts if q['name'] == 'cloth'], name); o.data.materials.append(bpy.data.materials.get('M_Cloth') or bpy.data.materials.new('M_Cloth')); tris.append(len(o.data.polygons)); write(o, f'{out}/{name}_lod{level}.fbx')
-        info[name] = tris; print(name, tris, flush=True)
-    json.dump(dict(group='Banners', items=info), open(f'{out}/Banners.json', 'w'), indent=1)
+        mask = np.asarray(Image.open(torn).convert('L').resize((W, H), Image.LANCZOS), np.float32) / 255; N = px['N']; put = lambda a, n: Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{out}/Textures/T_{house}_cloth_{n}.png'); put(np.dstack([px['C'], mask]), 'BaseColor'); put(np.stack([N[..., 0], 1 - N[..., 1], N[..., 2]], -1), 'Normal'); print(house, flush=True)
+    for item in store.CLOTHS:
+        for v, house in enumerate(store.CLOTHS[item][1]):
+            tris = []; name = f'{item}_{v}_cloth'
+            for level in range(4):
+                F = Forge(level); arms.ITEMS[item][0](F, v); o = game_mesh([q for q in F.parts if q['name'] == 'cloth'], name); o.data.materials.append(bpy.data.materials.get('M_Cloth') or bpy.data.materials.new('M_Cloth')); tris.append(len(o.data.polygons)); write(o, f'{out}/{name}_lod{level}.fbx')
+            info[name] = tris
+    json.dump(dict(group='Banners', items=info, usual={f'{i}_{v}_cloth': h for i, (_, u) in store.CLOTHS.items() for v, h in enumerate(u)}), open(f'{out}/Banners.json', 'w'), indent=1); print(info)
 def write(o, path):
     bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.export_scene.fbx(filepath=path, use_selection=True, object_types={'MESH'}, mesh_smooth_type='FACE', add_leaf_bones=False, bake_anim=False, use_tspace=True, colors_type='NONE', apply_scale_options='FBX_SCALE_NONE', axis_forward='-Z', axis_up='Y'); d = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(d)
+def bow_rig(name, item, v, place, out):
+    """the bow again as a skinned mesh in centimetres, with one bone and a shape named Draw: 0 at rest, 1 with the nock 0.70 m behind the grip"""
+    s = bpy.context.scene.unit_settings; s.scale_length = .01
+    for level in range(3):
+        F = Forge(level); arms.ITEMS[item][0](F, v); G = Forge(level); arms.ITEMS[item][0](G, v); arms.drawn(G); o, d = (game_mesh(placed(q.parts, item, v, place), n) for q, n in ((F, name + '_rig'), (G, 'd'))); rest, far = (np.array([x.co for x in q.data.vertices]) * 100 for q in (o, d)); o.data.vertices.foreach_set('co', rest.astype(np.float32).ravel()); o.shape_key_add(name='Basis'); o.shape_key_add(name='Draw').data.foreach_set('co', far.astype(np.float32).ravel()); bpy.data.objects.remove(d)
+        o.data.materials.append(bpy.data.materials.get('M_Bow') or bpy.data.materials.new('M_Bow')); r = bpy.data.objects.new('Armature', bpy.data.armatures.new('bow')); bpy.context.scene.collection.objects.link(r); bpy.context.view_layer.objects.active = r; bpy.ops.object.mode_set(mode='EDIT'); b = r.data.edit_bones.new('bow'); b.head, b.tail = (0, 0, 0), (0, 0, 10); bpy.ops.object.mode_set(mode='OBJECT')
+        g = o.vertex_groups.new(name='bow'); g.add(list(range(len(rest))), 1., 'REPLACE'); o.parent = r; o.modifiers.new('a', 'ARMATURE').object = r; bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); r.select_set(True)
+        bpy.ops.export_scene.fbx(filepath=f'{out}/{name}_rig_lod{level}.fbx', use_selection=True, object_types={'MESH', 'ARMATURE'}, mesh_smooth_type='FACE', add_leaf_bones=False, bake_anim=False, axis_forward='-Z', axis_up='Y'); bpy.data.objects.remove(o); bpy.data.objects.remove(r)
+    s.scale_length = 1.
 def export(group, todo, place, out, info):
     for item, v in todo:
         tris = []; name = f'{item}_{v}'
@@ -124,5 +136,6 @@ def export(group, todo, place, out, info):
             parts = built(item, v, level); parts = [p for p in parts if (item, v, tile(p['name'])) in place]; o = game_mesh(placed(parts, item, v, place), name); m = bpy.data.materials.get('M_' + group) or bpy.data.materials.new('M_' + group); o.data.materials.append(m)
             tris.append(len(o.data.polygons)); write(o, f'{out}/{name}_lod{level}.fbx')
         info['items'][name] = tris
+        if 'bow' in item: bow_rig(name, item, v, place, out); info.setdefault('drawn', []).append(name)
     json.dump(info, open(f'{out}/{group}.json', 'w'), indent=1); print(info, flush=True)
 if __name__ == '__main__': banners(int(sys.argv[2]), sys.argv[3]) if sys.argv[1] == 'Banners' else bake(sys.argv[1], int(sys.argv[2]), sys.argv[3])

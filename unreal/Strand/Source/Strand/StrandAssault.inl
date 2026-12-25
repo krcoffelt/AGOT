@@ -156,7 +156,7 @@ void AStrandBattle::BuildSiege()
     }
     if(!Town::IsSiege()) return;
     StrandField::FKit Kit;
-    auto Set=[&](const TCHAR* Name,float X,float Y,float Z,float Yaw=0,float Pitch=0){ Kit.Add(Name,FTransform(FQuat(FVector::UpVector,Yaw)*FQuat(FVector::ForwardVector,Pitch),ToUnreal(X,Y,Z))); };
+    auto Set=[&](const TCHAR* Name,float X,float Y,float Z,float Turn=0,float Tilt=0){ Kit.Add(Name,FTransform(FQuat(FVector::UpVector,Turn)*FQuat(FVector::ForwardVector,Tilt),ToUnreal(X,Y,Z))); };
     Set(TEXT("siege_walk"),0,19,637); Set(TEXT("siege_shelter"),-40,11,688); Set(TEXT("siege_engine"),50,19,635);
     Set(TEXT("siege_inn"),-25,11,701); Set(TEXT("siege_forge"),27,11,680); Set(TEXT("siege_sept"),-60,11,675);
     for(int I:{-1,1})

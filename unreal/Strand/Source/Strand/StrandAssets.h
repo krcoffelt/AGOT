@@ -24,6 +24,9 @@ struct FStrandVertex { FVector3f P, N; FVector2f UV; FVector4f Joint = FVector4f
 
 namespace StrandAssets
 {
+	// A mesh that its material bends is still culled, and hidden behind things, by the box round its rest pose. This makes the box hold what is really drawn.
+	// Call it before the mesh is given to a component. BoundsScale on the component is not enough: it need not reach the test of each instance.
+	void Contain(UStaticMesh* Mesh, const FBox& Room);
 	UStaticMesh* LoadMesh(UObject* Outer, const TArray<FString>& LodFiles, UMaterialInterface* Material, FStrandNeck* Neck = nullptr);
 	UStaticMesh* BuildMesh(UObject* Outer, const TArray<TArray<FStrandVertex>>& Verts, const TArray<TArray<uint32>>& Indices, UMaterialInterface* Material);
 	bool LoadRig(UObject* Outer, const FString& File, FStrandRig& Out);
