@@ -151,6 +151,7 @@ private:
 	Strand::FHeroInput ReadInput(float Dt);
 	void PlayRider(float Dt, const Strand::FHeroInput& In);
 	void ReadEvents();
+	void LightArrow(float Dt);
 	void GatherClips();
 	TArray<FStrandClipSet> ClipSets;      // two for each of Crowds: with a shield, and without
 	void DrawArmies(float Dt);

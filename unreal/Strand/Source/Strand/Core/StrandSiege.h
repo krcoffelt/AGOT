@@ -86,7 +86,7 @@ struct FSiege {
     bool CanHit(int I,int K) const;
     bool NearFire(float X,float Z) const;
     void Shout(const char* What);
-    void Ignite(FVec Hit,int By);
+    void Ignite(FVec Hit,int By,float Heat=1);      // Heat: 1 for a breath of dragonfire, less for a burning arrow
     void Guide(int I,float Dt);
     void Front(float Dt);
     void PeopleStep(float Dt);

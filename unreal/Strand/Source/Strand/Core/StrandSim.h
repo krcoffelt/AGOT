@@ -2,6 +2,7 @@
 // Units are metres and seconds; z runs from the attackers' camp (-) across the river to the town and its castle (+), x runs along the river, y is up.
 // Unreal draws it (see StrandBattle.cpp) and Tests/sim_test.cpp runs it on its own.
 #pragma once
+#include "StrandArchery.h"
 #include "StrandCaptain.h"
 #include "StrandDeeds.h"
 #include "StrandHost.h"
@@ -35,11 +36,12 @@ enum class EOrder : uint8_t { None, Follow, Charge, Hold };
 //   Fall        a body lands. Index is the man, bKilled is false if he will get up again
 //   Loose       an archer shoots. Index is the archer
 //   ArrowHit    an arrow in a man. Index is the man, Side the archer's
-//   ArrowStuck  an arrow in the ground;   PlayerArrow: the player's own arrow hit someone
+//   ArrowStuck  an arrow in the ground;   PlayerArrow: the player's own arrow hit someone. Strength is 1 if it struck his head
+//   Kindled     a burning arrow has set something alight. Strength is for how many seconds, Index the man or -1, Side the archer's
 //   Charge, Rout, PointTaken: a company runs in (Index is the company), a company breaks (Side), a hold point changes hands (Index, Side)
 //   GateShut, GateStruck, GateFalls: Index is the portal (StrandTown.h).   LineFalls: the defenders give up a line; Index is the one they hold now
 // Blow, Fall, Loose and ArrowHit are only sent within EarR of EarX, EarZ, which the renderer keeps at the camera.
-enum class EEvent : uint8_t { Blow, Fall, Loose, ArrowHit, ArrowStuck, PlayerArrow, Charge, Rout, PointTaken, GateShut, GateStruck, GateFalls, LineFalls };
+enum class EEvent : uint8_t { Blow, Fall, Loose, ArrowHit, ArrowStuck, PlayerArrow, Charge, Rout, PointTaken, GateShut, GateStruck, GateFalls, LineFalls, Kindled };
 enum class EMet : uint8_t { Air, Weapon, Shield, Armour, Flesh };
 // what a man's body is busy with. Only Ready men choose; the rest are carried through by what was done to them.
 enum class EAct : uint8_t { Ready, Swing, Loose, Parry, Dodge, Stagger, Down, Rise };
@@ -127,7 +129,8 @@ public:
 	bool Bare(int I) const;      // he fights without a shield, both hands on a spear or a longsword
 	EMet Guards(int I) const { return Arm[I] == Blade && !Bare(I) ? EMet::Shield : EMet::Weapon; }      // what a blow meets that he parries
 	float Aiming(int I) const;      // how high an archer holds his bow, in radians
-	void Shoot(float FromX, float FromY, float FromZ, float VelX, float VelY, float VelZ, int BySide, float Damage, bool bMine);
+	// Keen is the level of the player's streak: from 1 the arrow goes through a shield, at 2 also through the first man it kills.
+	int Shoot(float FromX, float FromY, float FromZ, float VelX, float VelY, float VelZ, int BySide, float Damage, bool bMine, int Keen = 0, bool bFlame = false);      // which of Arrows it is
 	int GiveOrder(EOrder Order, int ForSide, float AtX, float AtZ, float Radius = 110.f, float Seconds = 45.f);
 	void PlacePlayer(float AtX, float AtZ, int OnSide);
 	void RemovePlayer();
@@ -162,7 +165,9 @@ public:
 	std::array<FHoldPoint, 5> Points;
 	std::array<int, 2> Initial{}, Alive{}, Fielded{};
 	std::array<float, 2> Resolve{100.f, 100.f}, Drained{};
-	struct FArrows { std::array<float, MaxArrows> X{}, Y{}, Z{}, VX{}, VY{}, VZ{}, Damage{}; std::array<uint8_t, MaxArrows> On{}, Side{}, Mine{}; int Next = 0; } Arrows;
+	struct FArrows { std::array<float, MaxArrows> X{}, Y{}, Z{}, VX{}, VY{}, VZ{}, Damage{}; std::array<uint8_t, MaxArrows> On{}, Side{}, Mine{}, Keen{}, Flame{}, Told{}; int Next = 0; } Arrows;      // Told: it has already counted for the streak
+	FArchery Archery;                                     // the player's bow: his streak, his burning arrows and his arms
+	struct FEmber { FVec At; float Until = 0, Bite = 0; int Side = 0; bool bMine = false; }; std::vector<FEmber> Embers;      // where burning arrows stick and still burn
 	float EarX = 0, EarZ = 0, EarR = 90;
 	std::vector<FBattleEvent> Events;                     // the renderer reads these after each step, then clears them
 	class FScorpions* Engines = nullptr;                  // the scorpions on the castle, if there are any; see StrandScorpion.h
@@ -210,6 +215,9 @@ private:
 	int PickFoe(int I, float Radius) const;
 	bool Notices(int I, float& Far) const;               // whether an enemy who is not fighting is aware of the player, and how far off he is
 	bool Hurt(int I, float Damage, bool bByPlayer = false);
+	void Inflame(int I, float Way);                      // he has been killed by fire: he drops, or runs from it first
+	void Ignite(const FVec& At, int BySide, int Man, bool bMine);      // a burning arrow has struck here
+	void Smoulder();
 	void MoveArrows(float Dt);
 	void ScorePoints(float Dt);
 	void Emit(EEvent Type, float AtX, float AtY, float AtZ, int BySide = 0, int Index = 0);

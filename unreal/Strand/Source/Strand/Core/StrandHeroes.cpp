@@ -257,7 +257,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 // ---------------------------------------------------------------- on foot
 FFighter::FFighter(FBattle& InBattle, const FHero& InHero) : Hero(InHero), Battle(InBattle)
 {
-	Battle.PlayerKills = 0; Battle.Champion(Hero.Side * 4 + int(Hero.Kind), Hero.Side);      // the siege has a cast of its own, so it goes by side and arm
+	Battle.PlayerKills = 0; Battle.Archery = FArchery{}; Battle.Champion(Hero.Side * 4 + int(Hero.Kind), Hero.Side);      // the siege has a cast of its own, so it goes by side and arm
 	Battle.OnPlayerHit = [this](float Damage, float DirX, float DirZ) {
 		if (DirX != 0.f || DirZ != 0.f) HitFrom = std::atan2(-DirX, -DirZ);
 		const float Facing=-(DirX*std::sin(LookYaw)+DirZ*std::cos(LookYaw));
@@ -275,7 +275,7 @@ FFighter::FFighter(FBattle& InBattle, const FHero& InHero) : Hero(InHero), Battl
 }
 void FFighter::Spawn()
 {
-	Riposte=ParryRest=BufferedCut=BufferedDodge=0.f;
+	Riposte=ParryRest=BufferedCut=BufferedDodge=0.f; Battle.Archery.Fallen();
 	FreshGuard=Counter=HeldAttack=false;
 	Battle.Arm[Battle.Player]=Hero.Kind==EHeroKind::Bow ? Bow : Hero.Kind==EHeroKind::Spear ? Spear : Blade;
 	// Step out in front of a company where the fighting is or will be, looking the way it looks.
@@ -319,6 +319,21 @@ EBlow FFighter::Struck(float Damage,float Facing)
 	Health -= Damage * 100.f; SinceHit = 0; Hurt = std::min(1.f, Hurt + Damage * 4.f); Shake = std::max(Shake, Damage * 2.f);
 	if (Health <= 0.f) { Health = 0; Dead = 0.001f; Wait = 5.f; ++Falls; Battle.Presence(Pos.X, Pos.Z, 1.f, false); Battle.RemovePlayer(); Battle.Drain(Hero.Side, 2.5f / (1.f + .35f * float(Falls - 1))); }      // the first fall shocks them most: a long siege is not lost by one man falling often
 	return Result;
+}
+void FFighter::HoldBow(const FHeroInput& In, float Dt, bool bCan)
+{
+	FArchery& Bow = Battle.Archery; if (In.bFlame && bCan) Bow.Press(); Bow.Step(Dt);
+	if (!In.bAttack) return;      // the frame in which he lets go is aimed as it was seen
+	Bow.Hold(bCan && Draw >= 1.f, In.Sway, Dt, LookYaw, LookPitch); LookYaw = WrapAngle(LookYaw); LookPitch = std::clamp(LookPitch, -1.2f, .75f);
+}
+void FFighter::LooseBow(const FVec& From, const FVec& Way, const FVec& Look, float Pull, FDragon& EnemyDragon)
+{
+	FArchery& Bow = Battle.Archery; const float Might = Bow.Might(); const int Keen = Bow.Level();
+	const int Which = Battle.Shoot(From.X, From.Y, From.Z, Way.X, Way.Y, Way.Z, Hero.Side, Hero.Damage * (.4f + .6f * Pull) * Might, true, Keen, Bow.Loosed());
+	// A dragon is as good as hit when he looks at it: the arrow itself would pass through the drawing of it.
+	const bool bThere = EnemyDragon.Down <= 0.f && !(Battle.Story && !Battle.Story->Sky[size_t(EnemyDragon.Side)].Flying);
+	const FVec To = EnemyDragon.Pos - Pos; const float Far = To.Length();
+	if (bThere && Far < 190.f && To.Dot(Look) > Far * std::cos(std::min(.2f, 5.f / std::max(1.f, Far)))) { EnemyDragon.Harm(9.f * Pull * Might); Bow.Hit(false); Battle.Arrows.Told[size_t(Which)] = 1; }
 }
 void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 {
@@ -423,6 +438,7 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 	Battle.VZ[Battle.Player]=VZ;
 	Battle.Ready[Battle.Player]=bBlock && !bDodging ? Guard : 0.f;
 	const FVec ToDragon = EnemyDragon.Pos - Pos;
+	if (bBow) HoldBow(In, Dt, !Battle.Climbing(Battle.Player));
 	if (bDodging) return;
 	if (bBow)
 	{
@@ -436,7 +452,7 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 		const bool bOwnEyes = std::hypot(Eye.X - Pos.X, Eye.Z - Pos.Z) < .5f;
 		const FVec From = bOwnEyes ? Eye + D * .8f + Left * .034f - Up * .083f : Pos + FVec{0, 1.18f, 0} + D * .75f + Up * .43f;
 		const FVec V = FBattle::Lob(From, Spot, Fast);
-		Battle.Shoot(From.X, From.Y, From.Z, V.X, V.Y, V.Z, Hero.Side, Hero.Damage * (0.4f + 0.6f * P), true); const float Far = ToDragon.Length(); if (Far < 190.f && ToDragon.Dot(D) > Far * std::cos(std::min(0.2f, 5.f / std::max(1.f, Far)))) EnemyDragon.Harm(9.f * P); return;
+		LooseBow(From, V, D, P, EnemyDragon); return;
 	}
 	if (Attack > 0.f)
 	{

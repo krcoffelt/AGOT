@@ -125,11 +125,11 @@ void FFx::Beds(const FBattle& B, const FVec& Eye)
 		}
 		if (Now >= Q.NextFlame)      // each card burns for a while and is relit before it goes out
 		{
-			FCard C; C.Look = ELook::Flame; C.Birth = Now; C.Life = Roll(1.6f, 2.6f); C.Size0 = C.Size1 = Q.Size * (0.35f + 0.85f * Vigour) * Roll(0.75f, 1.25f); C.At = Q.At + FVec{Roll(-0.9f, 0.9f), 0, Roll(-0.9f, 0.9f)}; C.Seed = Rand.Next(); C.Tint = Q.Tint; C.Strength = 0.5f + 0.5f * Vigour; Add(C); Q.NextFlame = Now + C.Life * 0.6f;
+			FCard C; C.Look = ELook::Flame; C.Birth = Now; C.Life = Roll(1.6f, 2.6f); C.Size0 = C.Size1 = Q.Size * (0.35f + 0.85f * Vigour) * Roll(0.75f, 1.25f); C.At = Q.At + FVec{Roll(-0.9f, 0.9f), 0, Roll(-0.9f, 0.9f)} * std::min(1.f, Q.Size / 3.f); C.Seed = Rand.Next(); C.Tint = Q.Tint; C.Strength = 0.5f + 0.5f * Vigour; Add(C); Q.NextFlame = Now + C.Life * 0.6f;
 		}
 		if (Now >= Q.NextSmoke)      // few and large, so that they join into one drifting bank and not into a row of balls
 		{
-			FCard C; C.Look = ELook::Smoke; C.Birth = Now; C.At = Q.At + FVec{0, Q.Size * 0.6f, 0}; C.Vel = {Roll(1.f, 2.f), Roll(1.4f, 2.8f), Roll(-0.9f, -0.1f)}; C.Drag = 0.1f; C.Life = Roll(8.f, 13.f); C.Size0 = 2.5f; C.Size1 = Roll(13.f, 21.f); C.Seed = Rand.Next(); C.Strength = 0.4f * (0.4f + 0.6f * Vigour); New[size_t(ESheet::Pall)].push_back(C); Q.NextSmoke = Now + Roll(3.f, 5.5f) * (Far > 180.f ? 1.5f : 1.f);
+			FCard C; C.Look = ELook::Smoke; C.Birth = Now; C.At = Q.At + FVec{0, Q.Size * 0.6f, 0}; C.Vel = {Roll(1.f, 2.f), Roll(1.4f, 2.8f), Roll(-0.9f, -0.1f)}; C.Drag = 0.1f; C.Life = Roll(8.f, 13.f); C.Size0 = 2.5f; C.Size1 = Roll(13.f, 21.f) * std::min(1.f, Q.Size / 1.8f); C.Seed = Rand.Next(); C.Strength = 0.4f * (0.4f + 0.6f * Vigour); New[size_t(ESheet::Pall)].push_back(C); Q.NextSmoke = Now + Roll(3.f, 5.5f) * (Far > 180.f ? 1.5f : 1.f);
 		}
 		Burning[I] = Q;
 	}
@@ -303,8 +303,43 @@ void FFx::Event(const FBattle& B, const FBattleEvent& E, const FVec& Eye)
 	case EEvent::ArrowHit: if (Far < 45.f) Blood(At, Way, false, Far); break;
 	case EEvent::ArrowStuck: if (Far < 40.f) Splash(B, At, FVec{-Way.X, 0, -Way.Z}, 0.55f); break;
 	case EEvent::PlayerArrow: if (Far > 80.f && Far < 130.f) Blood(At, Way, E.bKilled, Far); break;      // nearer ones come as ArrowHit
+	case EEvent::Kindled:
+	{
+		// It bursts where it strikes. In the ground or in timber it then burns as a small bed of the same fire that dragons leave.
+		for (int I = 0, N = Far < 60.f ? 4 : 2; I < N; ++I) { FCard C; C.Look = ELook::Burst; C.Birth = Now; C.At = At + Ball(0.15f); C.Vel = Ball(0.8f) + FVec{0, Roll(0.6f, 1.8f), 0}; C.Drag = 1.8f; C.Lift = 1.5f; C.Life = Roll(0.35f, 0.65f); C.Size0 = Roll(0.3f, 0.5f); C.Size1 = Roll(0.9f, 1.5f); C.Floor = At.Y - 1.f; C.Seed = Rand.Next(); C.Tint = 1.f; C.Strength = 0.9f; Add(C); }
+		if (Far < 60.f) Sparks(At, {0, 1.f, 0}, 9, 3.f);
+		if (E.Index >= 0) break;
+		if (Burning.size() < MaxBeds) { FBed Q; Q.At = {At.X, At.Y - 0.1f, At.Z}; Q.Size = 1.15f; Q.Birth = Now; Q.Life = E.Strength; Q.Tint = 1.f; Q.NextFlame = Now; Q.NextSmoke = Now + 1.f; Burning.push_back(Q); }
+		Town.Scorch(At, 0.3f);      // thatch and shingle take it
+		break;
+	}
 	default: break;
 	}
+}
+// a small tongue of fire that streams back from the head, with a light of its own
+void FFx::Torch(const FVec& Tip, float Vigour, float Dt)
+{
+	const FVec Gone = Tip - WasTip; WasTip = Tip; if (Vigour <= 0.02f || Dt <= 0.f) return;
+	const FVec Along = Gone.Length() < 12.f * Dt ? Gone * (0.92f / Dt) : FVec{};      // the flame goes with the hand that carries it
+	for (OwedTorch += Dt * 70.f; OwedTorch >= 1.f; OwedTorch -= 1.f) { FCard C; C.Look = ELook::Burst; C.Birth = Now; C.At = Tip + Ball(0.012f); C.Vel = Along + Ball(0.05f) + FVec{0.06f, Roll(0.15f, 0.55f), 0}; C.Lift = 0.5f; C.Life = Roll(0.1f, 0.2f); C.Size0 = Roll(0.075f, 0.1f) * (0.5f + 0.5f * Vigour); C.Size1 = Roll(0.015f, 0.03f); C.Seed = Rand.Next(); C.Tint = 1.f; C.Strength = 0.9f * Vigour; Add(C); }
+	if (Rand.Next() < Dt * 7.f) Sparks(Tip, {0, 1.f, 0}, 1, 0.8f);
+	Tongue = {Tip + FVec{0, 0.12f, 0}, 7.f, 0.035f * Vigour * (0.85f + 0.15f * std::sin(Now * 23.f)), 1.f};
+}
+void FFx::Brands(const FBattle& B, const FVec& Eye, float Dt)
+{
+	const FBattle::FArrows& A = B.Arrows; int Lights = 2;
+	for (int I = 0; I < FBattle::MaxArrows; ++I)
+	{
+		if (!A.On[I] || (!A.Flame[I] && !(A.Mine[I] && A.Keen[I]))) continue;
+		if (!A.Flame[I]) { const FVec To{A.X[I], A.Y[I], A.Z[I]}; if ((To - Eye).Length() > 3.f) Wake(To - FVec{A.VX[I], A.VY[I], A.VZ[I]} * Dt, To); continue; }      // a shot of a streak leaves a thin trace in the air
+		const FVec At{A.X[I], A.Y[I], A.Z[I]}, V{A.VX[I], A.VY[I], A.VZ[I]}, Way = V.Unit(); const float Far = (At - Eye).Length(), Step = V.Length() * Dt; if (Far < 2.2f) continue;
+		// beads of flame along the way of this step, close enough together to read as one streak from any distance
+		const float Big = std::clamp(Far * 0.006f, 0.16f, 0.9f); const int N = std::clamp(int(Step / (Big * 1.6f)) + 1, 1, 5);
+		for (int K = 0; K < N; ++K) { FCard C; C.Look = ELook::Burst; C.Birth = Now; C.At = At + Way * (0.4f - Step * (float(K) + Rand.Next()) / float(N)); C.Vel = V * 0.06f + FVec{0, 0.3f, 0}; C.Drag = 3.f; C.Lift = 0.8f; C.Life = Roll(0.12f, 0.24f); C.Size0 = Big * Roll(1.f, 1.4f); C.Size1 = Big * 0.4f; C.Seed = Rand.Next(); C.Tint = 1.f; C.Strength = 0.95f; Add(C); }
+		if (Rand.Next() < Dt * 14.f) { FCard C; C.Look = ELook::Smoke; C.Birth = Now; C.At = At; C.Vel = {Roll(0.2f, 0.7f), Roll(0.2f, 0.6f), 0}; C.Drag = 0.5f; C.Life = Roll(0.8f, 1.5f); C.Size0 = 0.2f; C.Size1 = Roll(0.7f, 1.2f); C.Seed = Rand.Next(); C.Strength = 0.22f; Add(C); }
+		if (Lights-- > 0 && Glows.size() < size_t(MaxGlows)) Glows.push_back({At, 12.f, 0.09f, 1.f});
+	}
+	if (Tongue.Power > 0.f) { if (Glows.size() < size_t(MaxGlows)) Glows.push_back(Tongue); Tongue.Power = 0; }
 }
 
 // ---------------------------------------------------------------- feet, bodies and wings
@@ -434,6 +469,7 @@ void FFx::Step(const FBattle& B, const FDragon* const Dragons[2], const FVec& Ey
 		const FDragon& D = *Dragons[S]; Breath(B, D, S, Dt); Wind(B, D, S, Dt); if (Heat[S] <= 0.01f) continue; const float Waver = Heat[S] * (0.85f + 0.15f * std::sin(Now * 31.f) * std::sin(Now * 47.f + S)); const FVec M = D.Mouth(); const float Reach = D.bBreathing ? (D.Hit - M).Length() : 10.f;
 		Glows.push_back({M + D.Aim * (Reach * 0.35f), 45.f, 1.f * Waver, float(S)}); if (D.bScorching && Now - Jets[size_t(S)].Start > Jets[size_t(S)].Flight * 0.9f) Glows.push_back({D.Hit + FVec{0, 3.5f, 0}, 55.f, 1.4f * Waver, float(S)});
 	}
+	Brands(B, Eye, Dt);
 	for (const FGlow& G : Hearth) if (Glows.size() < size_t(MaxGlows)) Glows.push_back(G);
 	TownGlows(Eye);
 	// one light stands for each cluster of burning patches, nearest first

@@ -288,7 +288,15 @@ void FStrandEffects::Arrows(const FBattle& Battle, const FVector& Look)
 		// The nocked first-person arrow owns the first few milliseconds of flight.
 		// Avoid a second full-size fletching appearing directly in front of the eye.
 		if (bBowView && A.Mine[I] && Far < 460.0 && FVector::DotProduct(To, Look) > 0.) continue;
-		const FQuat Turn = FRotationMatrix::MakeFromZ(Way({A.VX[I], A.VY[I], A.VZ[I]})).ToQuat(); if (Far <= TrueSize) { Shafts[Used++] = FTransform(Turn, Spot); continue; }
+		const FQuat Turn = FRotationMatrix::MakeFromZ(Way({A.VX[I], A.VY[I], A.VZ[I]})).ToQuat();
+		// The player's own is drawn bolder and longer the farther it is, two pixels wide at least at 4K, so that he can follow it. What it hits stays the same.
+		if (A.Mine[I])
+		{
+			const float Bold = FMath::Clamp(float(Far) * 0.01f * 0.00045f / ArrowHalf, 1.f, 9.f), Long = 1.f + FMath::Clamp((float(Far) - 800.f) / 5000.f, 0.f, 1.6f);
+			if (Far <= TrueSize) Shafts[Used++] = FTransform(Turn, Spot, FVector(FMath::Min(Bold, 4.f), FMath::Min(Bold, 4.f), Long)); else Strokes[Drawn++] = FTransform(Turn, Spot, FVector(Bold, Bold, Long));
+			continue;
+		}
+		if (Far <= TrueSize) { Shafts[Used++] = FTransform(Turn, Spot); continue; }
 		// Farther off it becomes a stroke along its path, about one pixel wide at 4K, or a volley would shimmer away between the pixels.
 		const float Pixel = float(Far) * 0.01f * 0.0002f / ArrowHalf, Thick = FMath::Max(1.f, FMath::Lerp(1.f, Pixel, FMath::SmoothStep(6000.f, 11000.f, float(Far)))), Long = 1.f + FMath::Clamp((float(Far) - 6000.f) / 16000.f, 0.f, 2.6f);
 		Strokes[Drawn++] = FTransform(Turn, Spot, FVector(Thick, Thick, Long));

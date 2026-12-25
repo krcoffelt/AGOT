@@ -190,10 +190,10 @@ void FSaddle::Fight(FBattle& B, FFighter& F, FCavalry& C, FDragon& Foe, const FH
 	const FHero& H = F.Hero; const float Look = F.LookYaw, S = std::sin(Look), K = std::cos(Look), Off = Wrap(Look - Horse.Yaw); Rest = std::max(0.f, Rest - Dt); const bool bCan = Horse.Free() || Horse.Move == EHorseMove::Jump;
 	if (H.Kind == EHeroKind::Bow)
 	{
-		const bool bDraw = In.bAttack && Rest <= 0.f && bCan; Aiming = Near0(Aiming, bDraw || In.bGuard || F.Draw > 0.f || Rest > 0.f ? 1.f : 0.f, 4.f * Dt); F.Guard = Near0(F.Guard, bDraw ? 1.f : 0.f, 6.f * Dt);
+		const bool bDraw = In.bAttack && Rest <= 0.f && bCan; Aiming = Near0(Aiming, bDraw || In.bGuard || F.Draw > 0.f || Rest > 0.f ? 1.f : 0.f, 4.f * Dt); F.Guard = Near0(F.Guard, bDraw ? 1.f : 0.f, 6.f * Dt); F.HoldBow(In, Dt);
 		if (bDraw) { F.Draw = std::min(1.f, F.Draw + Dt / (H.Swing * 1.1f)); return; } if (F.Draw <= 0.f) return;
 		const float P = F.Draw; F.Draw = 0; if (P < .25f) return; Rest = .3f; F.bLoosed = true; const FVec D = Heading(Look, F.LookPitch), From{Horse.X + S * .8f, Horse.Y + 2.45f, Horse.Z + K * .8f}; const float Fast = 34.f + P * 56.f; float R = 120.f; for (float Q = 6.f; Q < 220.f; Q += 3.f) if (From.Y + D.Y * Q < HeightAt(From.X + D.X * Q, From.Z + D.Z * Q) + .6f) { R = Q; break; }
-		B.Shoot(From.X, From.Y, From.Z, D.X * Fast, D.Y * Fast + Gravity * R / Fast * .5f, D.Z * Fast, H.Side, H.Damage * (.4f + .6f * P), true); const FVec To = Foe.Pos - F.Pos; const float Far = To.Length(); if (Far < 190.f && To.Dot(D) > Far * std::cos(std::min(.2f, 5.f / std::max(1.f, Far)))) Foe.Harm(9.f * P); return;
+		F.LooseBow(From, {D.X * Fast, D.Y * Fast + Gravity * R / Fast * .5f, D.Z * Fast}, D, P, Foe); return;
 	}
 	const bool bLance = H.Kind == EHeroKind::Spear; bCouched = bLance && (Strike > 0.f || (Horse.Speed > 5.f && std::fabs(Off) < 1.f && !In.bGuard)); const bool bReady = bCouched || In.bGuard || Strike > 0.f || Rest > 0.f || Horse.Speed < 9.f;
 	Aiming = Near0(Aiming, bReady ? 1.f : .35f, 3.f * Dt); F.Guard = Near0(F.Guard, In.bGuard && Strike <= 0.f ? 1.f : 0.f, 9.f * Dt);

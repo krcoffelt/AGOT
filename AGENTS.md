@@ -34,6 +34,7 @@ The rules for units, events, ground, models and frame time are in [TEAM.md](unre
 | Playable people and dragons | `Core/StrandHeroes`, `Core/StrandDeeds` |
 | Dragon bodies, landing, biting | `Core/StrandBeast`, `Core/StrandClaws` |
 | Whose arms a company bears, on banner and shields | `Core/StrandHouses.h`, `tools/armoury/houses.py` |
+| The player's bow: sway, hit streak, fire arrows | `Core/StrandArchery.h`, `HoldBow` and `LooseBow` in `Core/StrandHeroes` |
 | Horses and riders | `Core/StrandHorse`, `Core/StrandSaddle`, `StrandCavalry` |
 | Dragonfire, smoke, dust, sparks, fires | `Core/StrandFx`, `StrandEffects` |
 | Clouds | `Core/StrandCloud`, `StrandClouds` |
