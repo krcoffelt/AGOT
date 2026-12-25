@@ -563,6 +563,7 @@ try:
         import strand_crossing; strand_crossing.build(globals())
         import strand_clouds; strand_clouds.build(globals())
         import strand_effects; strand_effects.build()
+        import strand_horse; strand_horse.build(globals())
         import strand_sound; strand_sound.build()
 except Exception as problem:      # the editor must still open, so that the message can be read
     unreal.log_error(f'Tumbleton set-up failed: {problem}')

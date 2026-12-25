@@ -29,7 +29,9 @@ FVec Heading(float Yaw, float Pitch) { return {std::sin(Yaw) * std::cos(Pitch), 
 // ---------------------------------------------------------------- dragons
 void FDragon::Reset()
 {
-	const bool bHome = Side == Holder; Pos = bHome ? FVec{-90.f, 135.f, 640.f} : FVec{90.f, 105.f, -520.f}; Vel = {}; Goal = Pos; Yaw = bHome ? 2.f * HalfPi : 0.f; Pitch = Roll = YawRate = 0; Speed = 30; Health = MaxHealth = Heroes[Side * 4 + 3].Health;      // over the town, or behind the attack
+	const bool bHome = Side == Holder;      // over the town, or behind the attack
+	Pos = bHome ? FVec{-90.f, 135.f, 640.f} : FVec{90.f, 105.f, -520.f}; Vel = {}; Goal = Pos; Yaw = bHome ? 2.f * HalfPi : 0.f;
+	Pitch = Roll = YawRate = 0; Speed = 30; Health = MaxHealth = Heroes[Side * 4 + 3].Health;
 	FireKills = 0; Fuel = 1; Down = Clock = FireTick = 0; bBreathing = bScorching = false; Mode = EMode::Wait; Prey = -1; Aim = Heading(Yaw, 0);
 	bGrounded = bPosed = false; Blow = {}; BlowSpin = Lost = 0; Stung = 0;
 }
@@ -98,6 +100,8 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 	}
 	if (Pitch < SafePitch) Pitch = Toward(Pitch, std::min(.85f, SafePitch), 9.f, Dt);
 	Vel = Heading(Yaw, Pitch) * Speed; Pos = Pos + Vel * Dt;
+	if (Down <= 0.f && Pos.Y - HeightAt(Pos.X, Pos.Z) < 55.f) Battle.Warn(Side, {Pos.X, Pos.Z, Vel.X, Vel.Z, 1.f, Side, true});
+	if (bByPlayer) { Battle.Champion(Side * 4 + 3, Side); Battle.Presence(Pos.X, Pos.Z, 1.f - Health / MaxHealth, Down <= 0.f); }
 	const float Floor = FloorAt(Pos.X, Pos.Z);
 	if (Pos.Y < Floor) { Pos.Y = Floor; Pitch = std::max(Pitch, 0.f); Vel.Y = std::max(Vel.Y, 0.f); }
 	Pos.Y = std::min(Pos.Y, SkyCeiling); Pos.X = std::clamp(Pos.X, -HalfW + 60.f, HalfW - 60.f); Pos.Z = std::clamp(Pos.Z, -HalfD + 40.f, HalfD + 200.f);
@@ -171,7 +175,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 			const bool bHigh=Foe.Pos.Y>200.f && !Foe.bGrounded && bFoeIsPlayer && FoeFar<460.f && Rand.Next()<.4f;
 			if (Foe.Down<=0.f && Health>MaxHealth*.4f && bSees && (bHigh || (FoeFar<225.f && (Foe.bBreathing || Rand.Next()<(bFoeIsPlayer ? .5f : .3f)))))
 				{ Mode=EMode::Duel; Clock=bHigh ? 24.f : 12.f; }
-			else if (Prey>=0 && Fuel>.28f) { Mode=EMode::Dive; Clock=15.f; }
+			else if (Prey>=0 && Fuel>.28f) { Mode=EMode::Dive; Clock=15.f+.05f*Pos.Y; }
 			else Clock=3.f;
 		}
 	}
@@ -192,7 +196,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 		if (bSees) Goal=Foe.Pos+Foe.Vel*std::clamp(Range/(Speed+25.f),.15f,1.55f); else Goal=SeenAt;
 		bAway=Range<15.f || Clock<=0.f || Foe.Down>0.f || Fuel<.02f || Lost>6.f;
 	}
-	if (bAway) { const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -600.f, 600.f), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, -420.f, 640.f)}; Mode = EMode::Climb; Clock = 14.f + Rand.Next() * 6.f; }      // a long turn between passes, so that the men below decide the day
+	if (bAway) { const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -600.f, 600.f), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, -420.f, 640.f)}; Mode = EMode::Climb; Clock = 14.f + Rand.Next() * 6.f; if (Rand.Next() < .4f) { Goal.Y = CloudBase + 30.f + Rand.Next() * (CloudTop - CloudBase); Clock += 5.f; } }      // a long turn between passes, so that the men below decide the day
 	const FVec To = Goal - Pos; const float D = std::max(0.01f, To.Length()), Ahead = Heading(Yaw, Pitch).Dot(To) / D; bool bFire = false; Aim = Heading(Yaw, Pitch);
 	if (Mode == EMode::Dive) { bFire = D < 88.f && Ahead > 0.72f; Aim = (FVec{Goal.X, Goal.Y - 15.f, Goal.Z} - Mouth()).Unit(); } else if (Mode == EMode::Duel) { bFire = bSees && D < 75.f && Ahead > 0.9f; Aim = (Foe.Pos - Mouth()).Unit(); }
 	float WantYaw = std::atan2(To.X, To.Z), WantPitch = std::atan2(To.Y, std::hypot(To.X, To.Z)), Throttle = Mode == EMode::Dive ? 0.75f : Mode == EMode::Hide ? 1.1f : 0.55f;
@@ -203,7 +207,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 // ---------------------------------------------------------------- on foot
 FFighter::FFighter(FBattle& InBattle, const FHero& InHero) : Hero(InHero), Battle(InBattle)
 {
-	Battle.PlayerKills = 0;
+	Battle.PlayerKills = 0; Battle.Champion(int(&InHero - Heroes.data()), Hero.Side);
 	Battle.OnPlayerHit = [this](float Damage, float DirX, float DirZ) {
 		if (DirX != 0.f || DirZ != 0.f) HitFrom = std::atan2(-DirX, -DirZ);
 		const float Facing=-(DirX*std::sin(LookYaw)+DirZ*std::cos(LookYaw));
@@ -235,7 +239,7 @@ void FFighter::Spawn()
 	PendingGuard=false; StrikeBrake=GuardRecoil=0.f; Health = Hero.Health; Stamina = 1.f; Dead = Attack = Draw = Dodge = VX = VZ = 0;
 	Guard = GuardFor = Rest = Phase = Amp = 0.f; SinceHit = 9; Wait = 0; Sync();
 }
-void FFighter::Sync() { Pos.Y = HeightAt(Pos.X, Pos.Z); Battle.PlacePlayer(Pos.X, Pos.Z, Hero.Side); }
+void FFighter::Sync() { Battle.Presence(Pos.X, Pos.Z, 1.f - Health / Hero.Health, Dead <= 0.f); Pos.Y = HeightAt(Pos.X, Pos.Z); Battle.PlacePlayer(Pos.X, Pos.Z, Hero.Side); }
 EBlow FFighter::Struck(float Damage,float Facing)
 {
 	if (Dead > 0.f || Dodge > 0.25f) return EBlow::Evaded;
@@ -262,7 +266,7 @@ EBlow FFighter::Struck(float Damage,float Facing)
 	}
 	else Riposte=0.f;
 	Health -= Damage * 100.f; SinceHit = 0; Hurt = std::min(1.f, Hurt + Damage * 4.f); Shake = std::max(Shake, Damage * 2.f);
-	if (Health <= 0.f) { Health = 0; Dead = 0.001f; Wait = 5.f; ++Falls; Battle.RemovePlayer(); Battle.Drain(Hero.Side, 2.5f); }
+	if (Health <= 0.f) { Health = 0; Dead = 0.001f; Wait = 5.f; ++Falls; Battle.Presence(Pos.X, Pos.Z, 1.f, false); Battle.RemovePlayer(); Battle.Drain(Hero.Side, 2.5f); }
 	return Result;
 }
 void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
@@ -351,7 +355,7 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 	const float Contact = std::min(95.f * Dt, 3.f / std::max(.001f, std::hypot(OutX, OutZ)));
 	VX += OutX * Contact; VZ += OutZ * Contact;
 	MoveOnGround(Pos.X, Pos.Y, Pos.Z, VX, VZ, Dt, .4f, HalfW - 90.f, 150.f - HalfD, HalfD - 8.f, Battle.Open());
-	Battle.PlacePlayer(Pos.X, Pos.Z, Hero.Side);
+	Battle.PlacePlayer(Pos.X, Pos.Z, Hero.Side); Battle.Presence(Pos.X, Pos.Z, 1.f - Health / Hero.Health, true);
 	const float Across=std::abs(VX*C-VZ*S), Along=std::abs(VX*S+VZ*C);
 	const float GuardStride=(Guard>.05f || Attack>0.f || Draw>0.f) ? .68f-.16f*Across/(Along+Across+.0001f) : 0.f;
 	AdvanceGait(Phase,Amp,bDodging ? 0.f : (Pos-Old).Length(),Dt,1.f-std::exp(-Dt*12.f),GuardStride);

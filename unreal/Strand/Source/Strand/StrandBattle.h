@@ -85,9 +85,11 @@ public:
 	void ToggleView() { bFirstPerson = !bFirstPerson; bSnap = true; }
 	bool Grounded() const { return bBeasts && Dragons[Hero().Side] && Dragons[Hero().Side]->bGrounded; }
 	bool CanBite() const { return bBeasts; }
+	const class FStrandCavalry* Horse() const { return Cavalry.Get(); }
 	int32 Falls() const { return Fighter ? Fighter->Falls : DragonFalls; }
 
 private:
+	friend class FStrandCavalry; TSharedPtr<class FStrandCavalry> Cavalry;      // horses and riders, StrandCavalry.cpp
 	friend class FStrandScorpions; TSharedPtr<class FStrandScorpions> Scorpions;      // on the castle, StrandScorpions.cpp
 	bool bMenuShot=false;
 	bool bOrbit = false;
