@@ -17,7 +17,7 @@ if __name__ == '__main__':
     skin, tex, out, specs = sys.argv[1:5]; view = sys.argv[5] if len(sys.argv) > 5 else 'q'; specs = specs.split(); work = Path(tempfile.mkdtemp())
     subprocess.check_call([os.environ.get('SEAT', './seat'), os.environ['SANIM'], work / 'm.bin', *specs]); M = np.fromfile(work / 'm.bin', '<f4').reshape(len(specs), -1, 3, 4)
     st = show.Stage(skin, tex, samples=10); st.tex = str(ROOT / 'Art/Textures'); pics = []
-    for k in os.environ.get('RIDER', 'levy_swordsman_lod0').split(','):
+    for k in filter(None, os.environ.get('RIDER', 'levy_swordsman_lod0').split(',')):
         v, t = smesh(k); kind = 'Levy' if k.startswith('levy') else 'Wardens'; mat = show.bpy.data.materials.get('man') or st.textured('man', f'T_{kind}_BaseColor.jpg', f'T_{kind}_Normal.jpg', f'T_{kind}_ORM.jpg')
         st.add(k, v[:, :3], v[:, 6:8] * [1, -1] + [0, 1], t, v[:, 8:12] + 42, v[:, 12:16], mat, v[:, 3:6])
     for i, m in enumerate(M): st.pose(m); f = str(work / f'{i}.jpg'); st.shot(f, *show.VIEWS[view]); pics.append(Image.open(f).convert('RGB'))

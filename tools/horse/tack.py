@@ -1,7 +1,8 @@
 """Build saddle, bridle and horse armor on the horse's own surface. python tack.py SKIN.npz OUTDIR (needs bpy)
 
 Adds saddle, bridle, reins, chamfron, crinet, peytral and crupper to SKIN.npz, and paints T_HorseTack_*.png.
-The texture has four quarters: steel, leather, cloth and scales. +X is the horse's left.
+The texture has four quarters: steel (its last tenth brass), leather (tooled, then plain, then a stitched strap), cloth, and the
+set's own: scales, silver knotwork or mail. +X is the horse's left.
 """
 import sys
 import bpy, numpy as np
@@ -46,7 +47,7 @@ class Piece:
         a, b, _ = P.shape; n = unit(np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))); c = P.reshape(-1, 3).mean(0); inside = s.b.on(c)[0]
         if (n * (P - inside)).sum() < 0: P = P[:, ::-1]; n = -n[:, ::-1]
         run = lambda axis: np.r_[0, np.cumsum(np.linalg.norm(np.diff(P, axis=axis), axis=2).mean(1 - axis))]
-        U, V = np.meshgrid(run(1), run(0)); U, V = (U / U.max(), V / V.max()) if whole else (U * size, V * size); uv = np.stack([part[0] + .5 * (.012 + .976 * np.clip(U, 0, 1)), part[1] + .5 * (.012 + .976 * np.clip(V, 0, 1))], -1); W = None if w is None else w
+        U, V = np.meshgrid(run(1), run(0)); U, V = (U / U.max(), V / V.max()) if whole else (U * size, V * size); across = .86 if part is STEEL else .57 if part is LEATHER else .976; uv = np.stack([part[0] + .5 * (.012 + across * np.clip(U, 0, 1)), part[1] + .5 * (.012 + .976 * np.clip(V, 0, 1))], -1); W = None if w is None else w
         s.grid(P, uv, W); Q = P - n * thick
         if back: s.grid(Q, uv, W, True)
         edge = lambda X: np.concatenate([X[0], X[1:, -1], X[-1, -2::-1], X[-2:0:-1, 0], X[:1, 0]])
@@ -59,11 +60,25 @@ class Piece:
         along = unit(along); side = unit(np.cross(along, out)); out = np.cross(side, along); k = len(path); d = np.r_[0, np.cumsum(np.linalg.norm(np.diff(path, axis=0), axis=1))]; h = wide / 2
         ring = [(-h, 0), (-h, thick), (h, thick), (h, 0)]; W = s.weights(path) if w is None else w
         for (a, b), (c, e) in zip(ring[:3], ring[1:]):
-            P = np.stack([path + side * a + out * b, path + side * c + out * e], 1); u = at + np.array([0, .02 if a == c else wide * 1.2]); uv = np.stack([np.broadcast_to(part[0] + .5 * u, (k, 2)), np.repeat(part[1] + .5 * (.02 + (d[:, None] * .9) % .95), 2, 1)], -1); n = np.cross(P[1:, 1] - P[1:, 0], np.diff(P[:, 0], axis=0)).mean(0); want = side * np.sign(a) if a == c else out; s.grid(P, uv, np.repeat(W, 2, 0), bool((np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))[:, 0] * want).sum() < 0))
+            P = np.stack([path + side * a + out * b, path + side * c + out * e], 1); u = (np.array([.905, .985]) if a != c else np.array([.86, .87])) if part is LEATHER else at + np.array([0, .02 if a == c else wide * 1.2]); uv = np.stack([np.broadcast_to(part[0] + .5 * u, (k, 2)), np.repeat(part[1] + .5 * (.02 + (d[:, None] * .9) % .95), 2, 1)], -1); n = np.cross(P[1:, 1] - P[1:, 0], np.diff(P[:, 0], axis=0)).mean(0); want = side * np.sign(a) if a == c else out; s.grid(P, uv, np.repeat(W, 2, 0), bool((np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0))[:, 0] * want).sum() < 0))
     def ring(s, c, a, b, r, thick, part=STEEL, w=None, sides=14, tube=6, tall=1.):
         """A torus around c in the plane of a and b."""
         a, b = unit(np.asarray(a, float)), unit(np.asarray(b, float)); n = np.cross(a, b); u = np.linspace(0, 2 * np.pi, sides + 1); q = np.linspace(0, 2 * np.pi, tube + 1); o = np.cos(u)[:, None] * a + np.sin(u)[:, None] * b * tall
         P = np.asarray(c) + o[:, None] * r + (np.cos(q)[None, :, None] * o[:, None] + np.sin(q)[None, :, None] * n) * thick; uv = np.stack(np.broadcast_arrays(part[0] + .05 + q[None] * .02, part[1] + .05 + u[:, None] * .05), -1); v = P.reshape(-1, 3); C = np.repeat((np.asarray(c) + o * r)[:, None], tube + 1, 1); nn = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0)); s.grid(P, uv, s.weights(np.repeat(np.asarray(c, float)[None], len(v), 0)) if w is None else np.repeat(w[None], len(v), 0), bool((nn * (P - C)).sum() < 0))
+    def then(s, keep): o = Piece(s.b, keep); o.v, o.n, o.uv, o.t, o.w, o.count = s.v, s.n, s.uv, s.t, s.w, s.count; return o      # go on with a piece that follows other joints
+    def brass(s, make):      # whatever make() adds is brass
+        k = len(s.uv); make()
+        for i in range(k, len(s.uv)): s.uv[i] = np.stack([.4565 + .036 * (.5 - .5 * np.cos(s.uv[i][:, 0] * 25)), .5 + (s.uv[i][:, 1] * 2) % .48], -1)
+    def stud(s, p, n, r, tall, w=None, sides=8, sharp=False):
+        """A rivet, or a cone when sharp."""
+        n = unit(n); a = unit(np.cross(n, [.3, 1, .2])); b = np.cross(n, a); q = np.linspace(0, 2 * np.pi, sides + 1); rows = [(1, 0), (.62, .16), (.40, .30), (.32, .42), (.001, 1)] if sharp else [(1, 0), (.75, .7), (.001, 1)]
+        P = np.array([p + (np.cos(q)[:, None] * a + np.sin(q)[:, None] * b) * r * x + n * tall * h for x, h in rows]); uv = np.stack(np.broadcast_arrays(.05 + np.arange(len(rows))[:, None] * .02, .55 + q[None] * .02), -1); nn = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0)); W = s.weights(np.asarray(p, float)[None]) if w is None else w[None]
+        s.grid(P, uv, np.repeat(W, P.shape[0] * P.shape[1], 0), bool((nn[0] * (P[0] - p)).sum() < 0))
+    def buckle(s, p, n, along, wide, w=None):
+        """A square brass frame with its tongue across a strap."""
+        n, along = unit(n), unit(along); side = np.cross(n, along); c = p + n * .008; h = wide * .66; t = wide * .55; W = np.repeat(s.weights(p[None]) if w is None else w[None], 5, 0)
+        def make(): s.strap([c + side * h + along * t, c - side * h + along * t, c - side * h - along * t, c + side * h - along * t, c + side * h + along * t], [n] * 5, .0065, .004, STEEL, W, closed=True); s.strap([c - along * t, c + along * t * 1.1], [n] * 2, .005, .006, STEEL, W[:2])
+        s.brass(make)
     def scale(s, p, n, down, wide, tall, tilt=.16, seed=0.):
         """One overlapping plate: a leaf with a raised spine, rigid on the skin beneath its root."""
         n = unit(n); down = unit(down - n * (down @ n)); right = np.cross(down, n); lift = down * np.cos(tilt) + n * np.sin(tilt); up = np.cross(right, lift); up *= np.sign(up @ n)
@@ -94,6 +109,7 @@ def around(body, z, a, centre=1.22, gap=0.):      # a: from straight up, positiv
     p, n = body.inward([0, centre, z], [np.sin(a), np.cos(a), 0]); return p + n * gap, n
 
 
+RUMP = {'pelvis': 1., 'loin': .6, 'femur': .45}
 BACK = {'chest': 1., 'loin': 1., 'withers': .6}
 
 
@@ -120,9 +136,18 @@ def saddle(b):
     for k in (1, -1):      # leathers and irons hang where the rider's feet will be
         hip = around(b, .01, k * 1.12, gap=.034); line = curve([hip[0], [k * .352, 1.22, .035], [k * .362, 1.04, .075], [k * .366, .930, .098]], 9); s.strap(line, np.repeat([[k, .05, 0]], 9, 0), .030, .005, at=.7)
         c = np.array([k * .366, .850, .100]); w = s.weights(line[:1])[0]; u = np.linspace(-.12, np.pi + .12, 11); arch = c + np.stack([np.cos(u) * .062, np.sin(u) * .078, 0 * u], -1) + [0, -.028, 0]; s.strap(arch, np.stack([np.cos(u), np.sin(u), 0 * u], -1), .020, .006, STEEL, np.repeat(w[None], 11, 0), .3); s.strap([c + [-.064, -.036, 0], c + [0, -.038, 0], c + [.064, -.036, 0]], [[0, 1, 0]] * 3, .055, .008, STEEL, np.repeat(w[None], 3, 0), .2)
-    s2 = Piece(b, {'chest': 1., 'withers': 1., 'scapula': .7, 'humerus': .35, 'neck1': .5}); s2.v, s2.n, s2.uv, s2.t, s2.w = s.v, s.n, s.uv, s.t, s.w; s2.count = s.count
-    band = [b.inward([0, 1.235 - .065 * np.sin(a) ** 2, .30], [np.cos(a), 0, np.sin(a) * 1.]) for a in np.linspace(-.42, np.pi + .42, 33)]; s2.strap([p + n * .008 for p, n in band], [n for _, n in band], .040, .006, at=.8)
-    return s2.done()
+    s = s.then({'chest': 1., 'withers': 1., 'scapula': .7, 'humerus': .35, 'neck1': .5})      # breastplate, with a brass at the middle
+    band = [b.inward([0, 1.235 - .065 * np.sin(a) ** 2, .30], [np.cos(a), 0, np.sin(a) * 1.]) for a in np.linspace(-.42, np.pi + .42, 33)]; s.strap([p + n * .008 for p, n in band], [n for _, n in band], .044, .006); p, n = band[16]; s.brass(lambda: (s.stud(p + n * .012, n, .034, .010, sides=14), s.ring(p + n * .015, np.cross(n, [0, 1, 0]), [0, 1, 0], .036, .004)))
+    for i in (6, 26): p, n = band[i]; s.buckle(p + n * .010, n, band[i + 1][0] - band[i - 1][0], .044)
+    for k in (1, -1):
+        top, low = around(b, .20, k * .55)[0], band[4 if k > 0 else 28][0]; line = [b.on(p) for p in curve([low, (low + top) / 2 + [k * .05, 0, 0], top], 9)]; s.strap([p + n * .008 for p, n in line], [n for _, n in line], .026, .005)
+    s = s.then(RUMP); hip = lambda y, a: b.inward([0, y, -.60], [np.sin(a), 0, np.cos(a)], 1.2)      # and the straps over the rump that keep it all from sliding forward
+    breech = [hip(1.255 - .02 * np.cos(a * 2), a) for a in np.linspace(.62, 2 * np.pi - .62, 41)]; s.strap([p + n * .008 for p, n in breech], [n for _, n in breech], .040, .006)
+    for k in (1, -1):
+        for z0, z1 in ((-.40, -.50), (-.62, -.70)):
+            line = [b.on(p) for p in curve([around(b, z0, 0)[0], around(b, (z0 + z1) / 2, k * .75, 1.2)[0], [k * .30, 1.255, z1]], 13)]; s.strap([p + n * .009 for p, n in line], [n for _, n in line], .024, .005); p, n = line[-1]; s.brass(lambda: s.ring(p + n * .014, np.cross(n, [0, 1, 0]), [0, 1, 0], .026, .0045)); p, n = line[7]; s.buckle(p + n * .010, n, line[8][0] - line[6][0], .024)
+    dock = [b.on(p) for p in curve([around(b, z, 0)[0] for z in (-.33, -.50, -.66, -.80)], 12)]; s.strap([p + n * .010 for p, n in dock], [n for _, n in dock], .030, .005); p, n = dock[5]; s.brass(lambda: s.stud(p + n * .014, n, .024, .010, sides=12))
+    return s.done()
 
 
 FACE, at_head = sculpt.S, sculpt.head      # poll to muzzle
@@ -229,9 +254,6 @@ def peytral(b, lord=False):
     return s.done()
 
 
-RUMP = {'pelvis': 1., 'loin': .6, 'femur': .45}
-
-
 def crupper(b, lord=False):
     """Three broad boiled-leather lames with steel edges over the hindquarters."""
     s = Piece(b, RUMP); Z = [-.335, -.50, -.65, -.80]
@@ -257,7 +279,10 @@ def interlace(H):
     edge = np.minimum(np.minimum(x, 1 - x), np.minimum(y, 1 - y)); frame = ribbon(edge - .022, .026) * 1.2; h = np.maximum.reduce([h1, h2, h3, boss, frame]); return np.clip(h / .22, 0, 1), h
 
 
-SETS = {'Blacks': ((.150, .012, .010), (.018, .016, .017), False), 'Greens': ((.016, .062, .027), (.30, .20, .07), True)}      # cloth, its border, and whether the armor is pierced silver
+SETS = {'Blacks': ((.150, .012, .010), (.018, .016, .017), False), 'Plate': ((.075, .0085, .007), (.085, .045, .020), 'mail'), 'Greens': ((.016, .062, .027), (.30, .20, .07), True)}      # cloth, its border, and whether the armor is pierced silver
+
+
+def smooth(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 
 
 def paint(folder, name, size=2048):
@@ -270,24 +295,32 @@ def paint(folder, name, size=2048):
         a = np.zeros((H, H), np.float32)
         for _ in range(n): p = r.random(2) * H; q = r.uniform(0, np.pi); d = np.array([np.cos(q), np.sin(q)]) * r.uniform(.2, 1) * long; cv2.line(a, tuple(map(int, p)), tuple(map(int, p + d)), float(r.uniform(.3, 1) * bright), 1, cv2.LINE_AA)
         return a
-    scr = lines(420, 1, 120)
+    scr = lines(1500, 1, 90)
     def part(c, rough, metal, h): return np.clip(c, 0, 1), np.clip(rough, .08, 1), np.broadcast_to(np.float32(metal), (H, H)), h
-    dent = cv2.GaussianBlur(np.maximum(mid, 0), (0, 0), 5); steel = part((np.array([.150, .152, .160]) * (1 + .16 * big + .10 * mid + .05 * small)[..., None] + scr[..., None] * .10) * (1 - .55 * np.clip(small * .5 + mid * .6 - 1.1, 0, 1))[..., None], .37 + .05 * big + .05 * mid - .08 * scr, .95, .55 * dent + .05 * small - .15 * scr)
-    cell = np.abs(small) ** .6; leather = part(np.array([.030, .017, .011]) * (1 + .22 * big + .18 * mid + .10 * grit)[..., None] + (np.array([.06, .035, .02]) * np.clip(mid + big - 1.6, 0, 1)[..., None]), .54 + .06 * mid - .05 * cell, 0, .30 * cell + .10 * grit + .3 * mid)
+    dent = cv2.GaussianBlur(np.maximum(mid, 0), (0, 0), 5); steel = part((np.array([.150, .152, .160]) * (1 + .16 * big + .10 * mid + .05 * small)[..., None] + scr[..., None] * .10) * (1 - .55 * np.clip(small * .5 + mid * .6 - 1.1, 0, 1))[..., None], .44 + .05 * big + .06 * mid + .04 * small - .08 * scr, .95, .16 * dent + .06 * small + .05 * grit - .25 * scr)
+    # hide: tooled scrolls on the first part of the page, plain in the middle, a stitched strap at the end; and brass beside the steel
+    cell = np.abs(small) ** .6; vine = fog(11); curl = np.abs(np.sin(vine * 3.2 + 1.6 * np.sin(X * 80) * np.sin(Y * 80))); tool = np.where(X < .59, smooth(.10, .34, curl), 1.); strip = X > .89; u = (X - .905) / .08; stitch = strip * np.exp(-((np.minimum(np.abs(u - .14), np.abs(u - .86))) / .035) ** 2) * (np.sin(Y * H * .42) > -.35); rim = strip * smooth(.10, .02, np.minimum(u, 1 - u)); worn = np.clip(.5 * big + .5 * mid - .5, 0, 1)
+    leather = part(np.array([.052, .0245, .0125]) * ((1 + .25 * big + .20 * mid + .10 * grit) * (.42 + .58 * tool) * (1 - .45 * rim))[..., None] + np.array([.085, .046, .022]) * (worn * tool)[..., None] + np.array([.20, .15, .09]) * stitch[..., None] * .8, .50 + .07 * mid - .05 * cell + .12 * (1 - tool), 0, .30 * cell + .10 * grit + .3 * mid + 3.2 * tool + 1.2 * stitch - 1.5 * rim)
+    strip = X > .895; steel = (np.where(strip[..., None], np.array([.42, .265, .085]) * np.clip(.75 + .22 * big + .20 * mid + .08 * small, .25, 1.3)[..., None], steel[0]), np.where(strip, .34 + .07 * mid, steel[1]), steel[2], np.where(strip, .3 * mid, steel[3]))
+    n = fog(22); n = n + n[:, ::-1]; n = n + n[::-1]; n = n / n.std(); damask = smooth(.10, .28, np.abs(np.sin(n * 2.6))) * smooth(-.4, .3, np.sin(n * 1.3 + 1))      # a mirrored flowing figure for the cloth
     q = 9; d1, d2 = np.abs(((X + Y) * q) % 1 - .5), np.abs(((X - Y) * q) % 1 - .5); quilt = np.minimum(.5 - d1, .5 - d2) * 2; seam = np.exp(-(np.minimum(.5 - d1, .5 - d2) / .018) ** 2); weave = np.sin(X * H * np.pi / 2) * np.sin(Y * H * np.pi / 2)
     edge = np.minimum(np.minimum(X, 1 - X), np.minimum(Y, 1 - Y)); trim = (edge < .055); line = np.exp(-((edge - .068) / .004) ** 2) + np.exp(-((edge - .082) / .003) ** 2)
-    c = np.array(dye) * (1 + .10 * big + .10 * mid + .08 * weave + .06 * grit)[..., None]; c = c * (1 - .45 * seam[..., None]); c = np.where(trim[..., None], np.array(border) * (1 + .1 * mid + .08 * weave)[..., None], c); c = c * (1 - .6 * np.clip(line, 0, 1))[..., None]; cloth = part(c, .82 + .05 * mid, 0, np.where(trim, .5, 1.5 * np.sqrt(np.clip(quilt, 0, 1))) + .08 * weave + .1 * mid)
+    c = np.array(dye) * (1 + .10 * big + .10 * mid + .08 * weave + .06 * grit)[..., None]; c = c * (1 - .45 * seam[..., None]) if pierced != 'mail' else c * (.50 + 1.15 * damask)[..., None] + np.array([.05, .028, .008]) * (damask * (np.sin(n * 5) > .55))[..., None]; c = np.where(trim[..., None], np.array(border) * (1 + .1 * mid + .08 * weave)[..., None], c); c = c * (1 - .6 * np.clip(line, 0, 1))[..., None]; cloth = part(c, .82 + .05 * mid, 0, np.where(trim, .5, (.8 * damask if pierced == 'mail' else 1.5 * np.sqrt(np.clip(quilt, 0, 1)))) + .08 * weave + .1 * mid)
     y, x = Y * 2 % 1, X * 2 % 1; ed = np.minimum(np.minimum(x, 1 - x) * 1.1, np.minimum(y, 1 - y)); wear = np.exp(-(np.maximum(ed - .04, 0) / .035) ** 2) * np.clip(.65 + .25 * mid, 0, 1); shade = .45 + .55 * np.clip((y - .0) * 1.5, 0, 1)
     scale = part((np.array([.070, .072, .080]) * (1 + .22 * big + .16 * mid + .06 * small)[..., None] * shade[..., None] + wear[..., None] * np.array([.17, .17, .17]) + scr[..., None] * .06), .40 + .07 * mid - .10 * wear, .95, .4 * dent + .06 * small - .1 * scr)
-    if pierced:      # silver knotwork over the green
+    if pierced == 'mail':      # rows of linked rings
+        k = 15; yy, xx = Y * k, X * k; h = np.zeros((H, H), np.float32)
+        for a, c, lean in ((0, 0, 1), (.5, .5, 1), (.5, 0, -1), (0, .5, -1)): dx, dy = (xx + a) % 1 - .5, (yy + c) % 1 - .5; d = np.hypot(dx, dy); h = np.maximum(h, np.clip(1 - ((d - .37) / .13) ** 2, 0, 1) ** .5 * (.75 + .5 * lean * dx))
+        scale = part(np.array([.155, .150, .145]) * (np.clip(h, 0, 1) ** 1.9 * (1 + .2 * big + .12 * mid))[..., None] + .004, .42 + .05 * mid, .9 * (h > .1), 5 * h); steel = (np.where(X[..., None] > .895, steel[0], np.clip(steel[0] * 1.7, 0, 1)), *steel[1:])
+    elif pierced:      # silver knotwork over the green
         cover, hi = interlace(H); k = cover[..., None]; gild = np.clip(hi - 1.05, 0, .1)[..., None] * 10; silver = np.array([.50, .49, .46]) * (1 - gild) + np.array([.60, .40, .14]) * gild; grime = np.clip(.35 + .75 * hi, .3, 1)[..., None]
-        scale = part(silver * grime * (1 + .10 * big + .06 * mid)[..., None] * k + np.array(dye) * .55 * (1 + .1 * weave)[..., None] * (1 - k), .30 * cover + .85 * (1 - cover) + .05 * mid, cover * .96, 9 * hi + .1 * mid); steel = (np.clip(steel[0] * 2.3, 0, 1), *steel[1:])
+        scale = part(silver * grime * (1 + .10 * big + .06 * mid)[..., None] * k + np.array(dye) * .55 * (1 + .1 * weave)[..., None] * (1 - k), .30 * cover + .85 * (1 - cover) + .05 * mid, cover * .96, 9 * hi + .1 * mid); steel = (np.where(X[..., None] > .895, steel[0], np.clip(steel[0] * 2.3, 0, 1)), *steel[1:])
     top, low = [np.concatenate([steel[i], leather[i]], 1) for i in range(4)], [np.concatenate([cloth[i], scale[i]], 1) for i in range(4)]; col, rough, metal, h = [np.concatenate([a, b], 0) for a, b in zip(top, low)]
     lin = np.where(col < .0031308, col * 12.92, 1.055 * np.maximum(col, 1e-6) ** (1 / 2.4) - .055); cv2.imwrite(f'{folder}/T_Horse{name}_BaseColor.jpg', (lin * 255).round().astype(np.uint8)[..., ::-1], Q)
     h = h.astype(np.float32); gx, gy = cv2.Sobel(h, cv2.CV_32F, 1, 0) / 8, cv2.Sobel(h, cv2.CV_32F, 0, 1) / 8; n = np.stack([-gx * 1.6, -gy * 1.6, np.ones_like(h)], -1); n = unit(n); cv2.imwrite(f'{folder}/T_Horse{name}_Normal.jpg', ((n + 1) * 127.5).round().astype(np.uint8)[..., ::-1], Q); cv2.imwrite(f'{folder}/T_Horse{name}_ORM.jpg', np.stack([metal * 255, rough * 255, np.full_like(h, 255)], -1).astype(np.uint8), Q)
 
 
-OUTFITS = {'harness': ((saddle, False), (bridle, False), (reins, False)), 'scales': ((chamfron, False), (crinet, False), (peytral, False), (crupper, False)), 'silver': ((chamfron, True), (crinet, True), (peytral, True), (crupper, True))}
+OUTFITS = {'harness': ((saddle, False), (bridle, False), (reins, False)), 'scales': ((chamfron, False), (crinet, False), (peytral, False), (crupper, False)), 'silver': ((chamfron, True), (crinet, True), (peytral, True), (crupper, True)), 'plate': None}
 
 
 def thin(o, ratio):
@@ -301,8 +334,9 @@ def thin(o, ratio):
 
 if __name__ == '__main__':
     d = dict(np.load(sys.argv[1])); b = Body(d); bpy.ops.wm.read_factory_settings(use_empty=True)
+    from plate import war_mail
     for name, pieces in OUTFITS.items():
-        parts = [make(b, True) if lord else make(b) for make, lord in pieces]; at = np.cumsum([0] + [len(p['v']) for p in parts]); full = {k: np.concatenate([p[k] + (at[i] if k == 't' else 0) for i, p in enumerate(parts)]) for k in 'v n uv t w'.split()}; full['t'] = full['t'].astype(np.uint32)
+        parts = [make(b, True) if lord else make(b) for make, lord in pieces] if pieces else [war_mail(b)]; at = np.cumsum([0] + [len(p['v']) for p in parts]); full = {k: np.concatenate([p[k] + (at[i] if k == 't' else 0) for i, p in enumerate(parts)]) for k in 'v n uv t w'.split()}; full['t'] = full['t'].astype(np.uint32)
         for lod, o in enumerate((full, thin(full, .30), thin(full, .08))):
             for a, v in o.items(): d[f'{name}{lod}_{a}'] = v
             print(name, lod, len(o['v']), 'vertices', len(o['t']), 'triangles')

@@ -143,6 +143,7 @@ inline void PoseRider(const FHorse& H, const float* Horse, const FSeat& S, float
 			Goal = Mix(Rein, From + Ribs(To), W); Pole = Mix(Pole, Ribs(Elbow), W); bFree = W < .5f;
 		}
 		Limb(Top, From, Goal, Pole, {0, 0, -1}); R[Top + 2] = bFree ? Hand : R[Top + 1]; if (K == 1 && S.Arms == EArms::Couch && W >= .5f) R[Top + 2] = Ribs;
+		if (K == 1 && S.Arms == EArms::Carry && W >= .5f) R[Top + 2] = Level * FTurn::Roll(.16f) * FTurn::Pitch(-1.22f - .1f * Light);      // point up, clear of the horse's neck
 	}
 	if (S.Mount < 1.f)
 	{      // left foot in the iron, up, and the right leg over: the body travels, the limbs above have already found their places
