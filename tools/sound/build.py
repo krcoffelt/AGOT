@@ -8,7 +8,7 @@ import os, sys, zlib
 from concurrent.futures import ProcessPoolExecutor
 import numpy as np, soundfile as sf
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import score, weapons, world
+import score, scorpions, weapons, world
 from synth import SR, rng
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'unreal', 'Strand', 'Art', 'Sound')
@@ -26,8 +26,11 @@ def save(name, x, long=False):
     return name
 
 
+SHORT = {**weapons.SOUNDS, **scorpions.SOUNDS}
+
+
 def shorts(name):
-    make, count = weapons.SOUNDS[name]; return [save(f'{name}_{i + 1}', make(seed(f'{name}{i}'))) for i in range(count)]
+    make, count = SHORT[name]; return [save(f'{name}_{i + 1}', make(seed(f'{name}{i}'))) for i in range(count)]
 
 
 def bank(): return [world.shout(seed(f'shout{i}')) for i in range(60)]
@@ -55,6 +58,6 @@ BIG = ['music_calm', 'music_battle', 'music_peak', 'music_won', 'music_lost', 'c
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     with ProcessPoolExecutor(4) as pool:
-        jobs = [pool.submit(big, n) for n in BIG] + [pool.submit(shorts, n) for n in weapons.SOUNDS]
+        jobs = [pool.submit(big, n) for n in BIG] + [pool.submit(shorts, n) for n in SHORT]
         for j in jobs: j.result()
     files = os.listdir(OUT); print(len(files), 'files,', sum(os.path.getsize(os.path.join(OUT, f)) for f in files) // 1024, 'KB')

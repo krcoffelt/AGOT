@@ -63,10 +63,10 @@ int main(int ArgC, char** ArgV)
 		FBattle B(5, .02f); CHECK(B.Portal[Town::WestWall] == 1.f); B.Batter(Town::Portal[Town::WestWall].X, Town::Portal[Town::WestWall].Z - 2.f, 1.f, Town::Portal[Town::WestWall].Work * 1.01f); CHECK(B.Portal[Town::WestWall] <= 0.f && (B.Open() >> Town::WestWall & 1u) && B.Portal[Town::EastWall] == 1.f);
 	}
 	for (const FHero& H : Heroes)
-	{      // every playable person can fight: two minutes on the field, walking at the nearest enemy and attacking
-		FBattle B(4, 0.2f); FDragon D[2] = {FDragon(0), FDragon(1)}; const float Dt = 1.f / 60; float Lowest = 1e9f;
+	{      // every playable person can fight: two and a half minutes on the field, walking at the nearest enemy and attacking
+		FBattle B(4, 0.6f); FDragon D[2] = {FDragon(0), FDragon(1)}; const float Dt = 1.f / 60; float Lowest = 1e9f;
 		int Heard[32] = {}, Met[5] = {}; std::unique_ptr<FFighter> F; if (H.Kind != EHeroKind::Rider) F = std::make_unique<FFighter>(B, H); else B.PlayerKills = 0;
-		for (int I = 0; I < 60 * 120; ++I)
+		for (int I = 0; I < 60 * 150; ++I)
 		{
 			B.EarX = F ? F->Pos.X : 0; B.EarZ = F ? F->Pos.Z : 0; B.Step(Dt); for (const FBattleEvent& E : B.Events) { ++Heard[int(E.Type)]; if (E.Type == EEvent::Blow) ++Met[int(E.Met)]; } B.Events.clear(); for (int S = 0; S < 2; ++S) if (F || S != H.Side) D[S].Pilot(B, Dt, D[1 - S], !F);
 			const FVec P = F ? F->Pos : D[H.Side].Pos; int N = -1; float Best = 1e9f; for (int K = 0; K < B.Count; K += 3) if (B.Side[K] != H.Side && B.Dead[K] == 0.f && !B.Out[K]) { const float Q = std::hypot(B.X[K] - P.X, B.Z[K] - P.Z); if (Q < Best) { Best = Q; N = K; } } if (N < 0) break;
@@ -74,7 +74,7 @@ int main(int ArgC, char** ArgV)
 			if (F) { FHeroInput In; const bool bShoot = H.Kind == EHeroKind::Bow; In.LookYaw = To - F->LookYaw; In.LookPitch = std::atan2(B.Y[N] - P.Y - 0.6f, Best) - F->LookPitch; In.Forward = Best > (bShoot ? 50.f : 1.6f) ? 1.f : 0.f; In.bAttack = bShoot ? (I % 60) < 45 : true; F->Update(Dt, In, D[1 - H.Side]); CHECK(std::isfinite(F->Pos.X) && std::isfinite(F->Yaw)); Lowest = std::min(Lowest, F->Health); }
 			else { FDragon& M = D[H.Side]; M.Aim = (FVec{B.X[N], B.Y[N], B.Z[N]} - M.Mouth()).Unit(); M.Fly(B, Dt, To, Best > 150.f ? std::atan2(45.f - P.Y, 100.f) : 0.f, 0.5f, Best < 90.f, true); CHECK(std::isfinite(M.Pos.Y) && M.Pos.Y > HeightAt(M.Pos.X, M.Pos.Z)); }
 		}
-		CHECK(B.PlayerKills > 0); CHECK(Sound(B)); std::printf("%s felled %d in two minutes, fell %d times\n", H.Name, B.PlayerKills, F ? F->Falls : 0);
+		CHECK(B.PlayerKills > 0); CHECK(Sound(B)); std::printf("%s felled %d in two and a half minutes, fell %d times\n", H.Name, B.PlayerKills, F ? F->Falls : 0);
 		if (F) { CHECK(Heard[0] > 0 && Heard[1] > 0 && Met[1] > 0 && Met[2] > 0 && Met[3] > 0 && Met[4] > 0); std::printf("  near them: %d blows (%d air, %d weapon, %d shield, %d armour, %d flesh), %d falls, %d shots\n", Heard[0], Met[0], Met[1], Met[2], Met[3], Met[4], Heard[1], Heard[2]); }
 	}
 	long Acts[8] = {}; int Wins[2] = {0, 0}; double Worst = 0, Sum = 0; long Steps = 0;

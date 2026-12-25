@@ -259,6 +259,7 @@ def build(context, force=False):
             # distance for extinction, and break the foam band with the current.
             m = a.material(name, tangent_space_normal=False, two_sided=True,
                            blend_mode=E.BlendMode.BLEND_TRANSLUCENT, compute_fog_per_pixel=True,
+                           translucency_pass=E.MaterialTranslucencyPass.MTP_BEFORE_DOF,      # under the cloud, not over it
                            translucency_lighting_mode=E.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING,
                            screen_space_reflections=True)
             water = {'WorldPos':pos(), 'Depth':a.node(m,E.MaterialExpressionPixelDepth,-950,400),
@@ -315,7 +316,7 @@ def build(context, force=False):
                 float3 palette[12] = {
                     float3(.245,.216,.173),float3(.42,.366,.275),float3(.057,.031,.018),
                     float3(.225,.05,.018),float3(.064,.082,.102),float3(.006,.009,.013),
-                    float3(.125,.074,.032),float3(.28,.012,.008),float3(.024,.086,.111),
+                    float3(.125,.074,.032),float3(.012,.088,.024),float3(.024,.086,.111),
                     float3(.67,.487,.213),float3(.123,.045,.021),float3(.28,.238,.167)};
                 int id = clamp(int(Style.x+.5),0,11);
                 float3 c = palette[id];

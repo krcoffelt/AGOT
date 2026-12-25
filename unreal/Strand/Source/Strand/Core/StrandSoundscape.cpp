@@ -17,6 +17,8 @@ const std::array<FSoundInfo, size_t(ESound::Count)> SoundInfo{{
 	{"horn_wardens", 0, 0.8f, 25, 900, EBus::Voices, 1, 0.5f}, {"horn_levy", 0, 0.9f, 25, 900, EBus::Voices, 1, 0.5f}, {"roar_pale", 3, 1.f, 30, 1100, EBus::Effects, 1, 0.5f}, {"roar_rust", 3, 1.f, 35, 1300, EBus::Effects, 1, 0.5f},
 	{"flap_pale", 4, 0.8f, 12, 220, EBus::Effects, 1, 3}, {"flap_rust", 4, 0.95f, 15, 300, EBus::Effects, 1, 3}, {"firestart_pale", 0, 0.9f, 20, 450, EBus::Effects, 1, 1}, {"firestart_rust", 0, 1.f, 25, 550, EBus::Effects, 1, 1},
 	{"music_won", 0, 0.9f, 1, 1, EBus::Music, 1, 1}, {"music_lost", 0, 0.9f, 1, 1, EBus::Music, 1, 1},
+	{"scorpion_pawl", 6, 0.4f, 3, 70, EBus::Effects, 2, 9}, {"scorpion_aim", 3, 0.6f, 25, 330, EBus::Effects, 2, 1}, {"scorpion_lock", 2, 1.4f, 70, 420, EBus::Effects, 1, 2}, {"scorpion_loose", 4, 1.4f, 35, 700, EBus::Effects, 2, 2},
+	{"bolt_past", 4, 1.7f, 8, 70, EBus::Effects, 2, 3}, {"bolt_strike", 3, 1.6f, 15, 300, EBus::Effects, 1, 2}, {"bolt_earth", 4, 1.f, 8, 160, EBus::Effects, 2, 2}, {"scorpion_ruin", 2, 1.4f, 30, 650, EBus::Effects, 1, 1},
 }};
 const std::array<FBedInfo, size_t(EBed::Count)> BedInfo{{
 	{"wind", 0, 0, EBus::Effects, false}, {"surf", 60, 1100, EBus::Effects, true}, {"lapping", 0, 0, EBus::Effects, false}, {"crowd_far", 120, 1500, EBus::Voices, true}, {"fight_near_1", 20, 200, EBus::Voices, true}, {"fight_near_2", 20, 200, EBus::Voices, true}, {"fight_near_3", 20, 200, EBus::Voices, true},
@@ -46,6 +48,7 @@ void FSoundscape::Update(float Dt, const FBattle& B, const FDragon& Pale, const 
 	{
 		WasPhase = B.Phase; WasAct = B.ActT; Passed.assign(FBattle::MaxArrows, 1); NextArrow = B.Arrows.Next; LastCount = B.Count;
 	}
+	for (const FCue& C : Asked) Add(C.Sound, C.At, C.Loud, C.Delay, C.bMine); Asked.clear();
 	const FDragon* const D[2] = {&Pale, &Rust};
 	if (Ears.bField) { Soldiers(B); Arrows(B, Dt); Events(B); Player(B); }
 	Dragons(D, Dt); Crowds(B, Dt); Shore(B, D, Dt); Music(B, Dt);

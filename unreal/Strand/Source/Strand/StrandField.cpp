@@ -226,6 +226,8 @@ void BridgeStone(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	PlacePiers(TEXT("M_FieldIvy"),5400);
 }
 
+std::vector<FHouse> Houses;      // what Homes gives
+
 // The far end of the crossing is scenery beyond the foot player's boundary.
 // Keep the bridge approach, market square and hill spur clear of housing.
 // Everything stands where Town::Pieces() says, because the same list stops men and arrows.
@@ -267,8 +269,16 @@ void MarketTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, StrandField::F
 	UStaticMesh* const Wall = Load(TEXT("wall"));
 	UStaticMesh* const Breach = Load(TEXT("breach"));
 	UStaticMesh* const Wreck = Load(TEXT("wreck"));
+	Houses.clear();
 	for (const Town::FPiece& P : Town::Pieces())
 	{
+		if (P.Kind <= Town::Home5)
+		{
+			// Eaves and ridge of home0 to home5. The ridge runs along the model's z.
+			constexpr float Eaves[] = {6.4f,3.5f,6.4f,9.4f,6.4f,3.5f}, Ridge[] = {10.9f,8.6f,10.f,14.4f,9.9f,8.3f};
+			const float Turn = FMath::DegreesToRadians(P.Yaw);
+			Houses.push_back({FVec{P.X,P.Y,P.Z}, 5.6f*P.Scale, 3.8f*P.Scale, FMath::Atan2(-FMath::Cos(Turn),-FMath::Sin(Turn)), Eaves[P.Kind]*P.Scale, Ridge[P.Kind]*P.Scale});
+		}
 		const FTransform At(FRotator(0,P.Yaw,0),ToUnreal(P.X,P.Y,P.Z),FVector(P.Scale));
 		if (P.Portal < 0) { Layout[P.Kind].Add(At); continue; }
 		auto& Door = Gates.Doors[P.Portal];
@@ -305,6 +315,8 @@ void MarketTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, StrandField::F
 	}
 }
 }
+
+const std::vector<FHouse>& Homes() { return Houses; }
 
 void FGates::Show(const FBattle& Battle, float Dt)
 {

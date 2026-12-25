@@ -1,6 +1,7 @@
 #include "StrandScreens.h"
 #include "StrandGameMode.h"
 #include "Engine/Canvas.h"
+#include "Camera/CameraComponent.h"
 #include "CanvasItem.h"
 #include "Engine/Texture2D.h"
 #include "Fonts/CompositeFont.h"
@@ -16,6 +17,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "StrandBattle.h"
+#include "Core/StrandScorpion.h"
 #include "UnrealClient.h"
 
 using namespace Strand;
@@ -23,7 +25,7 @@ using namespace Strand;
 namespace
 {
 const FLinearColor Wash(.019f,.024f,.031f,.83f);
-const FLinearColor Bone(0.97f, 0.90f, 0.77f), Dim(0.62f, 0.56f, 0.46f), Ink(0.003f, 0.005f, 0.009f), Crimson(0.84f, 0.22f, 0.16f), Emerald(0.17f, 0.65f, 0.36f), Gold(0.79f, 0.56f, 0.26f);
+const FLinearColor Bone(0.97f, 0.90f, 0.77f), Dim(0.62f, 0.56f, 0.46f), Ink(0.003f, 0.005f, 0.009f), Crimson(0.84f, 0.22f, 0.16f), Emerald(0.17f, 0.65f, 0.36f), Gold(0.79f, 0.56f, 0.26f), Alarm(1.f, 0.10f, 0.05f);
 FLinearColor Colours(int32 S) { return S ? Emerald : Crimson; }
 FLinearColor Fade(FLinearColor C, float A) { C.A = A; return C; }
 const TCHAR* Stories[2] = {
@@ -646,18 +648,23 @@ void AStrandHUD::Display(AStrandBattle& B)
 		for (int X : {-1,1}) for (int Y : {-1,1})
 			DrawLine(Mid+X*Gap*U,CY+Y*Gap*U,Mid+X*(Gap+6)*U,CY+Y*(Gap+6)*U,Tint,2*U);
 	}
+	if (Rider && S.Engines && B.Phase==EStrandPhase::Playing) Scorpions(B);
 	DrawRect(Fade(Ink,.85f),Mid-3*U,CY-3*U,6*U,6*U);
 	DrawRect(Bone,Mid-1.6f*U,CY-1.6f*U,3.2f*U,3.2f*U);
 	if (B.Phase!=EStrandPhase::Playing) return;
-	if (S.Time<40.f && W>1650*U)
+	if ((S.Time<40.f || B.Grounded()) && W>1650*U)
 	{
 		Gradient(W-425*U,21*U,425*U,122*U,Fade(Ink,0),Fade(Ink,.73f));
 		auto Hint=[&](int I,const TCHAR* Keys,const TCHAR* Pad){ Text(bUsingPad ? Pad : Keys,W-42*U,(30+28*I)*U,Bone,20,1); };
 		if (Rider)
 		{
+			const bool Walking=B.Grounded();
 			Hint(0,TEXT("LMB   Dragonfire     RMB   Orbit"),TEXT("R2   Dragonfire     L2   Orbit"));
-			Hint(1,TEXT("W / S   Speed     Shift   Surge"),TEXT("Left stick   Speed     L3   Surge"));
-			Hint(2,TEXT("Scroll   Zoom"),TEXT("L1 / R1   Zoom while orbiting"));
+			Hint(1,Walking ? TEXT("WASD   Walk     Shift   Run") : TEXT("W / S   Speed     Shift   Surge"),
+				Walking ? TEXT("Left stick   Walk     L3   Run") : TEXT("Left stick   Speed     L3   Surge"));
+			if (B.CanBite()) Hint(2,Walking ? TEXT("E   Bite     F   Take off") : TEXT("E   Bite     F   Land"),
+				Walking ? TEXT("R1   Bite     Circle   Take off") : TEXT("R1   Bite     Circle   Land"));
+			else Hint(2,TEXT("Scroll   Zoom"),TEXT("L1 / R1   Zoom while orbiting"));
 		}
 		else
 		{
@@ -670,6 +677,76 @@ void AStrandHUD::Display(AStrandBattle& B)
 	}
 	if (B.MessageLeft>0.f) Text(B.Message,Mid,H*.245f,Fade(Bone,FMath::Min(1.f,B.MessageLeft*2.f)),32,.5f);
 	if (FStrandSettings::Get().ShowSubtitles() && B.CaptionLeft>0.f) Subtitle(B,W>=1750*U ? H-129*U : 125*U);
+}
+// Four corners close on a scorpion while its crew aims and turn red when it is about to loose. One outside the view is pointed at from a ring
+// round the reticle, and a bolt in the air is marked until it has gone by.
+void AStrandHUD::Scorpions(const AStrandBattle& B)
+{
+	const auto& E=*B.Sim->Engines;
+	const auto& D=*B.Dragons[B.Hero().Side];
+	if (B.Hero().Side==E.Holder || D.Down>0.f) return;
+	const float W=Canvas->ClipX,H=Canvas->ClipY,Mid=W*.5f,CY=H*.5f,Edge=54*U;
+	const float Beat=.5f+.5f*FMath::Sin(float(FMath::Fmod(FPlatformTime::Seconds(),10.0))*28.f);
+	const FVector Forward=B.View()->GetForwardVector(),Right=B.View()->GetRightVector(),Above=B.View()->GetUpVector(),From=B.View()->GetComponentLocation();
+	auto Find=[&](const FVec& V,FVector2D& Spot)
+	{
+		const FVector At=ToUnreal(V.X,V.Y,V.Z), To=At-From;
+		const FVector P=Project(At);
+		if (P.Z>0.f && FVector::DotProduct(To,Forward)>0.f && P.X>Edge && P.X<W-Edge && P.Y>Edge && P.Y<H-Edge) { Spot=FVector2D(P.X,P.Y); return true; }
+		// straight behind, it shows below
+		const FVector2D Way(FVector::DotProduct(To,Right),-FVector::DotProduct(To,Above));
+		Spot=Way.SizeSquared()>1.f ? Way.GetSafeNormal() : FVector2D(0,1);
+		return false;
+	};
+	auto Pointer=[&](const FVector2D& Way,const FLinearColor& Tint,float Long)
+	{
+		const FVector2D Tip=FVector2D(Mid,CY)+Way*(236*U), Flank(-Way.Y,Way.X), Back=Tip-Way*(Long*U);
+		const FVector2D L=Back+Flank*(Long*.8f*U), R=Back-Flank*(Long*.8f*U);
+		DrawLine(Tip.X,Tip.Y,L.X,L.Y,Fade(Ink,.7f),6*U); DrawLine(Tip.X,Tip.Y,R.X,R.Y,Fade(Ink,.7f),6*U);
+		DrawLine(Tip.X,Tip.Y,L.X,L.Y,Tint,3*U); DrawLine(Tip.X,Tip.Y,R.X,R.Y,Tint,3*U);
+	};
+	bool Locked=false, Coming=false;
+	for (const auto& Bow:E.All)
+	{
+		if (Bow.State==EEngine::Wrecked) continue;
+		const float Far=(Bow.Pivot()-D.Pos).Length();
+		if (Far>FScorpions::Sight) continue;
+		FVector2D P;
+		const bool Seen=Find(Bow.Pivot(),P);
+		if (Bow.State!=EEngine::Aim)
+		{
+			// one that is being wound can do nothing: a hollow mark
+			if (Seen) Diamond(P.X,P.Y-22*U,Bow.State==EEngine::Ready ? 5 : 3,Fade(Bow.State==EEngine::Ready ? Gold : Dim,.75f),1.6f);
+			continue;
+		}
+		Locked|=Bow.bLocked;
+		const float T=Bow.Steady();
+		const FLinearColor Tint=Bow.bLocked ? FMath::Lerp(Alarm,FLinearColor(1,.55f,.35f),Beat*.45f) : FMath::Lerp(Bone,Gold,FMath::Min(1.f,T*1.6f));
+		if (!Seen) { Pointer(P,Tint,Bow.bLocked ? 30 : 17+9*T); continue; }
+		const float Half=FMath::Lerp(58.f,17.f,FMath::SmoothStep(0.f,.82f,T))*U, Arm=FMath::Min(Half*.62f,15*U);
+		for (int Pass=0; Pass<2; ++Pass) for (int X : {-1,1}) for (int Y : {-1,1})
+		{
+			const auto Ink1=Pass ? Tint : Fade(Ink,.6f);
+			const float Thick=(Pass ? (Bow.bLocked ? 3.4f : 2.4f) : 5.6f)*U;
+			DrawLine(P.X+X*Half,P.Y+Y*Half,P.X+X*(Half-Arm),P.Y+Y*Half,Ink1,Thick);
+			DrawLine(P.X+X*Half,P.Y+Y*Half,P.X+X*Half,P.Y+Y*(Half-Arm),Ink1,Thick);
+		}
+		Text(FString::Printf(TEXT("%.0f m"),Far),P.X,P.Y+Half+8*U,Tint,19,.5f);
+	}
+	for (const auto& Shot:E.Bolts)
+	{
+		if (!Shot.bOn) continue;
+		const FVec To=D.Pos-Shot.Pos, Speed=Shot.Vel-D.Vel;
+		const float T=To.Dot(Speed)/FMath::Max(1.f,Speed.Dot(Speed));
+		if (T<=0.f || (To-Speed*T).Length()>70.f) continue;
+		Coming=true;
+		FVector2D P;
+		const FLinearColor Tint=Alarm;
+		if (!Find(Shot.Pos,P)) { Pointer(P,Tint,26); continue; }
+		const float R=(9+5*Beat)*U;
+		for (int X : {-1,1}) for (int Y : {-1,1}) DrawLine(P.X+X*R,P.Y+Y*R,P.X+X*R*1.9f,P.Y+Y*R*1.9f,Tint,2.6f*U);
+	}
+	if (Locked || Coming) Text(TEXT("B R E A K   A W A Y"),Mid,CY+150*U,FMath::Lerp(Alarm,FLinearColor(1,.55f,.35f),Beat*.45f),30,.5f);
 }
 void AStrandHUD::TacticalMap(const AStrandBattle& B)
 {
@@ -726,6 +803,25 @@ void AStrandHUD::TacticalMap(const AStrandBattle& B)
 	{
 		const auto P=Map(Point.X,Point.Z);
 		Diamond(P.X,P.Y,6,Point.bFlooded ? FLinearColor(.36f,.65f,.9f) : Point.Owner<0 ? Bone : Colours(Point.Owner),2);
+	}
+	if (S.Engines) for (const auto& Bow:S.Engines->All)
+	{
+		// The ring is as far as a bolt goes. Only those who are shot at need it.
+		const auto P=Map(Bow.Deck.X,Bow.Deck.Z);
+		if (P.X<MX+4*U || P.X>MX+MW-4*U || P.Y<MY+4*U || P.Y>MY+MH-4*U) continue;
+		const bool Gone=Bow.State==EEngine::Wrecked;
+		const auto Tint=Gone ? Fade(Dim,.6f) : Bow.State==EEngine::Aim && B.Hero().Side!=S.Engines->Holder ? Alarm : Colours(S.Engines->Holder)*1.5f;
+		DrawLine(P.X-4*U,P.Y+3*U,P.X,P.Y-4*U,Tint,1.6f*U);
+		DrawLine(P.X+4*U,P.Y+3*U,P.X,P.Y-4*U,Tint,1.6f*U);
+		if (Gone || F || B.Hero().Side==S.Engines->Holder) continue;
+		const float R=FScorpions::Range*MW/Span;
+		for (int I=0; I<40; I+=2)
+		{
+			const float A0=I*UE_TWO_PI/40, A1=(I+1)*UE_TWO_PI/40;
+			const FVector2D Q0(P.X+R*FMath::Sin(A0),P.Y+R*FMath::Cos(A0)), Q1(P.X+R*FMath::Sin(A1),P.Y+R*FMath::Cos(A1));
+			if (FMath::Min(Q0.X,Q1.X)<MX || FMath::Max(Q0.X,Q1.X)>MX+MW || FMath::Min(Q0.Y,Q1.Y)<MY || FMath::Max(Q0.Y,Q1.Y)>MY+MH) continue;
+			DrawLine(Q0.X,Q0.Y,Q1.X,Q1.Y,Fade(Crimson,.34f),U);
+		}
 	}
 	for (const auto& Mount:B.Dragons)
 	{
@@ -848,8 +944,8 @@ void AStrandHUD::PauseMenu(AStrandBattle& B)
 	Row(1,TEXT("Look"),TEXT("Right stick   /   Mouse"));
 	Row(2,Air ? TEXT("Dragonfire") : Archer ? TEXT("Hold to draw, release to shoot") : TEXT("Strike"),TEXT("R2   /   Left mouse"));
 	Row(3,Air ? TEXT("Orbit") : Archer ? TEXT("Aim") : TEXT("Guard or parry"),TEXT("L2   /   Right mouse"));
-	Row(4,Air ? TEXT("Surge") : TEXT("Run"),TEXT("L3   /   Shift"));
-	Row(5,Air ? TEXT("Zoom while orbiting") : TEXT("Dodge"),Air ? TEXT("L1 / R1   /   Wheel") : TEXT("Circle   /   Space"));
+	Row(4,Air ? TEXT("Surge, run on the ground") : TEXT("Run"),TEXT("L3   /   Shift"));
+	Row(5,Air ? TEXT("Bite     Land or take off") : TEXT("Dodge"),Air ? TEXT("R1     Circle   /   E     F") : TEXT("Circle   /   Space"));
 	if (Air)
 	{
 		if (B.IsMelee()) Row(6,TEXT("Change fighter"),TEXT("D-pad right   /   1–8"));

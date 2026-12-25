@@ -37,14 +37,19 @@ public:
 	void Reset();
 	void Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, float Throttle, bool bBreathe, bool bByPlayer);
 	void Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer);
+	void Breathe(FBattle& Battle, float Dt, bool bBreathe, bool bByPlayer);      // the fire alone. Fly calls it; a dragon on the ground calls it by itself
+	void Pierce(float Amount, const FVec& At, const FVec& Way, bool bWing);      // a bolt goes in. The body flinches in its next step
+	bool Fighting() const { return Mode == EMode::Duel || Mode == EMode::Hide; }
 	bool Scald(FDragon& Foe, float Dt) const;
 	void Harm(float Amount);
 	int FireKills = 0;    // confirmed casualties from this dragon, including AI passes
 	FVec Mouth() const;
 	int Side; FVec Pos, Vel, Aim, Hit; float Yaw = 0, Pitch = 0, Roll = 0, YawRate = 0, Speed = 30, Health = 100, MaxHealth = 100, Fuel = 1, Down = 0, Flap = 0, FlapAmount = 0.5f, Glow = 0; bool bBreathing = false, bScorching = false;
+	// Its body is worked out in StrandClaws and StrandBeast, which leave the jaws' place here and take the blows from here.
+	bool bGrounded = false, bPosed = false; FVec Jaws, Blow; float BlowSpin = 0; int Stung = 0;      // Jaws: from Pos to the mouth, if bPosed. Blow: a push not yet felt, metres a second. Stung: how many bolts have gone in
 private:
-	enum class EMode : uint8_t { Wait, Climb, Dive, Duel } Mode = EMode::Wait;
-	FVec Goal; int Prey = -1; float Clock = 0, FireTick = 0; FRandom Rand;
+	enum class EMode : uint8_t { Wait, Climb, Dive, Duel, Hide } Mode = EMode::Wait;
+	FVec Goal; int Prey = -1; FVec SeenAt; float Clock = 0, FireTick = 0, Lost = 0; FRandom Rand;
 };
 
 class FFighter

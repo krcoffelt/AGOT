@@ -1,0 +1,29 @@
+{
+ "group": "Banners",
+ "items": {
+  "warden_banner_0_cloth": [
+   494,
+   126,
+   32,
+   8
+  ],
+  "warden_banner_1_cloth": [
+   494,
+   126,
+   32,
+   8
+  ],
+  "levy_banner_0_cloth": [
+   494,
+   126,
+   32,
+   8
+  ],
+  "levy_banner_1_cloth": [
+   494,
+   126,
+   32,
+   8
+  ]
+ }
+}
