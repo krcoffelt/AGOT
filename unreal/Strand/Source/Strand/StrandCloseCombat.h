@@ -45,11 +45,12 @@ struct FStrandCloseCombat
 	// Kept apart from the reactions: a body lies where it fell even after the camera has been elsewhere.
 	struct FFallen { Strand::FTumble Body; float LastSeen=-1.f, Landed=-99.f; };
 	TMap<int32,FFallen> Fallen;
-	static constexpr int32 MostFallen=384;
+	static constexpr int32 MostFallen=1200;
 	TArray<Strand::FCombatant> Actors;
 	Strand::FContact Contact;
 	int32 Count=0;
 	bool HasViewHands=false;
+	float Aim=0.f;      // how far the player has raised his bow
 	Strand::FFootwork PlayerFeet;
 	int32 FighterIds[Capacity+1]={};
 	// Below the poses of this frame each palette holds the same men's poses of the frame before, for the motion vectors.
@@ -196,9 +197,10 @@ struct FStrandCloseCombat
 		T.Open=B.Open();
 		const float Away=Time-F->LastSeen;
 		F->LastSeen=Time;
+		if (Away>.12f) T.Unseen();
 		if (!Down && B.Act[I]!=EAct::Rise) { T.Active=false; return; }
 		// He went down while nobody was looking: the clip already has him lying there.
-		if (!T.Active && (!Down || Away>.12f)) return;
+		if (!T.Active && (!Down || !T.Known)) return;
 		const FTaken& Blow=B.Taken[I];
 		if (!T.Active)
 		{
@@ -242,14 +244,20 @@ struct FStrandCloseCombat
 	}
 	// A row for a soldier of the middle distance: the crowd's own pose, so
 	// that he does not move when the crowd's mesh takes over behind him.
-	int32 MiddleSoldier(const Strand::FBattle& B,int32 I,const FStrandRig& Rig,float A,float C,float Mix,float Heading)
+	int32 MiddleSoldier(const Strand::FBattle& B,int32 I,const FStrandRig& Rig,float A,float C,float Mix,float Heading,float Dt,float Time)
 	{
 		check(MiddleCount<MiddleCapacity && Rig.Joints<=MiddleBones);
 		float* M=MiddleMatrices.GetData()+MiddleCount*MiddleStride;
 		const FStrandSample First(Rig,A), Second(Rig,C);
 		for (int32 K=0; K<12*Rig.Joints; ++K) M[K]=FMath::Lerp(First[K],Second[K],Mix);
 		const float Tall=Strand::DrawnTall(I,B.Seed[I]);
-		if (!Climb(B,I,M,Rig.Joints,Tall)) Bear(B,I,M,Tall);
+		if (!Climb(B,I,M,Rig.Joints,Tall) && !Bear(B,I,M,Tall)) Strand::FBearing::Raise(M,Rig.Joints,B.Aiming(I));
+		// Whoever fell close by goes on lying exactly as he did there when the lighter model takes over.
+		if (const FFallen* F=Fallen.Find(I); F && F->Body.Active)
+		{
+			Strand::FCombatant Lying{I,int(B.Arm[I]),int(B.Side[I]),{B.X[I],B.Y[I],B.Z[I]},Heading,Tall,M};
+			Tumble(B,Lying,Dt,Time);
+		}
 		const Strand::FVec P=Stands(B,I);
 		MiddleTrail.Note(I,FVector4f(P.X,P.Y,P.Z,Heading),Tall);
 		return MiddleCount++;
@@ -279,6 +287,7 @@ struct FStrandCloseCombat
 		Trail.Note(I,FVector4f(P.X,P.Y,P.Z,Climbing ? 0.f : B.Yaw[I]),Size);
 		// His weapon is slung and both hands are busy: nothing for the fighting to touch.
 		if (Climbing || Bear(B,I,M,Size)) return Row;
+		Strand::FBearing::Raise(M,Rig.Joints,B.Aiming(I));
 		Tumble(B,Lying,Dt,Time);
 		if (!B.Falling(I) && B.Act[I]!=Strand::EAct::Down && !(B.Act[I]==Strand::EAct::Rise && B.ActT[I]<.84f))
 		{
@@ -300,6 +309,12 @@ struct FStrandCloseCombat
 			return Row;
 		}
 		const bool Carries=Bear(B,B.Player,M,1.05f);
+		if (F.Hero.Kind==Strand::EHeroKind::Bow && !F.IsDown())
+		{
+			// The bow follows his eyes while he draws, and sinks after the shot.
+			Aim=F.Draw>0.f ? FMath::Max(Aim,FMath::SmoothStep(.12f,.55f,F.Draw)) : FMath::Max(0.f,Aim-Dt*2.6f);
+			if (!Carries) Strand::FBearing::Raise(M,Rig.Joints,F.LookPitch*Aim);
+		}
 		Trail.Note(B.Player,FVector4f(F.Pos.X,F.Pos.Y,F.Pos.Z,F.Yaw),1.05f);
 		if (!F.IsDown() && !Carries)
 		{

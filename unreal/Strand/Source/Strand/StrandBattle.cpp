@@ -980,6 +980,14 @@ void AStrandBattle::Tick(float Dt)
 	{
 		SpokenOrder = EOrder::None;
 		FHeroInput In = bAwaitControl ? FHeroInput() : ReadInput(Dt); if(Story) SiegeInput(In,Dt);
+		if (Fighter && !bDemo)
+		{
+			// What he sees is what he aims at: the lens of the picture that is on the screen.
+			const FVector Lens=Camera->GetComponentLocation()*.01, Ahead=Camera->GetForwardVector();
+			In.Eye={float(Lens.X),float(Lens.Z),float(Lens.Y)};
+			In.View={float(Ahead.X),float(Ahead.Z),float(Ahead.Y)};
+			In.bEye=true;
+		}
 		bSurge = In.bRun && (!Fighter || In.Forward > 0.f);
 		if (Fighter)
 		{
@@ -1124,7 +1132,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		const FStrandRig& R = Crowd.Rig; const FStrandClip &Idle = R.Clip(TEXT("Idle")), &Walk = R.Clip(TEXT("Walk")), &Hit = R.Clip(TEXT("Attack1"), R.Clip(TEXT("Attack"))), &Block = R.Clip(TEXT("Block"), Idle), &Parry = R.Clip(TEXT("Parry1"), Block), &Death = R.Clip(TEXT("DeathB"), R.Clip(TEXT("Death"))), &Reel = R.Clip(TEXT("StaggerB"), Block), &Down = R.Clip(TEXT("DownB"), Death), &Rise = R.Clip(TEXT("RiseB"), Down); FSet& S = Sets.AddDefaulted_GetRef();
 		S = {&Idle, &Walk, &R.Clip(TEXT("Run"), Walk), &Block, &R.Clip(TEXT("Ready"), Block), &R.Clip(TEXT("Back"), Walk), {&R.Clip(TEXT("StrafeL"), Walk), &R.Clip(TEXT("StrafeR"), Walk)}, {&Hit, &R.Clip(TEXT("Attack2"), Hit), &R.Clip(TEXT("Attack3"), Hit), &R.Clip(TEXT("Attack4"), Hit)}, {&Parry, &R.Clip(TEXT("Parry2"), Parry)}, &R.Clip(TEXT("Dodge"), Block),
 			{&Reel, &R.Clip(TEXT("StaggerF"), Reel), &R.Clip(TEXT("StaggerL"), Reel), &R.Clip(TEXT("StaggerR"), Reel)}, {&Down, &R.Clip(TEXT("DownF"), Down)}, {&Rise, &R.Clip(TEXT("RiseF"), Rise)}, {&Death, &R.Clip(TEXT("DeathF"), Death), &R.Clip(TEXT("DeathL"), Death), &R.Clip(TEXT("DeathR"), Death)}, &Rise != &Down,
-			&R.Clip(TEXT("Attack"),Hit), &R.Clip(TEXT("March"),Walk),
+			&R.Clip(TEXT("Shoot"),R.Clip(TEXT("Attack"),Hit)), &R.Clip(TEXT("March"),Walk),
 			{&R.Clip(TEXT("Bind1"),Hit),&R.Clip(TEXT("Bind2"),Hit),&R.Clip(TEXT("Bind3"),Hit)}, {}};
 		for (int32 J=4; J<10; ++J)
 		{
@@ -1304,7 +1312,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		float Heading=B.Yaw[I];
 		Loosen(Sets[Id],I,Spot,Heading,A,C,Mix);
 		const float Hurt=B.Act[I]==EAct::Stagger ? .18f*FMath::Max(0.f,1.f-4.f*B.ActT[I]) : 0.f;
-		const float Row=float(CloseCombat.MiddleSoldier(B,I,Crowd.Rig,A,C,Mix,Heading));
+		const float Row=float(CloseCombat.MiddleSoldier(B,I,Crowd.Rig,A,C,Mix,Heading,Dt,Clock));
 		const float D[]={Row,Row,0.f,Heading,B.Stamp[I],Hurt,Fade};
 		const uint32 Style=StyleOf(I);
 		const bool Solid=Fade>=1.f;
@@ -1422,6 +1430,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		{
 			S.Walk=&Crowds[Crowd].Rig.Clip(TEXT("Walk"),*S.Walk);
 			S.Run=&Crowds[Crowd].Rig.Clip(TEXT("Run"),*S.Run);
+			S.Shoot=&Crowds[Crowd].Rig.Clip(TEXT("Attack"),*S.Shoot);
 			for (auto& Attack : S.Attack) Attack=S.Shoot;
 			if (S.Dodge->Last>=Crowds[Crowd].Grip.Bank.Rows) S.Dodge=S.Block;
 		}

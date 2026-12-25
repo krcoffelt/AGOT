@@ -194,9 +194,10 @@ def pose(row, t, clip, pale):
     drop = .83*smooth(.02,.82,t) if clip=='Death' else 0.
     # Local pivot at the leather grip. A little cant keeps the upper limb
     # out of the crosshair. The right hand anchors at the cheek at full draw.
-    grip = EYE + kit.interpolate(np.array([.047,-.184,.612]),np.array([.054,-.128,.683]),raise_bow)
+    grip = EYE + kit.interpolate(np.array([.047,-.184,.612]),np.array([.054,-.148,.683]),raise_bow)
     grip += X*(wave*step)+Y*(math.sin(2*t*math.tau)*step-drop)+Z*(.009*kick)
-    bow = (rotation(Y,.794-.661*raise_bow) @ rotation(X,-.034+.006*raise_bow+.016*kick) @
+    # At full draw the shaft lies along the line from the bow to where the eye looks, 25 m out.
+    bow = (rotation(Y,.794-.7954*raise_bow) @ rotation(X,-.034+.0302*raise_bow+.016*kick) @
            rotation(Z,-.55+.44*raise_bow+wave*step))
     def set_bone(joint, r, p):
         row[joint,:,:3] = r

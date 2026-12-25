@@ -668,6 +668,92 @@ def collapse(direction, names, rest, ready, rising=False, knocked=False, manner=
     return 1.05,actor.pose.astype('<f4')
 
 
+def shoot(names, rest, clip):
+    """Draw and loose a bow, on the clock of the old clip: full draw at .59-.62 and the string free at .665.
+
+    He nocks low with the chest half open and the bow arm bent, then raises the bow and pushes and pulls at once while the chest
+    turns side-on. The old clip turned the chest first, which took the drawing arm straight through it. The legs are the old ones."""
+    n = len(clip)
+    t = np.linspace(0.,1.,n)
+    actor = Skeleton(names,rest,n)
+    actor.pose[:] = np.asarray(clip,dtype=float)
+    index = actor.index
+    old = actor.pose.copy()
+    def point(joint, p):
+        m = old[:,index[joint]]
+        return rotate(m[:,:,:3],p)+m[:,:,3]
+    heading = np.unwrap(np.arctan2(old[:,index['chest'],0,2],old[:,index['chest'],2,2]))
+    full = np.abs(heading).max()
+    open_, back = .40*ramp(t,.01,.19)+.60*ramp(t,.27,.53), ramp(t,.70,.97)
+    side = open_*(1-back)
+    old_side = np.abs(heading)/full
+    # Turn waist, chest and shoulders together, and leave his face where he looks.
+    spine = [names[1],names[2]]
+    for parent,name,gain in ((names[0],spine[0],.66),(spine[0],spine[1],1.)):
+        extra = -full*gain*(side-old_side)
+        at = actor.point(parent,name)
+        actor.put(name,at,turn(0*t,extra,0*t) @ old[:,index[name],:,:3])
+    for parent,name in ((spine[1],names[3]),(names[3],names[4])):
+        actor.put(name,actor.point(parent,name),old[:,index[name],:,:3])
+
+    palm = {s:actor.rest['hand'+s]+np.array([.05 if s=='L' else -.05,-.05,.01]) for s in 'LR'}
+    hold = round(.60*(n-1))
+    def blend(a, b, w):
+        q = Rotation.from_matrix(a.T @ b).as_rotvec()
+        return a @ Rotation.from_rotvec(np.multiply.outer(w,q)).as_matrix()
+    # The bow arm: raised in front of the belt with a bent elbow, then pushed out. Its old extended pose is the full draw.
+    left, right = index['handL'], index['handR']
+    far, home = point('handL',palm['L'])[hold], point('handL',palm['L'])[0]
+    aim = old[hold,left,:,:3]
+    # The old shaft pointed thirteen degrees past what he looked at. Bring bow and string onto one line straight ahead.
+    nock = point('handR',palm['R'])[hold]+[.010,-.020,.010]
+    aim = align((far+aim[:,2]*.052-nock)[None],Z[None])[0] @ aim
+    far = np.array([nock[0],nock[1],far[2]+.005])-aim[:,2]*[.052,.052,0]
+    bow = curve(t,[0,.09,.18,.24,.52,.70,.84,1],
+                [home,[.33,1.10,.42],[.15,1.235,.535],[.135,1.265,.555],far,far,[.31,1.20,.55],home])
+    turned = blend(old[0,left,:,:3],aim,ramp(t,.0,.17)*(1-ramp(t,.71,.96)))
+    # The string at rest lies .143 m behind the grip. The drawing hand comes to it round the outside of the ribs.
+    string = bow+rotate(turned,np.array([0,.143,0.]))
+    anchor = point('handR',palm['R'])
+    first = anchor[0]
+    way = curve(t,[0,.05,.11,.165,1],[first,[-.31,.98,.24],[-.13,1.16,.42],string[round(.165*(n-1))],first])
+    draw = ramp(t,.215,.545)
+    pulled = string+(anchor[hold]-string)*draw[:,None]
+    # After the shot the hand springs back past the jaw and comes down outside the shoulder.
+    after = curve(t,[0,.63,.675,.77,.88,1],[anchor[hold],anchor[hold],[-.13,1.545,-.03],[-.37,1.33,.06],[-.38,1.02,.12],first])
+    goal = np.where((t<.165)[:,None],way,np.where((t<.63)[:,None],pulled,after))
+    goal = gaussian_filter1d(goal,1.,axis=0,mode='nearest')*(np.minimum(ramp(t,0,.05),ramp(1-t,0,.05)))[:,None]+goal*(1-np.minimum(ramp(t,0,.05),ramp(1-t,0,.05)))[:,None]
+    pull = blend(old[0,right,:,:3],old[hold,right,:,:3],ramp(t,.03,.165)*(1-ramp(t,.655,.90)))
+    for s,where,q,pole in (('L',bow,turned,[.75,-.75,-.25]),('R',goal,pull,None)):
+        a,b,c = 'armA'+s,'armB'+s,'hand'+s
+        root = actor.point('chest',a)
+        if pole is None:
+            # Elbow low and outside while he nocks, high and behind at the anchor.
+            up = ramp(t,.24,.50)*(1-ramp(t,.66,.86))
+            pole = np.outer(1-up,[-.85,-.75,.10])+np.outer(up,point(b,actor.rest[b])[hold]-point(a,actor.rest[a])[hold])
+        else:
+            pole = np.tile(pole,(n,1))
+        # Ends exactly where the old clip begins and ends.
+        edge = np.minimum(ramp(t,0,.12),ramp(1-t,0,.12))[:,None]
+        pole = pole*edge+(point(b,actor.rest[b])-point(a,actor.rest[a]))*(1-edge)
+        actor.limb(a,b,c,root,where-rotate(q,palm[s]-actor.rest[c]),pole,q)
+        # The forearms keep the twist of the old clip at both ends; fold in over the first and last frames.
+        for bone,parent in ((a,'chest'),(b,a),(c,b)):
+            was,now = old[:,index[bone],:,:3],actor.pose[:,index[bone],:,:3].copy()
+            q0 = Rotation.from_matrix(was.transpose(0,2,1) @ now).as_rotvec()
+            actor.put(bone,actor.point(parent,bone),was @ Rotation.from_rotvec(q0*edge).as_matrix())
+        actor.relax(('chest',a,b,c),1.9)
+    # The old boots sink up to 15 mm into the ground as he sets his feet. Stand them on it.
+    for s in 'LR':
+        a,b,c = 'legA'+s,'legB'+s,'foot'+s
+        ankle, foot = actor.point(b,c), actor.pose[:,index[c],:,:3].copy()
+        sole = ankle[:,1]-.095*foot[:,1,1]+np.minimum(-.067*foot[:,1,2],.178*foot[:,1,2])
+        root = actor.point('hips',a)
+        actor.limb(a,b,c,root,ankle+np.outer(np.maximum(0.,-sole),Y),actor.point(a,b)-root,foot,preserve_twist=True)
+    assert np.isfinite(actor.pose).all()
+    return actor.pose.astype('<f4')
+
+
 def expand(kind, names, rest, clips):
     """Return companion NPC clips. Leave the camera weapon banks unmodified."""
     lengths = {'Ready':2.8,'Travel':1.05,'Charge':.70,'March':1.05,'Back':1.05,'StrafeL':1.05,'StrafeR':1.05,
@@ -689,5 +775,7 @@ def expand(kind, names, rest, clips):
     for manner in (2,3):
         for side in 'BFLR':
             extra[f'Death{side}{manner}'] = collapse(side,names,rest,ready,manner=manner)
+    if kind=='archer':
+        extra['Shoot'] = (clips['Attack'][0],shoot(names,rest,clips['Attack'][1]))
     return extra
 
