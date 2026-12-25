@@ -306,14 +306,21 @@ void FStrandEffects::Frame(const FBattle& Battle, const FDragon& Pale, const FDr
 	const FVec Seen{float(Eye.X) * .01f, float(Eye.Z) * .01f, float(Eye.Y) * .01f}; constexpr float CloudFloor = 200.f;
 	for (int32 S = 0; S < Sheets; ++S)
 	{
-		Skins[S]->SetScalarParameterValue(TEXT("Now"), Fx.Now); std::vector<FCard>& New = Fx.New[S]; if (New.empty()) continue;
-		for (const FCard& C : New)
+		Skins[S]->SetScalarParameterValue(TEXT("Now"), Fx.Now); std::vector<FCard>& New = Fx.New[S]; bool bTouched = !New.empty();
+		const auto Write = [&](int32 Slot, const FCard& C)
 		{
 			const float Clear = Seen.Y > CloudFloor || C.At.Y > CloudFloor ? FMath::Exp(-CloudBetween(Seen, C.At, Battle.Time)) : 1.f;
 			const FVector3f P(Way(C.At)), V(Way(C.Vel)); const float D[Floats] = {P.X, P.Y, P.Z, V.X, V.Y, V.Z, C.Birth, C.Life, C.Seed, C.Size0, C.Size1, C.Floor, C.Lift, C.Drag, C.Strength * Clear, C.Tint, float(C.Look), 0.f};
-			Cards[S]->SetCustomData(Fx.Place(S, C), MakeArrayView(D, Floats), false);
+			Cards[S]->SetCustomData(Slot, MakeArrayView(D, Floats), false);
+		};
+		// the streams of dragonfire are laid anew every frame, and once more after they have ended, to clear them
+		if (S == int32(ESheet::Fire)) for (int32 J = 0; J < 2; ++J)
+		{
+			const FFx::FJet& Jet = Fx.Jets[J]; if (!Jet.bOn && !bJetDrawn[J]) continue;
+			bJetDrawn[J] = Jet.bOn; bTouched = true; for (size_t K = 0; K < FFx::FJet::Size; ++K) Write(int32(J * FFx::FJet::Size + K), Jet.Cards[K]);
 		}
-		Cards[S]->MarkRenderInstancesDirty(); New.clear();
+		for (const FCard& C : New) Write(Fx.Place(S, C), C);
+		if (bTouched) { Cards[S]->MarkRenderInstancesDirty(); New.clear(); }
 	}
 	for (const FScorch& M : Fx.Marks) Leave(M); Fx.Marks.clear();
 	for (TArray<FMark>& Kind : Marks) for (FMark& M : Kind) if (M.Until > 0.f) { if (Fx.Now >= M.Until) { M.Until = 0; M.Decal->SetVisibility(false); } else M.Skin->SetScalarParameterValue(TEXT("Now"), Fx.Now); }
