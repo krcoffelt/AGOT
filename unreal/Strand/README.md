@@ -189,6 +189,16 @@ To refresh the text, run `python tools/battle/tumbleton.py` from the repository 
 
 Run `Tests/dialogue_test.cpp` as described at the top of that file to check the pools, reactions, rematches and endings.
 
+## Opening, moments and endings
+
+`Core/StrandDirector.cpp` holds every picture, time and trigger, for the siege and for the open battle; it only watches the battle. `StrandStory.cpp` joins it to the game and `AStrandHUD::Scene` writes the words, which are in `Content/StrandData/story.csv` and can be changed without building.
+
+- The opening takes 30 s: over both hosts, the first rank of the Blacks, the Greens' wall, a dragon, and round the player into their own view. The battle stands still until 26 s. A second try with the same person starts at the player, 9 s before the end. Space, Enter, a click or Cross leaves it.
+- During the fight the player always keeps the camera and the controls. A moment is a second of slow motion, a wider view or a shake: the lines meet, a company breaks, a gate falls, the ditch burns, dragonfire lands close by, the dragon turns. Riders' time never slows. The captions are the battle's own.
+- The ending takes 16 s, and then the result is shown.
+
+`-StrandMelee` and `-SiegeHero` go straight into the fight, without the opening. `-StrandDemo` and `-SiegeTour` play no scenes, so their frame times stay comparable. Add `-StrandStory` to them to play the scenes and save a picture every two seconds, and `-StrandEnd=40 -StrandWinner=1` to end the battle after 40 seconds in favour of the Greens. Without Unreal, `Tests/director_test.cpp` checks all of it; run it once as it is and once with `siege`.
+
 ## Unattended test
 
 `UnrealEditor.exe Strand.uproject -game -windowed -ResX=2560 -ResY=1440 -StrandDemo=0` plays the first person by itself, saves a picture every 20 seconds under `Saved/Screenshots` and logs frame times on lines that start with `StrandDemo:`. Use 0 to 7 for each person and -1 for the menu.

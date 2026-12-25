@@ -91,6 +91,13 @@ void FStrandCavalry::Open(AStrandBattle& Game)
 		for (int32 B = 0; B < Builds; ++B) for (int32 L = 0; L < Lods; ++L) if (UStaticMesh* Mesh = Load(FString::Printf(TEXT("horse_%s_%s%d"), BuildNames[B], KitFiles[K], L), Metal)) Pool(Tack[K][B][L], Mesh, Metal, L ? 50 : 14, L < 2);
 	}
 	for (int32 K = 0; K < 6; ++K) OpenKind(Game, K);
+	for (int32 I = 0; I < 8; ++I)
+	{
+		const FStrandHeroLook& Look = Game.HeroLooks[I]; if (!Look.Ready) continue;
+		auto Own = [&](FStrandPool& P, const FStrandPool& From, UMaterialInterface* M) { auto* Made = Game.MakePool(P, From.Mesh->GetStaticMesh(), M, 1, false, 7); Made->SetBoundsScale(2.6f); Made->SetVisibility(false); };
+		auto* Face = Skin(Game, TEXT("M_StrandPortrait"), FString::Printf(TEXT("FaceHero%d"), I), Riders); Face->SetScalarParameterValue(TEXT("Helmet"), 0.f); Own(HeroHead[I], Look.Head, Face);
+		Own(HeroArmour[I], Look.Armour, Skin(Game, TEXT("M_FirstPersonSteel"), TEXT("Close"), Riders)); if (Look.HasDress) Own(HeroDress[I], Look.Dress, Skin(Game, TEXT("M_StrandCloth"), TEXT("HeroCloth"), Riders));
+	}
 }
 
 // The soldiers' own meshes, bound to the riders' poses
@@ -259,7 +266,7 @@ void FStrandCavalry::ShowHorse(const FHorse& H, int32 Coat, int32 Armour, int32 
 	if (Armour != Plate) Add(Mane[Coat], Q, Lods, Hair); Add(Tail[Coat], Q, Lods, Hair); Add(Tack[Side == Attacker ? HarnessBlacks : HarnessGreens][Build], Q, Lods, D); if (Armour >= 0) Add(Tack[Armour][Build], Q, Lods, D);
 }
 
-void FStrandCavalry::ShowMan(int32 Kind, int32 Who, const FVector& Spot, float Yaw, float Size, int32 Row, float Hurt, const FVector& Eye, bool bInside)
+void FStrandCavalry::ShowMan(int32 Kind, int32 Who, const FVector& Spot, float Yaw, float Size, int32 Row, float Hurt, const FVector& Eye, bool bInside, int32 Hero)
 {
 	FKind& K = Kinds[Kind]; if (!K.bOn) return; const uint32 Style = Look(Who); const int32 V = Style % 3u, Face = (Style >> 5) % Folk; const float Far = float(FVector::Dist(Spot, Eye)) / 100.f, Stamp = (8 * 16.f + 6.f + float((Style >> 9) % 5u) + .06f + .88f * FMath::Frac(Who * .289f)) / 256.f; const FVector Scale(Size);
 	{ FStep& W = RiderSteps[Row]; W.At = FVector3f(Spot.X, Spot.Z, Spot.Y) * .01f; W.Yaw = Yaw; W.Tall = Size * (Shortest + (Tallest - Shortest) * (8 + .5f) / 16.f); W.bNow = true; }
@@ -267,7 +274,7 @@ void FStrandCavalry::ShowMan(int32 Kind, int32 Who, const FVector& Spot, float Y
 	for (int32 Q = 0; Q < 2; ++Q)
 	{
 		FParts& P = Q ? K.Middle : K.Near; if (!P.bOn || (Q ? Far > ManMiddle : Far > ManNear) || !Put(P.Coat, D)) continue;
-		Put(P.Kit, D); if (P.bBoards) Put(P.Boards[(Style >> 16) & 3u], D); if (bInside && K.Bare[V].Mesh) Put(K.Bare[V], D); else { Put(P.Armour[V], D); Put(P.Head[Face], D); } Put(K.Shade, C); return;
+		Put(P.Kit, D); if (P.bBoards) Put(P.Boards[(Style >> 16) & 3u], D); if (bInside && K.Bare[V].Mesh) Put(K.Bare[V], D); else if (!Q && Hero >= 0 && HeroHead[Hero].Mesh) { Put(HeroHead[Hero], D); Put(HeroArmour[Hero], D); Put(HeroDress[Hero], D); } else { Put(P.Armour[V], D); Put(P.Head[Face], D); } Put(K.Shade, C); return;
 	}
 	for (int32 L = Far < ManFar[0] ? 1 : Far < ManFar[1] ? 2 : 3; L < 3; ++L) if (Put(K.Far[L][K.Suits > 1 ? V : 0], C)) return;
 	Put(K.Last, C);
@@ -344,16 +351,17 @@ void FStrandCavalry::Draw(AStrandBattle& Game, float Dt)
         FSeat Seat; Seat.bShield=F.Guard>.1f; Seat.Arms=EArms::Carry;
         Pose(H,Seat,.37f,Dt,N,!Game.bFirstPerson,F.Draw,F.Draw>.02f);
         ShowHorse(H,2,Plate,Game.Hero().Side,.37f,1.f,N,Eye);
-        if(!Game.bFirstPerson) ShowMan(Game.Hero().Side*3+int32(Game.Hero().Kind),Game.HeroIndex,At(F.Pos),H.Yaw,1.f,N,F.Hurt*.4f,Eye,false);
+        if(!Game.bFirstPerson) ShowMan(Game.Hero().Side*3+int32(Game.Hero().Kind),Game.HeroIndex,At(F.Pos),H.Yaw,1.f,N,F.Hurt*.4f,Eye,false,Game.HeroIndex);
     }
     else if (bSaddled && Game.Fighter)
     {
 		const FHorse& H = Saddle.Horse; if (Saddle.bHorse) ShowHorse(H, Saddle.Coat, -1, Game.Hero().Side, .37f, 1.f, N, Eye);
-		if (HidesPlayer()) { const FFallen& Me = Fallen[N]; ShowMan(Game.Hero().Side * 3 + int32(Game.Hero().Kind), Game.HeroIndex, At(Me.At), Me.Yaw, 1.f, N, Game.Fighter->Hurt * .4f, Eye, Game.bFirstPerson); }
+		if (HidesPlayer()) { const FFallen& Me = Fallen[N]; ShowMan(Game.Hero().Side * 3 + int32(Game.Hero().Kind), Game.HeroIndex, At(Me.At), Me.Yaw, 1.f, N, Game.Fighter->Hurt * .4f, Eye, Game.bFirstPerson, Game.HeroIndex); }
 	}
 	Trail(HorseSteps, HorseMats, HorseLast, HorseRig::Joints, N + 1); Trail(RiderSteps, RiderMats, RiderLast, Men, N + 1);
 	for (const int32 First : {0, int32(Most)}) { Send(Horses.Bones, HorseMats, HorseRig::Joints, First, N + 1); Send(Riders.Bones, RiderMats, Men, First, N + 1); }
 	for (int32 C = 0; C < Coats; ++C) { for (FStrandPool& P : Body_[C]) P.Flush(); for (int32 L = 0; L < Lods; ++L) { Mane[C][L].Flush(); Tail[C][L].Flush(); } }
+	for (int32 I = 0; I < 8; ++I) for (FStrandPool* P : {&HeroHead[I], &HeroArmour[I], &HeroDress[I]}) P->Flush();
 	for (auto& K : Tack) for (auto& B : K) for (FStrandPool& P : B) P.Flush();
 	for (FKind& K : Kinds)
 	{

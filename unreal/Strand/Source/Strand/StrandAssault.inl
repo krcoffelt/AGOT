@@ -130,7 +130,7 @@ void AStrandBattle::Measure(double Crowd)
         IFileManager::Get().MakeDirectory(*Dir,true);
         FScreenshotRequest::RequestScreenshot(Dir/FString::Printf(TEXT("%04d.png"),Film++),true,false);
     }
-    if(N==10 && ++EndAge>=30) FPlatformMisc::RequestExit(false);
+    if(N==10 && Phase==EStrandPhase::Over && ++EndAge>=30) FPlatformMisc::RequestExit(false);
 }
 
 namespace

@@ -233,14 +233,14 @@ float socket = exp2(-dot(orbit,orbit))*front;
 float roots = hair*smoothstep(.62,1.,ST.y);
 float variation = frac(Extra.y*43.9);
 // Everyone wears a helmet: its shade falls over the brow and the eyes and thins out down the cheeks.
-float shade = skin*(.42*brim+.26*(1-smoothstep(-38,34,face.y)));
+float shade = Helmet*skin*(.42*brim+.26*(1-smoothstep(-38,34,face.y)));
 """
 
 PORTRAIT = HEAD + """
 // Two soldiers with one face still differ in how brown, how dirty and how grey they are.
 float3 tint = lerp(float3(.78,.77,.76),float3(1.07,1.06,1.05),variation);
 float3 flesh = Base*tint*(1+.16*G.x-.20*G.y);
-float grime = smoothstep(.085,.314,-G.x+.33*G.z)*(1-oil);
+float grime = smoothstep(.085,.314,-G.x+.33*G.z)*(1-oil)*lerp(.45,1,Helmet);
 flesh *= 1-(.35+.65*frac(Extra.y*71.3))*grime*float3(.27,.28,.31);
 flesh *= 1-shade;
 

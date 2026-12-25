@@ -17,6 +17,7 @@ public:
 	void Step(AStrandBattle& Game, float Dt, bool bField);   // the squadrons, before the sounds and the effects read the events
 	bool View(AStrandBattle& Game, float Dt, Strand::FVec& Want, Strand::FVec& Look, float& Fov, float& Follow);      // false: the camera is not ours now
 	void Draw(AStrandBattle& Game, float Dt);
+	bool Horsemen() const { return bReady; }      // the siege's riders have real horses. Without the models it puts simple ones under them
 	bool HidesPlayer() const { return bReady && (Saddle.State > Strand::EMount::Reach || bBody); }      // drawn here, on the horse or thrown from it
 	int32 Offer() const { return bReady ? Saddle.Offer : -1; }
 	bool Riding() const { return bReady && Saddle.Mounted(); }
@@ -37,7 +38,7 @@ private:
 	void OpenKind(AStrandBattle& Game, int32 K);
 	void Pose(const Strand::FHorse& H, const Strand::FSeat& Seat, float Seed, float Dt, int32 Row, bool bRider, float Drawn, bool bArrow);
 	void ShowHorse(const Strand::FHorse& H, int32 Coat, int32 Armour, int32 Side, float Seed, float Size, int32 Row, const FVector& Eye);
-	void ShowMan(int32 Kind, int32 Who, const FVector& Spot, float Yaw, float Size, int32 Row, float Hurt, const FVector& Eye, bool bInside);
+	void ShowMan(int32 Kind, int32 Who, const FVector& Spot, float Yaw, float Size, int32 Row, float Hurt, const FVector& Eye, bool bInside, int32 Hero = -1);
 	void Hooves(AStrandBattle& Game, const Strand::FHorse& H, FBeat& Beat, float Seed, float Dt, bool bMine);
 	Strand::FCombatant Body(FFallen& F, int32 Side) const;
 	void PosePlayer(AStrandBattle& Game, float Dt);
@@ -46,6 +47,7 @@ private:
 	FStrandRig Rows, Horses, Riders;      // the clips, kept on the processor; this frame's horses; this frame's riders
 	Strand::FHorseRows Clips; TArray<float> HorseMats, RiderMats, Aims, Moods;
 	FStrandPool Body_[Coats][BodyLods], Mane[Coats][Lods], Tail[Coats][Lods], Tack[Kits][Builds][Lods]; FKind Kinds[6];
+	FStrandPool HeroHead[8], HeroArmour[8], HeroDress[8];      // the player's own look, in the saddle
 	TArray<FStep> HorseSteps, RiderSteps; TArray<float> HorseLast, RiderLast;
 	TArray<FFallen> Fallen; TArray<FBeat> Beats;
 	Strand::FV3 EyeAt; bool bEyeKnown = false; float Idle = 0, Clock = 0, Told = 0, Square = 0;

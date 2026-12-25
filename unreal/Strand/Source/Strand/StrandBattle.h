@@ -14,6 +14,7 @@
 #include "StrandEffects.h"
 #include "StrandField.h"
 #include "StrandSound.h"
+#include "StrandStory.h"
 #include "StrandTroupe.h"
 #include "StrandMounts.h"
 #include "Core/StrandSiege.h"
@@ -68,6 +69,15 @@ struct FStrandCrowd
 	bool HasMiddle=false;
 };
 
+// What makes one of the eight playable people unlike a soldier of the same kind: a head, armour and cloth of their own over the
+// tunic of their army. The files are hero_N_head, hero_N_armour and hero_N_dress; without them the player looks like a soldier.
+struct FStrandHeroLook
+{
+	FStrandPool Head, Armour, Dress;
+	FStrandPool CoatShade, KitShade, BoardShade;      // the shared parts, for the shadow only
+	bool Ready=false, HasDress=false;
+};
+
 UCLASS()
 class AStrandBattle : public AActor
 {
@@ -95,10 +105,11 @@ public:
 	bool IsDemo() const { return bDemo; }
 	bool IsMelee() const { return bMelee; }
 	bool AwaitingControl() const { return bAwaitControl; }
-	bool FirstPerson() const { return bFirstPerson; }
+	bool FirstPerson() const { return bInScene ? bKeptFirst : bFirstPerson; }
 	const UCameraComponent* View() const { return Camera; }
 	bool InspectingMount() const { return bOrbit && Phase == EStrandPhase::Playing; }
-	void ToggleView() { bFirstPerson = !bFirstPerson; bSnap = true; }
+	void ToggleView() { bool& Eyes=bInScene ? bKeptFirst : bFirstPerson; Eyes=!Eyes; bSnap = true; }
+	FStrandStory Telling;      // the opening, the moments and the last scene. Story is the siege
 	bool Grounded() const { return bBeasts && Dragons[Hero().Side] && Dragons[Hero().Side]->bGrounded; }
 	bool CanBite() const { return bBeasts; }
 	int32 LandingOffer() const { return bBeasts && !Fighter ? BeastOffer : 0; }      // what F or Circle would do for the player's dragon now: 1 land, 2 take off, 0 nothing
@@ -152,6 +163,9 @@ private:
 	bool bBeasts = false; Strand::FBeastRig Beasts[2]; FStrandLiveRig Live[2]; Strand::FClaws Claws[2]; std::vector<Strand::FClaws*> AllClaws; Strand::FBeastWorld BeastField; Strand::FClawInput Ask; int32 BeastOffer = 0; float OfferClock = 0;
 	void DrawDragons(float Dt);
 	void MoveCamera(float Dt);
+	void Tell(float Real, bool bField, bool bRider);
+	bool bInScene=false, bKeptFirst=false;      // a scene shows the player from outside. bKeptFirst: he looked out of his own eyes before it
+	Strand::FView PlayView;      // where the camera would be without a scene
 	void BlurFrame(float Dt);
 	Strand::FBlur Blur;
 	UPROPERTY() TObjectPtr<UExponentialHeightFogComponent> GroundFog;
@@ -164,6 +178,7 @@ private:
 	int32 EntryFrames=0;
 	bool AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share);
 	void BuildHeads();
+	void BuildHeroLooks();
 	int32 HouseOf(int32 Who, float Seed) const;
 	void ShowSoldier(int32 Crowd, int32 Lod, const FVector& At, float Yaw, float RowA, float RowB, float Blend, float Seed, float Hurt, int32 Who);
 
@@ -182,6 +197,7 @@ private:
 	// One mesh a face, shared by every kind of soldier in both armies.
 	FStrandPool Heads[Strand::FaceCount], MiddleHeads[Strand::FaceCount];
 	bool HasHeads=false;
+	FStrandHeroLook HeroLooks[8];
 	float MiddleEdge=0.f;      // metres; how far out the middle distance reaches just now
 	float BowRecovery = 0.f, BowZoom = 0.f, LastDraw = 0.f;
 	StrandField::FGates Gates;

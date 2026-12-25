@@ -1,0 +1,14 @@
+Place,Tumbleton, 130 AC\nThe town that guards the Mander
+Attack,The Blacks\nTwelve thousand, come to take the town back for the queen
+Attack.siege,The Blacks\nWolves to the ladders. The horse wait for the gate
+Defence,The Greens\nNine thousand from Oldtown and the Reach stand in their way
+Defence.siege,The Greens\nNine thousand, on the wall and in the lanes behind it
+Dragon.0,Ashwing\nGaemon Waters flies for the Blacks
+Dragon.1,Cindermaw\nAethan Flowers flies for the Greens
+Dragon.siege,Ashwing\nThere are children on the wall. The fire has to wait
+Hero,{name}\n{role}
+Won.0,The black banners are over the castle
+Won.1,The castle still holds
+Lost.0,The castle still holds
+Lost.1,The black banners are over the castle
+Won.siege,Behind them, Tumbleton burns
