@@ -34,7 +34,7 @@ struct FGlow { FVec At; float Reach = 0, Power = 0, Tint = 0; };      // a light
 class FFx
 {
 public:
-	static constexpr std::array<int, size_t(ESheet::Count)> Room{1300, 1700, 1200, 1400, 700};      // the most cards alive on each sheet
+	static constexpr std::array<int, size_t(ESheet::Count)> Room{1700, 1700, 1200, 1400, 700};      // the most cards alive on each sheet
 	static constexpr int MaxGlows = 8;
 	void Reset();
 	void Event(const FBattle& B, const FBattleEvent& E, const FVec& Eye);
@@ -64,6 +64,7 @@ private:
 	void Feet(const FBattle& B, const FVec& Eye, const FVec& Look);
 	void Haze(const FBattle& B, const FVec& Eye, float Dt);
 	void Columns(const FBattle& B, float Dt);
+	void CampFires(const FVec& Eye, float Dt);
 	void Pall(const FBattle& B, const FVec& Eye, float Dt);
 	void Mist(const FBattle& B, const FVec& Eye, const FVec& Look, float Dt);
 	void Beds(const FBattle& B, const FVec& Eye);
@@ -79,7 +80,7 @@ private:
 	FRandom Rand{4021};
 	struct FColumn { FVec At; float Birth, Life, Power, Owed, NextFlame; };      // something that burns on the field for minutes
 	void Kindle(const FBattle& B, const FVec& At, float Life, float Power);
-	std::vector<FColumn> Fires; float NextFire = 0, OwedDust = 0, OwedVeil = 0;
+	std::vector<FColumn> Fires; float NextFire = 0, OwedDust = 0, OwedVeil = 0; std::vector<std::array<float, 2>> OwedCamp;
 	std::vector<FBed> Burning; std::vector<float> WasPhase; std::vector<uint8_t> WasDead;
 	float OwedHaze = 0, OwedMist = 0; bool bFirstMist = true; float OwedPall = 0; std::vector<std::array<float, 3>> OwedTown; std::array<float, 2> Owed{}, OwedRoll{}, OwedSmoke{}, OwedWind{}, Heat{}, WasFlap{}, NextBed{}; std::array<FVec, 2> WasMouth{}, WasAim{}, Swing{};      // Swing: how fast the aim turns
 };

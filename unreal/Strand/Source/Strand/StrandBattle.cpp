@@ -468,7 +468,8 @@ void AStrandBattle::BuildField()
 	UStaticMesh* Rubble[2] = {Prop(TEXT("rubble_a"), TEXT("Masonry"), 3), Prop(TEXT("rubble_b"), TEXT("Masonry"), 3)}; UStaticMesh* Wreck[2] = {Prop(TEXT("wreck_long"), TEXT("Timber"), 1), Prop(TEXT("wreck_ribs"), TEXT("Timber"), 1)};
 	const TSet<int32> Fallen = {-8, -7, -1, 0, 8, 9, 10, 15, 19, 20, 22}; FRandomStream R(5); const int32 K0 = FMath::CeilToInt(BridgeZ0 / BridgeStep), K1 = FMath::FloorToInt(BridgeZ1 / BridgeStep);
 	auto Turned = [](float X, float Y, float Z, float Heading) { return FTransform(FRotator(0.f, Turns(Heading), 0.f), ToUnreal(X, Y, Z)); };
-	for (int32 K = K0; K <= K1; ++K)
+	const bool bStone = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Strand/Town/SM_pier.SM_pier"), nullptr, LOAD_NoWarn | LOAD_Quiet) != nullptr;      // StrandTownKit.cpp lays the better one
+	for (int32 K = K0; K <= K1 && !bStone; ++K)
 	{
 		const float Z = K * BridgeStep; const bool bNext = K < K1 && !Fallen.Contains(K), bLast = K > K0 && !Fallen.Contains(K - 1);
 		if (UStaticMesh* M = bNext || bLast ? Pier : PierBroken) Place(M, Turned(0, 0, Z, 0)); if (K == K1) continue;
