@@ -1,6 +1,6 @@
 // Shows the battle's effects without Unreal, to judge shapes, timing and colour. It is a rough stand-in: Unreal's own light and film look differ.
 //   g++ -std=c++17 -O3 -march=native -ffast-math -fopenmp -Iunreal/Strand/Source/Strand/Core tools/effects/preview.cpp unreal/Strand/Source/Strand/Core/*.cpp -o /tmp/preview
-//   /tmp/preview side|rider|ground|duel|town|roofs|flank|seat|low  sheets-folder  out-prefix  first-second  last-second  frames-a-second
+//   /tmp/preview side|rider|ground|duel|town|roofs|flank|seat|low|turn|field  sheets-folder  out-prefix  first-second  last-second  frames-a-second
 // The sheets folder holds burst.rgba, flame.rgba, smoke.rgba and drops.rgba, 2048 x 2048 RGBA bytes each.
 #include "StrandFx.h"
 #include <algorithm>
@@ -24,7 +24,7 @@ int main(int Argc, char** Argv)
 {
 	if (Argc < 7) return 1; const std::string Shot = Argv[1]; const char* Names[4] = {"burst", "flame", "smoke", "drops"};
 	for (int I = 0; I < 4; ++I) { Sheets[I].resize(size_t(SS) * SS * 4); FILE* F = std::fopen((std::string(Argv[2]) + "/" + Names[I] + ".rgba").c_str(), "rb"); if (!F || std::fread(Sheets[I].data(), 1, Sheets[I].size(), F) != Sheets[I].size()) return 2; std::fclose(F); }
-	const float T0 = float(std::atof(Argv[4])), T1 = float(std::atof(Argv[5])), Every = 1.f / float(std::atof(Argv[6])); const bool bGround = Shot == "ground", bFlight = Shot == "flank" || Shot == "seat" || Shot == "low", bTown = Shot == "town" || Shot == "roofs", bPale = Shot == "duel"; FBattle B(7, 0.06f); FDragon D0(0), D1(1); FDragon& D = bPale ? D0 : D1; const FDragon* Both[2] = {&D0, &D1}; FFx Fx; std::vector<FCard> Live[5]; std::vector<FScorch> Marks;
+	const float T0 = float(std::atof(Argv[4])), T1 = float(std::atof(Argv[5])), Every = 1.f / float(std::atof(Argv[6])); const bool bGround = Shot == "ground", bFlight = Shot == "flank" || Shot == "seat" || Shot == "low" || Shot == "turn", bField = Shot == "field", bTown = Shot == "town" || Shot == "roofs", bPale = Shot == "duel"; FBattle B(7, 0.06f); FDragon D0(0), D1(1); FDragon& D = bPale ? D0 : D1; const FDragon* Both[2] = {&D0, &D1}; FFx Fx; std::vector<FCard> Live[5]; std::vector<FScorch> Marks;
 	const float CX = 60, CZ = -90, GY = HeightAt(CX, CZ); D.Pos = {CX + 95, GY + 24, CZ + 5}; D.Yaw = -1.5708f; D.Speed = 34; if (Shot == "side") D.Pos.Y = GY + 20; int Out = 0; float Next = T0; const float Dt = 1.f / 60;
 	if (bTown)      // the houses where StrandField.cpp stands them, drawn with Unreal's own random numbers: from the near bank, or from a dragon's back
 	{
@@ -38,18 +38,18 @@ int main(int Argc, char** Argv)
 		std::printf("%zu houses\n", Hs.size()); Fx.Town.Build(Hs); Fx.Town.Reach({0, 11, 640}, FTownFire::Later);
 	}
 	// a loose block of men in the fire's way
-	for (int I = 0; I < B.Count; ++I) { B.X[I] = CX - 45 + float(I % 30) * 1.9f; B.Z[I] = CZ - 22 + float(I / 30) * 2.f; B.Y[I] = HeightAt(B.X[I], B.Z[I]); B.Side[I] = bPale ? 1 : 0; }
+	if (!bField) for (int I = 0; I < B.Count; ++I) { B.X[I] = CX - 45 + float(I % 30) * 1.9f; B.Z[I] = CZ - 22 + float(I / 30) * 2.f; B.Y[I] = HeightAt(B.X[I], B.Z[I]); B.Side[I] = bPale ? 1 : 0; }
 	for (float T = 0; T < T1; T += Dt)
 	{
 		FCam C;
-		if (bTown) {} else if (bFlight)      // a dragon at full speed that breathes ahead and a little down, seen from its side or from the saddle; low: down at the field
+		if (bTown || bField) {} else if (bFlight)      // a dragon at full speed that breathes ahead and a little down, seen from its side or from the saddle; low: down at the field
 		{
-			if (T == 0) { D.Pos = {60, HeightAt(60, -90) + (Shot == "low" ? 34.f : 110.f), -90}; D.Speed = 38; } D.Aim = Heading(D.Yaw, Shot == "low" ? -.45f : -.12f); D.Fly(B, Dt, -1.5708f, 0.f, .7f, T > 1.f, false);
+			if (T == 0) { D.Pos = {60, HeightAt(60, -90) + (Shot == "low" || Shot == "turn" ? 34.f : 110.f), -90}; D.Speed = Shot == "turn" ? 52.f : 38.f; } D.Aim = Heading(D.Yaw, Shot == "low" || Shot == "turn" ? -.45f : -.12f); D.Fly(B, Dt, Shot == "turn" ? D.Yaw + 1.f : -1.5708f, 0.f, Shot == "turn" ? 1.f : .7f, T > 1.f, false);
 		}
 		else if (!bGround) { D.Aim = FVec{-0.93f, -0.36f - 0.10f * T, -0.05f}.Unit(); D.Fly(B, Dt, -1.5708f, 0.02f, 0.4f, T > 0.25f && T < 2.6f, false); }
 		else for (int I = 0; I < B.Count; ++I) { B.VX[I] = 3; B.X[I] += 3 * Dt; B.Y[I] = HeightAt(B.X[I], B.Z[I]); B.Phase[I] = std::fmod(B.Phase[I] + 3 * Dt * 2.5f, 6.2831853f); B.Amp[I] = .9f; if (Fx.Now > .1f && int(T * 60) % 7 == I % 7 && I % 31 == int(T * 60) % 31) B.Events.push_back({EEvent::Blow, B.X[I], B.Y[I] + 1.3f, B.Z[I], 1, .2f, .3f, 0, true, I, I % 2 ? EMet::Weapon : EMet::Flesh, .8f}); }
-		B.Step(0); if (D.bScorching) for (int I = 0; I < B.Count; ++I) if (B.Dead[I] == 0 && std::hypot(B.X[I] - D.Hit.X, B.Z[I] - D.Hit.Z) < 4.6f) B.Dead[I] = .001f; if (!bGround) for (int I = 0; I < B.Count; ++I) if (B.Dead[I] > 0) B.Dead[I] = std::min(1.f, B.Dead[I] + Dt * 1.6f);
-		if (bFlight) { const FVec F = Heading(D.Yaw, 0), R{F.Z, 0, -F.X}; C.At = Shot == "seat" ? D.Pos + FVec{0, 3.2f, 0} : D.Pos + R * 62.f + F * 24.f + FVec{0, 6, 0}; C.Look = Shot == "seat" ? Heading(D.Yaw, -.12f) : (D.Pos + F * 24.f - C.At + FVec{0, -4, 0}).Unit(); C.K = Shot == "seat" ? .85f : .62f; } else if (Shot == "town") { C.At = {-90, HeightAt(-90, 470) + 14, 470}; C.Look = FVec{.32f, .02f, 1}.Unit(); C.K = .62f; } else if (Shot == "roofs") { C.At = {-150, 95, 560}; C.Look = FVec{.75f, -.32f, .8f}.Unit(); C.K = .75f; } else if (Shot == "rider") { C.At = D.Pos + FVec{32, 9, 2}; C.Look = FVec{-0.96f, -0.30f, -.03f}.Unit(); C.K = 0.62f; } else if (bGround) { C.At = {CX + 8, GY + 1.8f, CZ - 24}; C.Look = FVec{-.75f, -.08f, .6f}.Unit(); C.K = .62f; } else { C.At = {CX + 10, GY + 3, CZ - 46}; C.Look = FVec{0.f, 0.14f, 1}.Unit(); C.K = .62f; }
+		B.Step(bField ? Dt : 0); if (D.bScorching) for (int I = 0; I < B.Count; ++I) if (B.Dead[I] == 0 && std::hypot(B.X[I] - D.Hit.X, B.Z[I] - D.Hit.Z) < 4.6f) B.Dead[I] = .001f; if (!bGround) for (int I = 0; I < B.Count; ++I) if (B.Dead[I] > 0) B.Dead[I] = std::min(1.f, B.Dead[I] + Dt * 1.6f);
+		if (bField) { C.At = {-420, HeightAt(-420, -260) + 75, -260}; C.Look = FVec{.8f, -.15f, .55f}.Unit(); C.K = .6f; } else if (bFlight) { const FVec F = Heading(D.Yaw, 0), R{F.Z, 0, -F.X}; C.At = Shot == "seat" ? D.Pos + FVec{0, 3.2f, 0} : Shot == "turn" ? D.Pos - F * 26.f + FVec{0, 12, 0} : D.Pos + R * 62.f + F * 24.f + FVec{0, 6, 0}; C.Look = Shot == "seat" ? Heading(D.Yaw, -.12f) : Shot == "turn" ? Heading(D.Yaw, -.35f) : (D.Pos + F * 24.f - C.At + FVec{0, -4, 0}).Unit(); C.K = Shot == "seat" ? .85f : .62f; } else if (Shot == "town") { C.At = {-90, HeightAt(-90, 470) + 14, 470}; C.Look = FVec{.32f, .02f, 1}.Unit(); C.K = .62f; } else if (Shot == "roofs") { C.At = {-150, 95, 560}; C.Look = FVec{.75f, -.32f, .8f}.Unit(); C.K = .75f; } else if (Shot == "rider") { C.At = D.Pos + FVec{32, 9, 2}; C.Look = FVec{-0.96f, -0.30f, -.03f}.Unit(); C.K = 0.62f; } else if (bGround) { C.At = {CX + 8, GY + 1.8f, CZ - 24}; C.Look = FVec{-.75f, -.08f, .6f}.Unit(); C.K = .62f; } else { C.At = {CX + 10, GY + 3, CZ - 46}; C.Look = FVec{0.f, 0.14f, 1}.Unit(); C.K = .62f; }
 		C.Right = FVec{C.Look.Z, 0, -C.Look.X}.Unit(); C.Up = {C.Look.Y * -C.Look.X, C.Look.X * C.Look.X + C.Look.Z * C.Look.Z, C.Look.Y * -C.Look.Z}; C.Up = C.Up.Unit();
 		for (const FBattleEvent& E : B.Events) Fx.Event(B, E, C.At); B.Events.clear(); Fx.Step(B, Both, C.At, C.Look, Dt);
 		for (int S = 0; S < 5; ++S) { auto& L = Live[S]; L.erase(std::remove_if(L.begin(), L.end(), [&](const FCard& Q) { return Fx.Now >= Q.Birth + Q.Life; }), L.end()); L.insert(L.end(), Fx.New[S].begin(), Fx.New[S].end()); Fx.New[S].clear(); } Marks.insert(Marks.end(), Fx.Marks.begin(), Fx.Marks.end()); Fx.Marks.clear();
