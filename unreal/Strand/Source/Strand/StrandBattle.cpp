@@ -1126,7 +1126,7 @@ void AStrandBattle::UpdateRankShadow(float Dt)
 void AStrandBattle::DrawArmies(float Dt)
 {
 	UpdateRankShadow(Dt);
-	const FBattle& B = *Sim; using FClip = const FStrandClip*; struct FSet { FClip Idle, Walk, Run, Block, Ready, Back, Strafe[2], Attack[10], Parry[4], Dodge, Stagger[4], Down[2], Rise[2], Death[4]; bool bRises; FClip Shoot, March, Bind[10], Heavy[4], Dying[2][4], Habit[3], Stroll; }; TArray<FSet, TInlineAllocator<24>> Sets;
+	const FBattle& B = *Sim; using FClip = const FStrandClip*; struct FSet { FClip Idle, Walk, Run, Block, Ready, Back, Strafe[2], Attack[10], Parry[4], Dodge, Stagger[4], Down[2], Rise[2], Death[4]; bool bRises; FClip Shoot, March, Bind[10], Heavy[4], Dying[2][4], Habit[3], Stroll, Runs[3]; }; TArray<FSet, TInlineAllocator<24>> Sets;
 	for (const FStrandCrowd& Crowd : Crowds)      // a set without a clip uses the nearest it has
 	{
 		const FStrandRig& R = Crowd.Rig; const FStrandClip &Idle = R.Clip(TEXT("Idle")), &Walk = R.Clip(TEXT("Walk")), &Hit = R.Clip(TEXT("Attack1"), R.Clip(TEXT("Attack"))), &Block = R.Clip(TEXT("Block"), Idle), &Parry = R.Clip(TEXT("Parry1"), Block), &Death = R.Clip(TEXT("DeathB"), R.Clip(TEXT("Death"))), &Reel = R.Clip(TEXT("StaggerB"), Block), &Down = R.Clip(TEXT("DownB"), Death), &Rise = R.Clip(TEXT("RiseB"), Down); FSet& S = Sets.AddDefaulted_GetRef();
@@ -1150,6 +1150,8 @@ void AStrandBattle::DrawArmies(float Dt)
 		for (int32 J=0; J<4; ++J) S.Heavy[J]=&R.Clip(HeavyNames[J],*S.Stagger[J]);
 		S.Walk=&R.Clip(TEXT("Travel"),*S.Walk);
 		S.Run=&R.Clip(TEXT("Charge"),*S.Run);
+		S.Runs[0]=S.Run;
+		for (int32 J=1; J<3; ++J) S.Runs[J]=&R.Clip(*FString::Printf(TEXT("Charge%d"),J+1),*S.Run);
 		// With nobody near to fight he lowers his weapon, at rest and on the march.
 		for (int32 J=0; J<3; ++J) S.Habit[J]=&R.Clip(*FString::Printf(TEXT("Rest%d"),J+1),Idle);
 		S.Stroll=&R.Clip(TEXT("Stroll"),*S.Walk);
@@ -1159,9 +1161,10 @@ void AStrandBattle::DrawArmies(float Dt)
 	auto Legs = [&](const FSet& S, float StridePhase, float Amp, float Ready, float Seed, float& A, float& C, float& Mix, int32 Who=INDEX_NONE)
 	{
 		const float Stride = FMath::Frac(StridePhase / UE_TWO_PI), Tempo = .82f+.36f*FMath::Frac(Seed*13.7f), Breath = FMath::Frac(Clock * Tempo / S.Idle->Seconds + Seed * 7.f); A = Ready > 0.5f ? S.Ready->Row(FMath::Frac(Clock * Tempo / S.Ready->Seconds + Seed * 7.f)) : S.Idle->Row(Breath); C = A; Mix = 0.f;
-		FClip Walk=S.Walk;
+		FClip Walk=S.Walk, Run=S.Run;
 		if (Who!=INDEX_NONE)
 		{
+			if (Amp>.6f) Run=S.Runs[RunOf(Who)];
 			float Through;
 			const int32 Habit=HabitOf(Who,Clock,S.Habit[0]->Seconds,Through);
 			const float Easy=S.Habit[Habit]->Row(Through);
@@ -1174,7 +1177,7 @@ void AStrandBattle::DrawArmies(float Dt)
 			}
 			if (Ready<=.5f) { A=C=Easy; Walk=S.Stroll; }
 		}
-		if (Amp > 0.6f) { A = Walk->Row(Stride); C = S.Run->Row(Stride); Mix = FMath::GetRangePct(0.6f, 0.95f, FMath::Min(0.95f, Amp)); } else if (Amp > 0.02f) { C = Walk->Row(Stride); Mix = FMath::Min(1.f, Amp / 0.35f); }
+		if (Amp > 0.6f) { A = Walk->Row(Stride); C = Run->Row(Stride); Mix = FMath::GetRangePct(0.6f, 0.95f, FMath::Min(0.95f, Amp)); } else if (Amp > 0.02f) { C = Walk->Row(Stride); Mix = FMath::Min(1.f, Amp / 0.35f); }
 	};
 	// Match the direction of travel in the fighter's own frame, with a
 	// continuous blend across diagonals while keeping both steps in phase.

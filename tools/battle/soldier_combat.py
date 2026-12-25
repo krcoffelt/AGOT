@@ -302,6 +302,10 @@ def bake(name, seconds, kind, names, rest):
     parry = name.startswith('Parry')
     number = int(name.lstrip('ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz') or 1)
     move = number-1 if attack else 0
+    # Three ways to run: with the weapon at the guard, crouched behind the shield with it trailing, or upright with it in the air.
+    gallop = number if name.startswith('Charge') else 0
+    if gallop:
+        name = 'Charge'
     # Against a common blow, one from above, one at the legs, or with the weapon.
     style = number-1 if parry else 0
     shoving = move == 7
@@ -429,6 +433,15 @@ def bake(name, seconds, kind, names, rest):
         twist = (0. if easy else -.12)+(.26 if running else .156)*counter
         lean += .162 if running else .012
         cant = -.054*sway
+        if gallop == 2:
+            lean += .15+.02*np.cos(4*np.pi*t)
+            twist = -.27+.17*counter
+            body[:,1] -= .035
+        elif gallop == 3:
+            lean -= .10
+            twist = .06+.36*counter
+            cant = -.085*sway
+            body[:,1] -= .012*np.cos(4*np.pi*(t-.12))
     actor.put('hips', body, turn(.15*lean, pelvis, .17*cant))
     actor.put('spine', actor.point('hips','spine'), turn(.56*lean, .65*twist, .54*cant))
     actor.put('chest', actor.point('spine','chest'), turn(lean, twist, cant))
@@ -452,6 +465,10 @@ def bake(name, seconds, kind, names, rest):
                 ankle[:,2] = .092*sign
             stride = (2.73 if running else 1.5225) if travel else (.68 if motion[2] else .52)
             delta,pitch = foot_cycle(phase,motion,travel,running,stride)
+            if gallop > 1:
+                # Heels kicked up behind him, or feet that hardly leave the grass.
+                clear = np.maximum(delta[:,1]-(.095*(np.cos(pitch)-1)+np.where(pitch>0,.178,-.067)*np.sin(pitch)),0.)
+                delta[:,1] += clear*(-.22 if gallop==2 else .24)
             ankle += delta
         elif heavy:
             # Catch step in the direction of lost balance.
@@ -498,6 +515,10 @@ def bake(name, seconds, kind, names, rest):
         hand += np.multiply.outer(brace,((-.09,.10,.07),(-.12,.27,.02),(-.05,-.10,.12),(-.20,.09,.13))[style])
         if easy:
             hand += [.045,-.20,-.17]
+        if gallop == 2:
+            hand += [.075,-.17,-.30]
+        elif gallop == 3:
+            hand += [.10,.13,-.05]
         if heavy:
             # Keep the bow beyond the chest as the bowman doubles over.
             hand[:,2] += .165*plant+.073*recoil
@@ -511,8 +532,13 @@ def bake(name, seconds, kind, names, rest):
         actor.limb('armAR','armBR','handR', actor.point('chest','armAR'),goal,
                    [-.91,-.85,-.43],turn(-1.09,-.13,.57))
     else:
-        actor.guard(opening+.30*beat,brace*(.35 if style==3 else 1.),hit,kick,high,slip,beneath,(hit-.45*wind)*shoving,float(easy))
+        actor.guard(opening+.30*beat+.55*(gallop==3),brace*(.35 if style==3 else 1.)+.62*(gallop==2),hit,kick,high,slip,beneath,(hit-.45*wind)*shoving,float(easy))
         centre, axis, palm = weapon_pose(t,spear,attack,move,checked,body,sway,brace,kick,slip,recoil,style,easy)
+        if gallop > 1:
+            aloft = gallop == 3
+            centre = centre+([-.10,.20 if spear else .43,-.16] if aloft else [-.10,-.22,-.26])
+            tilt = turn(*((-.30,.0,.10) if spear else (-.55,.10,.16)) if aloft else ((.16,-.10,0.) if spear else (1.05,-.25,.10)))
+            axis, palm = rotate(tilt,axis), rotate(tilt,palm)
         actor.grip('R',centre,axis,palm,[-1.,-.65,-.36],spear=spear)
     for side,sign in [('L',1),('R',-1)]:
         if motion is not None:
@@ -758,6 +784,7 @@ def expand(kind, names, rest, clips):
     """Return companion NPC clips. Leave the camera weapon banks unmodified."""
     lengths = {'Ready':2.8,'Travel':1.05,'Charge':.70,'March':1.05,'Back':1.05,'StrafeL':1.05,'StrafeR':1.05,
                'Dodge':.60,'Stroll':1.05,'Rest1':9.,'Rest2':9.,'Rest3':9.}
+    lengths.update({'Charge2':.70,'Charge3':.70})
     lengths.update({'Parry'+n:.75 for n in '1234'})
     lengths.update({'Stagger'+side:.60 for side in 'BFLR'})
     lengths.update({'Attack'+n:.75 for n in '1234'})

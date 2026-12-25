@@ -12,7 +12,7 @@ struct FFigure
 	float Tall=1.f;      // height against the model's own
 	float Build=.375f;   // 0 lean, 1 heavy. At .375 he is as wide as the model
 	// How he moves, 0 to 1 except where noted.
-	float Stoop=0.f, Swagger=.5f, Sway=.5f, Spring=.5f, Splay=.5f, Stride=1.f, Limp=0.f;      // Limp is -1 to 1: which leg, and how badly
+	float Stoop=0.f, Swagger=.5f, Sway=.5f, Spring=.5f, Splay=.5f, Stride=1.f, Limp=0.f, Bow=.5f, Pump=.5f;      // Bow is how far he leans into a run, Pump how hard his arms work. Limp is -1 to 1: which leg, and how badly
 };
 
 // The same man always gets the same number, and each question about him a different one.
@@ -40,11 +40,16 @@ inline FFigure FigureOf(int Soldier)
 	F.Splay=std::clamp(.55f*Face.Weight+.6f*LotOf(Soldier,7),0.f,1.f);
 	// Long legs take longer steps for the same ground, and nobody's step is quite the length of his neighbour's.
 	F.Stride=F.Tall*(.95f+.1f*LotOf(Soldier,8));
+	F.Bow=std::clamp(.8f*LotOf(Soldier,11)+.3f*(F.Build-.3f)+.1f,0.f,1.f);
+	F.Pump=std::clamp(.25f+.75f*LotOf(Soldier,12)-.25f*Face.Age,0.f,1.f);
 	// About one in fourteen favours a leg.
 	const float Lame=LotOf(Soldier,9);
 	if (Lame>.93f) F.Limp=(LotOf(Soldier,10)<.5f ? -1.f : 1.f)*(.35f+.65f*(Lame-.93f)/.07f);
 	return F;
 }
+
+// Which of the three ways to run is his: weapon at the guard, crouched behind the shield, or weapon in the air.
+inline int RunOf(int Soldier) { const float Lot=LotOf(Soldier,13); return Lot<.40f ? 0 : Lot<.74f ? 1 : 2; }
 
 // What a man does while he stands with nobody to fight. The habits begin and end in the same stance, so each time one is over he
 // takes up another: most often he only looks about, some talk to the man beside them, some stretch.

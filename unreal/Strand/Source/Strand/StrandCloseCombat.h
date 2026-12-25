@@ -30,7 +30,6 @@ struct FStrandCloseCombat
 		Strand::FGroom Hair;
 		Strand::FBearing Bearing;
 		Strand::FRecoil Recoil;
-		Strand::FCarriage Carriage;
 		Strand::FFootwork Feet;
 		FStrandMotion Motion;
 		float LastSeen=-1.f, Pressure=0.f;
@@ -41,6 +40,7 @@ struct FStrandCloseCombat
 	int32 MiddleCount=0;
 	TArray<float> Matrices;
 	TMap<int32,FReaction> Reactions;
+	TArray<Strand::FCarriage> Carriages;      // of every man, so that his gait is the same in both of the finer models
 	TMap<int32,float> Blows;
 	// Kept apart from the reactions: a body lies where it fell even after the camera has been elsewhere.
 	struct FFallen { Strand::FTumble Body; float LastSeen=-1.f, Landed=-99.f; };
@@ -140,6 +140,7 @@ struct FStrandCloseCombat
 	void Reset()
 	{
 		Reactions.Reset();
+		Carriages.Reset();
 		Blows.Reset();
 		Fallen.Reset();
 		Actors.Reset();
@@ -247,11 +248,14 @@ struct FStrandCloseCombat
 	int32 MiddleSoldier(const Strand::FBattle& B,int32 I,const FStrandRig& Rig,float A,float C,float Mix,float Heading,float Dt,float Time)
 	{
 		check(MiddleCount<MiddleCapacity && Rig.Joints<=MiddleBones);
+		if (Carriages.Num()!=B.Count) Carriages.SetNum(B.Count);
 		float* M=MiddleMatrices.GetData()+MiddleCount*MiddleStride;
 		const FStrandSample First(Rig,A), Second(Rig,C);
 		for (int32 K=0; K<12*Rig.Joints; ++K) M[K]=FMath::Lerp(First[K],Second[K],Mix);
 		const float Tall=Strand::DrawnTall(I,B.Seed[I]);
 		if (!Climb(B,I,M,Rig.Joints,Tall) && !Bear(B,I,M,Tall)) Strand::FBearing::Raise(M,Rig.Joints,B.Aiming(I));
+		if (!B.Falling(I) && B.Act[I]!=Strand::EAct::Down && B.Act[I]!=Strand::EAct::Rise && !(B.Story && B.Story->Climbing(I)))
+			Carriages[I].Step(B,I,M,Dt);
 		// Whoever fell close by goes on lying exactly as he did there when the lighter model takes over.
 		if (const FFallen* F=Fallen.Find(I); F && F->Body.Active)
 		{
@@ -277,6 +281,7 @@ struct FStrandCloseCombat
 		const FStrandStride& Legs,float Dt,float Time)
 	{
 		check(Count<Capacity && Rig.Joints>=17 && Rig.Joints<=19);
+		if (Carriages.Num()!=B.Count) Carriages.SetNum(B.Count);
 		const int32 Row=Count++;
 		FighterIds[Row]=I;
 		float* M=Layer(I,Rig,Row,Legs,A,C,Mix,Dt,Time,B.Yaw[I]);
@@ -356,7 +361,7 @@ struct FStrandCloseCombat
 			if (Time-R.LastSeen>.12f) R=FReaction{};
 			R.LastSeen=Time;
 			const int I=Actor.Id;
-			R.Carriage.Step(B,I,Actor.Mat,Dt);
+			Carriages[I].Step(B,I,Actor.Mat,Dt);
 			R.Recoil.Step(B,I,Actor.Mat,Dt);
 			R.Feet.Step(Actor,Dt,B.Act[I]!=Strand::EAct::Dodge,{B.VX[I],0,B.VZ[I]},B.Amp[I],B.Phase[I]);
 			R.Bearing.Step(B,Actor.Id,Actor.Mat,Time,Dt,.25f*Blows.FindRef(Actor.Id));

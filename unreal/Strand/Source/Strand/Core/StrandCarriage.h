@@ -26,7 +26,7 @@ struct FCarriage
 
 		// Weight goes over the standing leg. A lame leg is left again as soon as it can be, and the body dips on to it.
 		const float Lame=std::abs(F.Limp), On=std::max(0.f,F.Limp>0.f ? Beat : -Beat);
-		const FVec Shift{(.008f+.026f*F.Sway)*Beat*Walk*(1.f-.5f*Run), ((.004f+.013f*F.Spring)*Twice-.026f*Lame*On)*Walk-.012f*F.Stoop*Share, 0};
+		const FVec Shift{(.008f+.026f*F.Sway)*Beat*Walk*(1.f-.5f*Run), ((.004f+.013f*F.Spring)*(1.f+.7f*Run)*Twice-.026f*Lame*On)*Walk-.012f*F.Stoop*Share, 0};
 		for (int J=0; J<Last; ++J) { float* R=M+12*J; R[3]+=Shift.X; R[7]+=Shift.Y; R[11]+=Shift.Z; }
 
 		// The hips roll and turn. The legs stay under them: footwork plants the boots again afterwards.
@@ -34,7 +34,8 @@ struct FCarriage
 		const FVec Hips{0,.07f*F.Swagger*std::sin(P)*Walk,((.02f+.055f*F.Sway)*Beat+.05f*F.Limp*On)*Walk};
 		FBearing::Turn(M,0,Belt,Hips);
 		const FVec Waist=FContact::Joint(M,1,{0,1.09f,0});
-		const float Bent=(.16f*F.Stoop-.045f*F.Swagger)*Share;
+		// Into a run each leans his own way, and further as his breath goes.
+		const float Bent=(.16f*F.Stoop-.045f*F.Swagger+Run*(.19f*(F.Bow-.45f)+.10f*(1.f-std::clamp(B.Breath[I],0.f,1.f))))*Share;
 		const FVec Back{Bent,-(.03f+.13f*F.Swagger)*std::sin(P-.3f)*Walk,-((.012f+.04f*F.Sway)*Lag+.045f*F.Limp*On)*Walk};
 		FBearing::Turn(M,1,Waist,Back*.5f);
 		for (int J=2; J<Last; ++J) if (J<8 || (J>10 && J<14) || J>16) FBearing::Turn(M,J,Waist,Back);
@@ -52,7 +53,7 @@ struct FCarriage
 		}
 		if (B.Arm[I]==Bow) return;
 		// The arms swing from the shoulder, the weapon arm more freely than the one under the shield.
-		const float Swing=(.04f+.16f*F.Swagger)*Walk*std::sin(P-.2f)*(B.Ready[I]>.5f ? .35f : 1.f);
+		const float Swing=(.04f+.16f*F.Swagger+.26f*F.Pump*Run)*Walk*std::sin(P-.2f)*(B.Ready[I]>.5f ? .35f : 1.f);
 		const FVec L=FContact::Joint(M,5,{.195f,1.445f,-.005f}), R=FContact::Joint(M,11,{-.195f,1.445f,-.005f});
 		for (int J=5; J<=7; ++J) FBearing::Turn(M,J,L,{-.45f*Swing,0,0});
 		for (int J=11; J<=13; ++J) FBearing::Turn(M,J,R,{Swing,0,0});

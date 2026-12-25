@@ -8,6 +8,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 using namespace Strand;
 
@@ -66,4 +67,37 @@ static void Space()
 	}
 	std::printf("friends ahead of the player: nearest %.2f m, closer than 1.4 m on %d of %d frames\n", Nearest, Ahead, Samples); assert(Ahead == 0);
 }
-int main() { Trail(); Habits(); Fire(); Space(); std::puts("press OK"); }
+// The player walks and runs straight through the ranks of his own side. They must part for him.
+static void Ranks()
+{
+	int Knight = -1; for (int I = 0; I < 7; ++I) if (Heroes[I].Kind == EHeroKind::Blade && Heroes[I].Side == 0) { Knight = I; break; }
+	assert(Knight >= 0);
+	for (const bool bRun : {false, true})
+	{
+		float Along = 0, Free = 0, Closest = 9, Touched = 0; int Frames = 0, Walks = 0, Met = 0;
+		// Each way twice, the first time with nobody there.
+		for (int Try = 0; Try < 6; ++Try) for (const bool bAlone : {true, false})
+		{
+			FBattle B(20 + Try, .1f); FFighter F(B, Heroes[Knight]); FDragon Foe(1); Foe.Pos = {0, 900, -2000};
+			// The densest place of his own side.
+			float X = 0, Z = 0; int Most = 0;
+			for (int I = 0; I < B.Count; I += 7) if (B.Side[I] == 0 && !B.Out[I] && I != B.Player) { int N = 0; B.Near(B.X[I], B.Z[I], 4.f, [&](int K, float) { N += B.Side[K] == 0; }); if (N > Most) { Most = N; X = B.X[I]; Z = B.Z[I]; } }
+			const float Way = Try * 1.0472f, S = std::sin(Way), C = std::cos(Way);
+			F.Pos = {X - S * 9.f, HeightAt(X - S * 9.f, Z - C * 9.f), Z - C * 9.f}; F.LookYaw = F.Yaw = Way;
+			FHeroInput In; In.Forward = 1; In.bRun = bRun;
+			if (bAlone) for (int I = 0; I < B.Count; ++I) if (I != B.Player) B.Out[I] = 1;
+			const FVec From = F.Pos; Walks += !bAlone;
+			for (int I = 0; I < int((bRun ? 3.f : 5.f) * 60); ++I)
+			{
+				F.Update(1 / 60.f, In, Foe); B.Step(1 / 60.f); B.Events.clear(); if (bAlone) continue; ++Frames;
+				float Next = 9; B.Near(F.Pos.X, F.Pos.Z, 2.f, [&](int K, float D) { if (K != B.Player && B.Side[K] == 0) Next = std::min(Next, std::sqrt(D)); });
+				Closest = std::min(Closest, Next); Touched += Next < .82f; Met += Next < 1.9f;
+			}
+			(bAlone ? Free : Along) += (F.Pos.X - From.X) * S + (F.Pos.Z - From.Z) * C;
+		}
+		std::printf("%s through his own ranks: %.1f of %.1f m, touching somebody %.0f%% of the time with men beside him %.0f%%, closest %.2f m\n", bRun ? "running" : "walking", Along / Walks, Free / Walks, 100 * Touched / Frames, 100.f * Met / Frames, Closest);
+		if (!std::getenv("LOOK")) { assert(Met > Frames / 8); assert(Along > .85f * Free); assert(Touched < .2f * Frames); }
+	}
+}
+int main() {
+	Ranks(); Trail(); Habits(); Fire(); Space(); std::puts("press OK"); }

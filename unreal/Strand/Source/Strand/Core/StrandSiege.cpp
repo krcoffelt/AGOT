@@ -536,6 +536,7 @@ void FSiege::Guide(int I,float Dt)
             B.WantZ[I]+=(P.Z-B.Z[Other])*Force;
         });
     }
+    if(!Stair) B.MakeRoom(I,B.WantX[I],B.WantZ[I]);
     if(B.Act[I]==EAct::Down || B.Act[I]==EAct::Stagger) B.WantX[I]=B.WantZ[I]=0;
     if(NearFire(P.X,P.Z) && B.Time-B.Taken[I].Time>.3f) B.Hurt(I,.32f*Dt);
     if(J==3 && Charge && P.Z>629 && P.Z<686 && B.Cooldown[I]<=0)

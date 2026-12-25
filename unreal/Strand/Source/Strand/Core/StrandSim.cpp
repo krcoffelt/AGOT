@@ -958,6 +958,36 @@ void FBattle::Shock(int I, int O, float DirX, float DirZ, float Into)
 	Mark(I, -DirX, .1f, -DirZ, 1.2f, .6f, O, EMet::Armour);
 	Throw(I, -DirX, -DirZ, .8f, .3f);
 }
+// Friends leave the player room to fight in, most of all ahead of him, where their weapons would cross his view. When he walks
+// or runs they see him coming and step out of his way to whichever side is nearer, sooner the faster he comes.
+bool FBattle::MakeRoom(int I,float& DX,float& DZ) const
+{
+	if (I==Player || Out[Player] || Dead[Player]>0.f || Side[Player]!=Side[I] || Act[I]!=EAct::Ready || std::abs(Y[I]-Y[Player])>1.8f) return false;
+	const float A=X[I]-X[Player], B=Z[I]-Z[Player], D=A*A+B*B;
+	if (D>81.f || D<1.e-4f) return false;
+	const float L=std::sqrt(D), Sine=std::sin(Yaw[Player]), Cosine=std::cos(Yaw[Player]), Before=(A*Sine+B*Cosine)/L;
+	bool Moved=false;
+	const float Room=1.25f+(1.15f+.5f*Ready[Player])*Smooth(-.1f,.75f,Before), Short=Room-L;
+	if (Short>0.f)
+	{
+		// Aside rather than straight on, or he would be pushed into the enemy.
+		const float Hand=A*Cosine-B*Sine>=0.f ? 1.f : -1.f, Turn=.8f*std::max(0.f,Before), Push=2.6f*std::min(1.f,Short);
+		DX+=(A/L*(1.f-Turn)+Hand*Cosine*Turn)*Push; DZ+=(B/L*(1.f-Turn)-Hand*Sine*Turn)*Push;
+		Moved=true;
+	}
+	const float Fast=std::hypot(VX[Player],VZ[Player]);
+	if (Fast<.7f) return Moved;
+	const float WayX=VX[Player]/Fast, WayZ=VZ[Player]/Fast, Along=A*WayX+B*WayZ, Off=A*WayZ-B*WayX;
+	const float See=1.8f+1.05f*Fast, Lane=1.05f;
+	if (Along<-.2f || Along>See || std::abs(Off)>Lane) return Moved;
+	// A man right in the middle keeps to the side he prefers.
+	const float To=std::abs(Off)<.06f ? (Seed[I]<.5f ? -1.f : 1.f) : Off>0.f ? 1.f : -1.f;
+	const float Left=std::max(.12f,(Along-.5f)/Fast), Step=std::clamp((Lane-std::abs(Off))/Left,.6f,4.6f)*(1.f-.3f*std::clamp(Along/See,0.f,1.f));
+	// Out of his way first; whatever he was about can wait a moment.
+	const float Own=DX*WayX+DZ*WayZ, Against=std::min(0.f,Own);
+	DX+=WayZ*To*Step-WayX*Against; DZ+=-WayX*To*Step-WayZ*Against;
+	return true;
+}
 void FBattle::Think(int I, float Dt)
 {
 	const FCompany& U = Companies[Company[I]]; const float PX = X[I], PZ = Z[I]; const int S = Side[I]; const EArm T = EArm(Arm[I]); float DX = 0, DZ = 0;
@@ -1085,22 +1115,7 @@ void FBattle::Think(int I, float Dt)
 			if (Side[O] != S && Into > 2.6f && Rand.Next() < 0.5f) Shock(I, O, -A / L, -B / L, Into);
 		}
 	}
-	// Friends leave the player room to fight in, most of all ahead of him, where their weapons would cross his view.
-	if (I != Player && !Out[Player] && Dead[Player] <= 0.f && Side[Player] == S && Act[I] == EAct::Ready)
-	{
-		const float A = PX - X[Player], B = PZ - Z[Player], D = A*A + B*B;
-		if (D < 9.f && D > 1.e-4f)
-		{
-			const float L = std::sqrt(D), Sine = std::sin(Yaw[Player]), Cosine = std::cos(Yaw[Player]), Before = (A * Sine + B * Cosine) / L;
-			const float Room = 1.25f + (1.15f + .5f * Ready[Player]) * Smooth(-.1f, .75f, Before), Short = Room - L;
-			if (Short > 0.f)
-			{
-				// Aside rather than straight on, or he would be pushed into the enemy.
-				const float Hand = A * Cosine - B * Sine >= 0.f ? 1.f : -1.f, Turn = .8f * std::max(0.f, Before), Push = 2.6f * std::min(1.f, Short);
-				DX += (A / L * (1.f - Turn) + Hand * Cosine * Turn) * Push; DZ += (B / L * (1.f - Turn) - Hand * Sine * Turn) * Push;
-			}
-		}
-	}
+	MakeRoom(I,DX,DZ);
 	// Nobody shoves on into the backs of his friends: the rear of a press waits for room.
 	if (Ahead && U.State == EState::Melee && T != Bow) { const float Wait = std::min(1.f, .55f * Ahead); DX -= WayX * Wait; DZ -= WayZ * Wait; }
 	if (Act[I] == EAct::Ready || Act[I] == EAct::Swing || Act[I] == EAct::Loose)
