@@ -23,4 +23,9 @@ class AStrandController : public APlayerController
 public:
 	AStrandController();
 	virtual void BeginPlay() override;
+	virtual void ProcessPlayerInput(float DeltaTime, bool bGamePaused) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+	void UseMouse(bool bMenu);      // a cursor for the menus, the mouse held for play. Keys and controller go to the game in both
+private:
+	TSharedPtr<class FStrandPad> Pad;
 };

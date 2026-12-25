@@ -1,384 +1,1342 @@
 #include "StrandScreens.h"
+#include "StrandGameMode.h"
 #include "Engine/Canvas.h"
-#include "Engine/Engine.h"
+#include "Camera/CameraComponent.h"
+#include "CanvasItem.h"
 #include "Engine/Texture2D.h"
+#include "Fonts/CompositeFont.h"
+#include "GlobalRenderResources.h"
+#include "ImageUtils.h"
+#include "Misc/Paths.h"
+#include "StrandSettings.h"
+#include "Styling/CoreStyle.h"
+#include "Engine/Engine.h"
+#include "Engine/Font.h"
 #include "Engine/World.h"
-#include "GameFramework/GameUserSettings.h"
-#include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "StrandBattle.h"
-#include "StrandGameMode.h"
-#include "StrandOptions.h"
+#include "StrandCavalry.h"
+#include "Core/StrandScorpion.h"
 #include "UnrealClient.h"
 
 using namespace Strand;
-using namespace StrandInk;
 
 namespace
 {
-constexpr EStrandFace Title = EStrandFace::Title, Name = EStrandFace::Name, NameBold = EStrandFace::NameBold, Body = EStrandFace::Body, BodyBold = EStrandFace::BodyBold;
-constexpr float Earshot = 110.f, ArcherReach = 62.f;      // metres: how far an order carries, and how high an arrow can hurt a dragon. As in StrandSim and StrandHeroes
-const TCHAR* Arms[4] = {TEXT("blade"), TEXT("spear"), TEXT("bow"), TEXT("dragon")};
-const TCHAR* ArmWords[3] = {TEXT("swords"), TEXT("spears"), TEXT("bows")};
+const FLinearColor Wash(.019f,.024f,.031f,.83f);
+const FLinearColor Bone(0.97f, 0.90f, 0.77f), Dim(0.62f, 0.56f, 0.46f), Ink(0.003f, 0.005f, 0.009f), Crimson(0.84f, 0.22f, 0.16f), Emerald(0.17f, 0.65f, 0.36f), Gold(0.79f, 0.56f, 0.26f), Alarm(1.f, 0.10f, 0.05f);
+FLinearColor Colours(int32 S) { return S ? Emerald : Crimson; }
+FLinearColor Fade(FLinearColor C, float A) { C.A = A; return C; }
+const TCHAR* Stories[2] = {
+	TEXT("Lord Ormund Hightower has taken Tumbleton for the Greens. Cross the Mander, break the gate and win back the castle for Queen Rhaenyra."),
+	TEXT("Hold Tumbleton for King Aegon II. Fight them at the bridge, the ford and the walls, and keep the castle until nightfall.")
+};
+// What the page keeps while the level is loaded again for the other battle. The HUD itself is made anew.
+struct FCrossing { bool bOn=false, bPad=false; int32 Pick=0; };
+FCrossing Crossing;
 
-FString Minutes(float Seconds) { const int32 S = FMath::Max(0, int32(Seconds)); return FString::Printf(TEXT("%d:%02d"), S / 60, S % 60); }
-FString Comma(int32 N) { return FString::FormatAsNumber(N); }
-FString Times(int32 N) { return N == 1 ? FString(TEXT("once")) : N == 2 ? FString(TEXT("twice")) : FString::Printf(TEXT("%d times"), N); }
-FString Fixed(float V) { return FString::SanitizeFloat(FMath::RoundToFloat(V * 100.f) / 100.f); }
-const FDragon* Ridden(const AStrandBattle& B) { return B.IsRider() ? &B.Dragons[B.Hero().Dragon] : nullptr; }
-FVec Where(const AStrandBattle& B) { if (const FDragon* D = Ridden(B)) return D->Pos; return B.Fighter ? B.Fighter->Pos : FVec(); }
-int32 Hearing(const AStrandBattle& B) { const FVec P = Where(B); int32 N = 0; for (const FCompany& C : B.Sim->Companies) N += C.Side == B.MySide() && C.State < EState::Rout && FMath::Square(C.X - P.X) + FMath::Square(C.Z - P.Z) < Earshot * Earshot; return N; }
-FString Heard(int32 N) { return N == 0 ? FString(TEXT("No company can hear you")) : FString::Printf(TEXT("%d %s can hear you"), N, N == 1 ? TEXT("company") : TEXT("companies")); }
-}
-
-// ---------------------------------------------------------------- every frame
-void AStrandHUD::BeginPlay()
+// Canvas quads with independent edge colours keep broad fades smooth at any resolution.
+void TintedQuad(UCanvas& Target, const FTexture* Texture, float X,float Y,float W,float H,
+	FLinearColor A,FLinearColor B,bool Vertical=false,float S=0,float T=0,float DS=1,float DT=1)
 {
-	Super::BeginPlay(); Sheet = Pen.Open(); for (int32 S = 0; S < 2; ++S) Colours[S] = Hex(*Pen.Say(TEXT("Colour"), S)); WasPhase = EStrandPhase::Menu; bTour = FParse::Param(FCommandLine::Get(), TEXT("StrandScreens"));
+	FCanvasUVTri Top, Bottom;
+	Top.V0_Pos=Bottom.V0_Pos={X,Y};
+	Top.V1_Pos={X+W,Y};
+	Top.V2_Pos=Bottom.V1_Pos={X+W,Y+H};
+	Bottom.V2_Pos={X,Y+H};
+	Top.V0_UV=Bottom.V0_UV={S,T};
+	Top.V1_UV={S+DS,T};
+	Top.V2_UV=Bottom.V1_UV={S+DS,T+DT};
+	Bottom.V2_UV={S,T+DT};
+	Top.V0_Color=Bottom.V0_Color=A;
+	Top.V1_Color=Vertical ? A : B;
+	Top.V2_Color=Bottom.V1_Color=B;
+	Bottom.V2_Color=Vertical ? B : A;
+	FCanvasTriangleItem Item(Top,Texture);
+	Item.TriangleList.Add(Bottom);
+	Item.BlendMode=SE_BLEND_Translucent;
+	Target.DrawItem(Item);
 }
+}
+
+void AStrandHUD::LoadArt()
+{
+	if (bArtLoaded) return;
+	bArtLoaded=true;
+	const FString Root=FPaths::ProjectContentDir()/TEXT("Interface");
+	Portraits[0]=FImageUtils::ImportFileAsTexture2D(Root/TEXT("Blacks.png"));
+	Portraits[1]=FImageUtils::ImportFileAsTexture2D(Root/TEXT("Greens.png"));
+	const FString Face=Root/TEXT("Marcellus-Regular.ttf");
+	if (FPaths::FileExists(Face))
+		DisplayFace=MakeShared<FCompositeFont>(FName(TEXT("Regular")),Face,EFontHinting::Default,EFontLoadingPolicy::LazyLoad);
+}
+
+void AStrandHUD::Portrait(int Index,float X,float Y,float W,float H,float Alpha,bool bFeather)
+{
+	UTexture2D* Atlas=Portraits[Index/4];
+	if (!Atlas || !Atlas->GetResource()) return;
+	// The two atlases follow roster order. Inset the UVs to avoid sampling adjacent paintings.
+	const float DS=.494f, DT=FMath::Min(.496f,DS*H/(1.5f*W));
+	const float S=(Index%2)*.5f+.003f, T=((Index%4)/2)*.5f+.002f;
+	const auto Tint=Fade(FLinearColor::White,Alpha);
+	const float Edge=bFeather ? .29f : 0;
+	if (bFeather)
+		TintedQuad(*Canvas,Atlas->GetResource(),X,Y,W*Edge,H,Fade(Tint,0),Tint,false,S,T,DS*Edge,DT);
+	TintedQuad(*Canvas,Atlas->GetResource(),X+W*Edge,Y,W*(1-Edge),H,Tint,Tint,false,S+DS*Edge,T,DS*(1-Edge),DT);
+}
+
+void AStrandHUD::Gradient(float X,float Y,float W,float H,FLinearColor Start,FLinearColor End,bool bVertical)
+{
+	TintedQuad(*Canvas,GWhiteTexture,X,Y,W,H,Start,End,bVertical);
+}
+
+void AStrandHUD::Frame(float X,float Y,float W,float H,FLinearColor Tint,bool bAccented)
+{
+	const float Line=FMath::Max(U,1.f);
+	for (int I=0;I<2;++I)
+	{
+		DrawRect(Tint,X,Y+I*(H-Line),W,Line);
+		DrawRect(Tint,X+I*(W-Line),Y,Line,H);
+		if (!bAccented) continue;
+		for (int J=0;J<2;++J)
+		{
+			DrawRect(Gold,X+J*(W-17*U),Y+I*(H-3*U),17*U,3*U);
+			DrawRect(Gold,X+J*(W-3*U),Y+I*(H-17*U),3*U,17*U);
+		}
+	}
+}
+
+void AStrandHUD::Rule(float X,float Y,float W)
+{
+	const float Mid=X+W*.5f;
+	const auto Brass=Fade(Gold,.8f);
+	Gradient(X,Y,W*.5f-10*U,U,Fade(Gold,0),Brass);
+	Gradient(Mid+10*U,Y,W*.5f-10*U,U,Brass,Fade(Gold,0));
+	Diamond(Mid,Y,6,Gold);
+	DrawRect(Gold,Mid-U,Y-U,2*U,2*U);
+}
+
+bool AStrandHUD::Over(float X,float Y,float W,float H) const
+{
+	return !bUsingPad && Mouse.X>=X && Mouse.X<X+W && Mouse.Y>=Y && Mouse.Y<Y+H;
+}
+
+bool AStrandHUD::Prompt(const FString& Key,const FString& Action,float X,float Y,float W)
+{
+	const bool Hover=Over(X,Y,W,58*U);
+	const bool Shape=bUsingPad && (Key==TEXT("Square") || Key==TEXT("Triangle") || Key==TEXT("Circle"));
+	const float KW=Shape ? 34*U : FMath::Max(35.f,Key.Len()*10.f+18.f)*U;
+	if (Shape)
+	{
+		const int Sides=Key==TEXT("Triangle") ? 3 : Key==TEXT("Square") ? 4 : 24;
+		const float Step=UE_TWO_PI/Sides, Start=Sides==4 ? UE_PI*.25f : -UE_HALF_PI;
+		const float Radius=(Sides==3 ? 16 : Sides==4 ? 15 : 12)*U;
+		auto Corner=[&](float A){ return FVector2D(X+KW*.5f+Radius*FMath::Cos(A),Y+29*U+Radius*FMath::Sin(A)); };
+		for (int I=0;I<Sides;++I)
+		{
+			const auto P=Corner(Start+I*Step), Q=Corner(Start+(I+1)*Step);
+			DrawLine(P.X,P.Y,Q.X,Q.Y,Gold,2.6f*U);
+		}
+	}
+	else
+	{
+		Frame(X,Y+12*U,KW,34*U,Hover ? Gold : Fade(Dim,.68f));
+		Text(Key,X+KW*.5f,Y+19*U,Gold,19,.5f);
+	}
+	Text(Action,X+KW+13*U,Y+17*U,Hover ? Gold : Bone,23);
+	return Hover && bClicked;
+}
+
+void AStrandHUD::Text(const FString& S, float X, float Y, const FLinearColor& Colour, float Size, float Align)
+{
+	// Rasterize at the requested output size, including on a UHD display.
+	// Magnifying the small cached HUD glyphs makes thin strokes blur.
+	struct FLabel : FCanvasTextStringViewItem
+	{
+		using FCanvasTextStringViewItem::FCanvasTextStringViewItem;
+		FVector2D Measure() const { return GetTextSize(1.f); }
+	};
+	if (S.IsEmpty()) return;
+	FSlateFontInfo Font=GEngine->GetLargeFont()->GetLegacySlateFontInfo();
+	Font.Size=FMath::Max(8,FMath::RoundToInt(Size*U*.63f));
+	if (Size>=30.f && DisplayFace)
+	{
+		Font=FSlateFontInfo(DisplayFace,Font.Size);
+		Font.LetterSpacing=Size>=60.f ? 58 : 22;
+	}
+	else if (Size>=30.f) Font=FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),Font.Size);
+	FLabel Label(FVector2D::ZeroVector,FStringView(S),Font,Colour);
+	// Slate composite faces have no UFont. Canvas still queries the
+	// UFont for cache type and blend mode before using the Slate face.
+	Label.Font=GEngine->GetLargeFont();
+	const FVector2D Bounds=Label.Measure();
+	if (Bounds.Y<=0.) return;
+	const double Scale=Size*U/Bounds.Y;
+	Label.Scale=FVector2D(Scale,Scale);
+	Label.Position=FVector2D(FMath::RoundToDouble(X-Bounds.X*Align*Scale),FMath::RoundToDouble(Y));
+	if (Colour.R>.05f) Label.EnableShadow(Fade(Ink,.90f*Colour.A),FVector2D(U,1.5f*U));
+	Canvas->DrawItem(Label);
+}
+void AStrandHUD::Wrapped(const FString& S, float X, float Y, float W, const FLinearColor& Colour, float Size)
+{
+	TArray<FString> Words; S.ParseIntoArray(Words, TEXT(" ")); FString Line; UFont* F = GEngine->GetLargeFont(); float A = 0, H = 1; GetTextSize(TEXT("Ag"), A, H, F, 1.f); const float K = Size * U / FMath::Max(1.f, H);
+	for (const FString& Word : Words) { const FString Next = Line.IsEmpty() ? Word : Line + TEXT(" ") + Word; float NW = 0, NH = 0; GetTextSize(Next, NW, NH, F, K); if (NW > W && !Line.IsEmpty()) { Text(Line, X, Y, Colour, Size); Y += Size * 1.3f * U; Line = Word; } else Line = Next; } Text(Line, X, Y, Colour, Size);
+}
+void AStrandHUD::Bar(float X, float Y, float W, float H, float Fill, const FLinearColor& Colour, bool bFromRight)
+{
+	DrawRect(Fade(Ink,.85f),X-U,Y-U,W+2*U,H+2*U);
+	DrawRect(Fade(Dim,.22f),X,Y,W,H);
+	const float N=W*FMath::Clamp(Fill,0.f,1.f);
+	if (N<=0.f) return;
+	const float Start=bFromRight ? X+W-N : X;
+	Gradient(Start,Y,N,H,Colour,Fade(Colour*.42f,1),true);
+	DrawRect(Fade(Bone,.52f),Start,Y,N,U);
+}
+bool AStrandHUD::Button(const FString& S, float X, float Y, float W, float H, const FLinearColor& Fill, const FLinearColor& TextColour, float Size)
+{
+	const bool bOver=Over(X,Y,W,H);
+	const bool Primary=TextColour.R<.05f;
+	const FLinearColor Base=bOver ? FMath::Lerp(Fill,Primary ? Bone : Gold,Primary ? .28f : .12f) : Fill;
+	Gradient(X,Y,W,H,Base,Fade(Base*(Primary ? .58f : .36f),Base.A),true);
+	Frame(X,Y,W,H,Primary ? Bone : Fade(Gold,bOver ? 1.f : .28f));
+	if (Primary) Frame(X+4*U,Y+4*U,W-8*U,H-8*U,Fade(Ink,.56f));
+	else if (bOver) DrawRect(Gold,X,Y+H-2*U,W,2*U);
+	if (!S.IsEmpty()) Text(S,X+W*.5f,Y+(H-Size*U)*.5f,TextColour,Size,.5f);
+	return bOver && bClicked;
+}
+// Run with -StrandMelee=3 -StrandSeed=948 -StrandUITest -benchmark -fps=30
+// -benchmarkseconds=8. Preview the settings page without applying any changes.
+void AStrandHUD::CaptureInterface(AStrandBattle& B)
+{
+	auto Capture=[](const TCHAR* Name) { FScreenshotRequest::RequestScreenshot(Name,true,false); };
+	switch (++InterfaceFrame)
+	{
+	case 30: Capture(TEXT("UI-Bridge.png")); break;
+	case 35: Capture(TEXT("UI-Combat.png")); break;
+	case 38: B.SetPaused(true); break;
+	case 51: Capture(TEXT("UI-Pause.png")); break;
+	case 60: PauseAction(B,1); bUsingPad=true; break;
+	case 74: Capture(TEXT("UI-Fighters.png")); break;
+	case 86: bChoosing=false; bUsingPad=false; B.ToMenu(); break;
+	case 101: Pick^=4; Side=Pick/4; break;
+	case 116: Capture(TEXT("UI-Opposition.png")); break;
+	case 121: Pick^=4; Side=Pick/4; break;
+	case 140: Capture(TEXT("UI-Menu.png")); break;
+	case 145: Capture(TEXT("UI-Results.png")); break;
+	case 150: StoryPage=0; break;
+	case 161: Capture(TEXT("UI-Chronicle.png")); break;
+	case 172: StoryPage=-1; FStrandSettings::Get().Open(); break;
+	case 191: Capture(TEXT("UI-Settings.png")); break;
+	default: break;
+	}
+}
+
 void AStrandHUD::DrawHUD()
 {
-	Super::DrawHUD(); AStrandGameMode* Mode = GetWorld()->GetAuthGameMode<AStrandGameMode>(); if (!Mode || !Mode->Battle || !Mode->Battle->Sim || !GetOwningPlayerController() || !Canvas) return;
-	AStrandBattle& B = *Mode->Battle; Pen.Start(Canvas); const float Dt = FMath::Min(0.1f, GetWorld()->GetDeltaSeconds()); Clock += Dt; Age += Dt; Black = FMath::Max(0.f, Black - Dt * 3.f); BlockAge += Dt; TurnedAge += Dt; if (Dt > 0.f) Rate += (1.f / Dt - Rate) * FMath::Min(1.f, Dt * 2.f);
-	if (B.Phase != WasPhase)
+	Super::DrawHUD();
+	auto* Mode=GetWorld()->GetAuthGameMode<AStrandGameMode>();
+	auto* PC=GetOwningPlayerController();
+	if (!Mode || !Mode->Battle || !Mode->Battle->Sim || !PC || !Canvas) return;
+	auto& B=*Mode->Battle;
+	LoadArt();
+	U=FMath::Min(Canvas->ClipY/1080.f,Canvas->ClipX/1440.f);
+	if (LeaveIn>=0)
 	{
-		if (B.Phase == EStrandPhase::Over) Count(B); if (B.Phase == EStrandPhase::Playing && WasPhase != EStrandPhase::Paused) { Blocks = Turned = 0; BlockAge = TurnedAge = 9.f; } WasPhase = B.Phase; bSettings = false; Fresh();
+		// Loading holds the last picture on the screen, so make sure that it is this one.
+		Loading(!Town::IsSiege(),1.f);
+		if (LeaveIn>0) --LeaveIn;
+		else B.ChangeBattle();
+		return;
 	}
-	const FStrandOptions& O = FStrandOptions::Get(); B.Sound.Master = O.Loud; B.Sound.SetVolume(EBus::Effects, O.Effects); B.Sound.SetVolume(EBus::Voices, O.Voices); B.Sound.SetVolume(EBus::Music, O.Music);
-	ReadKeys(B); const bool bShown = bTour && B.IsDemo() && Tour(B); Look(B); if (bShown) return;
-	if (B.Phase == EStrandPhase::Menu)
+	if (Crossing.bOn)
 	{
-		if (Black > 0.f) Pen.Rect(0, 0, Pen.W, Pen.H, Fade(Ink, Black));
-		if (bSettings) Settings(B); else if (Page == EStrandPage::Main) Main(B); else if (Page == EStrandPage::Sides) Sides(B); else Fighter(B);
+		bUsingPad=Crossing.bPad;
+		Pick=Crossing.Pick;
+		Side=Pick/4;
+		Crossing.bOn=false;
+		Curtain=1.6f;
 	}
-	else if (B.Story.Draw(Canvas, B.Phase == EStrandPhase::Paused, &Pen)) { if (B.Phase == EStrandPhase::Paused) { if (bSettings) Settings(B); else Paused(B); } }
-	else if (B.Phase == EStrandPhase::Over) Result(B, B.Sim->Winner == B.MySide(), B.Sim->Winner);
-	else { if (B.Phase == EStrandPhase::Playing) Display(B); else if (bSettings) Settings(B); else Paused(B); }
-	if (O.bShowRate) Pen.Text(FString::Printf(TEXT("%d"), FMath::RoundToInt(Rate)), Pen.W - 14.f, 18.f, BodyBold, 22.f, Bone, 1.f);
-}
-void AStrandHUD::Fresh() { Age = 0.f; Focus = 0; Spots.Reset(); Last.Reset(); bClicked = bConfirm = bBack = false; StepX = StepY = 0; }
-bool AStrandHUD::Pressed(std::initializer_list<FKey> Keys) const { const APlayerController* PC = GetOwningPlayerController(); for (const FKey& K : Keys) if (PC->WasInputKeyJustPressed(K)) return true; return false; }
-void AStrandHUD::ReadKeys(AStrandBattle& B)
-{
-	APlayerController* PC = GetOwningPlayerController(); const bool bPlaying = B.Phase == EStrandPhase::Playing, bCursor = !bPlaying;
-	if (PC->bShowMouseCursor != bCursor) { PC->SetShowMouseCursor(bCursor); if (bCursor) PC->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false)); else PC->SetInputMode(FInputModeGameOnly()); }
-	bClicked = bConfirm = bBack = bMoved = bHeld = bOrders = bSteered = false; StepX = StepY = 0; if (B.IsDemo()) { Last.Reset(); Spots.Reset(); return; }
-	if (bPlaying)
+	static const bool InspectUI=FParse::Param(FCommandLine::Get(),TEXT("StrandUITest")) &&
+		!FParse::Param(FCommandLine::Get(),TEXT("StrandPadTest"));
+	if (InspectUI && !B.IsDemo())
 	{
-		bOrders = B.Fighter && (PC->IsInputKeyDown(EKeys::Tab) || PC->IsInputKeyDown(EKeys::Gamepad_LeftShoulder)); if (Pressed({EKeys::Escape, EKeys::P, EKeys::Gamepad_Special_Right})) B.SetPaused(true);
-		if (B.Ask.bOpen) { if (Pressed({EKeys::Q, EKeys::Gamepad_DPad_Left})) B.Ask.Answer = 0; else if (Pressed({EKeys::E, EKeys::Gamepad_DPad_Right})) B.Ask.Answer = 1; } return;
+		CaptureInterface(B);
+		// Exercise the results layout without changing the simulation's winner.
+		if (InterfaceFrame==145) { Results(B,B.Hero().Side); return; }
 	}
-	float X = -1, Y = -1; PC->GetMousePosition(X, Y); Mouse = FVector2D(X, Y) / Pen.U; bMoved = FVector2D::Distance(Mouse, WasMouse) > 1.0; WasMouse = Mouse; bHeld = PC->IsInputKeyDown(EKeys::LeftMouseButton);
-	if (Age > (B.Phase == EStrandPhase::Over ? 0.8f : 0.2f))      // whoever was still fighting when this screen came up did not mean to choose anything
-	{
-		bClicked = Pressed({EKeys::LeftMouseButton}); bConfirm = Pressed({EKeys::Enter, EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom}); bBack = Pressed({EKeys::Escape, EKeys::Gamepad_FaceButton_Right});
-		StepX = int32(Pressed({EKeys::Right, EKeys::D, EKeys::Gamepad_DPad_Right})) - int32(Pressed({EKeys::Left, EKeys::A, EKeys::Gamepad_DPad_Left})); StepY = int32(Pressed({EKeys::Down, EKeys::S, EKeys::Gamepad_DPad_Down})) - int32(Pressed({EKeys::Up, EKeys::W, EKeys::Gamepad_DPad_Up}));
-	}
-	Steer(); if (B.Phase == EStrandPhase::Paused && !bSettings && (bBack || Pressed({EKeys::P, EKeys::Gamepad_Special_Right}))) { bBack = false; B.SetPaused(false); }
-}
-// moves the choice to the nearest place in the direction of the key
-void AStrandHUD::Steer()
-{
-	Last = Spots; Spots.Reset(); if (!Last.IsValidIndex(Focus)) { Focus = 0; return; } const FSpot& At = Last[Focus]; if (StepY == 0 && (StepX == 0 || At.bRow)) return;
-	const float X = At.X + At.W * 0.5f, Y = At.Y + At.H * 0.5f; float Best = 1e9f; int32 To = Focus;
-	for (int32 I = 0; I < Last.Num(); ++I)
-	{
-		if (I == Focus) continue; const FSpot& S = Last[I]; const float DX = S.X + S.W * 0.5f - X, DY = S.Y + S.H * 0.5f - Y, Along = StepY ? DY * StepY : DX * StepX, Aside = StepY ? FMath::Max(0.f, FMath::Abs(DX) - (S.W + At.W) * 0.4f) : FMath::Max(0.f, FMath::Abs(DY) - (S.H + At.H) * 0.4f);
-		if (Along < 8.f) continue; if (const float Cost = Along + Aside * 3.f; Cost < Best) { Best = Cost; To = I; }
-	}
-	StepX = 0; bSteered = Focus != To; Focus = To;
-}
-AStrandHUD::FHit AStrandHUD::Spot(float X, float Y, float Wide, float High, bool bRow)
-{
-	const int32 Id = Spots.Add({X, Y, Wide, High, bRow}); const bool bOver = Mouse.X >= X && Mouse.X <= X + Wide && Mouse.Y >= Y && Mouse.Y <= Y + High; if (bOver && (bMoved || bClicked)) Focus = Id;
-	FHit Hit; Hit.bOn = Focus == Id; Hit.bGo = (bOver && bClicked) || (Hit.bOn && bConfirm); if (Hit.bOn && bRow) Hit.Step = StepX; return Hit;
-}
-void AStrandHUD::Go(EStrandPage To) { Page = To; Black = 1.f; Fresh(); }
-void AStrandHUD::OpenSettings(int32 InTab) { bSettings = true; Tab = InTab; Fresh(); Focus = InTab; }
-void AStrandHUD::CloseSettings() { FStrandOptions::Get().Save(); if (GEngine) if (UGameUserSettings* S = GEngine->GetGameUserSettings()) S->SaveSettings(); bSettings = false; Fresh(); }
+	auto Press=[&](const FKey& Key){ return !B.IsDemo() && PC->WasInputKeyJustPressed(Key); };
+	bClicked=Press(EKeys::LeftMouseButton);
+	float MX=-1, MY=-1;
+	PC->GetMousePosition(MX,MY);
+	Mouse=FVector2D(MX,MY);
+	if (bClicked) bUsingPad=false;
+	for (const FKey& Key : {EKeys::RightMouseButton,EKeys::Escape,EKeys::Enter,EKeys::Tab,EKeys::LeftShift,EKeys::SpaceBar,
+		EKeys::W,EKeys::A,EKeys::S,EKeys::D,EKeys::Q,EKeys::E,EKeys::R,EKeys::F,EKeys::G,EKeys::C,EKeys::V,EKeys::P,EKeys::B,
+		EKeys::Up,EKeys::Down,EKeys::Left,EKeys::Right})
+		if (Press(Key)) bUsingPad=false;
+	for (const FKey& Key : {EKeys::Gamepad_Special_Right,EKeys::Gamepad_FaceButton_Bottom,EKeys::Gamepad_FaceButton_Right,
+		EKeys::Gamepad_Special_Left,EKeys::Gamepad_LeftTrigger,EKeys::Gamepad_RightTrigger,
+		EKeys::Gamepad_LeftStick_Left,EKeys::Gamepad_LeftStick_Right,
+		EKeys::Gamepad_FaceButton_Top,EKeys::Gamepad_FaceButton_Left,EKeys::Gamepad_LeftStick_Up,EKeys::Gamepad_LeftStick_Down,
+		EKeys::Gamepad_DPad_Left,EKeys::Gamepad_DPad_Right,EKeys::Gamepad_DPad_Down,EKeys::Gamepad_DPad_Up,
+		EKeys::Gamepad_LeftShoulder,EKeys::Gamepad_RightShoulder,EKeys::Gamepad_RightThumbstick,
+		EKeys::Gamepad_LeftThumbstick,EKeys::Gamepad_RightStick_Left,EKeys::Gamepad_RightStick_Right})
+		if (Press(Key)) bUsingPad=true;
+	auto& Settings=FStrandSettings::Get();
+	if (Settings.IsOpen()) { Settings.Draw(*this); return; }
+	const bool Back=Press(EKeys::Escape) || Press(EKeys::Gamepad_FaceButton_Right);
+	const bool Pause=Press(EKeys::P) || Press(EKeys::Gamepad_Special_Right);
+	const bool Accept=Press(EKeys::Enter) || Press(EKeys::Gamepad_FaceButton_Bottom);
+	const bool Navigating=B.Phase!=EStrandPhase::Playing;
+	const bool Left=Press(EKeys::Left) || Press(EKeys::Gamepad_DPad_Left) || (Navigating && Press(EKeys::Gamepad_LeftStick_Left));
+	const bool Right=Press(EKeys::Right) || Press(EKeys::Gamepad_DPad_Right) || (Navigating && Press(EKeys::Gamepad_LeftStick_Right));
+	const bool Up=Press(EKeys::Up) || Press(EKeys::Gamepad_DPad_Up) || (Navigating && Press(EKeys::Gamepad_LeftStick_Up));
+	const bool Down=Press(EKeys::Down) || Press(EKeys::Gamepad_DPad_Down) || (Navigating && Press(EKeys::Gamepad_LeftStick_Down));
+	if (Press(EKeys::V) || Press(EKeys::Gamepad_RightThumbstick)) B.ToggleView();
 
-// ---------------------------------------------------------------- shared pieces
-void AStrandHUD::Emblem(int32 S, float X, float Y, float Size) { Pen.Sign(FString::Printf(TEXT("emblem_%d"), S), X, Y, Size, Colours[S]); Pen.Sign(FString::Printf(TEXT("emblem_%d_light"), S), X, Y, Size, Lamp); }
-void AStrandHUD::Flame(float X, float Y, float Size) { const float S = Size * (1.f + 0.03f * FMath::Sin(Clock * 9.f) + 0.03f * FMath::Sin(Clock * 14.3f)); Pen.Sign(TEXT("flame"), X, Y, S, Lamp); Pen.Sign(TEXT("flame_core"), X, Y, S, FLinearColor(1.f, 0.9f, 0.67f)); }
-void AStrandHUD::Pennant(int32 Of, float X, float Y, float Size) { Pen.Sign(TEXT("pole"), X, Y, Size, Bone); if (Of < 0) Pen.Sign(TEXT("pennant_empty"), X, Y, Size, Bone); else Pen.Sign(TEXT("pennant"), X, Y, Size, Colours[Of]); }
-void AStrandHUD::Bar(float X, float Y, float Wide, float High, float Fill, const FLinearColor& C, bool bFromRight) { Pen.Rect(X - 1, Y - 1, Wide + 2, High + 2, Fade(Bone, 0.3f)); Pen.Rect(X, Y, Wide, High, Fade(Ink, 0.75f)); const float N = Wide * FMath::Clamp(Fill, 0.f, 1.f); Pen.Rect(bFromRight ? X + Wide - N : X, Y, N, High, C); }
-bool AStrandHUD::Button(const FString& S, float X, float Y, float Wide, bool bMain)
-{
-	const FHit Hit = Spot(X, Y, Wide, 76); if (bMain) Pen.Frame(TEXT("panel"), X, Y, Wide, 76, Hit.bOn ? FLinearColor(0.96f, 0.91f, 0.8f) : Bone); else { Pen.Frame(TEXT("panel"), X, Y, Wide, 76, Fade(Ink, Hit.bOn ? 0.85f : 0.62f)); Pen.Frame(TEXT("panel_edge"), X, Y, Wide, 76, Fade(Bone, 0.55f)); }
-	if (Hit.bOn) Pen.Frame(TEXT("panel_focus"), X - 7, Y - 7, Wide + 14, 90, Lamp); Pen.Text(S, X + Wide * 0.5f, Y + 38, NameBold, 32, bMain ? Ink : Bone, 0.5f, 0.f); return Hit.bGo;
-}
-bool AStrandHUD::Item(const FString& S, float X, float Y) { const FHit Hit = Spot(X, Y, 480, 68); if (Hit.bOn) Flame(X + 15, Y + 32, 34); Pen.Text(S, X + 48, Y + 34, Hit.bOn ? NameBold : Name, Hit.bOn ? 46 : 40, Hit.bOn ? Bone : Soft); return Hit.bGo; }
-bool AStrandHUD::BackKey(const FString& S) { const float K = Pen.Key(TEXT("Esc"), 60, 68, 64), T = Pen.Text(S, 74 + K, 68, Name, 30, Bone); return bBack || (bClicked && Mouse.X >= 60 && Mouse.X <= 74 + K + T && Mouse.Y >= 40 && Mouse.Y <= 96); }
-
-// ---------------------------------------------------------------- the menu
-void AStrandHUD::Main(AStrandBattle& B)
-{
-	const FStrandStop Dark[] = {{0.f, 0.82f}, {0.34f, 0.52f}, {0.62f, 0.f}}; Pen.Shade(0, 0, Pen.W, Pen.H, MakeArrayView(Dark, 3), true); const float Y = Pen.Wrapped(Pen.Say(TEXT("Title")), 118, 110, 1500, Title, 160, Bone, 0.86f);
-	Pen.Text(Pen.Say(TEXT("Subtitle")), 124, Y + 48, Name, 36, Bone); const float X = 78, First = Pen.H - 460;
-	const bool bFight = Item(Pen.Say(TEXT("Fight")), X, First), bSet = Item(Pen.Say(TEXT("Settings")), X, First + 68), bKeys = Item(Pen.Say(TEXT("Controls")), X, First + 136), bLeave = Item(Pen.Say(TEXT("Leave")), X, First + 204);
-	Pen.Wrapped(Pen.Say(TEXT("Fan")), 126, Pen.H - 112, 760, Body, 23, Bone, 1.3f);
-	if (bFight) Go(EStrandPage::Sides); else if (bSet) OpenSettings(0); else if (bKeys) OpenSettings(2); else if (bLeave) UKismetSystemLibrary::QuitGame(this, GetOwningPlayerController(), EQuitMode::Quit, false);
-}
-void AStrandHUD::Sides(AStrandBattle& B)
-{
-	const float Half = Pen.W * 0.5f; const FStrandStop Dark[] = {{0.f, 0.6f}, {0.2f, 0.f}, {0.36f, 0.05f}, {0.72f, 0.86f}, {1.f, 0.95f}}; Pen.Shade(0, 0, Pen.W, Pen.H, MakeArrayView(Dark, 5), false); int32 Chosen = -1;
-	for (int32 S = 0; S < 2; ++S)
+	if (bLeaving)
 	{
-		const float X = S * Half, L = X + 100, T = Pen.H - 474; const bool bThis = S == Side; if (!bThis) Pen.Rect(X, 0, Half, Pen.H, Fade(Ink, 0.42f)); if (Mouse.X >= X && Mouse.X < X + Half && bMoved) Focus = S;
-		Emblem(S, L + 34, T + 34, 68); Pen.Text(Pen.Say(TEXT("Army"), S), L + 92, T + 32, Title, 84, Bone); Pen.Text(Comma(Armies[S].Men) + TEXT(" soldiers"), L, T + 106, NameBold, 32, Colours[S]); Pen.Text(Pen.Say(TEXT("Trait"), S), L, T + 150, NameBold, 32, Colours[S]);
-		Pen.Wrapped(Pen.Say(TEXT("Story"), S), L, T + 184, Half - 200, Body, 27, Bone); if (Button(Pen.Say(TEXT("Choose"), S), L, Pen.H - 152, 380)) Chosen = S;
+		// Staying is chosen first, so a second press of the same button cannot close the game.
+		if (Back) bLeaving=false;
+		else if (Left || Right || Up || Down) LeaveFocus^=1;
+		else if (Accept) Leave(LeaveFocus==1);
 	}
-	if (Focus < 2 && Focus != Side) { Side = Focus; Black = 0.8f; }
-	Pen.Rect(Half - 1, 0, 2, Pen.H, Ink); Pen.Text(Pen.Say(TEXT("Whose")), Half, 70, NameBold, 44, Bone, 0.5f); const bool bLeave = BackKey(Pen.Say(TEXT("Back")));
-	if (Chosen >= 0) { Side = Chosen; Pick = Side * 4; Go(EStrandPage::Fighter); } else if (bLeave) Go(EStrandPage::Main);
-}
-void AStrandHUD::Fighter(AStrandBattle& B)
-{
-	const FStrandStop Across[] = {{0.38f, 0.f}, {0.62f, 0.72f}, {1.f, 0.88f}}, Down[] = {{0.72f, 0.f}, {1.f, 0.76f}}; Pen.Shade(0, 0, Pen.W, Pen.H, MakeArrayView(Across, 3), true); Pen.Shade(0, 0, Pen.W, Pen.H, MakeArrayView(Down, 2), false);
-	FStrandOptions& O = FStrandOptions::Get(); const FHero& Q = Heroes[Pick]; const bool bRider = Q.Kind == EHeroKind::Rider, bBow = Q.Kind == EHeroKind::Bow; const float X = Pen.W - 870;
-	Emblem(Side, X + 20, 110, 40); Pen.Text(Pen.Say(TEXT("Army"), Side), X + 56, 110, NameBold, 30, Colours[Side]); float Big = 112; if (const float Need = Pen.Long(ANSI_TO_TCHAR(Q.Name), Title, Big); Need > 780) Big *= 780 / Need;
-	Pen.Text(ANSI_TO_TCHAR(Q.Name), X, 194, Title, Big, Bone); Pen.Text(ANSI_TO_TCHAR(Q.Role), X, 274, Name, 36, Bone); float Y = Pen.Wrapped(ANSI_TO_TCHAR(Q.Text), X, 308, 700, Body, 30, Bone) + 30;
-	auto Stat = [&](const TCHAR* What, const FString& Shown, float Fill) { Pen.Text(What, X, Y, Body, 26, Soft); Pen.Rect(X + 140, Y - 4, 370, 8, Fade(Bone, 0.22f)); Pen.Rect(X + 140, Y - 4, 370 * FMath::Clamp(Fill, 0.f, 1.f), 8, Bone); Pen.Text(Shown, X + 640, Y, NameBold, 28, Bone, 1.f); Y += 44; };
-	Stat(TEXT("Health"), FString::Printf(TEXT("%d"), FMath::RoundToInt(Q.Health)), Q.Health / 140.f);
-	if (bRider) { Stat(TEXT("Turning"), Fixed(Q.Turn), Q.Turn / 1.4f); Stat(TEXT("Fire"), Fixed(Q.Breath), Q.Breath / 1.6f); Stat(TEXT("Speed"), Fixed(Q.Speed), Q.Speed / 1.3f); }
-	else { Stat(TEXT("Blow"), Fixed(Q.Damage), Q.Damage / 1.3f); Stat(TEXT("Reach"), bBow ? FString(TEXT("200 m")) : Fixed(Q.Range) + TEXT(" m"), bBow ? 1.f : Q.Range / 4.6f); Stat(TEXT("Speed"), Fixed(Q.Speed) + TEXT(" m/s"), Q.Speed / 7.f); }
-	Y += 4; const bool bJoin = Button(Pen.Say(TEXT("Join")), X, Y, 380); Y += 100; int32 Way = -1;
-	for (int32 I = 0; I < 2; ++I)
+	else if (StoryPage>=0)
 	{
-		const float WX = X + I * 316; const bool bThis = int32(O.bWritten) == I; const FHit Hit = Spot(WX, Y, 300, 60); Pen.Frame(TEXT("panel"), WX, Y, 300, 60, bThis ? Fade(Bone, 0.18f) : Fade(Ink, 0.55f)); Pen.Frame(Hit.bOn ? TEXT("panel_focus") : TEXT("panel_thin"), WX, Y, 300, 60, Hit.bOn ? Lamp : Fade(Bone, bThis ? 0.9f : 0.35f));
-		if (bThis) Flame(WX + 26, Y + 29, 24); Pen.Text(Pen.Say(TEXT("Way"), I), WX + 158, Y + 30, NameBold, 27, bThis ? Bone : Soft, 0.5f); if (Hit.bGo) Way = I;
+		if (Back) StoryPage=-1;
+		else if (Left) StoryPage=FMath::Max(0,StoryPage-1);
+		else if (Right || Accept) StoryPage=StoryPage>=3 ? -1 : StoryPage+1;
 	}
-	Pen.Text(Pen.Say(TEXT("WayNote"), int32(O.bWritten)), X, Y + 84, Body, 25, Bone); if (Way >= 0 && O.bWritten != (Way == 1)) { O.bWritten = Way == 1; O.Save(); }
-	const float Wide = (Pen.W - 180) / 4; int32 Next = Pick;
-	for (int32 I = 0; I < 4; ++I)
+	else if (B.Phase==EStrandPhase::Menu || bChoosing)
 	{
-		const FHero& P = Heroes[Side * 4 + I]; const float TX = 60 + I * (Wide + 20), TY = Pen.H - 178; const bool bThis = Side * 4 + I == Pick; const FHit Hit = Spot(TX, TY, Wide, 126); Pen.Frame(TEXT("panel"), TX, TY, Wide, 126, bThis ? Fade(Bone, 0.16f) : Fade(Ink, 0.62f)); Pen.Frame(bThis || Hit.bOn ? TEXT("panel_focus") : TEXT("panel_thin"), TX, TY, Wide, 126, bThis ? Lamp : Fade(Bone, Hit.bOn ? 0.9f : 0.35f));
-		Pen.Sign(Arms[int32(P.Kind)], TX + 48, TY + 63, 52, bThis ? Lamp : Bone); float Size = 31; if (const float Need = Pen.Long(ANSI_TO_TCHAR(P.Name), NameBold, Size); Need > Wide - 110) Size *= (Wide - 110) / Need; Pen.Text(ANSI_TO_TCHAR(P.Name), TX + 92, TY + 47, NameBold, Size, Bone); Pen.Text(ANSI_TO_TCHAR(P.Role), TX + 92, TY + 81, Body, 23, Soft); if (Hit.bGo || (Hit.bOn && bSteered)) Next = Side * 4 + I;
-	}
-	const bool bLeave = BackKey(Pen.Say(TEXT("ChangeSide"))); if (bJoin) { B.Begin(Pick); Black = 0.f; } else if (bLeave) { Go(EStrandPage::Sides); Focus = Side; } else if (Next != Pick) { Pick = Next; Black = 0.8f; }
-}
-// The menu looks at the armies themselves: along the field on the first screen, then at the front rank of whoever is being chosen.
-void AStrandHUD::Look(AStrandBattle& B)
-{
-	const int32 Shown = B.Phase != EStrandPhase::Menu || Page == EStrandPage::Main ? -1 : Page == EStrandPage::Sides ? 100 + Side : Pick; B.bMenuView = false; if (Shown < 0) { if (SeenPage >= 0) B.Cut(); SeenPage = -1; Seen = -1; return; }
-	const FBattle& S = *B.Sim; const float D = Armies[Side].Dir; const bool bArmy = Page == EStrandPage::Sides;
-	if (!bArmy && Heroes[Pick].Kind == EHeroKind::Rider)
-	{
-		const FDragon& G = B.Dragons[FMath::Max(0, Heroes[Pick].Dragon)]; const FVec Ahead = Heading(G.Yaw, 0.f), Beside{Ahead.Z, 0, -Ahead.X}; const FVec Eye = G.Pos + Ahead * (G.Breed().Length * 1.2f) + Beside * (G.Breed().Length * 0.68f) + FVec{0, 3.f, 0}; const float Turn = 0.23f; const FVec To = (G.Pos - Eye).Unit();
-		B.MenuView.Eye = Eye; B.MenuView.Look = FVec{To.X * FMath::Cos(Turn) - To.Z * FMath::Sin(Turn), To.Y, To.X * FMath::Sin(Turn) + To.Z * FMath::Cos(Turn)}.Unit(); B.MenuView.Fov = 58.f; B.bMenuView = true; if (SeenPage != Shown) B.Cut(); SeenPage = Shown; Seen = -1; return;
-	}
-	if (SeenPage != Shown || Seen < 0 || Seen >= S.Count || S.Out[Seen] || S.Dead[Seen] > 0.f)      // the foremost man with these arms near the middle of the line
-	{
-		const int32 Arm = bArmy ? int32(Blade) : int32(Heroes[Pick].Kind); float Best = -1e9f; Seen = -1; for (int32 I = 0; I < S.Count; ++I) { if (S.Side[I] != Side || S.Arm[I] != Arm || S.Out[I] || S.Dead[I] > 0.f) continue; const float Score = S.X[I] * D - FMath::Abs(S.Z[I]) * 0.12f; if (Score > Best) { Best = Score; Seen = I; } }
-		B.Cut(); SeenPage = Shown;
-	}
-	if (Seen < 0) return; const FVec Man{S.X[Seen], S.Y[Seen], S.Z[Seen]}; const float Sway = FMath::Sin(Clock * 0.25f) * 0.12f, Away = bArmy ? 9.f : 3.1f;
-	// the player's people stand to the left of the words, so the view is turned a little past them
-	const FVec Eye = Man + FVec{D * Away, bArmy ? 2.3f : 1.62f, -D * (bArmy ? 1.f : 0.9f) + Sway}; const FVec To = Man + FVec{0, bArmy ? 0.9f : 1.22f, 0} - Eye; const float Flat = FMath::Sqrt(To.X * To.X + To.Z * To.Z), Turn = FMath::Atan2(To.X, To.Z) + (bArmy ? 0.f : -0.2f);
-	B.MenuView.Eye = Eye; B.MenuView.Look = Heading(Turn, FMath::Atan2(To.Y, Flat)); B.MenuView.Fov = bArmy ? 56.f : 48.f; B.bMenuView = true;
-}
-
-// ---------------------------------------------------------------- settings
-void AStrandHUD::Row(const TCHAR* What, const FHit& Hit, float Y) { if (Hit.bOn) Pen.Frame(TEXT("panel"), 470, Y, 900, 72, Fade(Bone, 0.13f)); Pen.Text(What, 494, Y + 36, Hit.bOn ? BodyBold : Body, 28, Bone); }
-int32 AStrandHUD::Cycle(const TCHAR* What, const FString& Value, float& Y)
-{
-	const FHit Hit = Spot(470, Y, 900, 72, true); Row(What, Hit, Y); Pen.Sign(TEXT("less"), 886, Y + 36, 24, Bone); Pen.Sign(TEXT("more"), 1334, Y + 36, 24, Bone); Pen.Text(Value, 1110, Y + 36, NameBold, 30, Bone, 0.5f); Y += 72; const int32 Step = Hit.Step ? Hit.Step : !Hit.bGo ? 0 : bClicked && Mouse.X > 874 && Mouse.X < 1110 ? -1 : 1; bChanged |= Step != 0; return Step;
-}
-bool AStrandHUD::Slider(const TCHAR* What, float& Value, float Least, float Most, float Step, const FString& Shown, float& Y)
-{
-	const FHit Hit = Spot(470, Y, 900, 72, true); Row(What, Hit, Y); const float X = 874, Wide = 338, Was = Value; if (Hit.Step) Value = FMath::Clamp(Value + Hit.Step * Step, Least, Most);
-	if (Hit.bOn && bHeld && Age > 0.2f && Mouse.X > X - 20 && Mouse.X < X + Wide + 20 && Mouse.Y >= Y && Mouse.Y <= Y + 72) Value = FMath::Clamp(Least + FMath::RoundToFloat(FMath::Clamp(float(Mouse.X - X) / Wide, 0.f, 1.f) * (Most - Least) / Step) * Step, Least, Most);
-	const float Part = (Value - Least) / (Most - Least); Pen.Rect(X, Y + 33, Wide, 6, Fade(Bone, 0.28f)); Pen.Rect(X, Y + 33, Wide * Part, 6, Bone); Pen.Sign(TEXT("disc"), X + Wide * Part, Y + 36, 22, Lamp); Pen.Text(Shown, 1346, Y + 36, NameBold, 30, Bone, 1.f); Y += 72; const bool bNew = Value != Was; bChanged |= bNew; return bNew;
-}
-void AStrandHUD::Settings(AStrandBattle& B)
-{
-	Pen.Rect(0, 0, Pen.W, Pen.H, Fade(Ink, 0.84f)); Pen.Text(Pen.Say(TEXT("Settings")), 120, 132, Title, 96, Bone); FStrandOptions& O = FStrandOptions::Get(); bChanged = false; const TCHAR* Tabs[4] = {TEXT("Picture"), TEXT("Sound"), TEXT("Controls"), TEXT("Comfort")};
-	for (int32 I = 0; I < 4; ++I)
-	{
-		const float Y = 250 + I * 70; const FHit Hit = Spot(78, Y, 340, 64); if (Hit.bGo || (Hit.bOn && bSteered)) Tab = I; const bool bThis = Tab == I; if (bThis) Flame(92, Y + 31, 28); if (Hit.bOn) Pen.Rect(122, Y + 56, 120, 3, Lamp); Pen.Text(Tabs[I], 122, Y + 32, bThis ? NameBold : Name, bThis ? 38 : 34, bThis || Hit.bOn ? Bone : Soft);
-	}
-	float Y = 236; const TCHAR *Head = TEXT(""), *Help = TEXT(""); auto Percent = [](float V) { return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(V)); }; auto About = [&](const TCHAR* H, const TCHAR* T) { if (Focus == Spots.Num() - 1) { Head = H; Help = T; } };
-	if (Tab == 0)
-	{
-		const TCHAR* Levels[4] = {TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Highest")}; O.Quality = FMath::Clamp(O.Quality + Cycle(TEXT("Quality"), Levels[O.Quality], Y), 0, 3); About(TEXT("Quality"), TEXT("Shadows, light, distance and effects together. Lower it first if the game cannot hold its frame rate."));
-		const int32 Rates[5] = {60, 90, 120, 144, 0}; int32 At = 0; for (int32 I = 0; I < 5; ++I) if (Rates[I] == O.FrameRate) At = I; O.FrameRate = Rates[FMath::Clamp(At + Cycle(TEXT("Hold the frame rate at"), O.FrameRate ? FString::Printf(TEXT("%d"), O.FrameRate) : FString(TEXT("No limit")), Y), 0, 4)];
-		About(TEXT("Hold the frame rate"), TEXT("The game lowers the sharpness for a moment in the heaviest fighting so that movement stays smooth.")); Slider(TEXT("Lowest sharpness allowed"), O.Sharpness, 50, 100, 5, Percent(O.Sharpness), Y); About(TEXT("Lowest sharpness"), TEXT("Raise this if the picture looks soft. The frame rate may then drop in the heaviest fighting."));
-		if (UGameUserSettings* S = GEngine ? GEngine->GetGameUserSettings() : nullptr)
+		if (Back && bChoosing) { bChoosing=false; B.SetPaused(false); }
+		else if (Back) AskToLeave();
+		else if (Accept) { bChoosing=false; B.Begin(Pick); }
+		else if (Press(EKeys::Gamepad_FaceButton_Top) || Press(EKeys::G)) Settings.Open();
+		else if (Press(EKeys::Gamepad_FaceButton_Left) || Press(EKeys::C)) StoryPage=0;
+		else if (!bChoosing && (Press(EKeys::Gamepad_RightTrigger) || Press(EKeys::B))) Cross();
+		else if (!bChoosing && (Press(EKeys::Gamepad_Special_Left) || Press(EKeys::T))) B.Sound.SetDialogueEnabled(!B.Sound.DialogueEnabled());
+		else
 		{
-			const EWindowMode::Type Modes[3] = {EWindowMode::Fullscreen, EWindowMode::WindowedFullscreen, EWindowMode::Windowed}; const TCHAR* Names[3] = {TEXT("Full screen"), TEXT("Borderless"), TEXT("Window")}; int32 M = 1; for (int32 I = 0; I < 3; ++I) if (Modes[I] == S->GetFullscreenMode()) M = I; const int32 To = FMath::Clamp(M + Cycle(TEXT("Window"), Names[M], Y), 0, 2);
-			if (To != M) { S->SetFullscreenMode(Modes[To]); S->SetScreenResolution(To == 2 ? FIntPoint(1600, 900) : S->GetDesktopResolution()); S->ApplyResolutionSettings(false); S->ConfirmVideoMode(); }
+			if (Press(EKeys::Gamepad_LeftShoulder) || Press(EKeys::Gamepad_RightShoulder) || Press(EKeys::Tab)) Pick^=4;
+			if (Left || Right) Pick^=1;
+			if (Up || Down) Pick^=2;
+			const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
+			for (int I=0; I<8; ++I) if (Press(Keys[I])) Pick=I;
+			Side=Pick/4;
 		}
-		Slider(TEXT("Brightness"), O.Brightness, 0, 100, 5, FString::Printf(TEXT("%d"), FMath::RoundToInt(O.Brightness)), Y); if (Cycle(TEXT("Show frame rate"), O.bShowRate ? TEXT("On") : TEXT("Off"), Y)) O.bShowRate = !O.bShowRate;
 	}
-	else if (Tab == 1)
+	else if (B.Phase==EStrandPhase::Playing)
 	{
-		auto Loudness = [&](const TCHAR* What, float& V) { float P = V * 100.f; if (Slider(What, P, 0, 100, 5, FString::Printf(TEXT("%d"), FMath::RoundToInt(P)), Y)) V = P / 100.f; }; Loudness(TEXT("Everything"), O.Loud); Loudness(TEXT("Fighting and fire"), O.Effects); Loudness(TEXT("Voices"), O.Voices); Loudness(TEXT("Music"), O.Music);
+		if (Pause || Press(EKeys::Escape) || (Right && B.IsMelee()))
+		{
+			B.SetPaused(true);
+			PauseFocus=0;
+			Pick=B.HeroIndex;
+			Side=Pick/4;
+			bChoosing=Right && B.IsMelee();
+		}
 	}
-	else if (Tab == 2) ControlList();
+	else if (B.Phase==EStrandPhase::Paused)
+	{
+		if (Back || Pause) B.SetPaused(false);
+		else
+		{
+			if (Up || Down) PauseFocus=(PauseFocus+(Up ? 6 : 1))%7;
+			if (Accept) PauseAction(B,PauseFocus);
+		}
+	}
+	else if (B.Phase==EStrandPhase::Over)
+	{
+		if (Accept) B.Begin(B.HeroIndex);
+		else if (Back) B.ToMenu();
+	}
+	const bool Cursor=B.Phase!=EStrandPhase::Playing;
+	if (PC->bShowMouseCursor!=Cursor)
+	{
+		if (auto* Mine=Cast<AStrandController>(PC)) Mine->UseMouse(Cursor);
+	}
+	// In the siege Tab and Square also change the post or the target, and let go of a ladder. Those come first.
+	const auto* Siege=B.Phase==EStrandPhase::Playing ? B.Sim->Story : nullptr;
+	const bool Taken=Siege && B.Fighter && (Siege->Stage==1 || Siege->Engine || Siege->Carrying || Siege->Lifting || Siege->Climbing(B.Sim->Player));
+	bAsking=!B.IsDemo() && !Taken && (PC->IsInputKeyDown(EKeys::Tab) || PC->GetInputKeyTimeDown(EKeys::Gamepad_FaceButton_Left)>.25f);      // a tap on Square mounts a horse
+	if (B.InspectingMount()) return;
+	// The page behind the question is still drawn, but the mouse cannot reach it.
+	const bool Question=bLeaving, Click=bClicked;
+	const FVector2D At=Mouse;
+	if (Question) { bClicked=false; Mouse=FVector2D(-1,-1); }
+	if (B.Phase==EStrandPhase::Menu || bChoosing) Menu(B);
+	else if (B.Phase==EStrandPhase::Playing)
+	{
+		// The offscreen test previews the combat overlay on the same frozen camera.
+		if (B.AwaitingControl() && !(InspectUI && InterfaceFrame==35)) Entry(B);
+		else Display(B);
+	}
+	else if (B.Phase==EStrandPhase::Paused) PauseMenu(B);
+	else Results(B,B.Sim->Winner);
+	if (Curtain>0.f)
+	{
+		Loading(Town::IsSiege(),FMath::Min(1.f,Curtain));
+		Curtain-=FMath::Min(.05f,GetWorld()->GetDeltaSeconds());
+	}
+	if (!Question) return;
+	bClicked=Click;
+	Mouse=At;
+	LeaveQuestion(B.Phase==EStrandPhase::Paused);
+}
+
+void AStrandHUD::Cross()
+{
+	Crossing={true,bUsingPad,Pick};
+	LeaveIn=4;
+}
+void AStrandHUD::Loading(bool bSiege,float Alpha)
+{
+	const float W=Canvas->ClipX,H=Canvas->ClipY,Mid=W*.5f,Y=H*.5f-190*U;
+	DrawRect(Fade(FLinearColor(.006f,.008f,.012f),Alpha),0,0,W,H);
+	Gradient(0,H*.62f,W,H*.38f,Fade(Colours(0)*.04f,0),Fade(Colours(0)*.04f,Alpha),true);
+	Text(TEXT("T U M B L E T O N      /      1 3 0   A C"),Mid,Y,Fade(Gold,Alpha),21,.5f);
+	Text(bSiege ? TEXT("The siege of the town") : TEXT("The open battle"),Mid,Y+38*U,Fade(Bone,Alpha),66,.5f);
+	if (Alpha>.99f) Rule(Mid-300*U,Y+140*U,600*U);
+	Text(bSiege ? TEXT("Nine phases, from the muster below the wall to the road out of the fire.") : TEXT("Two whole armies, from the camp to the castle. Five places to hold."),Mid,Y+178*U,Fade(Bone,Alpha),26,.5f);
+	Text(TEXT("The field is being laid out. This can take a while."),Mid,Y+290*U,Fade(Dim,Alpha),22,.5f);
+}
+
+void AStrandHUD::AskToLeave() { bLeaving=true; LeaveFocus=0; }
+void AStrandHUD::Leave(bool bQuit)
+{
+	bLeaving=false;
+	if (bQuit) UKismetSystemLibrary::QuitGame(this,GetOwningPlayerController(),EQuitPreference::Quit,false);
+}
+void AStrandHUD::LeaveQuestion(bool bInBattle)
+{
+	const float W=Canvas->ClipX,H=Canvas->ClipY,Mid=W*.5f;
+	U=FMath::Min(Canvas->ClipY/1080.f,W/1440.f);
+	const float Wide=760*U,High=310*U,X=Mid-Wide*.5f,Y=(H-High)*.5f;
+	DrawRect(Fade(Ink,.72f),0,0,W,H);
+	DrawRect(Fade(Ink,.97f),X,Y,Wide,High);
+	Frame(X,Y,Wide,High,Fade(Gold,.47f),true);
+	Text(TEXT("Leave the game?"),Mid,Y+38*U,Bone,48,.5f);
+	Text(bInBattle ? TEXT("This battle is not saved.") : TEXT("You will return to the desktop."),Mid,Y+107*U,Dim,24,.5f);
+	const TCHAR* Labels[]={TEXT("Stay"),TEXT("Quit to desktop")};
+	for (int I=0; I<2; ++I)
+	{
+		const bool Chosen=I==LeaveFocus;
+		if (Button(Labels[I],X+(40+350*I)*U,Y+165*U,330*U,64*U,Chosen ? Gold : Wash,Chosen ? Ink : Bone,25)) { Leave(I==1); return; }
+	}
+	Text(bUsingPad ? TEXT("D-pad to select     Cross to confirm     Circle to stay") :
+		TEXT("Arrows to select     Enter to confirm     Esc to stay"),Mid,Y+254*U,Dim,21,.5f);
+}
+void AStrandHUD::Menu(AStrandBattle& B)
+{
+	const float W=Canvas->ClipX, H=Canvas->ClipY;
+	if (StoryPage>=0) { DrawRect(Fade(Ink,.65f),0,0,W,H); Chronicle(); return; }
+	U=FMath::Min(U,W/1660.f);
+	const float Y=(H-1080*U)*.5f, X=FMath::Max(82*U,(W-1890*U)*.5f);
+	const float Col=828*U, Half=404*U, Footer=Y+949*U;
+	const float ArtW=FMath::Min(W-X-Col,810*U);
+	const float ArtX=FMath::Min(W-ArtW,X+1150*U);
+	const float ArtHeight=FMath::Min(1080*U,ArtW*1.5f);
+	const float ArtTop=FMath::Max(0.f,Y);
+	const double Now=FPlatformTime::Seconds();
+
+	// Handle the mouse before painting so selection and biography change together.
+	for (int I=0;I<2;++I)
+		if (bClicked && Over(X+424*I*U,Y+269*U,Half,103*U))
+		{
+			Side=I;
+			Pick=I*4+Pick%4;
+		}
+	for (int I=0;I<4;++I)
+		if (bClicked && Over(X+424*(I%2)*U,Y+(541+150*(I/2))*U,Half,132*U)) Pick=Side*4+I;
+	if (Pick!=LastPick) { SelectedAt=Now; LastPick=Pick; }
+	const float Reveal=FMath::Clamp(float(Now-SelectedAt)*4.5f,0.f,1.f);
+	const float Ease=1-(1-Reveal)*(1-Reveal);
+	DrawRect(Fade(Ink,.35f),0,0,W,H);
+	Gradient(0,0,X+Col,H,Fade(Ink,.99f),Fade(Ink,.83f));
+	Gradient(X+Col,0,400*U,H,Fade(Ink,.83f),Fade(Ink,0));
+	Portrait(Pick,ArtX,ArtTop,ArtW,ArtHeight,.60f+.4f*Ease,true);
+	if (ArtX+ArtW<W-1)
+	{
+		Gradient(ArtX+ArtW-180*U,0,180*U,H,Fade(Ink,0),Ink);
+		Gradient(ArtX+ArtW,0,W-ArtX-ArtW,H,Ink,Fade(Ink,.25f));
+	}
+	if (ArtTop>0)
+	{
+		DrawRect(Ink,0,0,W,ArtTop);
+		Gradient(0,ArtTop,W,72*U,Ink,Fade(Ink,0),true);
+	}
+	Gradient(0,Y+433*U,W,516*U,Fade(Ink,0),Ink,true);
+	Gradient(0,Y+450*U,W,499*U,Fade(Ink,0),Fade(Ink,.48f),true);
+	DrawRect(Ink,0,Footer,W,H-Footer);
+
+	Text(bChoosing ? TEXT("R E S T A R T    T H E    B A T T L E    O F") : TEXT("T H E    F I R S T    B A T T L E    O F"),X,Y+68*U,Gold,21);
+	Text(TEXT("TUMBLETON"),X-5*U,Y+90*U,Bone,98);
+	Text(bChoosing ? TEXT("THE REACH     /     130 AC") : bUsingPad ? TEXT("R2     Change battle") : TEXT("B     Change battle"),X+Col,Y+69*U,Dim,20,1);
+	// Which battle: two tabs over the title. The other one loads the level again.
+	for (int I=0; I<2 && !bChoosing; ++I)
+	{
+		const float TX=X+424*I*U, TY=Y+10*U;
+		const bool Chosen=Town::IsSiege()==(I==0), Hover=!Chosen && Over(TX,TY,Half,44*U);
+		Gradient(TX,TY,Half,44*U,Chosen ? Fade(Gold*.24f,.97f) : Wash,Chosen ? Fade(Gold*.09f,.97f) : Fade(Wash,.4f));
+		DrawRect(Chosen ? Gold : Fade(Dim,Hover ? .8f : .3f),TX,TY+42*U,Half,2*U);
+		Text(I ? TEXT("The open battle") : TEXT("The siege"),TX+18*U,TY+10*U,Chosen ? Gold : Hover ? Bone : Dim,24);
+		Text(I ? TEXT("Two armies, five places") : TEXT("Nine phases"),TX+Half-16*U,TY+13*U,Dim,18,1);
+		if (Hover && bClicked) Cross();
+	}
+	Rule(X,Y+201*U,Col);
+	Text(TEXT("A L L E G I A N C E"),X,Y+222*U,Gold,22);
+	Text(bUsingPad ? TEXT("L1  /  R1     Switch sides") : TEXT("TAB     Switch sides"),X+Col,Y+223*U,Dim,20,1);
+	for (int I=0;I<2;++I)
+	{
+		const float BX=X+424*I*U, BY=Y+269*U;
+		const bool Chosen=I==Side, Hover=Over(BX,BY,Half,103*U);
+		const auto Tint=Colours(I);
+		Gradient(BX,BY,Half,103*U,Fade(Tint*(Chosen ? .30f : .09f),.96f),Wash);
+		Frame(BX,BY,Half,103*U,Chosen ? Gold : Fade(Dim,Hover ? .8f : .24f),Chosen);
+		const float CX=BX+43*U;
+		// House banners carry the Footly caltrop and the beacon of Oldtown.
+		DrawRect(Fade(Tint*.48f,1),CX-24*U,BY,48*U,65*U);
+		auto Mark=[&](int A,int B0,int C,int D,float Thickness=2.f)
+		{
+			DrawLine(CX+A*U,BY+B0*U,CX+C*U,BY+D*U,Bone,Thickness*U);
+		};
+		for (int Sign : {-1,1})
+		{
+			DrawLine(CX+Sign*24*U,BY+65*U,CX,BY+85*U,Tint,2*U);
+			if (!I)
+			{
+				Mark(Sign*15,53,0,37); Mark(Sign*15,53,0,45);
+				Mark(0,18,Sign*4,42); Mark(0,41,Sign*2,61);
+			}
+			else
+			{
+				Mark(Sign*11,57,Sign*7,30); Mark(Sign*12,31,0,31);
+				Mark(Sign*12,57,0,57); Mark(Sign*3,57,Sign*3,47);
+			}
+		}
+		if (I) Diamond(CX,BY+21*U,6,Gold,3);
+		Text(ANSI_TO_TCHAR(Armies[I].Name),BX+85*U,BY+14*U,Bone,33);
+		Text(FString::FormatAsNumber(Armies[I].Men),BX+Half-19*U,BY+22*U,Dim,21,1);
+		Text(I ? TEXT("Aegon II   /   House Hightower") : TEXT("Rhaenyra   /   House Footly"),BX+86*U,BY+59*U,Chosen ? Bone : Dim,21);
+	}
+	Wrapped(Town::IsSiege() ? (Side?TEXT("Hold the walls for Hightower. Keep a road open for the families in the market."):TEXT("Take Tumbleton for the Blacks. Scale the wall with the Wolves and bring the mounted centre through.")) : Stories[Side],X,Y+395*U,Col,Bone,24);
+	Text(TEXT("C H O O S E    F I G H T E R"),X,Y+494*U,Gold,22);
+	Text(bUsingPad ? TEXT("D-pad     Select") : TEXT("Arrows   or   1 – 8     Select"),X+Col,Y+495*U,Dim,20,1);
+	for (int I=0;I<4;++I)
+	{
+		const int Index=Side*4+I;
+		const auto& Q=Town::IsSiege()?SiegeHero(Index):Heroes[Index];
+		const float BX=X+424*(I%2)*U,BY=Y+(541+150*(I/2))*U;
+		const bool Chosen=Index==Pick,Hover=Over(BX,BY,Half,132*U);
+		Gradient(BX,BY,Half,132*U,Chosen ? Fade(Gold*.24f,.97f) : Wash,Chosen ? Fade(Gold*.09f,.97f) : Fade(Wash,.4f));
+		Portrait(Index,BX+U,BY+U,115*U,130*U,Chosen || Hover ? 1.f : .72f);
+		Frame(BX,BY,Half,132*U,Chosen ? Gold : Fade(Dim,Hover ? .8f : .24f),Chosen);
+		Text(ANSI_TO_TCHAR(Q.Name),BX+133*U,BY+30*U,Chosen ? Gold : Bone,27);
+		Text(ANSI_TO_TCHAR(Q.Role),BX+134*U,BY+73*U,Dim,21);
+		if (!bUsingPad) Text(FString::FromInt(Index+1),BX+Half-13*U,BY+9*U,Dim,17,1);
+		if (Chosen) Diamond(BX+Half,BY+66*U,6,Gold,3);
+	}
+	Insignia(Pick%4,X+25*U,Y+882*U,Gold);
+	Wrapped(ANSI_TO_TCHAR((Town::IsSiege()?SiegeHero(Pick):Heroes[Pick]).Text),X+67*U,Y+869*U,Col-67*U,Gold,24);
+
+	const float BioWidth=FMath::Min(686*U,ArtW-66*U);
+	const float Center=ArtX+ArtW*.5f, Lift=14*(1-Ease)*U;
+	Text(FString(ANSI_TO_TCHAR((Town::IsSiege()?SiegeHero(Pick):Heroes[Pick]).Role)).ToUpper(),Center,Y+635*U+Lift,Gold,22,.5f);
+	Text(ANSI_TO_TCHAR((Town::IsSiege()?SiegeHero(Pick):Heroes[Pick]).Name),Center,Y+666*U+Lift,Bone,64,.5f);
+	Rule(Center-240*U,Y+755*U,480*U);
+	Wrapped(Town::IsSiege()?ANSI_TO_TCHAR(SiegeHero(Pick).Text):UTF8_TO_TCHAR(Backstories[Pick]),Center-BioWidth*.5f,Y+788*U,BioWidth,Bone,24);
+
+	const float R=W-X;
+	Gradient(0,Footer,W,U,Fade(Gold,.15f),Gold);
+	const float Row=Footer+34*U;
+	if (Prompt(bUsingPad ? TEXT("Square") : TEXT("C"),TEXT("Chronicle"),X,Row,180*U)) StoryPage=0;
+	if (Prompt(bUsingPad ? TEXT("Triangle") : TEXT("G"),TEXT("Settings"),X+190*U,Row,160*U)) FStrandSettings::Get().Open();
+	if (Prompt(bUsingPad ? TEXT("R3") : TEXT("V"),B.FirstPerson()? TEXT("First person") : TEXT("Third person"),X+360*U,Row,190*U)) B.ToggleView();
+	if (bChoosing)
+	{
+		if (Prompt(bUsingPad ? TEXT("Circle") : TEXT("Esc"),TEXT("Cancel"),X+560*U,Row,202*U)) { bChoosing=false; B.SetPaused(false); }
+	}
 	else
 	{
-		Slider(TEXT("Mouse speed"), O.Mouse, 0.2f, 3.f, 0.1f, FString::Printf(TEXT("%.1f"), O.Mouse), Y); if (Cycle(TEXT("Push forward to look down"), O.bInvert ? TEXT("On") : TEXT("Off"), Y)) O.bInvert = !O.bInvert;
-		Slider(TEXT("Field of view"), O.View, 66, 100, 2, FString::Printf(TEXT("%d\u00B0"), FMath::RoundToInt(O.View)), Y); About(TEXT("Field of view"), TEXT("Wider shows more of the fight at each side. If the game makes you feel unwell, try a wider view and less shaking.")); float P = O.Shake * 100.f; if (Slider(TEXT("Camera shaking"), P, 0, 100, 10, Percent(P), Y)) O.Shake = P / 100.f;
-		P = O.Words * 100.f; if (Slider(TEXT("Size of words in battle"), P, 100, 140, 10, Percent(P), Y)) O.Words = P / 100.f;
+		if (Prompt(bUsingPad ? TEXT("Create") : TEXT("T"),B.Sound.DialogueEnabled()? TEXT("Voices on") : TEXT("Voices off"),X+560*U,Row,202*U))
+			B.Sound.SetDialogueEnabled(!B.Sound.DialogueEnabled());
+		if (Prompt(bUsingPad ? TEXT("Circle") : TEXT("Esc"),TEXT("Quit to desktop"),X+774*U,Row,240*U)) AskToLeave();
 	}
-	if (*Head) { Pen.Text(Head, 1450, 272, NameBold, 34, Bone); Pen.Wrapped(Help, 1450, 304, 370, Body, 26, Bone, 1.42f); }
-	const float Low = Pen.H - 82; float X = 120; X += Pen.Key(TEXT("Esc"), X, Low, 64) + 14; X += Pen.Text(TEXT("Save and go back"), X, Low, Body, 26, Bone); const bool bLeave = bBack || (bClicked && Mouse.X > 120 && Mouse.X < X && FMath::Abs(Mouse.Y - Low) < 30); bool bReset = false;
-	if (Tab != 2) { X += 44; const float From = X; X += Pen.Key(TEXT("R"), X, Low) + 14; X += Pen.Text(TEXT("Reset this page"), X, Low, Body, 26, Bone); bReset = !B.IsDemo() && (Pressed({EKeys::R, EKeys::Gamepad_FaceButton_Top}) || (bClicked && Mouse.X > From && Mouse.X < X && FMath::Abs(Mouse.Y - Low) < 30)); }
-	if (bReset) { const FStrandOptions N; if (Tab == 0) { O.Quality = N.Quality; O.FrameRate = N.FrameRate; O.Sharpness = N.Sharpness; O.Brightness = N.Brightness; O.bShowRate = N.bShowRate; } else if (Tab == 1) { O.Loud = N.Loud; O.Effects = N.Effects; O.Voices = N.Voices; O.Music = N.Music; } else { O.Mouse = N.Mouse; O.bInvert = N.bInvert; O.View = N.View; O.Shake = N.Shake; O.Words = N.Words; } }
-	if (Tab == 0 && (bChanged || bReset)) O.Apply(); if (bLeave) CloseSettings();
-}
-void AStrandHUD::ControlList()
-{
-	struct FLine { const TCHAR* What; TArray<const TCHAR*> Keys; };
-	const TArray<FLine> Foot = {{TEXT("Move"), {TEXT("W"), TEXT("A"), TEXT("S"), TEXT("D")}}, {TEXT("Strike, or draw the bow"), {TEXT("Left mouse")}}, {TEXT("Guard, or aim"), {TEXT("Right mouse")}}, {TEXT("Run"), {TEXT("Shift")}}, {TEXT("Dodge"), {TEXT("Space")}}, {TEXT("Charge"), {TEXT("Q")}}, {TEXT("Follow me"), {TEXT("F")}}, {TEXT("Hold here"), {TEXT("E")}}, {TEXT("See your companies"), {TEXT("Hold Tab")}}};
-	const TArray<FLine> Air = {{TEXT("Steer"), {TEXT("Mouse")}}, {TEXT("Dragonfire"), {TEXT("Left mouse")}}, {TEXT("Faster"), {TEXT("W")}}, {TEXT("Slower"), {TEXT("S")}}, {TEXT("Surge"), {TEXT("Shift")}}, {TEXT("Pause"), {TEXT("Esc")}}};
-	auto Column = [&](const TCHAR* Head, const TArray<FLine>& Lines, float X) { Pen.Text(Head, X, 258, NameBold, 36, Bone); float Y = 318; for (const FLine& L : Lines) { Pen.Text(L.What, X, Y, Body, 27, Bone); float K = X + 592; for (int32 I = L.Keys.Num() - 1; I >= 0; --I) { K -= Pen.KeyWide(L.Keys[I]); Pen.Key(L.Keys[I], K, Y); K -= 8; } Y += 62; } };
-	Column(TEXT("On foot"), Foot, 494); Column(TEXT("On a dragon"), Air, 1194);
+	const FString Join=FString(bChoosing ? TEXT("RESTART BATTLE") : TEXT("JOIN BATTLE"))+(bUsingPad ? TEXT("      /      Cross") : TEXT("      /      Enter"));
+	if (Button(Join,R-402*U,Footer+25*U,402*U,76*U,Gold,Ink,25))
+	{
+		bChoosing=false;
+		B.Begin(Pick);
+	}
 }
 
-// ---------------------------------------------------------------- the battle
-bool AStrandHUD::Spotted(const FVector& World, FVector2D& Out) const { FVector2D P; if (!GetOwningPlayerController()->ProjectWorldLocationToScreen(World, P)) return false; Out = P / Pen.U; return Out.X > 0 && Out.X < Pen.W && Out.Y > 0 && Out.Y < Pen.H; }
+void AStrandHUD::Diamond(float X,float Y,float Radius,const FLinearColor& Colour,float Thickness)
+{
+	for (int A : {-1,1}) for (int V : {-1,1})
+		DrawLine(X+A*Radius*U,Y,X,Y+V*Radius*U,Colour,Thickness*U);
+}
+
+// Etched role marks, in local units around the centre of the field.
+void AStrandHUD::Insignia(int RoleIndex,float X,float Y,const FLinearColor& Tint)
+{
+	auto Stroke=[&](float X0,float Y0,float X1,float Y1,float T=2.f)
+	{
+		DrawLine(X+X0*U,Y+Y0*U,X+X1*U,Y+Y1*U,Tint,T*U);
+	};
+	if (RoleIndex==0 || RoleIndex==1)
+	{
+		for (int A : {-1,1})
+		{
+			Stroke(0,-22,4*A,-12);
+			Stroke(4*A,-12,RoleIndex==0 ? 3*A : 0,RoleIndex==0 ? 9 : -4);
+		}
+		if (RoleIndex==0) { Stroke(-10,9,10,9,3); Diamond(X,Y+20*U,2,Tint); }
+		Stroke(0,RoleIndex==0 ? 9 : -15,0,20,2.5f);
+	}
+	else if (RoleIndex==2)
+	{
+		for (int A : {-1,1})
+		{
+			Stroke(-9,A*19,1,A*14); Stroke(1,A*14,7,A*6);
+			Stroke(7,A*6,7,0); Stroke(16,0,11,A*4);
+		}
+		Stroke(-9,-19,-9,19,1); Stroke(-16,0,16,0);
+	}
+	else
+	{
+		for (int A : {-1,1})
+		{
+			Stroke(0,5,7*A,-9); Stroke(7*A,-9,21*A,-15); Stroke(21*A,-15,15*A,4);
+			Stroke(15*A,4,11*A,1); Stroke(11*A,1,5*A,11);
+			Stroke(5*A,11,0,5); Stroke(7*A,-9,5*A,11,1);
+		}
+		Stroke(0,1,0,19); Diamond(X,Y-5*U,3,Tint);
+	}
+}
+void AStrandHUD::Entry(const AStrandBattle& B)
+{
+	U=FMath::Min(U,Canvas->ClipX/1570.f);
+	const float W=Canvas->ClipX,H=Canvas->ClipY,Mid=W*.5f;
+	const auto& Q=B.Hero();
+	const bool Rider=Q.Kind==EHeroKind::Rider, Bow=Q.Kind==EHeroKind::Bow;
+	Gradient(0,0,W,310*U,Fade(Ink,.88f),Fade(Ink,0),true);
+	Gradient(0,H-370*U,W,370*U,Fade(Ink,0),Fade(Ink,.99f),true);
+	Text(TEXT("T U M B L E T O N      /      1 3 0   A C"),Mid,45*U,Gold,21,.5f);
+	Text(B.Sim->Story ? TEXT("THE SIEGE") : TEXT("STONE BRIDGE"),Mid,74*U,Bone,71,.5f);
+	Rule(Mid-300*U,161*U,600*U);
+	Text(TEXT("The battle waits for you"),Mid,182*U,Bone,26,.5f);
+
+	const float X=55*U,Y=H-167*U;
+	Portrait(B.HeroIndex,X,Y,103*U,119*U);
+	Frame(X,Y,103*U,119*U,Fade(Gold,.8f),true);
+	Text(FString(ANSI_TO_TCHAR(Armies[Q.Side].Name)).ToUpper(),X+127*U,Y+3*U,Colours(Q.Side)*1.4f,21);
+	Text(ANSI_TO_TCHAR(Q.Name),X+125*U,Y+31*U,Bone,36);
+	Text(ANSI_TO_TCHAR(Q.Role),X+127*U,Y+80*U,Dim,23);
+
+	const float Pulse=.5f+.5f*FMath::Sin(float(FMath::Fmod(FPlatformTime::Seconds(),4.0))*UE_PI*.5f);
+	const float Width=FMath::Min(W*.30f,472*U);
+	Gradient(Mid-Width*.5f,Y,Width,68*U,Fade(Gold,.18f+.14f*Pulse),Fade(Gold,.03f),true);
+	Frame(Mid-Width*.5f,Y,Width,68*U,Fade(Gold,.55f+.4f*Pulse),true);
+	Text(TEXT("JOIN BATTLE"),Mid,Y+15*U,Bone,36,.5f);
+	Text(bUsingPad ? TEXT("Cross") : TEXT("Enter    /    Cross"),Mid,Y+85*U,Gold,23,.5f);
+
+	const float Right=W-X;
+	Text(Rider ? TEXT("LMB  /  R2     Dragonfire") : Bow ? TEXT("LMB  /  R2     Hold to draw, release to fire") :
+		TEXT("LMB  /  R2     Strike"),Right,Y+1*U,Bone,22,1);
+	Text(Rider ? TEXT("RMB  /  L2     Orbit") : Bow ? TEXT("RMB  /  L2     Aim") :
+		TEXT("RMB  /  L2     Guard or parry"),Right,Y+36*U,Bone,22,1);
+	Text(B.Sim->Story ? TEXT("Right arrow  /  D-pad right     Change fighter") : TEXT("1–8  /  D-pad right     Change fighter"),Right,Y+71*U,Bone,22,1);
+	Text(TEXT("Esc  /  Options     Pause"),Right,Y+106*U,Dim,21,1);
+}
+
 void AStrandHUD::Display(AStrandBattle& B)
 {
-	OrdersIn = FMath::Clamp(OrdersIn + (bOrders ? 1.f : -1.f) * GetWorld()->GetDeltaSeconds() * 8.f, 0.f, 1.f); if (B.Fighter && B.Fighter->IsDown()) { Fallen(B); return; }
-	if (B.Fighter) { if (B.Fighter->Blocks > Blocks) BlockAge = 0.f; if (B.Fighter->Turned > Turned) TurnedAge = 0.f; Blocks = B.Fighter->Blocks; Turned = B.Fighter->Turned; }
-	if (OrdersIn < 1.f) { Pen.Alpha = 1.f - OrdersIn; Top(B); Me(B); Pen.Alpha = 1.f; } if (OrdersIn > 0.f) { Pen.Alpha = OrdersIn; Orders(B); Pen.Alpha = 1.f; }
-	Centre(B); if (B.Ask.bOpen) Ask(B);
-}
-void AStrandHUD::Top(AStrandBattle& B)
-{
-	const FBattle& S = *B.Sim; const float Mid = Pen.W * 0.5f, Wide = 430, K = FStrandOptions::Get().Words; const FStrandStop High[] = {{0.f, 0.68f}, {0.5f, 0.36f}, {1.f, 0.f}}, Low[] = {{0.f, 0.f}, {1.f, 0.7f}}; Pen.Shade(0, 0, Pen.W, 250, MakeArrayView(High, 3), false); Pen.Shade(0, Pen.H - 270, Pen.W, 270, MakeArrayView(Low, 2), false);
-	for (int32 I = 0; I < 2; ++I)
+	const float W=Canvas->ClipX, H=Canvas->ClipY, Mid=W*.5f, CY=H*.5f;
+	const FBattle& S=*B.Sim;
+	const auto& Q=B.Hero();
+	const auto& D=*B.Dragons[Q.Side];
+	const auto* F=B.Fighter.Get();
+	const bool Rider=!F, Bow=Q.Kind==EHeroKind::Bow;
+	const FVec Me=F ? F->Pos : D.Pos;
+	const float Facing=F ? F->LookYaw : D.Yaw;
+	const FLinearColor Brass=Fade(Gold,.8f);
+
+	// Keep the middle of the sightline clear. The two pennants deplete
+	// towards the clock as the armies lose resolve.
+	Gradient(0,0,W,140*U,Fade(Ink,.72f),Fade(Ink,0),true);
+	Gradient(0,H-170*U,W,170*U,Fade(Ink,0),Fade(Ink,.5f),true);
+	const float Wing=FMath::Min(316.f*U,W*.20f);
+	for (int Team=0; Team<2; ++Team)
 	{
-		const float X = I ? Mid + 62 : Mid - 62 - Wide; Emblem(I, I ? X + Wide - 15 : X + 15, 44, 32); Pen.Text(Pen.Say(TEXT("Short"), I), I ? X + Wide - 40 : X + 40, 44, BodyBold, 25 * K, Bone, I ? 1.f : 0.f); Pen.Text(Comma(S.Fielded[I]), I ? X : X + Wide, 44, NameBold, 30 * K, Bone, I ? 0.f : 1.f); Bar(X, 66, Wide, 10, S.Resolve[I] / 100.f, Colours[I], I == 0);
+		const float X=Team ? Mid+66*U : Mid-66*U-Wing;
+		const FLinearColor Colour=Colours(Team);
+
+		Text(Team? TEXT("G R E E N S") : TEXT("B L A C K S"),X+(Team ? Wing-15*U : 15*U),33*U,Bone,21,Team);
+		Text(FString::FormatAsNumber(S.Fielded[Team]),X+(Team ? 15*U : Wing-15*U),31*U,Bone,24,1-Team);
+		Bar(X,63*U,Wing,5*U,S.Resolve[Team]*.01f,Colour,!Team);
+		Diamond(X+(Team ? Wing : 0),65*U,5,Colour,3);
 	}
-	Pen.Text(Minutes(S.Time), Mid, 54, NameBold, 36 * K, Bone, 0.5f);
-	int32 Seat[2] = {0, 0}; for (const FDragon& D : B.Dragons)      // each dragon under the army it fights for now
+	Gradient(Mid-60*U,0,120*U,71*U,Fade(Ink,.05f),Fade(Ink,.7f),true);
+	for (int Sign : {-1,1})
+		DrawLine(Mid+Sign*60*U,71*U,Mid,79*U,Brass,1.5f*U);
+	Text(FString::Printf(TEXT("%d:%02d"),int32(S.Time)/60,int32(S.Time)%60),Mid,24*U,Bone,35,.5f);
+	Remember(B);
+	// Five small marks say who holds what. A name joins its mark for a while when the place changes hands, and all five while the player asks.
+	if (bAsking)
 	{
-		const int32 I = D.Side; const float Each = 205, X = I ? Mid + 62 + Wide - Each - Seat[I] * (Each + 20) : Mid - 62 - Wide + Seat[I] * (Each + 20); ++Seat[I]; const bool bGone = D.Down > 0.f; Pen.Sign(TEXT("dragon"), X + 14, 104, 28, bGone ? Soft : Bone); Pen.Text(ANSI_TO_TCHAR(D.Breed().Name), X + 34, 98, Body, 22 * K, bGone ? Soft : Bone); Bar(X + 34, 113, Each - 34, 5, D.Health / D.MaxHealth, bGone ? Soft : Colours[I]);
+		Gradient(Mid-540*U,86*U,540*U,38*U,Fade(Ink,0),Fade(Ink,.47f));
+		Gradient(Mid,86*U,540*U,38*U,Fade(Ink,.47f),Fade(Ink,0));
 	}
-	float Long = 0; for (const FHoldPoint& P : S.Points) Long += Pen.Long(ANSI_TO_TCHAR(P.Name), Body, 23 * K) + 32; float X = Mid - (Long + 68) * 0.5f; for (const FHoldPoint& P : S.Points) { Pennant(P.Owner, X + 12, 148, 24); X += 32 + Pen.Text(ANSI_TO_TCHAR(P.Name), X + 32, 148, Body, 23 * K, Bone) + 34; }
-}
-void AStrandHUD::Me(AStrandBattle& B)
-{
-	const FHero& Q = B.Hero(); const FDragon* D = Ridden(B); const float K = FStrandOptions::Get().Words, X = 60, R = Pen.W - 60; float Y = Pen.H - 54;
-	if (D) { Pen.Text(TEXT("Fire"), X, Y - 10, BodyBold, 23 * K, Lamp); Y -= 34; } Bar(X, Y - 8, 440, 8, D ? D->Fuel : B.Fighter ? B.Fighter->Stamina : 0.f, Lamp); Bar(X, Y - 34, 440, 16, D ? D->Health / D->MaxHealth : B.Fighter ? B.Fighter->Health / Q.Health : 0.f, Bone); Pen.Text(ANSI_TO_TCHAR(Q.Name), X, Y - 60, NameBold, 34 * K, Bone); Pen.Text(FString::Printf(TEXT("%s felled"), *Comma(B.Sim->PlayerKills)), X + 440, Y - 60, Body, 25 * K, Bone, 1.f);
-	float HintsAt = Pen.H - 270;
-	if (D)
+	for (int I=0; I<int(S.Points.size()); ++I)
 	{
-		const float High = D->Pos.Y - HeightAt(D->Pos.X, D->Pos.Z); const bool bLow = High < ArcherReach; Pen.Text(FString::Printf(TEXT("%d m"), FMath::RoundToInt(FMath::Max(0.f, High))), R, Pen.H - 148, NameBold, 52, Bone, 1.f); Pen.Text(TEXT("above the ground"), R, Pen.H - 108, Body, 25 * K, Bone, 1.f); Pen.Text(FString::Printf(TEXT("Archers can reach you below %d m"), int32(ArcherReach)), R, Pen.H - 68, bLow ? BodyBold : Body, 25 * K, bLow ? Lamp : Soft, 1.f); HintsAt = Pen.H - 220;
+		const auto& P=S.Points[I];
+		const auto Tint=P.bFlooded ? FLinearColor(.36f,.65f,.9f) : P.Owner<0 ? Dim : Colours(P.Owner);
+		const TCHAR* State=P.bFlooded ? TEXT("Flooded") : P.Owner<0 ? TEXT("Contested") : P.Owner ? TEXT("Greens") : TEXT("Blacks");
+		const float News=FMath::Clamp(PlaceNews[I],0.f,1.f);
+		const float X=bAsking ? Mid+((I-2)*186-68)*U : Mid+(I-2)*34*U, Mark=bAsking ? 7 : 5+2.5f*News;
+		Diamond(X,(bAsking ? 105 : 99)*U,Mark,Fade(Ink,.8f),4);
+		Diamond(X,(bAsking ? 105 : 99)*U,Mark,Tint,2);
+		if (bAsking) Text(P.bFlooded ? TEXT("Flooded") : ANSI_TO_TCHAR(P.Name),X+18*U,94*U,Bone,21);
+		else if (I==LastPlace && News>0.f)
+		{
+			Gradient(Mid-190*U,109*U,190*U,25*U,Fade(Ink,0),Fade(Ink,.55f*News));
+			Gradient(Mid,109*U,190*U,25*U,Fade(Ink,.55f*News),Fade(Ink,0));
+			Text(FString::Printf(TEXT("%s   %s"),ANSI_TO_TCHAR(P.Name),State),Mid,111*U,Fade(FMath::Lerp(Tint,Bone,.45f),News),20,.5f);
+		}
+	}
+
+	// What is left of the gates and the weak walls, once they are shut in the attackers' faces.
+	int Shown=0;
+	for (int I=0; I<Town::Portals; ++I) if (S.Front>=AtWalls && S.Portal[I]>0.f && !(S.Open()>>I&1u) && (I==Town::CastleGate ? S.Front>=InMarket : S.Front==AtWalls || S.Portal[I]<1.f))
+	{
+		const float Row=(144+27*Shown++)*U;
+		Text(FString(ANSI_TO_TCHAR(Town::Portal[I].Name)).ToUpper(),Mid-12*U,Row-9*U,Fade(Bone,.85f),16,1);
+		Bar(Mid+4*U,Row,150*U,5*U,S.Portal[I],Gold);
+	}
+
+	// Identity, resources and immediate context.
+	const float Left=125*U, Width=298*U;
+	Gradient(0,H-152*U,510*U,122*U,Fade(Ink,.8f),Fade(Ink,0));
+	const float SealX=70*U,SealY=H-91*U;
+	Diamond(SealX,SealY,41,Brass,2);
+	Diamond(SealX,SealY,36,Fade(Colours(Q.Side),.9f),1.5f);
+	Insignia(B.HeroIndex%4,SealX,SealY,Gold);
+	Text(Rider ? ANSI_TO_TCHAR(DragonNames[Q.Side]) : ANSI_TO_TCHAR(Q.Name),Left,H-140*U,Bone,30);
+	Text(FString::Printf(TEXT("%d felled"),S.PlayerKills),Left+Width,H-133*U,Gold,20,1);
+	Bar(Left,H-95*U,Width,10*U,F ? F->Health/Q.Health : D.Health/D.MaxHealth,FLinearColor(.73f,.12f,.071f));
+	Bar(Left,H-79*U,Width,6*U,F ? F->Stamina : D.Fuel,Gold);
+	for (int I=1;I<4;++I)
+		DrawRect(Fade(Ink,.66f),Left+Width*I*.25f,H-95*U,2*U,10*U);
+	if (S.Deeds.Hero>=0)
+	{
+		// His power fills as he fights, and drains while it works.
+		const FGift& Gift=Gifts[S.Deeds.Hero];
+		const bool bNow=S.Deeds.Working(), bCan=S.Deeds.CanUse();
+		Bar(Left,H-69*U,Width,4*U,bNow ? S.Deeds.Left/Gift.Lasts : S.Deeds.Ready,bNow ? Crimson : bCan ? Bone : Fade(Bone,.42f));
+		if (bNow || bCan)
+			Text(bNow ? FString(ANSI_TO_TCHAR(Gift.Name)) : FString::Printf(TEXT("%s   %s"),B.PowerElsewhere() ? (bUsingPad ? TEXT("Create") : TEXT("T")) : bUsingPad ? TEXT("Triangle") : TEXT("R"),ANSI_TO_TCHAR(Gift.Name)),Left,H-36*U,bNow ? Gold : Bone,18);
+	}
+	if (Rider)
+	{
+		const float AGL=Me.Y-FMath::Max(S.Tide,HeightAt(Me.X,Me.Z));
+		Text(FString::Printf(TEXT("%.0f m/s     %.0f m above ground"),D.Speed,AGL),Left,H-62*U,Bone,19);
 	}
 	else
 	{
-		const int32 N = Hearing(B); const FLinearColor C = N ? Bone : Soft; float KX = R; const TPair<const TCHAR*, const TCHAR*> Keys[3] = {{TEXT("E"), TEXT("Hold")}, {TEXT("F"), TEXT("Follow me")}, {TEXT("Q"), TEXT("Charge")}};
-		for (const auto& P : Keys) { KX -= Pen.Long(P.Value, Body, 26 * K); Pen.Text(P.Value, KX, Pen.H - 76, Body, 26 * K, C); KX -= 54; Pen.Key(P.Key, KX, Pen.H - 76); KX -= 26; } Pen.Text(Heard(N), R, Pen.H - 124, BodyBold, 26 * K, C, 1.f);
-		const float T = Pen.Text(TEXT("See your companies"), R, Pen.H - 176, Body, 25 * K, Bone, 1.f); Pen.Key(TEXT("Tab"), R - T - 76, Pen.H - 176, 64);
-	}
-	if (B.Sim->Time < 40.f)      // the first moments: how to fight
-	{
-		Pen.Alpha *= FMath::Clamp((40.f - B.Sim->Time) * 0.5f, 0.f, 1.f); const TPair<const TCHAR*, const TCHAR*> Foot[4] = {{TEXT("Space"), TEXT("Dodge")}, {TEXT("Shift"), TEXT("Run")}, {TEXT("Right mouse"), Q.Kind == EHeroKind::Bow ? TEXT("Aim") : TEXT("Guard. Raise it late to turn the blow")}, {TEXT("Left mouse"), Q.Kind == EHeroKind::Bow ? TEXT("Hold to draw, let go to loose") : TEXT("Strike")}}, Air[4] = {{TEXT("Shift"), TEXT("Surge")}, {TEXT("S"), TEXT("Slower")}, {TEXT("W"), TEXT("Faster")}, {TEXT("Left mouse"), TEXT("Dragonfire")}};
-		for (const auto& P : D ? Air : Foot) { const float T = Pen.Text(P.Value, R, HintsAt, Body, 24 * K, Bone, 1.f); Pen.Key(P.Key, R - T - 12 - Pen.KeyWide(P.Key), HintsAt); HintsAt -= 54; }
-	}
-}
-void AStrandHUD::Centre(AStrandBattle& B)
-{
-	const float X = Pen.W * 0.5f, Y = Pen.H * 0.5f, K = FStrandOptions::Get().Words;
-	if (B.MessageLeft > 0.f && !B.Ask.bOpen) { const float A = FMath::Min(1.f, B.MessageLeft * 2.f), Wide = Pen.Long(B.Message, NameBold, 42 * K); Pen.SignPart(TEXT("cloud"), X - Wide * 0.75f, 226, Wide * 1.5f, 116, 0.f, Fade(Ink, 0.5f * A)); Pen.Text(B.Message, X, 284, NameBold, 42 * K, Fade(Bone, A), 0.5f, 0.8f); }
-	if (const FDragon* Mine = Ridden(B))
-	{
-		Pen.Sign(TEXT("sight"), X, Y, 80, Fade(Bone, 0.9f)); Pen.Sign(TEXT("disc"), X, Y, 8, Bone);
-		for (const FDragon& Q : B.Dragons)
+		Text(ANSI_TO_TCHAR(Q.Role),Left,H-62*U,Bone,19);
+		if (F->Hurt>.025f)
 		{
-			const FDragon* P = &Q; FVector2D At; if (P == Mine || P->Down > 0.f || !Spotted(ToUnreal(P->Pos.X, P->Pos.Y, P->Pos.Z), At)) continue; const bool bFoe = P->Side != Mine->Side; const float Far = (P->Pos - Mine->Pos).Length(), BW = FMath::Clamp(17000.f / FMath::Max(1.f, Far), 60.f, 420.f), BH = BW * 0.6f, L = At.X - BW * 0.5f, T = At.Y - BH * 0.5f, Leg = FMath::Min(30.f, BW * 0.25f); const FLinearColor C = Fade(Colours[P->Side], bFoe ? 1.f : 0.6f);
-			for (int32 I = 0; I < 4; ++I) { const float CX = I & 1 ? L + BW : L, CY = I & 2 ? T + BH : T; Pen.Rect(I & 1 ? CX - Leg : CX, CY - 2, Leg, 4, C); Pen.Rect(CX - 2, I & 2 ? CY - Leg : CY, 4, Leg, C); }
-			Pen.Text(FString::Printf(TEXT("%s  %d m"), ANSI_TO_TCHAR(Q.Breed().Name), FMath::RoundToInt(Far)), At.X, T + BH + 24, BodyBold, 25 * K, Bone, 0.5f); if (bFoe) Bar(At.X - 100, T + BH + 44, 200, 8, P->Health / P->MaxHealth, C);
+			// View space +right is -X at a zero heading.
+			const float A=Facing-F->HitFrom;
+			for (int I=-5; I<5; ++I)
+			{
+				const float T=A+I*.06f;
+				DrawLine(Mid+U*113*FMath::Sin(T),CY-U*113*FMath::Cos(T),
+					Mid+U*113*FMath::Sin(T+.06f),CY-U*113*FMath::Cos(T+.06f),
+					Fade(Crimson,FMath::Min(1.f,F->Hurt*2.5f)*(1-.12f*FMath::Abs(I))),4*U);
+			}
+		}
+		if (F->RiposteTime()>0.f)
+		{
+			Text(TEXT("RIPOSTE"),Mid,CY+63*U,Gold,22,.5f);
+			Bar(Mid-54*U,CY+91*U,108*U,3*U,F->RiposteTime()/.46f,Gold);
 		}
 	}
-	else Pen.Sign(TEXT("disc"), X, Y, 8, Bone);
-	if (B.MarkLeft > 0.f) { const float A = FMath::Min(1.f, B.MarkLeft * 12.f); if (B.MarkKind) Pen.Sign(TEXT("kill"), X, Y, 80, Fade(Blood, A)); else Pen.Sign(TEXT("hit"), X, Y, 72, Fade(Bone, A)); }
-	if (TurnedAge < 0.7f) Pen.Sign(TEXT("turned"), X, Y, 240 * (1.f + 0.12f * FMath::Exp(-TurnedAge * 14.f)), Fade(Lamp, FMath::Min(1.f, (0.7f - TurnedAge) * 4.f))); else if (BlockAge < 0.35f) Pen.Sign(TEXT("block"), X, Y, 132, Fade(Soft, FMath::Min(1.f, (0.35f - BlockAge) * 5.f)));
-	if (const FFighter* F = B.Fighter.Get(); F && F->SinceHit < 1.2f)
-	{      // an arc on the side that the blow came from
-		const float Off = F->LookYaw - F->HitFrom, Right = FMath::Sin(Off), Ahead = FMath::Cos(Off); Pen.Sign(TEXT("struck"), X + Right * 370, Y - Ahead * 370, 260, Fade(Blood, 0.92f * FMath::Min(1.f, (1.2f - F->SinceHit) * 1.6f)), FMath::RadiansToDegrees(FMath::Atan2(Ahead, -Right)));
-	}
-}
-void AStrandHUD::Orders(AStrandBattle& B)
-{
-	const FBattle& S = *B.Sim; const int32 Mine = B.MySide(); const FVec P = Where(B); const FStrandStop Dark[] = {{0.f, 0.3f}, {0.5f, 0.14f}, {0.74f, 0.78f}, {1.f, 0.92f}}; Pen.Shade(0, 0, Pen.W, Pen.H, MakeArrayView(Dark, 4), false); Pen.Text(Heard(Hearing(B)), 60, 72, NameBold, 40, Bone);
-	struct FTag { float X, Y, W, H; }; TArray<FTag> Taken; auto Free = [&](const FTag& T) { if (T.X < 10 || T.X + T.W > Pen.W - 10) return false; for (const FTag& Q : Taken) if (T.X < Q.X + Q.W + 6 && Q.X < T.X + T.W + 6 && T.Y < Q.Y + Q.H + 6 && Q.Y < T.Y + T.H + 6) return false; return true; };
-	TArray<TPair<float, const FCompany*>> Near; for (const FCompany& C : S.Companies) if (C.State < EState::Rout) { const float Far = FMath::Sqrt(FMath::Square(C.X - P.X) + FMath::Square(C.Z - P.Z)); if (Far < 280.f) Near.Add({Far + (C.Side == Mine ? 0.f : 1000.f), &C}); } Near.Sort([](const auto& A, const auto& C) { return A.Key < C.Key; }); int32 Shown[2] = {0, 0};      // own companies first, the nearest of them on top
-	for (const auto& N : Near)
+
+	if (S.Story) SiegePage(B);
+	else if (FStrandSettings::Get().ShowMap()) TacticalMap(B);
+
+	const float Gap=Bow ? 6+23*(1-F->Draw) : Rider ? 14 : 6;
+	if (Bow || Rider || B.MarkLeft>0 || (F && F->Guard>.2f))
 	{
-		const FCompany& C = *N.Value; const bool bOurs = C.Side == Mine; int32& Many = Shown[bOurs ? 0 : 1]; FVector2D At; if (Many >= (bOurs ? 9 : 6) || !Spotted(ToUnreal(C.X, HeightAt(C.X, C.Z) + 4.6f, C.Z), At)) continue; At.Y = FMath::Max(150.0, At.Y); if (At.Y > Pen.H * 0.66f) continue;
-		if (!bOurs) { const FString T = FString::Printf(TEXT("%d strong, %d m"), C.Counted, FMath::RoundToInt(N.Key - 1000.f)); const float Wide = Pen.Long(T, BodyBold, 24) + 40; const FTag Tag{float(At.X) - Wide * 0.5f, float(At.Y) - 16, Wide, 32}; if (!Free(Tag)) continue; Taken.Add(Tag); ++Many; Pennant(C.Side, Tag.X + 15, float(At.Y), 30); Pen.Text(T, Tag.X + 40, float(At.Y), BodyBold, 24, Bone); continue; }
-		const bool bHears = N.Key < Earshot, bOrder = C.Order != EOrder::None && C.OrderUntil > S.Time; const FString Doing = C.State == EState::Melee ? FString(TEXT("Fighting")) : !bOrder ? FString(TEXT("Waiting")) : C.Order == EOrder::Follow ? FString(TEXT("Following you")) : C.Order == EOrder::Charge ? FString(TEXT("Charging")) : FString::Printf(TEXT("Holding for %s"), *Minutes(C.OrderUntil - S.Time)), Who = FString::Printf(TEXT("%d %s"), C.Counted, ArmWords[C.Arm]);
-		const float Wide = 84 + FMath::Max(Pen.Long(Who, NameBold, 29), Pen.Long(Doing, Body, 23)); const FTag Tag{float(At.X) - Wide * 0.5f, float(At.Y) - 74, Wide, 74}; if (!Free(Tag)) continue; Taken.Add(Tag); ++Many;
-		Pen.Frame(TEXT("panel"), Tag.X, Tag.Y, Wide, 74, Fade(Ink, 0.74f)); Pen.Frame(bHears ? TEXT("panel_focus") : TEXT("panel_thin"), Tag.X, Tag.Y, Wide, 74, bHears ? Lamp : Fade(Bone, 0.4f)); Pen.Sign(Arms[C.Arm], Tag.X + 34, Tag.Y + 37, 40, Bone); Pen.Text(Who, Tag.X + 64, Tag.Y + 25, NameBold, 29, Bone, 0.f, 0.f); Pen.Text(Doing, Tag.X + 64, Tag.Y + 53, Body, 23, Soft, 0.f, 0.f);
+		const auto Tint=B.MarkLeft>0 ? (B.MarkKind ? Crimson : FLinearColor::White) :
+			Rider && D.bScorching ? Gold : Fade(Bone,.88f);
+		for (int X : {-1,1}) for (int Y : {-1,1})
+			DrawLine(Mid+X*Gap*U,CY+Y*Gap*U,Mid+X*(Gap+6)*U,CY+Y*(Gap+6)*U,Tint,2*U);
 	}
-	for (const FHoldPoint& H : S.Points)
+	if (Rider && S.Engines && B.Phase==EStrandPhase::Playing) Scorpions(B);
+	DrawRect(Fade(Ink,.85f),Mid-3*U,CY-3*U,6*U,6*U);
+	DrawRect(Bone,Mid-1.6f*U,CY-1.6f*U,3.2f*U,3.2f*U);
+	if (B.Phase!=EStrandPhase::Playing) return;
+	const float Keys=bAsking ? 1.f : FMath::Clamp(KeysLeft,0.f,1.f);
+	if (Keys>0.f && W>1650*U)
 	{
-		FVector2D At; if (!Spotted(ToUnreal(H.X, HeightAt(H.X, H.Z) + 7.f, H.Z), At)) continue; const FString T = FString::Printf(TEXT("%s, %d m"), ANSI_TO_TCHAR(H.Name), FMath::RoundToInt(FMath::Sqrt(FMath::Square(H.X - P.X) + FMath::Square(H.Z - P.Z)))); const float Wide = Pen.Long(T, BodyBold, 24) + 40; const FTag Tag{float(At.X) - Wide * 0.5f, FMath::Max(130.f, float(At.Y)) - 16, Wide, 32}; if (Tag.Y > Pen.H * 0.66f || !Free(Tag)) continue; Taken.Add(Tag); Pennant(H.Owner, Tag.X + 15, Tag.Y + 16, 30); Pen.Text(T, Tag.X + 40, Tag.Y + 16, BodyBold, 24, Bone);
+		Gradient(W-425*U,21*U,425*U,150*U,Fade(Ink,0),Fade(Ink,.73f*Keys));
+		auto Hint=[&](int I,const TCHAR* Board,const TCHAR* Pad){ Text(bUsingPad ? Pad : Board,W-42*U,(30+28*I)*U,Fade(Bone,Keys),20,1); };
+		if (Rider)
+		{
+			const bool Walking=B.Grounded();
+			Hint(0,TEXT("LMB   Dragonfire     RMB   Orbit"),TEXT("R2   Dragonfire     L2   Orbit"));
+			Hint(1,Walking ? TEXT("WASD   Walk     Shift   Run") : TEXT("W / S   Speed     Shift   Surge"),
+				Walking ? TEXT("Left stick   Walk     L3   Run") : TEXT("Left stick   Speed     L3   Surge"));
+			if (B.CanBite()) Hint(2,Walking ? TEXT("E   Bite     F   Take off     R   Power") : B.LandingOffer()==1 ? TEXT("E   Bite     F   Land     R   Power") : TEXT("E   Bite     R   Power"),
+				Walking ? TEXT("R1   Bite     Circle   Take off     Triangle   Power") : B.LandingOffer()==1 ? TEXT("R1   Bite     Circle   Land     Triangle   Power") : TEXT("R1   Bite     Triangle   Power"));
+			else Hint(2,TEXT("R   Power     Scroll   Zoom"),TEXT("Triangle   Power     L1 / R1   Zoom"));
+		}
+		else
+		{
+			if (const auto* Horse=B.Horse(); Horse && Horse->Riding())
+			{
+				Hint(0,TEXT("LMB   Strike     RMB   Guard     E   Dismount"),TEXT("R2   Strike     L2   Guard     Square   Dismount"));
+				Hint(1,TEXT("W A S D   Ride     Shift   Urge on"),TEXT("Left stick   Ride     L3   Urge on"));
+				Hint(2,TEXT("Space   Jump     Ctrl   Rein in, rear"),TEXT("Circle   Jump     Stick back   Rein in"));
+			}
+			else
+			{
+				Hint(0,Bow ? TEXT("Hold LMB   Draw     RMB   Aim") : TEXT("LMB   Strike     RMB   Guard"),
+					Bow ? TEXT("Hold R2   Draw     L2   Aim") : TEXT("R2   Strike     L2   Guard"));
+				Hint(1,TEXT("Shift   Run     Space   Dodge"),TEXT("L3   Run     Circle   Dodge"));
+				if (S.Story) Hint(2,S.Story->Stage==1 ? TEXT("R   Act     Tab   Change post") : TEXT("R   Act     X   Let go     Q  F  E   Orders"),
+					S.Story->Stage==1 ? TEXT("Cross   Act     Triangle   Change post") : TEXT("Cross   Act     Square   Let go     D-pad   Orders"));
+				else Hint(2,TEXT("R   Power     Q   Charge     F   Follow     E   Hold"),TEXT("Triangle   Power     D-pad   Orders"));
+			}
+		}
+		Hint(3,TEXT("V   View     Esc   Pause"),TEXT("R3   View     Options   Pause"));
+		Hint(4,S.Story ? TEXT("Hold Tab   Goal and keys") : TEXT("Hold Tab   Places and keys"),S.Story ? TEXT("Hold Square   Goal and buttons") : TEXT("Hold Square   Places and buttons"));
 	}
-	Map(B, 60, Pen.H - 384, 470, 330); struct FOrder { const TCHAR *Key, *Head, *Text; }; const FOrder All[3] = {{TEXT("Q"), TEXT("Charge"), TEXT("Run at the nearest enemy.")}, {TEXT("F"), TEXT("Follow me"), TEXT("Form up on you and keep pace.")}, {TEXT("E"), TEXT("Hold here"), TEXT("Stand on this ground and let them come.")}};
-	const float Each = (Pen.W - 660) / 3; for (int32 I = 0; I < 3; ++I) { const float X = 600 + I * Each; const float Wide = Pen.Key(All[I].Key, X, Pen.H - 190, 50); Pen.Text(All[I].Head, X + Wide + 14, Pen.H - 190, NameBold, 38, Bone); Pen.Wrapped(All[I].Text, X, Pen.H - 156, 290, Body, 25, Bone, 1.3f); }
-	float R = Pen.W - 60; R -= Pen.Text(TEXT("to return"), R, 68, Body, 26, Bone, 1.f) + 12 + Pen.KeyWide(TEXT("Tab"), 64); Pen.Key(TEXT("Tab"), R, 68, 64); Pen.Text(TEXT("Let go of"), R - 12, 68, Body, 26, Bone, 1.f);
-}
-void AStrandHUD::Map(AStrandBattle& B, float X, float Y, float Wide, float High)
-{
-	const FBattle& S = *B.Sim; const float K = Wide / 1150.f, Mid = X + Wide * 0.5f, Level = Y + High * 0.5f; auto PX = [&](float V) { return Mid + V * K; }; auto PY = [&](float V) { return Level + V * K; }; auto On = [&](float A, float C) { return A > X + 6 && A < X + Wide - 6 && C > Y + 6 && C < Y + High - 6; };
-	Pen.Frame(TEXT("panel"), X, Y, Wide, High, FLinearColor(0.02f, 0.014f, 0.008f, 0.94f)); const float Bank = PY(300.f), Far = FMath::Min(PY(360.f), Y + High - 3); Pen.Rect(X + 3, Bank, Wide - 6, Far - Bank, Deep); Pen.Rect(PX(16.f), Bank, 28 * K, Far - Bank, Fade(Water, 0.8f));      // the river and its ford
-	for (float A = -330.f; A < 330.f; A += 26.f) Pen.Rect(PX(A), PY(0.f) - 1.5f, 15 * K, 3, Fade(Soft, 0.7f)); for (int32 I = 0; I < 3; ++I) { const float From[4] = {-260.f, -186.f, 5.f, 300.f}, To[3] = {-194.f, -5.f, 300.f}; Pen.Rect(PX(-330.f) - 2, PY(From[I]), 5, (To[I] - From[I]) * K, Soft); }      // the road, and the town wall with its gate and postern
-	for (const FCompany& C : S.Companies) { if (C.State == EState::Gone) continue; const float A = PX(C.X), D = PY(C.Z); if (!On(A, D)) continue; const FLinearColor Ink2 = Fade(Colours[C.Side], C.State == EState::Rout ? 0.35f : 1.f); if (C.Side) Pen.Sign(TEXT("diamond"), A, D, 13, Ink2); else Pen.Rect(A - 5, D - 3, 10, 6, Ink2); }
-	for (const FHoldPoint& P : S.Points) { Pen.Sign(TEXT("disc"), PX(P.X), PY(P.Z), 20, P.Owner < 0 ? Ink : Colours[P.Owner]); Pen.Sign(TEXT("ring"), PX(P.X), PY(P.Z), 28, Bone); }
-	const FVec Here = Where(B); if (const float A = PX(Here.X), D = PY(Here.Z); On(A, D)) { Pen.Sign(TEXT("earshot"), A, D, Earshot * 2.f * K * 1.03f, Lamp); Pen.Sign(TEXT("arrow"), A, D, 24, Lamp, 180.f - FMath::RadiansToDegrees(B.Fighter ? B.Fighter->LookYaw : 0.f)); }
-}
-void AStrandHUD::Ask(AStrandBattle& B)
-{
-	const float Mid = Pen.W * 0.5f, Y = Pen.H * 0.6f, X = Mid - 520; Pen.Frame(TEXT("panel"), X, Y, 1040, 244, Fade(Ink, 0.86f)); Pen.Frame(TEXT("panel_edge"), X, Y, 1040, 244, Fade(Bone, 0.5f)); Pen.Text(Pen.Say(TEXT("Ask")), Mid, Y + 46, NameBold, 38, Bone, 0.5f);
-	const TCHAR *Keys[2] = {TEXT("Q"), TEXT("E")}, *Heads[2] = {TEXT("AskTurn"), TEXT("AskStay")}, *Notes[2] = {TEXT("AskTurnNote"), TEXT("AskStayNote")}; for (int32 I = 0; I < 2; ++I) { const float L = X + 60 + I * 500; Pen.Key(Keys[I], L, Y + 116, 50); Pen.Text(Pen.Say(Heads[I]), L + 66, Y + 116, NameBold, 36, Colours[1 - I]); Pen.Text(Pen.Say(Notes[I]), L + 66, Y + 156, Body, 25, Bone); }
-	Pen.Text(FString::Printf(TEXT("%d"), FMath::CeilToInt(FMath::Max(0.f, B.Ask.Left))), Mid, Y + 210, NameBold, 34, Lamp, 0.5f);
-}
-void AStrandHUD::Fallen(AStrandBattle& B)
-{
-	const float Mid = Pen.W * 0.5f, Y = Pen.H * 0.4f, Wait = B.Fighter ? B.Fighter->Wait : 4.f; Pen.Alpha = FMath::Clamp((5.f - Wait) * 1.6f, 0.f, 1.f); Pen.SignPart(TEXT("edge"), 0, 0, Pen.W, Pen.H, 0.f, Ink); Pen.Text(Pen.Say(TEXT("Fallen")), Mid, Y, Title, 140, Bone, 0.5f);
-	Pen.Text(Pen.Say(TEXT("FallenNext")).Replace(TEXT("{n}"), *FString::Printf(TEXT("%d"), FMath::Max(1, FMath::CeilToInt(Wait)))), Mid, Y + 114, Name, 40, Bone, 0.5f); Pen.Text(Pen.Say(TEXT("FallenNote")), Mid, Y + 184, Body, 28, Bone, 0.5f); Pen.Alpha = 1.f;
+	if (const auto* Horse=B.Horse(); Horse && Horse->Offer()>=0) Prompt(bUsingPad ? TEXT("Square") : TEXT("E"),Horse->Offer()==1 ? TEXT("Take this horse") : TEXT("Mount"),Mid-95*U,H*.62f,190*U);
+	// A dragon on the ground always shows how to leave it. In the air the same button shows only while there is room to land.
+	if (Rider && (B.Grounded() || B.LandingOffer()==1)) Prompt(bUsingPad ? TEXT("Circle") : TEXT("F"),B.Grounded() ? TEXT("Take off") : TEXT("Land"),Mid-85*U,H-196*U,190*U);
+	if (OpeningLeft>0.f) Opening(B);
+	if (B.MessageLeft>0.f) Text(B.Message,Mid,OpeningLeft>0.f ? H*.35f : H*.245f,Fade(Bone,FMath::Min(1.f,B.MessageLeft*2.f)),32,.5f);
+	if (FStrandSettings::Get().ShowSubtitles() && B.CaptionLeft>0.f) Subtitle(B,W>=1500*U ? H-104*U : 142*U);
 }
 
-// ---------------------------------------------------------------- pause and result
-void AStrandHUD::Paused(AStrandBattle& B)
+void AStrandHUD::Opening(const AStrandBattle& B)
 {
-	const float Mid = Pen.W * 0.5f, Y = Pen.H * 0.5f - 176; Pen.Rect(0, 0, Pen.W, Pen.H, Fade(Ink, 0.68f)); Pen.Text(Pen.Say(TEXT("Paused")), Mid, Y, Title, 132, Bone, 0.5f); Pen.Text(Pen.Say(TEXT("PausedNote")), Mid, Y + 104, Name, 34, Bone, 0.5f);
-	const bool bReturn = Button(TEXT("Return to the battle"), Mid - 210, Y + 164, 420), bSet = Button(Pen.Say(TEXT("Settings")), Mid - 210, Y + 258, 420, false), bLeave = Button(TEXT("Leave the field"), Mid - 210, Y + 352, 420, false); if (bReturn) B.SetPaused(false); else if (bSet) OpenSettings(0); else if (bLeave) { Page = EStrandPage::Main; Black = 1.f; B.ToMenu(); }
+	const auto& Q=B.Hero();
+	const auto* A=B.Sim->Story;
+	const bool Rider=Q.Kind==EHeroKind::Rider, Greens=Q.Side==Holder;
+	const float Mid=Canvas->ClipX*.5f, Y=Canvas->ClipY*.165f, V=FMath::Min(1.f,OpeningLeft);
+	Gradient(Mid-520*U,Y-14*U,520*U,152*U,Fade(Ink,0),Fade(Ink,.76f*V));
+	Gradient(Mid,Y-14*U,520*U,152*U,Fade(Ink,.76f*V),Fade(Ink,0));
+	Text(bBegun ? TEXT("T H E   B A T T L E   H A S   B E G U N") : TEXT("T H E   S I E G E   O F   T U M B L E T O N"),Mid,Y,Fade(Gold,V),19,.5f);
+	Text(A ? ANSI_TO_TCHAR(A->Title()) : ANSI_TO_TCHAR(Armies[Q.Side].Name),Mid,Y+27*U,Fade(Bone,V),50,.5f);
+	const TCHAR* Orders=Rider ? (Greens ? TEXT("Guard the skies above Tumbleton") : TEXT("Clear the walls. Beware the engines on the castle")) :
+		Greens ? TEXT("Hold Tumbleton until nightfall") : TEXT("Cross the Mander and take the castle");
+	Text(A ? ANSI_TO_TCHAR(A->Objective()) : Orders,Mid,Y+94*U,Fade(Bone,V),25,.5f);
 }
-void AStrandHUD::Count(AStrandBattle& B)
+void AStrandHUD::SiegePage(const AStrandBattle& B)
 {
-	const FBattle& S = *B.Sim; for (int32 I = 0; I < 2; ++I) Standing[I] = Fell[I] = Fled[I] = 0; for (int32 I = 0; I < S.Count; ++I) { const int32 A = S.Side[I]; if (S.Dead[I] > 0.f) ++Fell[A]; else if (S.Out[I] || S.Companies[S.Company[I]].State >= EState::Rout) ++Fled[A]; else ++Standing[A]; }
-}
-void AStrandHUD::Result(AStrandBattle& B, bool bWon, int32 Winner)
-{
-	Winner = FMath::Clamp(Winner, 0, 1); const FHero& Q = B.Hero(); const FBattle& S = *B.Sim; const FStrandStop Dark[] = {{0.38f, 0.f}, {0.62f, 0.78f}, {1.f, 0.9f}}, Mirror[] = {{0.f, 0.9f}, {0.38f, 0.78f}, {0.62f, 0.f}}; Pen.Alpha = FMath::Clamp(Age * 1.6f, 0.f, 1.f); Pen.Shade(0, 0, Pen.W, Pen.H, bWon ? MakeArrayView(Dark, 3) : MakeArrayView(Mirror, 3), true);
-	const float X = bWon ? Pen.W - 840 : 120; float Y = Pen.Wrapped(Pen.Say(bWon ? TEXT("Won") : TEXT("Lost")), X, Pen.H * 0.5f - 460, 760, Title, 142, Bone, 0.86f) + 20; Y = Pen.Wrapped(Pen.Say(TEXT("Result"), Winner), X, Y, 720, Name, 34, Bone, 1.3f) + 36;
-	const float CA = X + 550, CB = X + 720; for (int32 I = 0; I < 2; ++I) { const float R = I ? CB : CA, T = Pen.Text(Pen.Say(TEXT("Short"), I), R, Y, BodyBold, 25, Bone, 1.f); Emblem(I, R - T - 24, Y, 30); } Y += 46;
-	const TCHAR* Heads[3] = {TEXT("Still standing"), TEXT("Fallen"), TEXT("Fled")}; const int32* Rows[3] = {Standing, Fell, Fled}; for (int32 I = 0; I < 3; ++I) { Pen.Text(Heads[I], X, Y, Body, 27, Bone); Pen.Text(Comma(Rows[I][0]), CA, Y, NameBold, 36, Bone, 1.f); Pen.Text(Comma(Rows[I][1]), CB, Y, NameBold, 36, Bone, 1.f); Y += 50; }
-	Y += 20; Pen.Text(ANSI_TO_TCHAR(Q.Name), X, Y, NameBold, 34, Bone); Y += 42; const int32 Downs = B.Falls(); FString Deeds = FString::Printf(TEXT("Felled %s and %s."), *Comma(S.PlayerKills), Downs ? *(FString(TEXT("fell ")) + Times(Downs)) : TEXT("never fell")); if (B.Fighter && B.Fighter->Turned) Deeds += FString::Printf(TEXT(" Turned %d %s."), B.Fighter->Turned, B.Fighter->Turned == 1 ? TEXT("blow") : TEXT("blows"));
-	Pen.Text(Deeds, X, Y, Body, 29, Bone); Y += 42; Pen.Text(Pen.Say(TEXT("Lasted")).Replace(TEXT("{time}"), *Minutes(S.Winner >= 0 ? S.WonAt : S.Time)), X, Y, Body, 29, Bone); Y += 50;
-	const bool bAgain = Button(TEXT("Fight again"), X, Y, 300), bOther = Button(TEXT("Choose another fighter"), X + 320, Y, 400, false), bMenu = Item(TEXT("Main menu"), X - 48, Y + 96); Pen.Alpha = 1.f;
-	if (bAgain) B.Begin(B.HeroIndex); else if (bOther || bMenu) { Page = bOther ? EStrandPage::Fighter : EStrandPage::Main; Side = Q.Side; Pick = B.HeroIndex; Black = 1.f; B.ToMenu(); }
+	const float W=Canvas->ClipX,H=Canvas->ClipY,Mid=W*.5f,CY=H*.5f;
+	const auto& S=*B.Sim;
+	const auto& A=*S.Story;
+	const auto* F=B.Fighter.Get();
+	const FVec Me=F ? F->Pos : B.Dragons[B.Hero().Side]->Pos;
+
+	// The name of the phase stays in the corner. Its orders and tallies follow the opening, then fade until they are asked for.
+	const float Name=1.f-FMath::Min(1.f,OpeningLeft), More=(bAsking ? 1.f : FMath::Clamp(DetailLeft,0.f,1.f))*Name;
+	if (Name>0.f)
+	{
+		Gradient(0,18*U,560*U,(46+116*More)*U,Fade(Ink,(.35f+.45f*More)*Name),Fade(Ink,0));
+		Text(ANSI_TO_TCHAR(A.Title()),33*U,26*U,Fade(Gold,Name),30);
+	}
+	if (More>0.f)
+	{
+		const FString Count=A.Stage>=7 ? FString::Printf(TEXT("%d out     %d lost     %d of 6 districts standing"),A.Saved,A.Lost,A.SavedBlocks()) :
+			A.Side ? FString::Printf(TEXT("%d bolts     %d stones     %d oil"),A.Bolts,A.Stones,A.Oil) :
+			FString::Printf(TEXT("%d over the wall     Ram %d%%     Beam %d%%"),A.Ladders[0].Over+A.Ladders[1].Over,int(A.RamWork*100),int(A.Lift*100));
+		Text(ANSI_TO_TCHAR(A.DutyName()),33*U,63*U,Fade(Dim,More),19);
+		Text(ANSI_TO_TCHAR(A.Objective()),33*U,90*U,Fade(Bone,More),21);
+		Text(Count,33*U,124*U,Fade(Gold,More),18);
+	}
+
+	// The goal is marked where it is. Out of view, an arrow on a ring round the reticle points to it.
+	const float Range=(A.Goal-Me).Length();
+	if (B.Phase==EStrandPhase::Playing && Range>9.f && !A.Engine)
+	{
+		const FVector At=ToUnreal(A.Goal.X,A.Goal.Y+2.6f,A.Goal.Z), Way=At-B.View()->GetComponentLocation();
+		const FVector P=Project(At);
+		const FString Far=FString::Printf(TEXT("%.0f m"),Range);
+		const auto Tint=Fade(Gold,.85f);
+		if (P.Z>0.f && FVector::DotProduct(Way,B.View()->GetForwardVector())>0.f && P.X>60*U && P.X<W-60*U && P.Y>170*U && P.Y<H-230*U)
+		{
+			Diamond(P.X,P.Y,8,Fade(Ink,.7f),5);
+			Diamond(P.X,P.Y,8,Tint,2.2f);
+			Text(Far,P.X,P.Y+13*U,Tint,18,.5f);
+		}
+		else
+		{
+			const bool Ahead=FVector::DotProduct(Way,B.View()->GetForwardVector())>0.f;
+			FVector2D Out(FVector::DotProduct(Way,B.View()->GetRightVector()),Ahead ? -FVector::DotProduct(Way,B.View()->GetUpVector()) : FMath::Abs(FVector::DotProduct(Way,B.View()->GetForwardVector()))*.25f);
+			Out=Out.SizeSquared()>1.f ? Out.GetSafeNormal() : FVector2D(0,1);
+			const FVector2D Tip=FVector2D(Mid,CY)+Out*(262*U), Flank(-Out.Y,Out.X), Back=Tip-Out*(15*U);
+			for (int Pass=0; Pass<2; ++Pass) for (const float K : {-1.f,1.f})
+			{
+				const FVector2D Barb=Back+Flank*(K*12*U);
+				DrawLine(Tip.X,Tip.Y,Barb.X,Barb.Y,Pass ? Tint : Fade(Ink,.7f),(Pass ? 2.6f : 5.f)*U);
+			}
+			const FVector2D Label=FVector2D(Mid,CY)+Out*(212*U);
+			Text(Far,Label.X,Label.Y-9*U,Tint,18,.5f);
+		}
+	}
+
+	auto Measure=[&](const FString& Words,float Size)
+	{
+		float TW=0,TH=0;
+		GetTextSize(Words,TW,TH,GEngine->GetLargeFont(),1.f);
+		return TW/FMath::Max(1.f,TH)*Size*U;
+	};
+	if (A.PromptTime>0.f)
+	{
+		// Shouts on the field look like every other spoken line.
+		const FString Words(ANSI_TO_TCHAR(A.Call));
+		const float V=FMath::Min(1.f,A.PromptTime*2.f), Half=Measure(Words,23)*.5f+6*U, Edge=60*U, Y=H-92*U;
+		const FLinearColor Shade=Fade(Ink,.6f*V);
+		Gradient(Mid-Half-Edge,Y,Edge,42*U,Fade(Ink,0),Shade);
+		DrawRect(Shade,Mid-Half,Y,2*Half,42*U);
+		Gradient(Mid+Half,Y,Edge,42*U,Shade,Fade(Ink,0));
+		Text(Words,Mid,Y+8*U,Fade(Bone,V),23,.5f);
+	}
+	if (!F || F->IsDown()) return;
+
+	// One task at a time, with its key. It dims once it has been read. Other choices show only where there are any.
+	const TCHAR *Act=bUsingPad ? TEXT("Cross") : TEXT("R"), *Other=bUsingPad ? TEXT("R1") : TEXT("Ctrl"), *Drop=bUsingPad ? TEXT("Square") : TEXT("X"), *Next=bUsingPad ? TEXT("Triangle") : TEXT("Tab");
+	const bool Climbing=A.Climbing(S.Player);
+	FString Words, Choice;
+	if (A.Engine)
+	{
+		const TCHAR* Targets[]={TEXT("west ladder"),TEXT("east ladder"),TEXT("ram"),TEXT("dragon")};
+		Words=FString::Printf(TEXT("%s   Loose at the %s"),bUsingPad ? TEXT("R2") : TEXT("LMB"),Targets[A.EngineTarget]);
+		Choice=FString::Printf(TEXT("%d bolts      %s   Next target      %s   Leave"),A.Bolts,Next,Drop);
+	}
+	else if (Climbing) Words=FString::Printf(TEXT("%s   Climb      %s   Go down"),bUsingPad ? TEXT("Stick up") : TEXT("W"),bUsingPad ? TEXT("Stick down") : TEXT("S"));
+	else if (A.Task!=ETask::None)
+	{
+		bool Hold=true;
+		switch (A.Task)
+		{
+		case ETask::Climb: case ETask::Shoot: case ETask::Stone: case ETask::Oil: case ETask::Mount: case ETask::Family:
+		case ETask::Warn: case ETask::Cover: case ETask::Halt: case ETask::Signal: case ETask::Carry: case ETask::Raise: case ETask::Drive: Hold=false; break;
+		default: break;
+		}
+		Words=FString::Printf(TEXT("%s%s   %s"),Hold ? TEXT("Hold ") : TEXT(""),Act,ANSI_TO_TCHAR(A.Action()));
+		if (A.Task==ETask::Signal) Choice=FString::Printf(TEXT("%s      %s   Change post"),ANSI_TO_TCHAR(A.DutyName()),Next);
+		else if (A.Task==ETask::Stone) Choice=FString::Printf(TEXT("%d stones      Hold %s   Oil"),A.Stones,Other);
+		else if (A.Task==ETask::Oil) Choice=FString::Printf(TEXT("%d oil"),A.Oil);
+		else if (A.Task==ETask::Guard) Choice=FString::Printf(TEXT("Hold %s   Halt the column"),Other);
+		else if (A.Carrying) Choice=FString::Printf(TEXT("%s   Let go"),Drop);
+	}
+	if (Words.IsEmpty()) return;
+	const float V=bAsking || A.Engine ? 1.f : FMath::Lerp(.5f,1.f,FMath::Clamp(TaskLeft,0.f,1.f)), Y=H-164*U, Half=FMath::Max(Measure(Words,24),Measure(Choice,18))*.5f+20*U;
+	Gradient(Mid-Half-50*U,Y-6*U,Half+50*U,(Choice.IsEmpty() ? 40 : 66)*U,Fade(Ink,0),Fade(Ink,.55f*V));
+	Gradient(Mid,Y-6*U,Half+50*U,(Choice.IsEmpty() ? 40 : 66)*U,Fade(Ink,.55f*V),Fade(Ink,0));
+	Text(Words,Mid,Y,Fade(Gold,V),24,.5f);
+	if (!Choice.IsEmpty()) Text(Choice,Mid,Y+33*U,Fade(Bone,V),18,.5f);
+	if (A.Task==ETask::Guard) Bar(Mid-110*U,Y+64*U,220*U,4*U,A.Rear/12.f,Gold);
 }
 
-// ---------------------------------------------------------------- pictures for the unattended test
-bool AStrandHUD::Tour(AStrandBattle& B)
+// What the display has to notice for itself: a new battle, a place that has changed hands, a new set of keys to learn.
+void AStrandHUD::Remember(const AStrandBattle& B)
 {
-	const bool bMenu = B.Phase == EStrandPhase::Menu; int32 Who = 0; FParse::Value(FCommandLine::Get(), TEXT("StrandDemo="), Who); if (bMenu ? Who >= 0 : B.Phase != EStrandPhase::Playing || B.Sim->Time < 45.f) return false;
-	const int32 Most = bMenu ? 15 : 6; if (TourStep >= Most) return false; TourAge += GetWorld()->GetDeltaSeconds(); if (TourStep < 0 || TourAge > 4.f) { ++TourStep; TourAge = 0.f; bShot = false; if (TourStep >= Most) { Page = EStrandPage::Main; bSettings = false; return false; } }
-	if (!bShot && TourAge > 3.f) { bShot = true; FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("StrandScreen_%s_%02d.png"), bMenu ? TEXT("menu") : *FString::Printf(TEXT("battle%d"), Who), TourStep), true, false); }
-	if (bMenu)
+	const FBattle& S=*B.Sim;
+	const bool Fresh=S.Time<SeenTime || B.HeroIndex!=SeenHero;
+	const float Step=GetWorld()->GetDeltaSeconds();
+	const bool Walking=B.Grounded() || (B.Horse() && B.Horse()->Riding());
+	KeysLeft=FMath::Max(0.f,KeysLeft-Step);
+	OpeningLeft=FMath::Max(0.f,OpeningLeft-Step);
+	DetailLeft=FMath::Max(0.f,DetailLeft-Step);
+	TaskLeft=FMath::Max(0.f,TaskLeft-Step);
+	const int32 Stage=S.Story ? S.Story->Stage : 0, Task=S.Story ? int32(S.Story->Task) : 0;
+	if (Fresh || Stage!=SeenStage) { OpeningLeft=Fresh ? 7.f : 6.f; DetailLeft=20.f; bBegun=Fresh; }
+	if (Fresh || Task!=SeenTask) TaskLeft=8.f;
+	SeenStage=Stage;
+	SeenTask=Task;
+	if (Fresh) KeysLeft=60.f;
+	else if (Walking!=bSeenWalking || bUsingPad!=bSeenPad) KeysLeft=FMath::Max(KeysLeft,15.f);
+	for (int I=0; I<int(S.Points.size()) && I<Places; ++I)
 	{
-		bSettings = TourStep >= 11; Page = TourStep == 0 || bSettings ? EStrandPage::Main : TourStep < 3 ? EStrandPage::Sides : EStrandPage::Fighter; if (TourStep == 1 || TourStep == 2) Focus = Side = TourStep - 1; else Focus = 0;
-		if (Page == EStrandPage::Fighter) { Pick = TourStep - 3; Side = Pick / 4; } if (bSettings) { Tab = TourStep - 11; Focus = Tab == 0 ? 5 : Tab; } return false;
+		const auto& P=S.Points[I];
+		const int32 Now=P.bFlooded ? 2 : P.Owner;
+		PlaceNews[I]=Fresh ? 0.f : FMath::Max(0.f,PlaceNews[I]-Step);
+		if (!Fresh && Now!=PlaceSeen[I]) { PlaceNews[I]=7.f; LastPlace=I; }
+		PlaceSeen[I]=Now;
 	}
-	Age = TourAge; if (TourStep == 0) Orders(B); else if (TourStep == 1) Fallen(B); else if (TourStep == 2) { Display(B); Ask(B); } else if (TourStep == 3) Paused(B); else { if (TourAge < 0.1f) Count(B); Result(B, TourStep == 4, TourStep == 4 ? B.MySide() : 1 - B.MySide()); } return true;
+	SeenTime=S.Time;
+	SeenHero=B.HeroIndex;
+	bSeenWalking=Walking;
+	bSeenPad=bUsingPad;
+}
+// Four corners close on a scorpion while its crew aims and turn red when it is about to loose. One outside the view is pointed at from a ring
+// round the reticle, and a bolt in the air is marked until it has gone by.
+void AStrandHUD::Scorpions(const AStrandBattle& B)
+{
+	const auto& E=*B.Sim->Engines;
+	const auto& D=*B.Dragons[B.Hero().Side];
+	if (B.Hero().Side==E.Holder || D.Down>0.f) return;
+	const float W=Canvas->ClipX,H=Canvas->ClipY,Mid=W*.5f,CY=H*.5f,Edge=54*U;
+	const float Beat=.5f+.5f*FMath::Sin(float(FMath::Fmod(FPlatformTime::Seconds(),10.0))*28.f);
+	const FVector Forward=B.View()->GetForwardVector(),Right=B.View()->GetRightVector(),Above=B.View()->GetUpVector(),From=B.View()->GetComponentLocation();
+	auto Find=[&](const FVec& V,FVector2D& Spot)
+	{
+		const FVector At=ToUnreal(V.X,V.Y,V.Z), To=At-From;
+		const FVector P=Project(At);
+		if (P.Z>0.f && FVector::DotProduct(To,Forward)>0.f && P.X>Edge && P.X<W-Edge && P.Y>Edge && P.Y<H-Edge) { Spot=FVector2D(P.X,P.Y); return true; }
+		// straight behind, it shows below
+		const FVector2D Way(FVector::DotProduct(To,Right),-FVector::DotProduct(To,Above));
+		Spot=Way.SizeSquared()>1.f ? Way.GetSafeNormal() : FVector2D(0,1);
+		return false;
+	};
+	auto Pointer=[&](const FVector2D& Way,const FLinearColor& Tint,float Long)
+	{
+		const FVector2D Tip=FVector2D(Mid,CY)+Way*(236*U), Flank(-Way.Y,Way.X), Back=Tip-Way*(Long*U);
+		const FVector2D L=Back+Flank*(Long*.8f*U), R=Back-Flank*(Long*.8f*U);
+		DrawLine(Tip.X,Tip.Y,L.X,L.Y,Fade(Ink,.7f),6*U); DrawLine(Tip.X,Tip.Y,R.X,R.Y,Fade(Ink,.7f),6*U);
+		DrawLine(Tip.X,Tip.Y,L.X,L.Y,Tint,3*U); DrawLine(Tip.X,Tip.Y,R.X,R.Y,Tint,3*U);
+	};
+	bool Locked=false, Coming=false;
+	for (const auto& Bow:E.All)
+	{
+		if (Bow.State==EEngine::Wrecked) continue;
+		const float Far=(Bow.Pivot()-D.Pos).Length();
+		if (Far>FScorpions::Sight) continue;
+		FVector2D P;
+		const bool Seen=Find(Bow.Pivot(),P);
+		if (Bow.State!=EEngine::Aim)
+		{
+			// one that is being wound can do nothing: a hollow mark
+			if (Seen) Diamond(P.X,P.Y-22*U,Bow.State==EEngine::Ready ? 5 : 3,Fade(Bow.State==EEngine::Ready ? Gold : Dim,.75f),1.6f);
+			continue;
+		}
+		Locked|=Bow.bLocked;
+		const float T=Bow.Steady();
+		const FLinearColor Tint=Bow.bLocked ? FMath::Lerp(Alarm,FLinearColor(1,.55f,.35f),Beat*.45f) : FMath::Lerp(Bone,Gold,FMath::Min(1.f,T*1.6f));
+		if (!Seen) { Pointer(P,Tint,Bow.bLocked ? 30 : 17+9*T); continue; }
+		const float Half=FMath::Lerp(58.f,17.f,FMath::SmoothStep(0.f,.82f,T))*U, Arm=FMath::Min(Half*.62f,15*U);
+		for (int Pass=0; Pass<2; ++Pass) for (int X : {-1,1}) for (int Y : {-1,1})
+		{
+			const auto Ink1=Pass ? Tint : Fade(Ink,.6f);
+			const float Thick=(Pass ? (Bow.bLocked ? 3.4f : 2.4f) : 5.6f)*U;
+			DrawLine(P.X+X*Half,P.Y+Y*Half,P.X+X*(Half-Arm),P.Y+Y*Half,Ink1,Thick);
+			DrawLine(P.X+X*Half,P.Y+Y*Half,P.X+X*Half,P.Y+Y*(Half-Arm),Ink1,Thick);
+		}
+		Text(FString::Printf(TEXT("%.0f m"),Far),P.X,P.Y+Half+8*U,Tint,19,.5f);
+	}
+	for (const auto& Shot:E.Bolts)
+	{
+		if (!Shot.bOn) continue;
+		const FVec To=D.Pos-Shot.Pos, Speed=Shot.Vel-D.Vel;
+		const float T=To.Dot(Speed)/FMath::Max(1.f,Speed.Dot(Speed));
+		if (T<=0.f || (To-Speed*T).Length()>70.f) continue;
+		Coming=true;
+		FVector2D P;
+		const FLinearColor Tint=Alarm;
+		if (!Find(Shot.Pos,P)) { Pointer(P,Tint,26); continue; }
+		const float R=(9+5*Beat)*U;
+		for (int X : {-1,1}) for (int Y : {-1,1}) DrawLine(P.X+X*R,P.Y+Y*R,P.X+X*R*1.9f,P.Y+Y*R*1.9f,Tint,2.6f*U);
+	}
+	if (Locked || Coming) Text(TEXT("B R E A K   A W A Y"),Mid,CY+150*U,FMath::Lerp(Alarm,FLinearColor(1,.55f,.35f),Beat*.45f),30,.5f);
+}
+void AStrandHUD::TacticalMap(const AStrandBattle& B)
+{
+	const float W=Canvas->ClipX,H=Canvas->ClipY;
+	const auto& S=*B.Sim;
+	const auto& D=*B.Dragons[B.Hero().Side];
+	const auto* F=B.Fighter.Get();
+	const FVec Me=F ? F->Pos : D.Pos;
+	const float Facing=F ? F->LookYaw : D.Yaw;
+	const auto Brass=Fade(Gold,.8f);
+	// Map the whole column of objectives, widening the scale when a
+	// mounted player flies beyond the army. Keep bearings consistent.
+	const float MW=204*U,MH=136*U,MX=W-240*U,MY=H-168*U;
+	// The attack runs left to right: camp, bridge, river, town. North of the river is up the page.
+	const float Span=FMath::Max3(1240.f,FMath::Abs(Me.X)*3.2f,(FMath::Abs(Me.Z-150.f)+20.f)*2.05f);
+	auto Map=[&](float X,float Z){ return FVector2D(MX+MW*.5f+(Z-150.f)*MW/Span,MY+MH*.5f-X*MW/Span); };
+	Gradient(MX,MY-24*U,MW,MH+24*U,Fade(Ink,.86f),FLinearColor(.022f,.016f,.009f,.82f),true);
+	Frame(MX,MY-24*U,MW,MH+24*U,Fade(Gold,.38f),true);
+	for (int I=1; I<6; ++I) DrawRect(Fade(Dim,.10f),MX+I*MW/6,MY,U,MH);
+	for (int I=1; I<4; ++I) DrawRect(Fade(Dim,.10f),MX,MY+I*MH/4,MW,U);
+	const float Near=FMath::Clamp(float(Map(0,ShoreZ(S.Tide)).X),MX,MX+MW), Far=FMath::Clamp(float(Map(0,588.f).X),MX,MX+MW);
+	DrawRect(FLinearColor(.016f,.06f,.076f,.86f),Near,MY,Far-Near,MH);
+	auto Wall=[&](float X0,float Z0,float X1,float Z1,FLinearColor Tint)
+	{
+		const auto P=Map(X0,Z0),Q=Map(X1,Z1);
+		if (FMath::Min(P.X,Q.X)<MX || FMath::Max(P.X,Q.X)>MX+MW || FMath::Min(P.Y,Q.Y)<MY || FMath::Max(P.Y,Q.Y)>MY+MH) return;
+		DrawLine(P.X,P.Y,Q.X,Q.Y,Tint,2*U);
+	};
+	Wall(-161,641,161,641,Fade(Bone,.55f));
+	Wall(-161,641,-161,796,Fade(Bone,.55f));
+	Wall(161,641,161,796,Fade(Bone,.55f));
+	for (int I=0; I<Town::Portals; ++I)
+	{
+		const auto& G=Town::Portal[I];
+		Wall(G.X-9.f,G.Z+4.f,G.X+9.f,G.Z+4.f,S.Portal[I]<=0.f ? Crimson : S.Open()>>I&1u ? Ink : Gold);
+	}
+	DrawRect(Brass,MX,MY,MW,U);
+	for (int I=1;I<12;++I)
+	{
+		const float Tick=I%3==0 ? 7*U : 3*U;
+		DrawRect(Brass,MX+I*MW/12,MY,U,Tick);
+		DrawRect(Brass,MX+I*MW/12,MY+MH-Tick,U,Tick);
+	}
+	for (const auto& Company:S.Companies)
+	{
+		if (Company.State==EState::Gone) continue;
+		const auto P=Map(Company.X,Company.Z);
+		if (P.X<MX || P.X>MX+MW || P.Y<MY || P.Y>MY+MH) continue;
+		const float X=FMath::Sin(Company.Yaw)*2.25f*U, Y=FMath::Cos(Company.Yaw)*2.25f*U;
+		DrawLine(P.X-X,P.Y-Y,P.X+X,P.Y+Y,Fade(Colours(Company.Side),Company.State==EState::Rout ? .32f : .96f),2.2f*U);
+	}
+	for (const auto& Point:S.Points)
+	{
+		const auto P=Map(Point.X,Point.Z);
+		Diamond(P.X,P.Y,5,Point.bFlooded ? FLinearColor(.36f,.65f,.9f) : Point.Owner<0 ? Bone : Colours(Point.Owner),2);
+	}
+	if (S.Engines) for (const auto& Bow:S.Engines->All)
+	{
+		// The ring is as far as a bolt goes. Only those who are shot at need it.
+		const auto P=Map(Bow.Deck.X,Bow.Deck.Z);
+		if (P.X<MX+4*U || P.X>MX+MW-4*U || P.Y<MY+4*U || P.Y>MY+MH-4*U) continue;
+		const bool Gone=Bow.State==EEngine::Wrecked;
+		const auto Tint=Gone ? Fade(Dim,.6f) : Bow.State==EEngine::Aim && B.Hero().Side!=S.Engines->Holder ? Alarm : Colours(S.Engines->Holder)*1.5f;
+		DrawLine(P.X-4*U,P.Y+3*U,P.X,P.Y-4*U,Tint,1.6f*U);
+		DrawLine(P.X+4*U,P.Y+3*U,P.X,P.Y-4*U,Tint,1.6f*U);
+		if (Gone || F || B.Hero().Side==S.Engines->Holder) continue;
+		const float R=FScorpions::Range*MW/Span;
+		for (int I=0; I<40; I+=2)
+		{
+			const float A0=I*UE_TWO_PI/40, A1=(I+1)*UE_TWO_PI/40;
+			const FVector2D Q0(P.X+R*FMath::Sin(A0),P.Y+R*FMath::Cos(A0)), Q1(P.X+R*FMath::Sin(A1),P.Y+R*FMath::Cos(A1));
+			// Where the rings overlap, only the outer edge matters.
+			const FVector2D Half=(Q0+Q1)*.5;
+			bool Inside=false;
+			for (const auto& Other:S.Engines->All)
+			{
+				if (&Other==&Bow || Other.State==EEngine::Wrecked) continue;
+				const auto O=Map(Other.Deck.X,Other.Deck.Z);
+				Inside|=FVector2D::Distance(Half,FVector2D(O.X,O.Y))<R-U;
+			}
+			if (Inside) continue;
+			if (FMath::Min(Q0.X,Q1.X)<MX || FMath::Max(Q0.X,Q1.X)>MX+MW || FMath::Min(Q0.Y,Q1.Y)<MY || FMath::Max(Q0.Y,Q1.Y)>MY+MH) continue;
+			DrawLine(Q0.X,Q0.Y,Q1.X,Q1.Y,Fade(Crimson,.34f),U);
+		}
+	}
+	for (const auto& Mount:B.Dragons)
+	{
+		if (!F && Mount->Side==B.Hero().Side) continue;      // the player's own mark stands for the two of them
+		const auto P=Map(Mount->Pos.X,Mount->Pos.Z);
+		if (P.X<MX || P.X>MX+MW || P.Y<MY || P.Y>MY+MH) continue;
+		DrawLine(P.X-8*U,P.Y-5*U,P.X,P.Y,Colours(Mount->Side)*1.75f,3*U);
+		DrawLine(P.X+8*U,P.Y-5*U,P.X,P.Y,Colours(Mount->Side)*1.75f,3*U);
+	}
+	const auto Here=Map(Me.X,Me.Z);
+	// The player is the one solid shape on the map: an arrowhead with a dark edge, lying over everything else.
+	const FVector2D Way(FMath::Cos(Facing),-FMath::Sin(Facing)), Flank(-Way.Y,Way.X), Centre(Here.X,Here.Y);
+	auto Arrow=[&](float Size,const FLinearColor& Tint)
+	{
+		const FVector2D Tip=Centre+Way*(Size*1.25f*U), Notch=Centre-Way*(Size*.35f*U);
+		for (const float A : {-1.f,1.f})
+		{
+			const FVector2D Barb=Centre-Way*(Size*.85f*U)+Flank*(A*Size*.8f*U);
+			FCanvasTriangleItem Item(A<0 ? Barb : Tip,A<0 ? Tip : Barb,Notch,GWhiteTexture);      // both halves wind the same way
+			Item.SetColor(Tint);
+			Item.BlendMode=SE_BLEND_Translucent;
+			Canvas->DrawItem(Item);
+		}
+	};
+	Arrow(14,Fade(Ink,.92f));
+	Arrow(9.5f,FLinearColor(1.f,.86f,.35f));
+	Text(FString::Printf(TEXT("Nightfall in %d min"),FMath::Max(0,FMath::CeilToInt((Nightfall-S.Time)/60.f))),MX+MW*.5f,MY-21*U,Bone,16,.5f);
+}
+void AStrandHUD::PauseAction(AStrandBattle& B,int Index)
+{
+	switch (Index)
+	{
+	case 0: B.SetPaused(false); break;
+	case 1: bChoosing=true; Pick=B.HeroIndex; Side=Pick/4; break;
+	case 2: FStrandSettings::Get().Open(); break;
+	case 3: B.ToggleView(); break;
+	case 4: B.Sound.SetDialogueEnabled(!B.Sound.DialogueEnabled()); break;
+	case 5: B.ToMenu(); break;
+	case 6: AskToLeave(); break;
+	}
+}
+
+void AStrandHUD::Chronicle()
+{
+	const float Mid=Canvas->ClipX*.5f, Y=(Canvas->ClipY-1080*U)*.5f;
+	const float Width=1240*U,X=Mid-Width*.5f;
+	Gradient(X-48*U,Y+78*U,Width+96*U,924*U,Wash,Fade(Ink,.97f),true);
+	Frame(X-48*U,Y+78*U,Width+96*U,924*U,Fade(Gold,.38f),true);
+	Text(TEXT("T H E    C H R O N I C L E"),Mid,Y+126*U,Gold,22,.5f);
+	Text(TEXT("The First Battle of Tumbleton"),Mid,Y+166*U,Bone,54,.5f);
+	Rule(X,Y+254*U,Width);
+	DrawRect(Fade(Gold,.28f),Mid,Y+315*U,U,398*U);
+	for (int I=0;I<2;++I)
+	{
+		const auto& Chapter=Strand::Scenes[StoryPage*2+I];
+        const TCHAR* Head[]={TEXT("A town intact"),TEXT("The missing guard"),TEXT("The Winter Wolves"),TEXT("The concealed ditch"),TEXT("A side road"),TEXT("The mounted centre"),TEXT("False relief"),TEXT("The road out")};
+        const TCHAR* Note[]={TEXT("Hightower holds the market and the keep. The Blacks have orders to spare the streets. Their dragon circles while the Wolves prepare to scale the curtain."),TEXT("The defending rider is searching the town on foot. The wall watch has sent men to help. From the west stair you can see the gap in the ranks."),TEXT("Two files carry long ladders. The last man on a ladder can look down on the same ground he crossed with his shield raised."),TEXT("Flame moves along the ditch behind the first wave. A single wet break can carry a file of replacements to the foot of the wall."),TEXT("The southeast works draw out the garrison. Farther north the ram has a quieter target, the little postern on the long street."),TEXT("Even with the beam raised, horse must wait for the main doors to burn. Listen for the horn when the arch is clear."),TEXT("Look back towards the camp. The standards still stand where the reserves waited at muster. A rider approaches from the west."),TEXT("Remember the turns beside the inn. The stone shelter opens south. Both armies may yet need that road.")};
+        const int Leaf=StoryPage*2+I;
+		const float Left=X+I*662*U;
+		Text(Town::IsSiege()?Head[Leaf]:UTF8_TO_TCHAR(Chapter.Title),Left,Y+310*U,Gold,37);
+		Wrapped(Town::IsSiege()?Note[Leaf]:UTF8_TO_TCHAR(Chapter.Text),Left,Y+389*U,574*U,Bone,27);
+	}
+	for (int I=0;I<4;++I)
+	{
+		const float CX=Mid+(I-1.5f)*44*U;
+		Diamond(CX,Y+765*U,8,I==StoryPage ? Gold : Fade(Dim,.55f),I==StoryPage ? 3 : 1);
+		if (I==StoryPage) DrawRect(Gold,CX-2*U,Y+763*U,4*U,4*U);
+		if (bClicked && Over(CX-20*U,Y+745*U,40*U,40*U)) StoryPage=I;
+	}
+	DrawRect(Fade(Gold,.3f),X,Y+816*U,Width,U);
+	Text(bUsingPad ? TEXT("D-pad to turn the page     Circle to return") : TEXT("Arrow keys to turn the page     Esc to return"),Mid,Y+940*U,Dim,20,.5f);
+	const float Row=Y+849*U;
+	if (Button(TEXT("Back to fighters"),X,Row,270*U,66*U,Wash,Bone,24)) StoryPage=-1;
+	else if (StoryPage>0 && Button(TEXT("Previous"),X+Width-480*U,Row,220*U,66*U,Wash,Bone,24)) --StoryPage;
+	else if (Button(StoryPage==3 ? TEXT("Choose fighter") : TEXT("Next"),X+Width-244*U,Row,244*U,66*U,Gold,Ink,24))
+		StoryPage=StoryPage==3 ? -1 : StoryPage+1;
+}
+
+void AStrandHUD::Subtitle(const AStrandBattle& B, float Y)
+{
+	const FUtterance& Line = B.Caption;
+	if (!Line.Speech) return;
+	const float Mid = Canvas->ClipX / 2;
+	const float A = B.Phase == EStrandPhase::Over ? 1.f : FMath::Clamp(B.CaptionLeft * 4.f, 0.f, 1.f);
+	const FString Caption = UTF8_TO_TCHAR(Line.Speech->Text);
+	float TW = 0.f, TH = 0.f;
+	GetTextSize(Caption, TW, TH, GEngine->GetLargeFont(), 1.f);
+	const float Most = FMath::Min(760 * U, Canvas->ClipX - 90 * U), Shape = TW / FMath::Max(1.f, TH);
+	const float Size = FMath::Min(23.f, Most / U / FMath::Max(1.f, Shape));
+	// The shade is only as wide as the words.
+	const float Half = FMath::Max(Shape * Size * U, 170 * U) * .5f, Edge = 60 * U, High = 58 * U;
+	const FLinearColor Shade = Fade(Ink, .6f * A);
+	Gradient(Mid - Half - Edge, Y, Edge, High, Fade(Ink, 0), Shade);
+	DrawRect(Shade, Mid - Half, Y, 2 * Half, High);
+	Gradient(Mid + Half, Y, Edge, High, Shade, Fade(Ink, 0));
+	Text(UTF8_TO_TCHAR(Line.Name()), Mid, Y + 5 * U, Fade(Colours(Line.Side()) * 1.55f, A), 17, 0.5f);
+	Text(Caption, Mid, Y + 27 * U, Fade(Bone, A), Size, 0.5f);
+}
+
+void AStrandHUD::PauseMenu(AStrandBattle& B)
+{
+	const float W=Canvas->ClipX,H=Canvas->ClipY,Mid=W*.5f;
+	const FHero& Q=B.Hero();
+	DrawRect(Fade(Ink,.66f),0,0,W,H);
+	U=FMath::Min(U,W/1660.f);
+	const float X=Mid-752*U, Y=H*.5f-370*U;
+	Gradient(X,Y,1504*U,740*U,Fade(Ink,.99f),Fade(Ink,.83f));
+	Portrait(B.HeroIndex,X+1011*U,Y,493*U,740*U,1,true);
+	Gradient(X+1011*U,Y+335*U,493*U,405*U,Fade(Ink,0),Ink,true);
+	Frame(X,Y,1504*U,740*U,Fade(Gold,.47f),true);
+	Text(TEXT("T U M B L E T O N"),X+42*U,Y+36*U,Gold,21);
+	Text(TEXT("Battle paused"),X+40*U,Y+72*U,Bone,54);
+	Text(TEXT("C O N T R O L S"),X+416*U,Y+98*U,Gold,21);
+	DrawRect(Fade(Gold,.35f),X+42*U,Y+151*U,970*U,U);
+	const float HeroX=X+1260*U;
+	Text(ANSI_TO_TCHAR(Q.Name),HeroX,Y+553*U,Bone,42,.5f);
+	Text(ANSI_TO_TCHAR(Q.Role),HeroX,Y+614*U,Gold,24,.5f);
+	Rule(HeroX-160*U,Y+670*U,320*U);
+	const TCHAR* Labels[]={TEXT("Resume"),TEXT("Change fighter"),TEXT("Settings"),
+		B.FirstPerson()? TEXT("First person") : TEXT("Third person"),
+		B.Sound.DialogueEnabled()? TEXT("Voices and text") : TEXT("Text only"),TEXT("Leave the field"),TEXT("Quit to desktop")};
+	for (int I=0; I<7; ++I)
+	{
+		const bool Chosen=I==PauseFocus;
+		const float RowY=Y+(187+68*I)*U;
+		if (!Button(Labels[I],X+42*U,RowY,318*U,56*U,Chosen ? Gold : Wash,Chosen ? Ink : Bone,23)) continue;
+		PauseAction(B,I);
+		return;
+	}
+	const bool Air=Q.Kind==EHeroKind::Rider, Archer=Q.Kind==EHeroKind::Bow;
+	const float X1=X+416*U, X2=X+1014*U;
+	auto Row=[&](int Index,const TCHAR* Action,const TCHAR* Keys)
+	{
+		const float R=Y+(189+(Air ? 56 : 49)*Index)*U;
+		Text(Action,X1,R,Bone,22);
+		Text(Keys,X2,R,Gold,21,1);
+		DrawRect(Fade(Gold,.17f),X1,R+35*U,X2-X1,U);
+	};
+	Row(0,Air ? TEXT("Steer and throttle") : TEXT("Move"),TEXT("Left stick   /   WASD"));
+	Row(1,TEXT("Look"),TEXT("Right stick   /   Mouse"));
+	Row(2,Air ? TEXT("Dragonfire") : Archer ? TEXT("Hold to draw, release to shoot") : TEXT("Strike"),TEXT("R2   /   Left mouse"));
+	Row(3,Air ? TEXT("Orbit") : Archer ? TEXT("Aim") : TEXT("Guard or parry"),TEXT("L2   /   Right mouse"));
+	Row(4,Air ? TEXT("Surge, run on the ground") : TEXT("Run"),TEXT("L3   /   Shift"));
+	Row(5,Air ? TEXT("Bite     Land or take off") : TEXT("Dodge"),Air ? TEXT("R1     Circle   /   E     F") : TEXT("Circle   /   Space"));
+	if (Air)
+	{
+		if (B.IsMelee() && !B.Sim->Story) Row(6,TEXT("Change fighter"),TEXT("D-pad right   /   1–8"));
+		else Row(6,TEXT("Pause or resume"),TEXT("Options   /   Esc"));
+	}
+	else
+	{
+		Row(6,TEXT("Charge, follow, hold"),TEXT("D-pad up, left, down   /   Q, F, E"));
+		if (B.Sim->Story) Row(7,TEXT("Act     Let go"),TEXT("Cross     Square   /   R     X"));
+		else Row(7,TEXT("Inspect in first person"),TEXT("L1   /   C"));
+	}
+	Row(Air ? 7 : 8,TEXT("Change view"),TEXT("R3   /   V"));
+	Text(bUsingPad ? TEXT("D-pad to select     Cross to confirm     Circle to resume") :
+		TEXT("Arrows to select     Enter to confirm     Esc to resume"),X+530*U,Y+670*U,Dim,21,.5f);
+}
+
+void AStrandHUD::Results(AStrandBattle& B,int Winner)
+{
+	const float W=Canvas->ClipX,H=Canvas->ClipY,Mid=W*.5f;
+	const auto& S=*B.Sim;
+	const auto& Q=B.Hero();
+	DrawRect(Fade(Ink,.86f),0,0,W,H);
+	const float Y=(H-1080*U)*.5f;
+	const bool Won=Winner==Q.Side;
+	Text(S.Story ? TEXT("I X    /    T H E   R E T R E A T") : Won ? TEXT("V I C T O R Y") : TEXT("D E F E A T"),Mid,Y+46*U,Won ? Gold : Crimson,26,.5f);
+	Text(S.Story ? TEXT("Out of the fire") : Won ? TEXT("Tumbleton is yours") : TEXT("Tumbleton is lost"),Mid,Y+90*U,Bone,74,.5f);
+	Rule(Mid-458*U,Y+181*U,916*U);
+	const TCHAR* Labels[]={TEXT("Blacks lost"),TEXT("Greens lost"),TEXT("Enemies felled"),TEXT("Times fallen")};
+	const int Values[]={S.Initial[0]-S.Alive[0],S.Initial[1]-S.Alive[1],S.PlayerKills,B.Falls()};
+	for (int I=0;I<4;++I)
+	{
+		const float CX=Mid+(I-1.5f)*270*U;
+		if (I) DrawRect(Fade(Gold,.35f),CX-135*U,Y+211*U,U,61*U);
+		Text(FString::FormatAsNumber(Values[I]),CX,Y+198*U,Bone,42,.5f);
+		Text(Labels[I],CX,Y+252*U,I<2 ? Colours(I)*1.4f : Gold,22,.5f);
+	}
+	if (FStrandSettings::Get().ShowSubtitles()) Subtitle(B,Y+300*U);
+	const float Width=1120*U, X=Mid-Width*.5f;
+	if (!FStrandSettings::Get().ShowSubtitles() || !B.Caption.Speech)
+		Text(ANSI_TO_TCHAR(Q.Name),Mid,Y+313*U,Bone,36,.5f);
+	if(S.Story)
+    {
+        const auto& A=*S.Story;
+        Text(FString::Printf(TEXT("%d evacuated     /     %d lost     /     %d unaccounted for"),A.Saved,A.Lost,int(A.People.size())-A.Saved-A.Lost),X,Y+406*U,Gold,36);
+        Text(FString::Printf(TEXT("%d companies recovered      %d routes open      %d of 6 districts saved"),A.Recovered,A.Exits,A.SavedBlocks()),X,Y+484*U,Bone,29);
+        Rule(X,Y+570*U,Width);
+        Text(A.Gap?TEXT("The wicket opened before the breach."):TEXT("The wicket stayed barred."),X,Y+619*U,Gold,27);
+        Text(A.RamWork>=1?TEXT("The ram opened the northeast road."):TEXT("The ram failed at the postern."),X,Y+668*U,Bone,25);
+        Text(A.Dispersed?TEXT("The warning scattered the reserve."):TEXT("The reserve took the full weight of the first pass."),X,Y+713*U,Bone,25);
+        Text(A.Family?TEXT("The rider found the family."):TEXT("The rider is still searching."),X,Y+758*U,Bone,25);
+    }
+    else {
+    Text(UTF8_TO_TCHAR(Strand::Scenes[8+Winner].Title),X,Y+402*U,Gold,31);
+	Wrapped(UTF8_TO_TCHAR(Strand::Scenes[8+Winner].Text),X,Y+459*U,Width,Bone,26);
+	Rule(X,Y+607*U,Width);
+	Text(UTF8_TO_TCHAR(Strand::Scenes[10].Title),X,Y+646*U,Gold,31);
+	Wrapped(UTF8_TO_TCHAR(Strand::Scenes[10].Text),X,Y+700*U,Width,Bone,25); }
+	if (Button(bUsingPad ? TEXT("Fight again   /   Cross") : TEXT("Fight again   [Enter]"),Mid-330*U,Y+885*U,320*U,68*U,Gold,Ink,25))
+		B.Begin(B.HeroIndex);
+	else if (Button(bUsingPad ? TEXT("Fighters   /   Circle") : TEXT("Fighters   [Esc]"),Mid+10*U,Y+885*U,320*U,68*U,Wash,Bone,25))
+		B.ToMenu();
 }

@@ -298,7 +298,10 @@ def write_glb(path, meshes, rig=None, clips=(), materials=(), extras=None):
         p, n, uv, j, w, f = m.arrays(); at = dict(POSITION=acc(p.astype(np.float32), 'VEC3', 5126, 34962, True), NORMAL=acc(nrm(n).astype(np.float32), 'VEC3', 5126, 34962), TEXCOORD_0=acc(uv.astype(np.float32), 'VEC2', 5126, 34962))
         if m.color is not None: at['COLOR_0'] = acc((np.c_[m.color.clip(0, 1), np.ones(len(p))] * 255 + .5).astype(np.uint8), 'VEC4', 5121, 34962, norm=True)
         if rig:
-            W = np.round(w * 255).astype(int); W[np.arange(len(W)), W.argmax(1)] += 255 - W.sum(1); at['JOINTS_0'] = acc(np.where(W > 0, j, 0).astype(np.uint8), 'VEC4', 5121, 34962); at['WEIGHTS_0'] = acc(W.astype(np.uint8), 'VEC4', 5121, 34962, norm=True)
+            W = np.round(w * 255).astype(int); W[np.arange(len(W)), W.argmax(1)] += 255 - W.sum(1)
+            wide = len(rig.names) > 256
+            at['JOINTS_0'] = acc(np.where(W > 0, j, 0).astype(np.uint16 if wide else np.uint8), 'VEC4', 5123 if wide else 5121, 34962)
+            at['WEIGHTS_0'] = acc(W.astype(np.uint8), 'VEC4', 5121, 34962, norm=True)
         big = len(p) > 65535; pr = dict(attributes=at, indices=acc(f.astype(np.uint32 if big else np.uint16).ravel(), 'SCALAR', 5125 if big else 5123, 34963)); 
         if materials: pr['material'] = mat
         g['meshes'].append(dict(name=name, primitives=[pr])); nd = dict(name=name, mesh=len(g['meshes']) - 1)

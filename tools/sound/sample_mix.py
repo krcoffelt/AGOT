@@ -1,4 +1,4 @@
-"""A 100 second listen to First Tumbleton: a wet morning by the river, the charge, Lord Dustin's sally, Tessarion, the betrayal, the gates. python3 tools/sound/sample_mix.py out.wav"""
+"""A 100 second listen to the siege of Tumbleton: the muster by the river, the charge, the ladders and the ram, Ashwing, then Cindermaw turning on the town. python3 tools/sound/sample_mix.py out.wav"""
 import glob, os, sys
 import numpy as np, soundfile as sf
 from build import OUT
@@ -33,9 +33,10 @@ def one(kind, at, loud, pan=0.0, far=0.0, count=None):
 
 
 def scene():
-    # (time, loudness): the armies close at 22, the sally is at 38, Tessarion at 50, the betrayal at 63, the gates at 87
+    # (time, loudness): the armies close at 22, the ladders go up at 38, Ashwing comes at 50, the gate falls at 60, Cindermaw turns at 63
     bed('wind', [(0, 0.4), (20, 0.3), (28, 0.1), (100, 0.15)]); bed('meadow', [(0, 0.9), (14, 0.7), (22, 0), (100, 0)]); bed('river', [(0, 0.5), (18, 0.35), (28, 0.08), (100, 0.1)], pan=0.5); bed('ford', [(0, 0.2), (20, 0.1), (28, 0), (100, 0)], pan=0.7)
-    for k in range(5): one('bell', 2 + 3.4 * k, 6, -0.6, 200)
+    for k in range(4): one('bell', 2 + 3.4 * k, 6, -0.6, 200)
+    for k in range(22): one('drum', 8 + 0.5 * k, 0.5 if k % 4 else 0.75, 0.25, 12)
     bed('march', [(0, 0), (7, 0), (16, 0.55), (20, 0.7), (24, 0.2), (27, 0), (100, 0)], pan=-0.15); bed('crowd_far', [(0, 0.02), (10, 0.05), (18, 0.16), (24, 0.5), (32, 0.4), (62, 0.35), (70, 0.5), (90, 0.4), (100, 0.05)])
     for i, p in ((1, -0.6), (2, 0.6), (3, 0.0)): bed(f'fight_near_{i}', [(0, 0), (24, 0), (28, 0.75), (48, 0.6), (53, 0.35), (62, 0.35), (68, 0.2), (86, 0.15), (92, 0), (100, 0)], pan=p, start=i * 5)
     one('horn_greens', 9, 4.5, 0.5, 260); one('horn_blacks', 13.5, 0.7, -0.3); one('horn_blacks', 20.2, 0.5, -0.2)
@@ -46,19 +47,21 @@ def scene():
     while t < 26.4: one('step_grass' if t < 24 else 'step_mud', t, 0.7, 0.12 * (-1) ** int(t * 4)); one('mail', t, 0.16); t += 0.31      # your own run
     for at, what, g in ((26.6, 'swing', .5), (26.85, 'shield', 1), (27.9, 'swing', .5), (28.15, 'clash', .8), (28.9, 'clash', .6), (29.8, 'swing_heavy', .6), (30.1, 'armor', 1), (30.6, 'fall', .8), (32, 'clash_heavy', .9), (33.2, 'swing', .5), (33.45, 'flesh', .9), (34, 'fall', .8), (35.4, 'shield', 1), (35.9, 'shield', .8), (36.8, 'clash_heavy', .8),
                         (43.6, 'swing', .5), (43.85, 'shield', 1), (45, 'clash', .7), (45.6, 'swing_heavy', .6), (45.9, 'flesh', 1), (46.4, 'fall', .8), (47.6, 'clash_heavy', .9), (59.5, 'clash', .6), (60.6, 'shield', .8)): one(what, at, g * 0.8, r.uniform(-0.3, 0.3)); one('cry' if what == 'flesh' else 'grunt', at + 0.08, 0.4 if what in ('flesh', 'swing_heavy', 'armor') else 0, r.uniform(-0.4, 0.4), 3)
-    one('postern', 37.4, 1.2, -0.7, 20); one('horn_dustin', 38.6, 1.3, -0.5, 14)      # the Winter Wolves come out
+    one('horn_wolves', 36.4, 1.3, -0.5, 14); one('ladder_up', 38.6, 1.1, -0.5, 8); one('ladder_up', 41.3, 0.9, 0.6, 14); one('ladder_down', 44.4, 1.1, 0.5, 10)      # the Winter Wolves go for the wall
+    for k in range(6): one('ram', 42 + 3.2 * k, 1.0, 0.15, 14)
+    for k in range(14): one('rung', 40 + 0.42 * k, 0.6, -0.3, 3)
+    for k in range(3): one('stones', 43 + 4.1 * k, 0.7, r.uniform(-0.6, 0.6), 8)
     for k in range(16): one('shout', 42 + r.exponential(0.8), r.uniform(0.3, 0.7), r.uniform(-1, 0.1), r.uniform(5, 40))
-    one('roar_tessarion', 49.4, 2.2, 0.8, 120)      # Tessarion: small, quick, low overhead
-    for k in range(13): at = 51 + k * 0.5; p = (at - 54) / 3; one('flap_tessarion', at, 0.8 / (0.55 + 1.6 * abs(p)), float(np.clip(-p, -0.9, 0.9)), abs(p) * 60)
-    one('firestart_tessarion', 53.2, 1.0, 0.3); bed('breath_tessarion', [(0, 0), (53.3, 0), (53.6, 0.75), (55.6, 0.6), (56.2, 0), (100, 0)], pan=-0.1); one('roar_tessarion', 57, 1.0, -0.6, 30); bed('burning', [(0, 0), (54, 0), (55.5, 0.7), (72, 0.4), (100, 0.2)], pan=-0.3)
-    one('roar_vermithor', 62.5, 3.2, -0.5, 90); one('roar_silverwing', 66.2, 2.8, 0.5, 90)      # the betrayal
-    for k in range(9): at = 64 + k * 1.08; p = (at - 68.3) / 4.3; one('flap_vermithor', at, 1.0 / (0.55 + 1.6 * abs(p)), float(np.clip(p, -0.9, 0.9)), abs(p) * 70)
-    for k in range(9): at = 69 + k * 0.84; p = (at - 72.4) / 3.4; one('flap_silverwing', at, 0.8 / (0.55 + 1.6 * abs(p)), float(np.clip(-p, -0.9, 0.9)), 15 + abs(p) * 70)
-    one('firestart_vermithor', 69.4, 1.1, -0.3); bed('breath_vermithor', [(0, 0), (69.5, 0), (69.9, 0.8), (73, 0.7), (74, 0), (100, 0)], pan=-0.3); one('firestart_silverwing', 75.2, 1.0, 0.2); bed('breath_silverwing', [(0, 0), (75.3, 0), (75.7, 0.7), (78, 0.6), (79, 0), (100, 0)], pan=0.2)
+    one('roar_ashwing', 49.4, 2.2, 0.8, 120)      # Ashwing: small, quick, low overhead
+    for k in range(13): at = 51 + k * 0.5; p = (at - 54) / 3; one('flap_ashwing', at, 0.8 / (0.55 + 1.6 * abs(p)), float(np.clip(-p, -0.9, 0.9)), abs(p) * 60)
+    one('firestart_ashwing', 53.2, 1.0, 0.3); bed('breath_ashwing', [(0, 0), (53.3, 0), (53.6, 0.75), (55.6, 0.6), (56.2, 0), (100, 0)], pan=-0.1); one('roar_ashwing', 57, 1.0, -0.6, 30); bed('burning', [(0, 0), (54, 0), (55.5, 0.7), (72, 0.4), (100, 0.2)], pan=-0.3)
+    one('roar_cindermaw', 62.5, 3.2, -0.5, 90); one('collapse', 60.4, 1.2, 0.1, 14); one('ram', 60.3, 1.2, 0.1, 14)      # the gate falls, and the betrayal
+    for k in range(9): at = 64 + k * 1.08; p = (at - 68.3) / 4.3; one('flap_cindermaw', at, 1.0 / (0.55 + 1.6 * abs(p)), float(np.clip(p, -0.9, 0.9)), abs(p) * 70)
+    one('firestart_cindermaw', 69.4, 1.1, -0.3); bed('breath_cindermaw', [(0, 0), (69.5, 0), (69.9, 0.8), (73, 0.7), (74, 0), (100, 0)], pan=-0.3); one('dragon_land', 84.6, 1.5, 0.3, 14)
     bed('town_fire', [(0, 0), (70, 0), (78, 0.5), (86, 0.7), (100, 0.5)], pan=-0.25); bed('bells', [(0, 0), (67, 0), (69, 0.3), (86, 0.28), (90, 0), (100, 0)], pan=-0.5)
     for at, p in ((77.6, -0.5), (82, 0.1), (89.6, -0.3)): one('collapse', at, 1.3, p, 25)
     for k in range(16): one(('cry', 'shout')[k % 2], 70 + r.exponential(2.5), r.uniform(0.2, 0.5), r.uniform(-0.8, 0.8), r.uniform(5, 40))
-    one('roar_vermithor', 81, 2.4, 0.5, 90); one('gate', 84.5, 1.2, -0.2, 18); one('horn_greens', 90.5, 2.2, 0.4, 100)
+    one('dragon_step', 86.2, 1.2, 0.3, 12); one('dragon_step', 87.2, 1.2, 0.25, 12); one('dragon_bite', 88.2, 1.2, 0.2, 10); one('roar_cindermaw', 89.2, 1.1, 0.2, 20); one('horn_blacks', 94, 1.4, -0.4, 100)
     bed('music_calm', [(0, 0), (4, 0.75), (20, 0.7), (26, 0.35), (86, 0.35), (93, 0.7), (100, 0)], 'music'); bed('music_battle', [(0, 0), (15, 0), (22, 0.8), (84, 0.8), (92, 0), (100, 0)], 'music'); bed('music_peak', [(0, 0), (37, 0), (42, 0.8), (57, 0.6), (66, 0.85), (82, 0.85), (90, 0), (100, 0)], 'music')
 
 

@@ -8,7 +8,8 @@ Every stone and timber is real geometry; the tiling surfaces from surfaces.py li
 import os, sys, struct, zlib
 import numpy as np
 
-STONE, WOOD, IRON, CLOTH, GRASS = range(5); SLOTS = ['Stone', 'Wood', 'Iron', 'Cloth', 'Grass']; TILE = [4.0, 2.0, 1.0, 1.0, 1.0]
+STONE, WOOD, IRON, CLOTH, GRASS, PLASTER, THATCH, GLOW, LEAF = range(9); SLOTS = ['Stone', 'Wood', 'Iron', 'Cloth', 'Grass', 'Plaster', 'Thatch', 'Glow', 'Leaf']; TILE = [4.0, 2.0, 1.0, 1.0, 1.0, 2.5, 2.0, 1.0, 1.0]
+BACK = ((2, -1),)      # the hidden side of a facing stone
 A = lambda *v: np.array(v, float)
 sat = lambda x: np.clip(x, 0, 1)
 def step(a, b, x): t = sat((x - a) / (b - a)); return t * t * (3 - 2 * t)
@@ -41,7 +42,7 @@ class Piece:
         return s
     def block(s, at, half, R=np.eye(3), wear=.02, fine=5, tone=None, slot=STONE, skip=(), sag=0.):
         """One dressed stone: rounded edges, a worn face and the odd knocked-off corner."""
-        half = A(*half); e = min(.035 + wear, half.min() * .6); t = {5: A(-1, -.86, 0, .86, 1), 7: A(-1, -.9, -.45, 0, .45, .9, 1), 11: np.r_[-1, -.93, np.linspace(-.75, .75, 7), .93, 1]}[fine]; m = len(t); g = np.stack(np.meshgrid(t, t, indexing='ij'), -1).reshape(-1, 2); i = (np.arange(m - 1)[:, None] * m + np.arange(m - 1)).ravel(); q = np.r_[np.c_[i, i + m, i + 1], np.c_[i + 1, i + m, i + m + 1]]; Ps, Us, Fs = [], [], []; off = s.r.random(2) * 4; o = 0
+        half = A(*half); e = min(.035 + wear, half.min() * .6); t = {4: A(-1, -.84, .84, 1), 5: A(-1, -.86, 0, .86, 1), 7: A(-1, -.9, -.45, 0, .45, .9, 1), 11: np.r_[-1, -.93, np.linspace(-.75, .75, 7), .93, 1]}[fine]; m = len(t); g = np.stack(np.meshgrid(t, t, indexing='ij'), -1).reshape(-1, 2); i = (np.arange(m - 1)[:, None] * m + np.arange(m - 1)).ravel(); q = np.r_[np.c_[i, i + m, i + 1], np.c_[i + 1, i + m, i + m + 1]]; Ps, Us, Fs = [], [], []; off = s.r.random(2) * 4; o = 0
         for ax in range(3):
             for sg in (-1, 1):
                 if (ax, sg) in skip: continue
@@ -68,7 +69,7 @@ class Piece:
     def save(s, out, name):
         order = sorted(range(len(s.parts)), key=lambda k: s.parts[k][5]); o = 0; P, N, U, C, F, S = [], [], [], [], [], []
         for k in order: p, n, u, c, f, slot = s.parts[k]; P.append(p); N.append(n); U.append(u); C.append(c); F.append(f + o); S.append(np.full(len(f), slot)); o += len(p)
-        P, N, U, C, F, S = map(np.concatenate, (P, N, U, C, F, S)); lo, hi = P.min(0), P.max(0); q = np.round((P - lo) / np.maximum(hi - lo, 1e-6) * 65535).astype('<u2'); keep = np.array([(q[F[:, a]] != q[F[:, b]]).any(1) for a, b in ((0, 1), (1, 2), (0, 2))]).all(0); F, S = F[keep], S[keep]; used = [k for k in range(5) if (S == k).any()]
+        P, N, U, C, F, S = map(np.concatenate, (P, N, U, C, F, S)); lo, hi = P.min(0), P.max(0); q = np.round((P - lo) / np.maximum(hi - lo, 1e-6) * 65535).astype('<u2'); keep = np.array([(q[F[:, a]] != q[F[:, b]]).any(1) for a, b in ((0, 1), (1, 2), (0, 2))]).all(0); F, S = F[keep], S[keep]; used = [k for k in range(len(SLOTS)) if (S == k).any()]
         # each column stored as differences, which pack far smaller
         d = lambda a: np.diff(a, axis=0, prepend=a[:1] * 0).T; body = d(q).astype('<u2').tobytes() + np.round(N * 127).astype('i1').T.tobytes() + d(np.round((U - np.floor(U.min(0))) * 2048).astype('<i4')).astype('<i4').tobytes() + np.round(sat(C / 2) * 255).astype('u1').T.tobytes() + d(F.astype('<i4')).astype('<i4').tobytes() + b''.join(struct.pack('<2I', k, int((S == k).sum())) for k in used)
         z = zlib.compress(body, 9); open(os.path.join(out, name + '.sprop'), 'wb').write(b'SPRP' + struct.pack('<5I6f', len(P), len(F), len(used), len(body), len(z), *lo, *hi) + z); print(f'{name}: {len(F):,} triangles, {(hi - lo).round(1)} m, {len(z) / 1e6:.1f} MB', flush=True)
@@ -76,7 +77,13 @@ class Piece:
 
 # ---------------------------------------------------------------- masonry
 def core(s, at, half, R=np.eye(3)): s.block(at, half, R, wear=.03, fine=11, tone=A(.42, .39, .34))
-def leaf(s, a, b, y0, y1, thick, out, top=None, holes=(), rows=None, size=(.5, 1.05), wear=.022, fine=5, hang=.12):
+SLIT = .2
+def gape(y, sill, w, t):
+    """Half the width to leave open at height y: straight sides, then, unless it is a slit, a round head with its ring of wedge stones."""
+    if not sill < y: return 0.
+    if w <= SLIT: return w if y < sill + t else 0.
+    up = y - (sill + t - w); return w + .02 if up < 0 else np.sqrt(max(0., (w + .4) ** 2 - up * up))
+def leaf(s, a, b, y0, y1, thick, out, top=None, holes=(), rows=None, size=(.5, 1.05), wear=.022, fine=5, hang=.12, skip=()):
     """A face of coursed stone from a to b (x, z), its outside towards `out`. top(u, y) is above 0 where the wall still stands; holes are (u, sill, half width, height) with round heads."""
     r = s.r; a, b, out = A(*a), A(*b), A(*out); L = np.linalg.norm(b - a); d = (b - a) / L; R = np.array([[d[0], 0, out[0]], [0, 1, 0], [d[1], 0, out[1]]]); R = R if np.linalg.det(R) > 0 else np.array([[-d[0], 0, out[0]], [0, 1, 0], [-d[1], 0, out[1]]]); y = y0
     while y < y1 - .05:
@@ -84,13 +91,18 @@ def leaf(s, a, b, y0, y1, thick, out, top=None, holes=(), rows=None, size=(.5, 1
         while u < L:
             l = r.uniform(*size); u0, u1 = max(u, 0), min(u + l, L); u += l
             if u1 - u0 < .12: continue
-            c, yc = (u0 + u1) / 2, y + h / 2
-            if any(abs(c - k) < w + .1 and yc < q + t - w and yc > q or np.hypot(c - k, yc - (q + t - w)) < w + .22 and yc >= q + t - w for k, q, w, t in holes): continue
-            stand = 1. if top is None else top(c, yc)
-            if stand < 0 or stand < .5 and r.random() < .4: continue
-            loose = max(0, .4 - stand) * .25; j = r.normal(0, .009, 3) + r.normal(0, 1, 3) * loose * .12; p = a + d * c; Q = R @ turn(r.normal(size=3), r.normal(0, .008) + r.normal(0, .25) * loose); s.block((p[0] + out[0] * (j[2] - thick / 2), yc + j[1], p[1] + out[1] * (j[2] - thick / 2)), ((u1 - u0) / 2 - .008, h / 2 - .007, thick / 2 * r.uniform(.94, 1.06)), Q, wear, fine)
+            yc = y + h / 2; bits = [(u0, u1)]
+            for k, q, w, t in holes:      # an opening is cut through the stones beside it, not left out with them
+                v = gape(yc, q, w, t)
+                if v > 0: bits = [(m, n) for a0, a1 in bits for m, n in ((a0, min(a1, k - v)), (max(a0, k + v), a1)) if n - m > .1]
+            for u0, u1 in bits:
+                c = (u0 + u1) / 2
+                stand = 1. if top is None else top(c, yc)
+                if stand < 0 or stand < .5 and r.random() < .4: continue
+                loose = max(0, .4 - stand) * .25; j = r.normal(0, .009, 3) + r.normal(0, 1, 3) * loose * .12; p = a + d * c; Q = R @ turn(r.normal(size=3), r.normal(0, .008) + r.normal(0, .25) * loose); s.block((p[0] + out[0] * (j[2] - thick / 2), yc + j[1], p[1] + out[1] * (j[2] - thick / 2)), ((u1 - u0) / 2 - .008, h / 2 - .007, thick / 2 * r.uniform(.94, 1.06)), Q, wear, fine, skip=skip)
         y += h
     for k, q, w, t in holes:      # the ring of wedge stones round each head
+        if w <= SLIT: continue
         n = max(7, int(np.pi * w / .3) | 1)
         for i in range(n):
             g = np.pi * (i + .5) / n; yc = q + t - w + np.sin(g) * (w + .2); c = k - np.cos(g) * (w + .2)
@@ -276,11 +288,11 @@ def tuft(seed, blades, height, spread, tones, wide=.007, droop=.7, heads=0):
         c = A(np.cos(a * 3) * d, -.05, np.sin(a * 3) * d) + dirn * (np.sin(lean * t ** 1.5) * h * t)[:, None] + A(0, 1, 0) * (np.cos(lean * t ** 1.5) * h * t * (1.12 if head else 1))[:, None]; n = unit(np.cross(wd, np.gradient(c, axis=0))); n = unit(n * np.sign(n[:, 1:2] + 1e-6) + A(0, .7, 0)); P = np.empty((k * 2, 3)); P[::2], P[1::2] = c - wd * w[:, None], c + wd * w[:, None]; Ps.append(P); Ns.append(np.repeat(n, 2, 0)); tone = A(.42, .33, .18) if head else tones[r.integers(len(tones))]; Cs.append(np.repeat(np.multiply(tone, r.uniform(.75, 1.25)) * (.35 + .75 * t)[:, None], 2, 0)); Us.append(np.c_[np.tile([0, 1], k), np.repeat(t, 2)]); i = np.arange(k - 1) * 2 + o; Fs.append(np.r_[np.c_[i, i + 1, i + 2], np.c_[i + 1, i + 3, i + 2]]); o += 2 * k
     return s.add(np.concatenate(Ps), np.concatenate(Us), np.concatenate(Fs), GRASS, np.concatenate(Cs), N=np.concatenate(Ns))
 MARRAM = [A(.34, .36, .16), A(.45, .42, .2), A(.6, .5, .28), A(.27, .32, .13)]; SALT = [A(.24, .3, .11), A(.32, .34, .14), A(.42, .34, .17), A(.36, .2, .13)]
-TEAL, RUST = (.10, .34, .36), (.62, .2, .08)
+BLACK, RED, GREEN, SMOKE = (.1, .075, .075), (.42, .045, .04), (.17, .33, .2), (.46, .49, .5)      # the queen's men wear black and red, the king's green and smoke grey
 MAKE = dict(tower=tower, wall=wall, pier=pier, pier_broken=lambda: pier(True), span=span, span_broken=lambda: span(True), rubble_a=lambda: rubble(17), rubble_b=lambda: rubble(18),
     wreck_long=lambda: wreck(21, 18, 5.0, 1.75, True), wreck_ribs=lambda: wreck(23, 10, 4.6, 1.5, False), stakes=stakes, wagon=wagon, engine=engine, barrel=lambda: (lambda s: (barrel(s, (0, .28, 0), turn((1, 0, .2), 1.57)), s)[1])(Piece(44)),
-    cobble_a=lambda: cobble(71), cobble_b=lambda: cobble(72, (.5, .42, .46), .35), cobble_c=lambda: cobble(73, (.74, .2, .5), .9), cobble_d=lambda: cobble(74, (.42, .4, .6), 1.), cobble_e=lambda: cobble(75, (.7, .3, .36), .5), cobble_f=lambda: cobble(76, (.55, .5, .42), .95), rock_a=lambda: rock(1, 1, .75), rock_b=lambda: rock(2, 1, 1.15), rock_c=lambda: rock(3, 1, .55), rock_d=lambda: rock(7, 1, .95), shield_teal=lambda: shield(TEAL), shield_rust=lambda: shield(RUST), shield_split=lambda: shield((.5, .42, .3), True), spear=spear, helmet=helmet, sword=sword,
-    standard_teal=lambda: standard(TEAL, 81), standard_rust=lambda: standard(RUST, 84), driftwood=driftwood, marram_a=lambda: tuft(91, 130, .95, .2, MARRAM, .0045, .8, 5), marram_b=lambda: tuft(92, 90, .7, .26, MARRAM, .0045, 1.05, 2), saltgrass=lambda: tuft(93, 150, .3, .24, SALT, .0035, .8), reeds=lambda: tuft(94, 70, 1.5, .3, [A(.42, .4, .2), A(.55, .46, .26), A(.33, .34, .15)], .009, .35, 16))
+    cobble_a=lambda: cobble(71), cobble_b=lambda: cobble(72, (.5, .42, .46), .35), cobble_c=lambda: cobble(73, (.74, .2, .5), .9), cobble_d=lambda: cobble(74, (.42, .4, .6), 1.), cobble_e=lambda: cobble(75, (.7, .3, .36), .5), cobble_f=lambda: cobble(76, (.55, .5, .42), .95), rock_a=lambda: rock(1, 1, .75), rock_b=lambda: rock(2, 1, 1.15), rock_c=lambda: rock(3, 1, .55), rock_d=lambda: rock(7, 1, .95), shield_black=lambda: shield(BLACK), shield_green=lambda: shield(GREEN), shield_split=lambda: shield((.5, .42, .3), True), spear=spear, helmet=helmet, sword=sword,
+    standard_black=lambda: standard(RED, 81), standard_green=lambda: standard(GREEN, 84), driftwood=driftwood, marram_a=lambda: tuft(91, 130, .95, .2, MARRAM, .0045, .8, 5), marram_b=lambda: tuft(92, 90, .7, .26, MARRAM, .0045, 1.05, 2), saltgrass=lambda: tuft(93, 150, .3, .24, SALT, .0035, .8), reeds=lambda: tuft(94, 70, 1.5, .3, [A(.42, .4, .2), A(.55, .46, .26), A(.33, .34, .15)], .009, .35, 16))
 if __name__ == '__main__':
     out = sys.argv[1]; os.makedirs(out, exist_ok=True)
     for n in sys.argv[2:] or MAKE: MAKE[n]().save(out, n)

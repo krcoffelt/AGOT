@@ -13,9 +13,9 @@ def buzz(r, pitch, rough=0.0):
     return (np.exp(-frac * 7) - 0.143) * loud
 
 
-# ---- dragons. Tessarion is small and quick, Silverwing clear and sorrowful, Vermithor very old and deep.
+# ---- dragons. Ashwing is small and quick; Cindermaw is great, old and deep.
 # pitch: of the voice, in Hz; mouth: how small the throat is; long: a roar in seconds; shriek and sub: how much is above and below the voice; wing: seconds to a beat; air: how high its wings and fire sound
-DRAGONS = {'tessarion': dict(pitch=132, mouth=1.35, long=1.7, shriek=0.75, sub=0.15, wing=0.5, air=1.45), 'silverwing': dict(pitch=70, mouth=0.8, long=3.1, shriek=0.3, sub=0.5, wing=0.8, air=0.95), 'vermithor': dict(pitch=39, mouth=0.48, long=4.2, shriek=0, sub=1.0, wing=1.05, air=0.7)}
+DRAGONS = {'ashwing': dict(pitch=132, mouth=1.35, long=1.7, shriek=0.75, sub=0.15, wing=0.5, air=1.45), 'cindermaw': dict(pitch=39, mouth=0.48, long=4.2, shriek=0, sub=1.0, wing=1.05, air=0.7)}
 
 
 def roar(r, who):
@@ -63,11 +63,11 @@ def stick(r):
     return finish(out, 0.75)
 
 
-HORNS = {'blacks': (146.8, 1.0, 0, [(1.0, 0.75), (1.5, 1.9)]), 'greens': (116.5, 0.75, 0, [(1.0, 1.9)]), 'dustin': (73.4, 0.55, 0.35, [(1.0, 0.32), (1.0, 0.32), (1.5, 0.9), (1.335, 2.3)])}
+HORNS = {'blacks': (146.8, 1.0, 0, [(1.0, 0.75), (1.5, 1.9)]), 'greens': (116.5, 0.75, 0, [(1.0, 1.9)]), 'wolves': (73.4, 0.55, 0.35, [(1.0, 0.32), (1.0, 0.32), (1.5, 0.9), (1.335, 2.3)])}
 
 
 def horn(r, who):
-    """War horns, all in the key of the score. The blacks blow a rising call and the greens one flat blast; Lord Dustin's is an old northern warhorn, an octave down and torn at the edges."""
+    """War horns, all in the key of the score. The blacks blow a rising call and the greens one flat blast; the Winter Wolves' is an old northern warhorn, an octave down and torn at the edges."""
     base, dull, rough, notes = HORNS[who]; out = np.zeros(int(5.2 * SR)); at = 0
     for k, d in notes:
         for v in range(3):
