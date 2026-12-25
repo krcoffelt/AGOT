@@ -97,7 +97,7 @@ static void Minds(FBeastRig* Rigs)
 }
 static void Bolt(FBeastRig* Rigs)
 {
-	FStage T(Rigs); FClawInput In; In.bOwn = true; const FClawInput* Both[2] = {&In, &In}; for (int F = 0; F < 60; ++F) T.Step(1 / 60.f, Both); const float Was = T.A.Health; T.A.Pierce(20.f, T.A.Pos + FVec{0, 0, 12}, {0, 0.3f, 1}, true); float Roll = 0; for (int F = 0; F < 60; ++F) { T.Step(1 / 60.f, Both); Roll = std::max(Roll, std::fabs(T.A.Roll)); }
+	FStage T(Rigs); FClawInput In; In.bOwn = true; const FClawInput* Both[2] = {&In, &In}; for (int F = 0; F < 60; ++F) T.Step(1 / 60.f, Both); const float Was = T.A.Health; T.A.Pierce(20.f, T.A.Pos + FVec{12 * std::cos(T.A.Yaw), 0, -12 * std::sin(T.A.Yaw)}, {std::cos(T.A.Yaw), 0.3f, -std::sin(T.A.Yaw)}, true); float Roll = 0; for (int F = 0; F < 60; ++F) { T.Step(1 / 60.f, Both); Roll = std::max(Roll, std::fabs(T.A.Roll)); }
 	std::printf("  a bolt in the wing: %.0f health, rolled %.2f\n", Was - T.A.Health, Roll); Check(T.A.Health < Was - 19.f && T.Count(0, EClawEvent::Pierced) == 1 && Roll > 0.15f, "a bolt did nothing"); Check(T.bSound, "the body broke");
 }
 int main(int Count, char** Words)

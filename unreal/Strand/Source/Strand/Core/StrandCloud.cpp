@@ -50,10 +50,10 @@ float CloudAt(const FVec& P, float Time)
 {
 	const float High = (P.Y - CloudBase) / (CloudTop - CloudBase); if (High <= 0.f || High >= 1.f) return 0.f;
 	const float X = P.X - Time * 4.f, Z = P.Z - Time * 1.2f;      // the wind carries it
-	const float Cover = std::min(1.f, 0.66f + 0.34f * std::sin(X * 0.0061f + 1.3f * std::sin(Z * 0.0043f)) * std::sin(Z * 0.0071f + 1.1f * std::sin(X * 0.0037f)));
+	const float Cover = std::min(1.f, 0.62f + 0.36f * std::sin(X * 0.0061f + 1.3f * std::sin(Z * 0.0043f)) * std::sin(Z * 0.0071f + 1.1f * std::sin(X * 0.0037f)));
 	const float Head = 0.5f + 0.5f * Clamp01(Cover), Shape = Smooth(0.f, 0.14f, High) * (1.f - Smooth(Head * 0.6f, Head, High));
 	const float Broad = Read(0, X / 420.f, P.Y / 420.f, Z / 420.f), Body = Clamp01((Broad * Shape - (1.f - Cover) * 0.72f) / 0.34f); if (Body <= 0.f) return 0.f;
-	const float Fine = Read(1, X / 95.f, P.Y / 95.f, Z / 95.f); return Clamp01((Body - (1.f - Fine) * 0.5f * (1.f - 0.5f * Body)) * 1.5f) * (1.f - 0.75f * (1.f - Smooth(0.35f, 0.85f, Fine)) * (1.f - Smooth(0.4f, 0.7f, High)));      // firm heads above, and a heart that is thicker here and thinner there
+	const float Fine = Read(1, X / 95.f, P.Y / 95.f, Z / 95.f); return Clamp01((Body - (1.f - Fine) * 0.5f * (1.f - 0.5f * Body)) * 1.5f) * (1.f - 0.9f * (1.f - Smooth(0.4f, 0.8f, Fine)) * (1.f - Smooth(0.45f, 0.75f, High)));      // firm heads above, and a heart that is thicker here and thinner there
 }
 float CloudBetween(const FVec& A, const FVec& B, float Time)
 {

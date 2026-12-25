@@ -42,8 +42,9 @@ void FStrandClouds::Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, UDire
 void FStrandClouds::Tint()
 {
 	const FVector To = -Sun->GetForwardVector(); const float Air = 1.f / FMath::Max(float(To.Z), 0.1f), Lux = Sun->Intensity * CloudBright.GetValueOnGameThread();      // the lower the sun, the more air it shines through, and the redder it gets
-	FLinearColor Light = Sun->GetLightColor(); if (Sun->bUseTemperature) Light *= FLinearColor::MakeFromColorTemperature(Sun->Temperature); const FLinearColor Through(FMath::Exp(-0.044f * Air), FMath::Exp(-0.1f * Air), FMath::Exp(-0.24f * Air));
-	const FLinearColor Direct = Light * Through * (Lux / UE_PI), Day = FLinearColor(0.035f, 0.044f, 0.055f) * Lux, Horizon = Day * 1.2f + Direct * 0.12f;
+	FLinearColor Light = Sun->GetLightColor(); if (Sun->bUseTemperature) Light *= FLinearColor::MakeFromColorTemperature(Sun->Temperature); Light *= FLinearColor(FMath::Exp(-0.035f * Air), FMath::Exp(-0.06f * Air), FMath::Exp(-0.1f * Air));
+	const float Grey = Light.GetLuminance(); Light = FMath::Lerp(Light, FLinearColor(Grey, Grey, Grey), 0.35f);      // a cloud is lit by the white middle of the sky as well: without this it turns brown
+	const FLinearColor Direct = Light * (Lux / UE_PI), Day = FLinearColor(0.0433f, 0.0512f, 0.063f) * Lux, Horizon = FLinearColor(0.079f, 0.085f, 0.0945f) * Lux;
 	Layer->SetVectorParameterValue(TEXT("SunTint"), Direct); Layer->SetVectorParameterValue(TEXT("DayTint"), Day); Layer->SetVectorParameterValue(TEXT("HorizonTint"), Horizon);
 	for (UMaterialInstanceDynamic* M : {Layer, Shade}) M->SetVectorParameterValue(TEXT("Sun"), FLinearColor(To.X, To.Z, To.Y, 0.f));
 }
