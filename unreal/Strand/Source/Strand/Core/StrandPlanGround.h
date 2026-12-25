@@ -56,7 +56,7 @@ inline float RiverWidth(float Z)
 
 // The castle occupies a shelf on a spur extending west from the eastern ridge.
 // Castle Street gains elevation across the entire approach with gentle landings.
-constexpr float KeepLevel=21.f;
+constexpr float KeepLevel=21.f, GateLevel=6.f;
 inline float Approach(float X)
 {
     const float T=Landform::Sat((X-38.f)/123.f);
@@ -108,14 +108,18 @@ inline float Height(float X, float Z)
     H = Blend(H, 11.5f, Ease(164, 86, Radius(X-130, Z-560)));
     H = Blend(H, 6.f, Ease(121, 57, Radius(X+400, Z+160)));
 
-    // Older field banks at the margins of the gate roads. Keep their crowns
-    // away from the cart ruts and taper the ends into the pasture.
-    if (Z>205 && Z<348)
+    // The north field, where the armies meet: one even slope from the ditch up
+    // to the camp, so that nothing between them hides the gate.
+    if (Z>110.f && Z<660.f && Town>1.02f)
     {
-        const float RoadX=20+.19f*(Z-192)+.24f*std::max(0.f,Z-263);
-        H+=Ease(205,232,Z)*Ease(348,297,Z)*(1.36f*Ease(12,0,std::abs(X-RoadX-17-2*std::sin(Z*.064f)))
-          +.68f*Ease(9,0,std::abs(X-RoadX+11)));
+        const float Out=192.5f*(Town-1.f);
+        const float Even=5.6f+5.4f*Sat(Out/335.f)+.22f*std::sin(.031f*X+.017f*Z)+.16f*std::sin(.047f*Z-.019f*X);
+        H=Blend(H,Even,Ease(3.f,26.f,Out)*Ease(110,165,Z)*Ease(660,585,Z)*Ease(-262,-205,X)*Ease(425,330,X));
     }
+    // The curtain beside the north gate stands level: its walk is one long deck.
+    H=Blend(H,GateLevel,Ease(27,15,std::abs(192.5f*(Town-1.f)))*Ease(0,60,Z)*Ease(-96,-64,X)*Ease(136,104,X));
+    // Older field banks at the margins of the south road. Keep their crowns
+    // away from the cart ruts and taper the ends into the pasture.
     if (Z<-210 && Z>-360)
     {
         const float RoadX=-40+.27f*(Z+190);

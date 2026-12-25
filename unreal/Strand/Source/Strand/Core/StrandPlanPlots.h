@@ -241,6 +241,14 @@ inline std::vector<FPlot> Plots()
     }
     WallRow=true;
     Row(Ring,1,15.4f);
+    // Taken out last, so that every other house keeps its place: the yard in
+    // which the garrison meets a ram at the north gate, and the ground at the
+    // feet of the two wall stairs, which come down 26 m east and west of it.
+    std::erase_if(Result,[](const FPlot& P){
+        const float R=Length(Width[P.Kind],Depth[P.Kind])*P.Scale*.5f;
+        auto In=[&](float X0,float X1,float Z0){return P.X+R>X0 && P.X-R<X1 && P.Z+R>Z0 && P.Z<192;};
+        return In(5,35,163) || In(-11,-3,164) || In(43,51,160);
+    });
     return Result;
 }
 }
