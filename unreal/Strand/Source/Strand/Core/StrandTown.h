@@ -5,13 +5,13 @@
 
 namespace Strand::Town
 {
-enum EKind { Home0, Home1, Home2, Home3, Home4, Home5, Keep, Gate, Wall, Tower, RedStall, BlueStall, GateDoors, KeepDoors, Kinds };
+enum EKind { Home0, Home1, Home2, Home3, Home4, Home5, Keep, Gate, Wall, Tower, RedStall, BlueStall, GateDoors, KeepDoors, Cart, Cross, Kinds };
 // What can be broken or shut. The two walls are the weak lengths beside the gate.
 enum EPortal { MainGate, WestWall, EastWall, CastleGate, Portals };
 struct FPortal { const char* Name; float X, Z, Yaw, Half; float Work; };      // Work: man-seconds of hewing until it falls
 extern const FPortal Portal[Portals];
 
-struct FPiece { int Kind; float X, Y, Z, Yaw, Scale; int Portal = -1; };      // Yaw in degrees as Unreal turns it. Portal: this piece is only there while that portal stands
+struct FPiece { int Kind; float X, Y, Z, Yaw, Scale; int Portal = -1; int Look = 0; };      // Yaw in degrees as Unreal turns it. Portal: this piece is only there while that portal stands. Look: 0 or 1, for two buildings on the same footprint
 const std::vector<FPiece>& Pieces();
 
 constexpr float ReachX = 184.f, NearZ = 560.f, FarZ = 800.f;      // the part of the field with streets in it

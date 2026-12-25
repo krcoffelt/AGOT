@@ -90,11 +90,11 @@ struct FGroves
 		}
 		for (const Town::FPiece& P : Town::Pieces())
 		{
-			if (P.Kind >= Town::GateDoors) continue;
+			if (P.Kind == Town::GateDoors || P.Kind == Town::KeepDoors) continue;
 			const float Wide = (P.Kind == Town::Keep ? 34.f : P.Kind == Town::Gate ? 15.f : 7.f) + 7.f;
 			for (int J = Row(P.Z - Wide); J <= Row(P.Z + Wide) + 1; ++J) for (int I = Column(P.X - Wide); I <= Column(P.X + Wide) + 1; ++I)
 			{
-				float Top = P.Y + (P.Kind == Town::Keep ? (std::hypot(I * Cell - HalfW - P.X, J * Cell - HalfD - P.Z) < 27.f ? 46.f : 21.f) : P.Kind == Town::Gate ? 25.f : P.Kind == Town::Tower ? 24.f : P.Kind == Town::Wall ? 8.5f : 14.f);
+				float Top = P.Y + (P.Kind == Town::Keep ? (std::hypot(I * Cell - HalfW - P.X, J * Cell - HalfD - P.Z) < 27.f ? 46.f : 21.f) : P.Kind == Town::Gate ? 25.f : P.Kind == Town::Tower ? 24.f : P.Kind == Town::Wall ? 8.5f : P.Kind == Town::Home2 || P.Kind == Town::Home3 ? 15.f : P.Kind >= Town::Cart ? 5.f : 14.f);
 				float& Corner = Tops[J * (Columns + 1) + I]; Corner = std::max(Corner, Top);
 			}
 		}
@@ -208,8 +208,45 @@ float Foothills(float X, float Z)
 	return Field + Rise * (29.f + 14.f*Fold + 9.f*Ridge + 1.55f*Dune);
 }
 
+const std::vector<FCampItem>& Camp()
+{
+	static const std::vector<FCampItem> Items = []
+	{
+		std::vector<FCampItem> List; uint32_t Seed = 90210u;
+		auto Range = [&](float A, float B) { Seed = Seed * 1664525u + 1013904223u; return A + (B - A) * float(Seed >> 8) / 16777216.f; };
+		auto Free = [&](float X, float Z, float R)
+		{
+			for (const auto& P : Groves().Items) if (std::hypot(P.X - X, P.Z - Z) < P.Radius + R + .4f) return false;
+			for (const auto& C : List) if (std::hypot(C.X - X, C.Z - Z) < C.Radius + R + 1.1f) return false;
+			return std::fabs(HeightAt(X + R, Z) - HeightAt(X - R, Z)) + std::fabs(HeightAt(X, Z + R) - HeightAt(X, Z - R)) < R * 1.1f;
+		};
+		auto Put = [&](ECamp Kind, float X, float Z, float Yaw, float R) { if (X * X < 400.f || std::fabs(X) > 345.f || Z > -388.f || Z < -452.f || !Free(X, Z, R)) return; List.push_back({Kind, X, Z, Yaw, Range(.92f, 1.08f), R}); };
+		// a fire in the middle of each mess, its tents facing it in a ring
+		for (int Side : {-1, 1}) for (int K = 0; K < 9; ++K)
+		{
+			const float X = Side * (46.f + 34.f * K + Range(-5.f, 5.f)), Z = -404.f - (K % 2) * 26.f + Range(-4.f, 4.f);
+			Put(ECamp::Fire, X, Z, Range(0.f, 360.f), .9f);
+			const int Tents = 4 + int(Range(0.f, 3.f)); const float First = Range(0.f, 6.28f);
+			for (int J = 0; J < Tents; ++J)
+			{
+				const float A = First + J * 6.2832f / (Tents + 1), D = Range(7.f, 9.5f);
+				Put(J == 0 && K % 3 == 1 ? ECamp::Pavilion : J % 2 ? ECamp::TentA : ECamp::TentB, X + D * std::cos(A), Z + D * std::sin(A), A * 57.2958f - 90.f + Range(-12.f, 12.f), J == 0 && K % 3 == 1 ? 2.9f : 2.1f);
+			}
+			for (int J = 0; J < 2; ++J) { const float A = Range(0.f, 6.28f), D = Range(12.f, 17.f); Put(J ? ECamp::Wagon : ECamp::Stores, X + D * std::cos(A), Z + D * std::sin(A), Range(0.f, 360.f), J ? 1.9f : 1.5f); }
+		}
+		return List;
+	}();
+	return Items;
+}
+
 bool Clear(float& X, float& Z, float Radius)
 {
+	if (Z < -384.f && Z > -456.f && std::abs(X) < 349.f) for (const FCampItem& C : Camp())
+	{
+		const float DX = X - C.X, DZ = Z - C.Z, R = C.Radius + Radius, D = std::hypot(DX, DZ);
+		if (D >= R || D < 1e-4f) continue;
+		X = C.X + DX / D * (R + 2e-4f); Z = C.Z + DZ / D * (R + 2e-4f); return true;
+	}
 	// Most of the 21,000 calls are in the open sand.
 	if (std::abs(X) < 320 && Z > -385 && (X < -90 || X > -65 || Z < -268 || Z > -243)) return false;
 	const auto& G = Groves();

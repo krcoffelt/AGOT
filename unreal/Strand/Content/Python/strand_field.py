@@ -26,6 +26,44 @@ float2 drift = float2(.006*G.x+.002*G.y,.018*G.y-.004*G.x);
 float dry = .29+.35*smoothstep(.6,11,H)+.39*(F.Value(drift+39)-.5);
 """
 
+# Where feet and wheels have worn the meadow away and where the river still stands.
+# Word for word Trodden, Flooded and Standing in Core/StrandGround.h, which thin the
+# grass and plant the reeds. Change both together.
+TRODDEN = """
+struct FWear
+{
+    float Road(float2 G)
+    {
+        float T = smoothstep(470,570,G.y);
+        return abs(G.x-(27+9*sin(.017*G.y)+4*sin(.041*G.y))*(1-T));
+    }
+    float Trod(float2 G)
+    {
+        float fray = 1.5*sin(.31*G.x+.23*G.y)+.8*sin(.83*G.y-.57*G.x);
+        float road = (1-smoothstep(2.4,7.5,Road(G)+fray))*smoothstep(-16,-6,G.y)*(1-smoothstep(618,630,G.y));
+        float gate = 1-smoothstep(34,98,length(float2(G.x,(G.y-600)*.9))+9*sin(.09*G.x+.05*G.y)+5*sin(.21*G.y-.13*G.x));
+        float worn = sin(.043*G.x+1.7*sin(.031*G.y))*sin(.05*G.y+1.3*sin(.037*G.x))+.25*sin(.29*G.x-.17*G.y)+.12*sin(.71*G.x+.63*G.y);
+        float field = .6*smoothstep(.12,.62,worn)*(1-smoothstep(220,340,abs(G.x)))*smoothstep(-470,-330,G.y)*(1-smoothstep(560,600,G.y));
+        return max(max(road,gate),field);
+    }
+    float Flood(float2 G)
+    {
+        float off = abs(G.x+10*sin(.019*G.y))+12*sin(.047*G.y+.6)*sin(.039*G.x)+5*sin(.13*G.x+.1*G.y);
+        return (1-smoothstep(18,64,off))*smoothstep(-330,-140,G.y)*(1-smoothstep(560,590,G.y));
+    }
+    float Pool(float2 G) { return Flood(G)*sin(.11*G.x+1.2*sin(.07*G.y))*sin(.083*G.y+1.1*sin(.09*G.x)); }
+    // the mud of the town: the market square, the streets and the way up to the castle
+    float Street(float2 G)
+    {
+        float near = min(min(abs(G.y-657),abs(G.x)-19),min(min(abs(G.y-688),abs(G.y-720)),min(abs(G.y-752),abs(abs(G.x)-77))));
+        float2 a = G-float2(16,704), b = float2(74,24);
+        near = min(near,length(a-b*saturate(dot(a,b)/dot(b,b)))-3);
+        return near;
+    }
+};
+FWear Wear;
+"""
+
 
 def maps(folder, root):
     tasks = []
@@ -129,7 +167,7 @@ def build(context, force=False):
     # R is straw versus pasture, G is deposited silt, B traces wet hollows.
     # Mirror the four creek centres in StrandSim::RawHeight. Their courses
     # persist as alluvial ribbons when the water falls below the bed.
-    habitat = a.custom(m, a.NOISE + PASTURE + """
+    habitat = a.custom(m, a.NOISE + TRODDEN + PASTURE + """
         float4 delta = abs(G.x - float4(-175,190,-560,610) - 9*sin(G.y*.031)
                           -float4(38,46,60,52)*sin(.011*G.y+float4(.4,2.1,1.2,3.3)));
         float channel = min(min(delta.x,delta.y),min(delta.z,delta.w));
@@ -142,15 +180,23 @@ def build(context, force=False):
         float silt = 1-smoothstep(.25,1.73,margin);
         float pool = (1-smoothstep(.04,.81,margin))*smoothstep(.31,.53,grit);
         float seep = runnel*(1-smoothstep(1.5,4.6,margin)) * smoothstep(.38,.57,grit);
-        return float3(dry*(1-.57*sedge),max(silt,runnel*.79),max(pool,seep));
+        // Under the bridge the river comes and goes: drying silt between sheets of standing water.
+        float wetland = Wear.Flood(G), sheet = Wear.Pool(G)+.14*(grit-.5);
+        silt = max(silt,wetland*smoothstep(-.12,.2,sheet)*.93);
+        pool = max(pool,smoothstep(.27,.36,sheet));
+        // Hoofprints and ruts hold rain where the ground is trampled bare.
+        float print = smoothstep(.70,.80,F.Value(G*1.15)*.7+F.Value(G*3.3)*.3)*smoothstep(.55,.9,Wear.Trod(G));
+        return float3(dry*(1-.57*max(sedge,wetland)),max(silt,runnel*.79),max(max(pool,seep),.8*print));
         """,wet,x=-1120,y=-540)
-    masks = a.custom(m, a.NOISE + cart + """
+    masks = a.custom(m, a.NOISE + TRODDEN + cart + """
         float verge = F.Value(G*.53);
         float bend = G.y+242-(G.x+57)*.58-1.08*sin((G.x+57)*.36)+3.7*exp(-pow(abs((G.x+74)*.19),2));
         float track = (1-smoothstep(.56,1.86,abs(bend)+verge-.5))*
                        (1-smoothstep(26,58,length(G-float2(-63,-247))));
-        float road = (1-smoothstep(3,9, min(abs(G.x),abs(G.y-657))+verge*2))*
-                     smoothstep(610,646,G.y)*(1-smoothstep(155,188,abs(G.x)));
+        float within = smoothstep(634,646,G.y)*(1-smoothstep(156,167,abs(G.x)))*(1-smoothstep(772,792,G.y));
+        float road = (1-smoothstep(2.6,8,Wear.Street(G)+verge*3.4))*within;
+        float bare = smoothstep(.2,.8,Wear.Trod(G)+.55*(verge-.5));
+        road = max(road,.94*bare);
         float path = (1-smoothstep(1.2,3.6,dist+verge*1.4-.7))*span;
         float h = H+(verge-.5)*.57;
         // Broken clods of exposed earth among the roots. Keep the field
@@ -192,7 +238,7 @@ def build(context, force=False):
               'Pasture': (sample('Meadow_BaseColor',430,hill),'RGB'),
               'Earth': (sample('Trail_ORM',650,dirt),'RGB'),
               'Cover': (sample('Loam_ORM',870,litter),'RGB')}
-    output(a.NOISE + cart + """
+    output(a.NOISE + TRODDEN + cart + """
         // Luminance is centred on the mean linear reflectance of the scan.
         // Keep the golden pigment in the straw, away from the green shoots.
         float3 luma = float3(.23,.68,.09);
@@ -225,6 +271,16 @@ def build(context, force=False):
         turf *= (.42+.64*ao)*(.90+.20*field)*(.67+.33*patch);
         float3 albedo = lerp(base,turf,.94*Layer.y);
         albedo *= 1+.69*Detail.x+.35*Detail.y+.41*Detail.z;
+        // Tussocks: past the reach of the real tufts, their light and shade go on in the paint.
+        float reach = Depth*.01, coarse = fwidth(G.x)+fwidth(G.y);
+        float tuft = F.Fbm(G*float2(.62,.51));
+        float mid = smoothstep(28,85,reach)*(1-smoothstep(.5,2.6,coarse))*Layer.x;
+        albedo *= lerp(1,.38+1.24*tuft,.8*mid);
+        albedo = lerp(albedo,albedo*float3(1.16,1.05,.8),mid*smoothstep(.55,.75,tuft)*.7);
+        // the baggage road to the ford
+        rut = max(rut,.9*(1-smoothstep(.07,.3,abs(Wear.Road(G)+(F.Value(G*.78)-.5)*.2-.86)))
+                    *smoothstep(-14,-4,G.y)*(1-smoothstep(600,622,G.y)));
+        albedo *= 1-.2*smoothstep(.4,.9,Wear.Trod(G))*F.Value(G*.37);
         float2 projection = G/Span;
         float shade = Texture2DSampleLevel(Ranks,RanksSampler,projection+.5,0).r;
         float blend = smoothstep(Cutoff-8,Cutoff+6,Depth*.01);
@@ -232,7 +288,9 @@ def build(context, force=False):
         albedo *= 1-shade*blend*float3(.61,.55,.44);
         return albedo*(1-.42*rut)*lerp(.42,1.,Layer.z);""",
         {**layers,'Detail':micro,'WorldPos':wet['WorldPos'],'Habitat':habitat})
-    output(a.NOISE + cart + """float grain = lerp(Earth.g,Cover.g,Layer.x);
+    output(a.NOISE + TRODDEN + cart + """rut = max(rut,.9*(1-smoothstep(.07,.3,abs(Wear.Road(G)+(F.Value(G*.78)-.5)*.2-.86)))
+                    *smoothstep(-14,-4,G.y)*(1-smoothstep(600,622,G.y)));
+        float grain = lerp(Earth.g,Cover.g,Layer.x);
         float rough = lerp(lerp(.71,.88,Layer.x),clamp(grain,.43,.96),Layer.y);
         rough = lerp(.41,rough,Layer.z);
         rough = lerp(rough,.105,Habitat.z);
@@ -247,7 +305,11 @@ def build(context, force=False):
         {'Smooth':normal(), 'Layer':masks,'WorldPos':wet['WorldPos'],'MudN':(sample('Trail_Normal',1080,dirt),'RGB'),
          'LeafN':(sample('Loam_Normal',1290,litter),'RGB'),'Habitat':habitat,
          'HillN':(sample('Meadow_Normal',1500,hill),'RGB')},y=510)
-    height = a.custom(m, 'return Detail.x*.16*Layer.z;',{'Detail':micro,'Layer':masks},a.FLOAT1)
+    # Low sun needs the tussocks to stand up as well, until they shrink to a few pixels.
+    height = a.custom(m, a.NOISE + """float coarse = fwidth(G.x)+fwidth(G.y);
+        float mid = smoothstep(28,85,Depth*.01)*(1-smoothstep(.35,1.7,coarse))*Layer.x;
+        return Detail.x*.16*Layer.z + .42*mid*F.Fbm(G*float2(.62,.51));""",
+        {'Detail':micro,'Layer':masks,'WorldPos':wet['WorldPos'],'Depth':feed['Depth']},a.FLOAT1)
     output(RELIEF,{'Pos':wet['WorldPos'],'N':soil,'Height':height},P.MP_NORMAL,600)
     output('return lerp(1,lerp(Earth.r,Cover.r,Layer.x),Layer.y);',
            {k:layers[k] for k in ('Layer','Earth','Cover')},P.MP_AMBIENT_OCCLUSION,720,a.FLOAT1)

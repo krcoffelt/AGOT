@@ -558,6 +558,7 @@ try:
         import strand_field; strand_field.build(globals())
         import strand_crossing; strand_crossing.build(globals())
         import strand_clouds; strand_clouds.build(globals())
+        import strand_town; strand_town.build(globals())
         import strand_effects; strand_effects.build()
         import strand_sound; strand_sound.build()
 except Exception as problem:      # the editor must still open, so that the message can be read
