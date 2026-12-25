@@ -58,8 +58,9 @@ struct FFlame {
 '''
 FIRE = SHEET + FLAME + SOFT.replace('Bias', '(Look > 3.5 ? 0.6 : 0.15)').join(['float Look = round(fmod(Kind.z + 0.25, 100) - 0.25);', '''
 bool bStanding = Look > 3.5; float F1 = bStanding ? fmod(F0 + 1, 64) : min(F0 + 1, 63); float4 S;
-if (bStanding) S = lerp(Tap.At(Stand, StandSampler, UV, F0), Tap.At(Stand, StandSampler, UV, F1), Mix); else S = lerp(Tap.At(Roll, RollSampler, UV, F0), Tap.At(Roll, RollSampler, UV, F1), Mix);
-float E = S.r * S.r * Kind.x * Soft, Cover = saturate(S.g * (bStanding ? 0.25 : 0.7) * Soft + E * 0.35);
+// In the sheet the flames fill only the lowest third. Draw the lower part over the whole card, or every fire is a low flat strip.
+float2 Low = float2(UV.x, 0.55 + 0.45 * UV.y); if (bStanding) S = lerp(Tap.At(Stand, StandSampler, Low, F0), Tap.At(Stand, StandSampler, Low, F1), Mix); else S = lerp(Tap.At(Roll, RollSampler, UV, F0), Tap.At(Roll, RollSampler, UV, F1), Mix);
+float E = S.r * S.r * Kind.x * Soft, Cover = saturate(S.g * (bStanding ? 0.25 * smoothstep(0, 0.2, UV.y) : 0.7) * Soft + E * 0.35);
 // Premultiply the radiance by coverage. Layered cards should keep their
 // rolling contours, even when looking along the axis of the jet.
 float3 Light = Flame.Of(min(1.24,E*1.08), Kind.y) * Glow * .43;
@@ -67,8 +68,9 @@ return float4((float3(.057,.034,.023)*S.b + Light)*Cover, Cover);
 '''])
 SMOKE = SHEET + 'float Look = round(fmod(Kind.z + 0.25, 100) - 0.25);' + SOFT.replace('Bias', '0.1') + '''
 float4 S = lerp(Tap.At(Sheet, SheetSampler, UV, F0), Tap.At(Sheet, SheetSampler, UV, min(F0 + 1, 63)), Mix); if (Kind.z > 99) S.rb = S.br;
-float Side = lerp(S.b, S.r, dot(Sun, ResolvedView.ViewRight) * 0.5 + 0.5), Cover = S.a * Kind.x * Soft;
-float3 Colour = Look < 0.5 ? float3(0.05, 0.047, 0.045) : Look < 1.5 ? float3(0.38, 0.30, 0.21) : float3(0.70, 0.72, 0.74); return float4(Colour * (0.3 + 0.35 * S.g + 0.6 * Side) * Cover, Cover);
+// It does not fade evenly: the thin parts open first, so that old smoke is torn into wisps. Black smoke turns grey as it thins.
+float Old = saturate((Show.x - 6) / 57), Torn = 0.5 * Old * Old; float Side = lerp(S.b, S.r, dot(Sun, ResolvedView.ViewRight) * 0.5 + 0.5), Cover = saturate((S.a - Torn) / (1 - Torn)) * Kind.x * Soft;
+float3 Colour = Look < 0.5 ? lerp(float3(0.05, 0.047, 0.045), float3(0.12, 0.115, 0.11), Old) : Look < 1.5 ? float3(0.38, 0.30, 0.21) : float3(0.70, 0.72, 0.74); return float4(Colour * (0.3 + 0.35 * S.g + 0.6 * Side) * Cover, Cover);
 '''
 DROP = SHEET + 'float Look = round(fmod(Kind.z + 0.25, 100) - 0.25);' + SOFT.replace('Bias', '0.3') + '''
 float4 S = lerp(Tap.At(Sheet, SheetSampler, UV, F0), Tap.At(Sheet, SheetSampler, UV, min(F0 + 1, 63)), Mix); float Cover = S.a * Kind.x * Soft, Shine = pow(saturate(S.g * 1.25), 6);

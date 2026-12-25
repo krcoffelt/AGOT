@@ -293,7 +293,9 @@ void AStrandBattle::Begin(int32 InHero)
         if(FParse::Value(FCommandLine::Get(),TEXT("SiegeDuty="),Job)) Story->Assign(EDuty(FMath::Clamp(Job,0,3)));
         if(bDemo) Story->Sky[0].Player=false;
         Story->RunTo(FMath::Clamp(StartAt,1,9));
-        bAwaitControl=false; bFirstPerson=!bDemo && FParse::Param(FCommandLine::Get(),TEXT("StrandFirstPerson")); LastStage=TourTicks=SiegeShot=Film=0; EndAge=LastTime=0;
+        // A launcher that goes straight into the siege holds it until the player is there. The input tests play from the first frame.
+        bAwaitControl=bMelee && !bDemo && !FParse::Param(FCommandLine::Get(),TEXT("SiegePadTest")) && !FParse::Param(FCommandLine::Get(),TEXT("SiegeKeysTest"));
+        EntryFrames=0; bFirstPerson=!bDemo && FParse::Param(FCommandLine::Get(),TEXT("StrandFirstPerson")); LastStage=TourTicks=SiegeShot=Film=0; EndAge=LastTime=0;
     }
     Yaw = Armies[Hero().Side].Dir > 0.f ? 0.f : UE_PI; Pitch = -0.1f; if (Hero().Kind != EHeroKind::Rider) Fighter = MakeUnique<FFighter>(*Sim, Hero()); else Sim->PlayerKills = 0;
 	if (bMelee && !Story)
@@ -313,8 +315,7 @@ void AStrandBattle::Begin(int32 InHero)
 	}
 	Dialogue->Begin(HeroIndex);
 	Phase = EStrandPhase::Playing;
-	if (bMelee || Story) { MessageLeft=0.f; return; }
-	Say(Hero().Kind == EHeroKind::Rider ? (Hero().Side == Holder ? TEXT("Guard the skies above Tumbleton") : TEXT("Clear the walls. Beware the engines on the castle")) : (Hero().Side == Holder ? TEXT("Hold Tumbleton until nightfall") : TEXT("Cross the Mander and take the castle")), 4.f);
+	MessageLeft=0.f;      // the screen opens with the orders, see AStrandHUD::Opening
 }
 void AStrandBattle::ToMenu() { bMelee=bAwaitControl=false; Phase = EStrandPhase::Menu; Muster(); }
 void AStrandBattle::SetPaused(bool bPause) { if (Phase == EStrandPhase::Playing && bPause) Phase = EStrandPhase::Paused; else if (Phase == EStrandPhase::Paused && !bPause) Phase = EStrandPhase::Playing; }
@@ -845,7 +846,7 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 	if (bDemo) { In = FHeroInput(); In.Forward = 1.f; if (Hero().Kind == EHeroKind::Rider) { FlyDemo(In, Dt); return In; }
 		else if (Fighter) { const int32 Foe = Sim->NearestFoe(Fighter->Pos.X, Fighter->Pos.Z, Hero().Side, 45.f); const bool bShoot = Hero().Kind == EHeroKind::Bow; if (Foe >= 0) { const float A = Sim->X[Foe] - Fighter->Pos.X, C = Sim->Z[Foe] - Fighter->Pos.Z; In.LookYaw = FMath::UnwindRadians(FMath::Atan2(A, C) - Fighter->LookYaw) * FMath::Min(1.f, Dt * 5.f); In.Forward = FMath::Sqrt(A * A + C * C) > (bShoot ? 20.f : 2.f) ? 1.f : 0.f; } In.LookPitch = (-0.08f - Fighter->LookPitch) * Dt * 3.f; if (Sim->Time < 90.f && Foe < 0) In.Right = 0.35f; }
 		 In.bRun = FMath::Frac(Clock * 0.1f) < 0.5f; In.bAttack = FMath::Frac(Clock * 0.7f) < 0.75f; return In; }
-	if ((PC->WasInputKeyJustPressed(EKeys::R) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top)) && Sim->Deeds.Hero >= 0)
+	if ((PC->WasInputKeyJustPressed(PowerElsewhere() ? EKeys::T : EKeys::R) || PC->WasInputKeyJustPressed(PowerElsewhere() ? EKeys::Gamepad_Special_Left : EKeys::Gamepad_FaceButton_Top)) && Sim->Deeds.Hero >= 0)
 	{
 		// What he can do for his own side, at the place he is looking at
 		const FGift& Gift = Gifts[Sim->Deeds.Hero];
@@ -931,19 +932,20 @@ void AStrandBattle::Tick(float Dt)
 		bMenuShot=false;
 		FScreenshotRequest::RequestScreenshot(TEXT("StrandMenu.png"),true,false);
 	}
-	if (bMelee && !Story && !bDemo && Phase==EStrandPhase::Playing)
+	if (bMelee && !bDemo && Phase==EStrandPhase::Playing)
 	{
 		if (auto* PC=UGameplayStatics::GetPlayerController(this,0))
 		{
 			const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight};
 			for (int32 I=0; I<8; ++I)
-				if (PC->WasInputKeyJustPressed(Keys[I])) { Begin(I); break; }
+				if (!Story && PC->WasInputKeyJustPressed(Keys[I])) { Begin(I); break; }
 			// Render the battle first, then hold the simulation at entry so
 			// the player cannot be cut down while switching to the game.
 			if (bAwaitControl && !bSnap)
 			{
 				for (const FKey& Key : {EKeys::LeftMouseButton,EKeys::RightMouseButton,EKeys::W,EKeys::A,EKeys::S,EKeys::D,
-					EKeys::C,EKeys::SpaceBar,EKeys::Enter,EKeys::Gamepad_RightTrigger,EKeys::Gamepad_LeftTrigger,EKeys::Gamepad_FaceButton_Bottom})
+					EKeys::C,EKeys::SpaceBar,EKeys::Enter,EKeys::Gamepad_RightTrigger,EKeys::Gamepad_LeftTrigger,EKeys::Gamepad_FaceButton_Bottom,
+					EKeys::Gamepad_FaceButton_Left,EKeys::Gamepad_FaceButton_Top,EKeys::Gamepad_LeftShoulder,EKeys::Gamepad_RightShoulder})
 					if (PC->IsInputKeyDown(Key)) { bAwaitControl=false; break; }
 				if (FMath::Abs(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX))>.3f ||
 					FMath::Abs(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY))>.3f) bAwaitControl=false;
