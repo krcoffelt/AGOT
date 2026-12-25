@@ -114,10 +114,11 @@ void FBeastBody::Reset(const FBeastRig* InRig, float Length)
 	Links.clear(); for (size_t I = 1; I < Rig->Tail.size(); ++I) Links.push_back((Rig->Joints[size_t(Rig->Tail[I])].Rest - Rig->Joints[size_t(Rig->Tail[I - 1])].Rest).Length() * Size); Links.push_back(Links.back()); Bead.assign(Links.size() + 1, {}); WasBead = Bead;
 	// how it stands: the first row of Idle gives each foot its home under the body
 	const FBeastClip& Idle = *Rig->Clip("Idle"); const size_t Row = size_t(Idle.First); for (size_t I = 0; I < N; ++I) { Local[I] = Rig->Turns[Row * N + I]; Offset[I] = Rig->Offsets[Row * N + I]; } Forward(); Home.clear(); HomeTurn.clear(); for (const FBeastRig::FLeg& L : Rig->Legs) { Home.push_back(Place[size_t(L.Foot)]); if (!L.bFore) LegLong = Offset[size_t(L.Knee)].Length() + Offset[size_t(L.Foot)].Length(); HomeTurn.push_back(Turn[size_t(L.Foot)]); }
-	Palm.clear(); LegSpan.clear(); ClawAt = {}; ClawMix = Shut = {}; for (size_t L = 0; L < Rig->Legs.size(); ++L)
+	Palm.clear(); Fist.clear(); LegSpan.clear(); ClawAt = {}; ClawMix = Shut = {}; for (size_t L = 0; L < Rig->Legs.size(); ++L)
 	{      // what a foot closes on lies between its toes; a foot without any has its sole
-		const FBeastRig::FLeg& Leg = Rig->Legs[L]; FVec Sum; for (const int J : Leg.Toes) Sum = Sum + Rig->Joints[size_t(J)].Rest; LegSpan.push_back(Offset[size_t(Leg.Knee)].Length() + Offset[size_t(Leg.Foot)].Length());
-		Palm.push_back(Leg.Toes.empty() ? Spin(Back(HomeTurn[L]), {0, -0.8f * Home[L].Y, 0.1f * LegLong}) : Sum * (1.f / float(Leg.Toes.size())) - Rig->Joints[size_t(Leg.Foot)].Rest + FVec{0, -0.05f * LegLong, 0});
+		const FBeastRig::FLeg& Leg = Rig->Legs[L]; FVec Sum, Ball; int Of = 0, Roots = 0; for (const int J : Leg.Toes) if (std::find(Leg.Toes.begin(), Leg.Toes.end(), Rig->Joints[size_t(J)].Parent) != Leg.Toes.end()) { Sum = Sum + Rig->Joints[size_t(J)].Rest; ++Of; } else { Ball = Ball + Rig->Joints[size_t(J)].Rest; ++Roots; } LegSpan.push_back(Offset[size_t(Leg.Knee)].Length() + Offset[size_t(Leg.Foot)].Length());
+		Palm.push_back(!Of ? Spin(Back(HomeTurn[L]), {0, -0.8f * Home[L].Y, 0.1f * LegLong}) : Sum * (1.f / float(Of)) - Rig->Joints[size_t(Leg.Foot)].Rest + FVec{0, -0.04f * LegLong, 0});
+		Fist.push_back(!Of ? Palm.back() : Ball * (1.f / float(Roots)) - Rig->Joints[size_t(Leg.Foot)].Rest + FVec{0, -0.20f * LegLong, 0.03f * LegLong});      // shut, the toes hold what is under the ball of the foot
 	}
 	NeckYaw = NeckPitch = HeadYaw = HeadPitch = JawAt = Squat = Sway = Twist = Hang = {}; Load = 0.f; for (int S = 0; S < 2; ++S) { Tip[S] = Wrist[S] = Lift[S] = {}; HandWas[S] = 0.f; } Shove = WasVel = Pull = {}; Clock = Gait = FlyRow = FlyMix = DiveMix = FireMix = Grab = 0.f; bFresh = true;
 }
@@ -235,14 +236,15 @@ void FBeastBody::Stretch(size_t L, const FVec& To, float G, const FQuatf4& Foot)
 }
 
 // the talons: a foot reaches for a point, in the air or on the ground, and its toes spread or close
+FVec FBeastBody::Grip(size_t L) const { return Mid(Palm[L], Fist[L], std::clamp(Shut[L], 0.f, 1.f)); }
 FVec FBeastBody::Spun(const FQuatf4& Q, const FVec& V) { return Spin(Q, V); }
 void FBeastBody::Clutch(float Dt, const FBeastWish& W)
 {
 	for (size_t L = 0; L < Rig->Legs.size() && L < ClawMix.size(); ++L)
 	{
 		const float Pull = W.ClawPull[L]; ClawMix[L] += (Pull - ClawMix[L]) * Near(Pull > ClawMix[L] ? 16.f : 6.f, Dt); Shut[L] += (W.Clench[L] - Shut[L]) * Near(18.f, Dt); if (Pull > 0.f) ClawAt[L] = ToModel(W.Claw[L]); const FBeastRig::FLeg& Leg = Rig->Legs[L];
-		if (ClawMix[L] > 0.01f) { const FQuatf4 Foot = About(AcrossX, 0.15f + 0.40f * std::max(0.f, Shut[L])) * HomeTurn[L]; Stretch(L, ClawAt[L] - Spin(Foot, Palm[L]), ClawMix[L], Foot); }
-		if (std::fabs(Shut[L]) > 0.01f && !Leg.Toes.empty()) { for (const int J : Leg.Toes) Bend(J, AcrossX, Shut[L] * (Shut[L] > 0.f ? 0.50f : 0.28f)); Forward(Leg.Foot); }
+		if (ClawMix[L] > 0.01f) { const FQuatf4 Foot = About(AcrossX, 0.05f + 0.10f * Shut[L]) * HomeTurn[L]; Stretch(L, ClawAt[L] - Spin(Foot, Grip(L)), ClawMix[L], Foot); }
+		if (std::fabs(Shut[L]) > 0.01f && !Leg.Toes.empty()) { for (const int J : Leg.Toes) Bend(J, AcrossX, Shut[L] * (Shut[L] > 0.f ? 0.30f : 0.28f)); Forward(Leg.Foot); }
 	}
 }
 

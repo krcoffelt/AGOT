@@ -276,8 +276,8 @@ void FClaws::ClawAir(float Dt, const FBeastWorld& World)
 		Hind |= 1u << L; if (Torn >> L & 1u) continue; const FVec P = Body.Talon(int(L)); float Far; const FVec Flesh = Q.Nearest(P, Far, nullptr, true); if (Far < Least) { Least = Far; Pull = (Flesh - P).Unit(); } if (ClawClock < 0.1f || Far > ClawTuning.RakeReach * Length + 0.5f) continue;
 		const FVec Clash = (D.Vel - Q.Dragon->Vel).Unit(); Torn |= 1u << L; ClawEnd = ClawClock; Q.Dragon->Harm(ClawTuning.RakeHarm * std::clamp(Length / Q.Length, ClawTuning.SizeLeast, ClawTuning.SizeMost)); if (Q.bLed) Q.Body.Jolt(Clash * 9.f); else Q.Thrown((Clash + FVec{0, -0.6f, 0}) * (13.f * Share), -Legs[L].Side * 0.9f * Share); Thrown(FVec{0, 5.f, 0} * (1.f - Share), 0.f); Note(EClawEvent::Rake, Flesh, 0.7f);
 	}
-	if (Least < 1e8f && !Torn) { const float Burst = std::min(ClawTuning.SeekSpeed, Least * 3.f); D.Pos = D.Pos + Pull * (Burst * Dt); D.Vel = D.Vel + Pull * Burst; }
-	if (Torn ? ClawClock > ClawEnd + 0.25f || Torn == Hind : ClawClock > ClawTuning.ReachFor * 1.3f * Slow) { if (!Torn) Note(EClawEvent::Swipe, D.Pos, 0.4f); End(Torn ? ClawTuning.RakeRest : ClawTuning.RakeRest * 0.6f); }
+	if (Least < 1e8f && !Torn) { const float Burst = std::min(ClawTuning.RakeSeek, Least * 3.f); D.Pos = D.Pos + Pull * (Burst * Dt); D.Vel = D.Vel + Pull * Burst; }
+	if (Torn ? ClawClock > ClawEnd + 0.25f || Torn == Hind : ClawClock > ClawTuning.RakeFor * Slow) { if (!Torn) Note(EClawEvent::Swipe, D.Pos, 0.4f); End(Torn ? ClawTuning.RakeRest : ClawTuning.RakeRest * 0.6f); }
 }
 void FClaws::ClawGround(float Dt, const FBeastWorld& World)
 {
@@ -286,7 +286,7 @@ void FClaws::ClawGround(float Dt, const FBeastWorld& World)
 	while (Swept < 4 && T > WindFor + SweepFor * (0.35f + 0.22f * Swept))
 	{      // four times on its way across, wherever the foot is by then
 		++Swept; const bool bLow = P.Y < World.Ground(P.X, P.Z) + 2.2f + 0.05f * Length; const int Kills = bLow && World.Strike ? World.Strike(P.X, P.Z, std::atan2(Sweep.X, Sweep.Z), ClawTuning.SwipeRadius * Length, 3.2f, ClawTuning.SwipeMen, ClawTuning.SwipePush, bByPlayer, D.Side) : 0; if (Kills) { Torn |= 1u; Note(EClawEvent::Rake, P, 0.5f, Kills); }
-		if (!(Torn & 2u)) for (FClaws* Q : Others) if (Choose(Q)) { float Far; const FVec Flesh = Q->Nearest(P, Far, nullptr, true); if (Far > 0.05f * Length + 0.5f) continue; const float Share = Mass() / (Mass() + Q->Mass()); Torn |= 2u; Q->Dragon->Harm(ClawTuning.SwipeHarm * std::clamp(Length / Q->Length, ClawTuning.SizeLeast, ClawTuning.SizeMost)); Q->Thrown((Sweep + FVec{0, 0.2f, 0}) * (18.f * Share), -Side * 0.8f * Share); Body.Jolt(Sweep * -6.f); Note(EClawEvent::Rake, Flesh, 0.8f); break; }
+		if (!(Torn & 2u)) for (FClaws* Q : Others) if (Choose(Q)) { float Far; const FVec Flesh = Q->Nearest(P, Far, nullptr, true); if (Far > 0.06f * Length + 0.5f) continue; const float Share = Mass() / (Mass() + Q->Mass()); Torn |= 2u; Q->Dragon->Harm(ClawTuning.SwipeHarm * std::clamp(Length / Q->Length, ClawTuning.SizeLeast, ClawTuning.SizeMost)); Q->Thrown((Sweep + FVec{0, 0.2f, 0}) * (18.f * Share), -Side * 0.8f * Share); Body.Jolt(Sweep * -6.f); Note(EClawEvent::Rake, Flesh, 0.8f); break; }
 	}
 	if (Swept == 4 && !Torn) { ++Swept; Note(EClawEvent::Swipe, P, 0.4f); }
 }
@@ -299,7 +299,7 @@ void FClaws::ShowClaws(FBeastWish& W, const FBeastWorld& World) const
 		if (ClawClock < 0.f || Stance == EStance::Ground || Legs[L].bFore) continue; const float Span = Body.LegReach(int(L)); const FVec Hip = Body.Joint(Legs[L].Hip) + Moved;
 		if (bClawMen && !bClawed) { const FVec To = ClawAt + Lies.X * (Legs[L].Side * 0.35f * Span) + FVec{0, 0.1f, 0}, Out = To - Hip; const float Far = Out.Length(); W.Clench[L] = -1.f; W.Reach = std::max(W.Reach, 0.7f * Sat(2.f - Far / Length)); W.Claw[L] = Far > 1.6f * Span ? From(L, 0.05f, -1.1f, 0.55f) + Moved : To; W.ClawPull[L] = Sat(1.8f - Far / Length); }
 		else if (ClawFoe && (Torn >> L & 1u)) { W.Claw[L] = From(L, 0.05f, -0.8f, -0.75f) + Moved; W.ClawPull[L] = 0.9f; W.Clench[L] = 0.8f; }      // drawn back through it
-		else if (ClawFoe && !bClawed) { float Far; const FVec Flesh = ClawFoe->Nearest(Body.Talon(int(L)), Far, nullptr, true); W.Clench[L] = -1.f; W.Claw[L] = Far < Span * 1.2f ? Flesh : From(L, 0.10f, -0.75f, 0.9f) + Moved; W.ClawPull[L] = 1.f; W.Look = (ClawFoe->Dragon->Pos - D.Pos).Unit(); W.Jaw = std::max(W.Jaw, 0.5f); W.Beat = 0.7f; }
+		else if (ClawFoe && !bClawed) { float Far; const FVec Flesh = ClawFoe->Nearest(Body.Talon(int(L)), Far, nullptr, true); W.Clench[L] = -1.f; W.Claw[L] = Far < Span * 1.2f ? Flesh : From(L, 0.12f, -1.05f, 0.7f) + Moved; W.ClawPull[L] = 1.f; W.Look = (ClawFoe->Dragon->Pos - D.Pos).Unit(); W.Jaw = std::max(W.Jaw, 0.5f); W.Beat = 0.7f; }
 	}
 	if (ClawClock >= 0.f && Stance == EStance::Ground && SwipeLeg >= 0)
 	{      // back and up, across at the height of a man, and through

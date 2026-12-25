@@ -169,17 +169,17 @@ static void Snatch(FBeastRig* Rigs, int S, float Hz)
 // Rakes another dragon in passing, and swipes at men and at a dragon on the ground.
 static void Rake(FBeastRig* Rigs, int S, bool bLed, float Hz)
 {
-	int Hits = 0, Early = 0, Most = 0; float Took = 0, Off = 0; const int Tries = 9; const float Dt = 1 / Hz; for (int K = 0; K < Tries * 2; ++K)
+	int Hits = 0, Early = 0, Most = 0, Across = 0; float Took = 0, Off = 0; const int Tries = 9; const float Dt = 1 / Hz; for (int K = 0; K < Tries * 3; ++K)
 	{
-		FStage T(Rigs, 0.04f); FClawInput In, Foe; In.bOwn = In.bPlayer = Foe.bOwn = true; const FClawInput* Both[2]; Both[S] = &In; Both[1 - S] = &Foe; FDragon &D = *T.Dragons[S], &E = *T.Dragons[1 - S]; const bool bEarly = K >= Tries; D.Pos = {150, 150, -150}; D.Yaw = 0; E.Pos = {150 + 4.f * float(K % Tries - 4), 150 + 3.f * float(K % 3 - 1), 60}; E.Yaw = Foe.WantYaw = K % 2 ? 3.1416f : 2.8f; T.Claws[1 - S].bLed = bLed; bool bAsked = false; const float Was = E.Health; int Seen = 0;
+		FStage T(Rigs, 0.04f); FClawInput In, Foe; In.bOwn = In.bPlayer = Foe.bOwn = true; const FClawInput* Both[2]; Both[S] = &In; Both[1 - S] = &Foe; FDragon &D = *T.Dragons[S], &E = *T.Dragons[1 - S]; const bool bEarly = K / Tries == 1, bAcross = K / Tries == 2; D.Pos = {150, 150, -150}; D.Yaw = 0; E.Pos = {150 + 4.f * float(K % Tries - 4), 150 + 3.f * float(K % 3 - 1), 60}; E.Yaw = Foe.WantYaw = bAcross ? 2.8f : 3.1416f; T.Claws[1 - S].bLed = bLed; bool bAsked = false; const float Was = E.Health; int Seen = 0;
 		for (int F = 0; F < int(6 * Hz); ++F)
 		{
 			const FVec To = E.Pos - D.Pos; In.WantYaw = bAsked ? D.Yaw : std::atan2(To.X, To.Z); In.WantPitch = std::atan2(To.Y, std::hypot(To.X, To.Z)); In.bClaw = !bAsked && To.Length() < (bEarly ? 190.f : 60.f); bAsked |= In.bClaw; T.Step(Dt, Both);
 			if (const int N = T.Count(S, EClawEvent::Rake); N > Seen) { Seen = N; float Best = 1e9f; for (int L = 0; L < 4 && L < int(Rigs[S].Legs.size()); ++L) if (!Rigs[S].Legs[size_t(L)].bFore) for (size_t J = 0; J < Rigs[1 - S].Joints.size(); ++J) Best = std::min(Best, (T.Claws[S].Body.Talon(L) - T.Claws[1 - S].Body.Joint(int(J))).Length()); Off = std::max(Off, Best); }
 		}
-		Most = std::max(Most, Seen); if (bEarly) Early += Seen > 0; else { Hits += Seen > 0; Took += Was - E.Health; } Check(T.bSound && T.bAbove && T.bRoom, "the body broke in passing"); Check(T.Claws[1 - S].Flies(), "a rake held the other dragon");
+		Most = std::max(Most, Seen); if (bEarly) Early += Seen > 0; else if (bAcross) Across += Seen > 0; else { Hits += Seen > 0; Took += Was - E.Health; } Check(T.bSound && T.bAbove && T.bRoom, "the body broke in passing"); Check(T.Claws[1 - S].Flies(), "a rake held the other dragon");
 	}
-	std::printf("  dragon %d, %3.0f Hz, claws at a %sdragon in flight: %d of %d hit, %.0f health each, talons within %.1f m of it; %d far too early\n", S, Hz, bLed ? "led " : "", Hits, Tries, Took / std::max(1, Hits), Off, Early); Check(Hits >= Tries - 3, "well timed claws miss"); Check(Early == 0, "claws reach too far"); Check(Most <= 2, "one foot hit twice"); Check(Off < 9.f, "clawed what the feet were not on");
+	std::printf("  dragon %d, %3.0f Hz, claws at a %sdragon in flight: %d of %d hit, %.0f health each, talons within %.1f m of it; %d far too early; %d of %d that cross at an angle\n", S, Hz, bLed ? "led " : "", Hits, Tries, Took / std::max(1, Hits), Off, Early, Across, Tries); Check(Hits >= Tries - 1, "well timed claws miss"); Check(Early == 0, "claws reach too far"); Check(Most <= 2, "one foot hit twice"); Check(Off < 9.f, "clawed what the feet were not on");
 }
 static void Swipe(FBeastRig* Rigs, int S, float Hz)
 {
@@ -236,9 +236,28 @@ static void Story()
 	}
 	std::printf("  the siege's own dragons: never less than %.1f m over a roof (stage %.0f, %.0f %.0f), lean by at most %.1f radians a second\n", Least, Low[1], Low[0], Low[2], Snap); Check(S.Done, "the siege did not end"); Check(Least > 9.f, "the story flies a dragon into a house"); Check(Snap < 1.2f, "a dragon of the story turns over in one jump");
 }
+// Men are lifted out of a battle that goes on around them, carried and dropped. Nobody may be left hanging, and in the siege, whose men follow
+// their jobs step by step, nobody who fell may walk on.
+static void Lifted(bool bSiege)
+{
+	auto B = std::make_unique<FBattle>(948u, bSiege ? 1.f : 0.25f); FDragon A(0), R(1); std::unique_ptr<FSiege> S; if (bSiege) S = std::make_unique<FSiege>(*B, 0, &A, &R); FRandom Dice(5); const float Dt = 1 / 30.f; int Up = 0, Lost = 0, Alive = 0, Walked = 0, Moved = 0, Last = -1; FVec At; float Held = 0, Dropped = 0; std::vector<int> Gone;
+	for (int F = 0; F < 30 * 420; ++F)
+	{
+		B->Step(Dt); B->Events.clear();
+		if (Last >= 0 && B->Aloft(Last))
+		{
+			if (Held > 0.f) { At = At + FVec{4, 9, 6} * Dt; if (!B->Carry(Last, At, {4, 9, 6}, 1.f, Dt)) ++Lost; Held -= Dt; if (Held <= 0.f) { B->Drop(Last, {4, 9, 6}, true); Dropped = 0.f; } if (B->Y[size_t(Last)] < At.Y - 1.5f) ++Moved; }
+			else if ((Dropped += Dt) > 12.f) { ++Lost; Last = -1; }
+		}
+		else if (Last >= 0) { if (B->Dead[size_t(Last)] <= 0.f) ++Alive; else Gone.push_back(Last); Last = -1; }
+		else if (F % 45 == 0) { const int I = int(Dice.Next() * float(B->Count)); if (B->Dead[size_t(I)] > 0.f || B->Out[size_t(I)]) continue; At = B->Stands(I) + FVec{0, 1.2f, 0}; Last = B->Snatch(At, 2.f, 1 - B->Side[size_t(I)]); if (Last >= 0) { ++Up; Held = 2.5f; } }
+	}
+	for (const int I : Gone) Walked += B->Dead[size_t(I)] <= 0.f; std::array<int, 2> Count{}; for (int I = 0; I < B->Count; ++I) Count[B->Side[size_t(I)]] += B->Dead[size_t(I)] <= 0.f && !B->Out[size_t(I)];
+	std::printf("  %d men lifted out of the %s: %d fell dead, %d lived\n", Up, bSiege ? "siege" : "battle", int(Gone.size()), Alive); Check(Up > 30, "nobody could be lifted"); Check(!Lost && !Moved, "a man was lost in the air"); Check(!Walked && Alive == 0, "a man walked on after a deep fall"); Check(bSiege || (Count[0] == B->Alive[0] && Count[1] == B->Alive[1]), "the count of the living is wrong");
+}
 int main(int Count, char** Words)
 {
-	std::setvbuf(stdout, nullptr, _IOLBF, 0); const bool bSiege = Count > 2 && !std::strcmp(Words[2], "siege"), bClaws = Count > 2 && !std::strcmp(Words[2], "claws"); Town::SelectSiege(bSiege); if (bSiege) Story();
+	std::setvbuf(stdout, nullptr, _IOLBF, 0); const bool bSiege = Count > 2 && !std::strcmp(Words[2], "siege"), bClaws = Count > 2 && !std::strcmp(Words[2], "claws"); Town::SelectSiege(bSiege); if (bSiege) Story(); Lifted(bSiege);
 	const std::string Folder = std::string(Count > 1 ? Words[1] : "unreal/Strand/Content/StrandData") + "/";
 	for (const bool bWingsOnly : {false, true})
 	{

@@ -17,6 +17,7 @@ struct FClawTuning
 	float MenReach = 0.60f, MenRadius = 0.075f, MenDamage = 2.5f;                    // men: how far from its middle a dragon on the ground can bite (lengths), how wide the jaws take them, harm (1 kills most)
 	float SwoopFrom = 48.f, SwoopRange = 75.f, SwoopFor = 3.2f;                      // men from the air: greatest height and distance at which it goes down for them, and how long it tries
 	float RakeHarm = 9.f, RakeRest = 1.6f, RakeReach = 0.035f;                       // the talons on another dragon in flight: harm for each foot, times how much larger it is, the wait after, and how near they must come (lengths)
+	float RakeSeek = 22.f, RakeFor = 1.25f;                                          // the burst of speed toward it, and how long the feet reach
 	float SwipeHarm = 14.f, SwipeMen = 2.2f, SwipeRadius = 0.075f, SwipePush = 9.f;  // a swipe on the ground: harm to a dragon, to men, how wide it takes them (lengths), and how hard they are thrown
 	float SnatchRadius = 2.1f, CarryMost = 25.f;                                     // men taken off the ground: how near a foot must pass, metres, and how long it holds on
 	float TreadRadius = 0.055f, TreadDamage = 1.6f;                                  // men under a foot: radius in lengths, harm

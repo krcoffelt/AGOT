@@ -456,7 +456,7 @@ void FBattle::Plunge(float Dt)
 		const FCarried Was = C; Airborne[N] = Airborne.back(); Airborne.pop_back(); Lifted[size_t(I)] = 0; X[I] = Was.At.X; Z[I] = Was.At.Z; PierPush(X[I], Z[I], .35f); Town::Push(X[I], Z[I], .35f, OpenNow); Y[I] = HeightAt(X[I], Z[I]);
 		const float Hard = Was.Vel.Length(), Flat = std::max(.1f, std::hypot(Was.Vel.X, Was.Vel.Z)), A = Was.Vel.X / Flat, B = Was.Vel.Z / Flat; VX[I] = Was.Vel.X * .25f; VZ[I] = Was.Vel.Z * .25f; Yaw[I] = Was.Facing; Mark(I, A, -.3f, B, 1.f, .35f * Hard, -1, EMet::Armour);
 		Poise[I] = 0.f; Throw(I, A, B, 0.f, 2.f); const bool bKilled = Hurt(I, Story || Hard > 9.f ? 99.f : .07f * Hard, Was.bMine); if (bKilled) Dead[I] = .6f;      // he is down already: no time to fall over
-		Tell(EEvent::Fall, I, .1f, A, B, Side[I], EMet::Armour, 1.f, bKilled); Fling(X[I], Z[I], 2.6f, std::min(8.f, .4f * Hard), .03f * Hard, Was.By, Was.bMine);
+		Tell(EEvent::Fall, I, .1f, A, B, Side[I], EMet::Armour, 1.f, bKilled); Fling(X[I], Z[I], 2.6f, std::min(8.f, .4f * Hard), .05f * Hard, Was.By, Was.bMine);
 	}
 }
 int FBattle::Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer)
