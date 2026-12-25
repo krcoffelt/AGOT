@@ -741,7 +741,7 @@ void AStrandBattle::BuildHeroLooks()
 			return true;
 		};
 		auto* Skin=Skinned(FString::Printf(TEXT("FaceHero%d"),I),Rig,false);
-		Skin->SetScalarParameterValue(TEXT("Helmet"),0.f);
+		Skin->SetScalarParameterValue(TEXT("Helmet"),FStrandHeroLook::Helmeted(I) ? 1.f : 0.f);
 		Look.Ready=Part(Look.Head,TEXT("head"),Skin) && Part(Look.Armour,TEXT("armour"),Skinned(TEXT("Close"),Rig,false,false,true));
 		Look.HasDress=Look.Ready && FPaths::FileExists(Data/File(TEXT("dress"))) && Part(Look.Dress,TEXT("dress"),Skinned(TEXT("HeroCloth"),Rig,false));
 		if (!Look.Ready) continue;
@@ -1670,7 +1670,7 @@ void AStrandBattle::DrawArmies(float Dt)
 				Crowds[Crowd].Grip.Reset();
 				Crowds[Crowd].Coat.Add(Spot,D);
 				Crowds[Crowd].Hands.Add(Spot,D);
-				if (HeroLooks[HeroIndex].Ready) HeroLooks[HeroIndex].Armour.Add(Spot,D);      // it has no helmet to look out of
+				if (HeroLooks[HeroIndex].Ready && !FStrandHeroLook::Helmeted(HeroIndex)) HeroLooks[HeroIndex].Armour.Add(Spot,D);      // there is no helmet to look out of
 				else Crowds[Crowd].Bare[StyleOf(HeroIndex)%3u].Add(Spot,D);
 				Crowds[Crowd].Shadow.Add(Spot,D);
 			}

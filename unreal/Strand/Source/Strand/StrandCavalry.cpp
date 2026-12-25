@@ -95,7 +95,7 @@ void FStrandCavalry::Open(AStrandBattle& Game)
 	{
 		const FStrandHeroLook& Look = Game.HeroLooks[I]; if (!Look.Ready) continue;
 		auto Own = [&](FStrandPool& P, const FStrandPool& From, UMaterialInterface* M) { auto* Made = Game.MakePool(P, From.Mesh->GetStaticMesh(), M, 1, false, 7); Made->SetBoundsScale(2.6f); Made->SetVisibility(false); };
-		auto* Face = Skin(Game, TEXT("M_StrandPortrait"), FString::Printf(TEXT("FaceHero%d"), I), Riders); Face->SetScalarParameterValue(TEXT("Helmet"), 0.f); Own(HeroHead[I], Look.Head, Face);
+		auto* Face = Skin(Game, TEXT("M_StrandPortrait"), FString::Printf(TEXT("FaceHero%d"), I), Riders); Face->SetScalarParameterValue(TEXT("Helmet"), FStrandHeroLook::Helmeted(I) ? 1.f : 0.f); Own(HeroHead[I], Look.Head, Face);
 		Own(HeroArmour[I], Look.Armour, Skin(Game, TEXT("M_FirstPersonSteel"), TEXT("Close"), Riders)); if (Look.HasDress) Own(HeroDress[I], Look.Dress, Skin(Game, TEXT("M_StrandCloth"), TEXT("HeroCloth"), Riders));
 	}
 }

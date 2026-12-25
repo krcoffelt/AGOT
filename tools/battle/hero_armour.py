@@ -199,15 +199,14 @@ def tail(m, under, cell, path, width, seed=2, rows=40, across=15):
 
 
 # ------------------------------------------------------------------ armour
-def mail_collar(m, w, low=1.462):
+def mail_collar(m, w, low=1.462, wide=.098, rows=11, count=70):
     """Mail that stands up round the neck and spreads over the collarbones."""
     m.joint = CHEST
-    count, rows = 70, 11
 
     def hang(t, j, inside=0.):
         s = j / (rows - 1)
         front = np.maximum(np.cos(t), 0.) ** 2
-        r = .070 + .010 * sstep(0, .35, s) + .098 * sstep(.25, 1, s) - inside
+        r = .070 + .010 * sstep(0, .35, s) + wide * sstep(.25, 1, s) - inside
         return np.sin(t)[:, None] * X * (r * (1 + .10 * s)) + np.cos(t)[:, None] * Z * (r * .94) + (1.566 - (1.566 - low) * s - .030 * front * s - .012 * front)[:, None] * Y - .006 * Z
     for j in range(rows):
         t = (np.arange(count) + .5 * (j % 2)) * tau / count
@@ -284,6 +283,112 @@ def baldric(m, cloth):
     SA.follow_spine(m, start)
 
 
+def surcoat(m, cloth, cell, seed, low=.972, off=.012, folds=(9, 23)):
+    """A sleeveless tunic from the collarbones to below the belt, which gathers it in."""
+    start = len(m.vertices)
+    m.joint = CHEST
+    rng = np.random.default_rng(seed)
+    a = np.linspace(-pi, pi, 145)[:, None]
+    n = X * np.sin(a) + Z * np.cos(a)
+    side = np.abs(np.sin(a)) ** 2.2
+    top = 1.462 - .110 * side - .062 * np.exp(-(a / .75) ** 2)
+    p1, p2, p3 = rng.uniform(0, tau, 3)
+    rows, shade = [], []
+    for t in np.linspace(0, 1, 34):
+        y = low + (top - low) * t
+        waist = np.exp(-((y - 1.045) / .030) ** 2)
+        free = 1 - .85 * waist
+        # folds fan out from the belt, and lean a little
+        x = a + .25 * (y - 1.045)
+        w1, w2 = np.abs(np.sin(folds[0] * x + p1 + 1.3 * np.sin(2 * a + p2))) ** .7, np.sin(folds[1] * x + p3 + 5 * y)
+        far = np.exp(-np.abs(y - 1.045) / .16)
+        deep = (.016 * far + .005) * (w1 - .4) + .0026 * w2
+        sag = .010 * np.exp(-((y - 1.095) / .022) ** 2)      # blouses over the belt
+        rows.append(cloth(y, a, off * free - .007 * waist + deep * free + sag))
+        shade.append(np.clip(.62 + .38 * w1 + .10 * w2, .3, 1) * (1 - .35 * waist))
+    rows = [rows[0] - n * .010 + .004 * Y] + rows + [rows[-1] - n * .012 - .002 * Y]
+    shade = [shade[0] * .4] + shade + [shade[-1] * .5]
+    h = np.array([p_[0, 1] for p_ in rows])
+    m.panel(rows, n, (0, 0, 1, 1), cell_uv(cell, a.T / tau * 7, (np.arange(len(rows)) / len(rows) * 3.1)[:, None]))
+    SA.follow_spine(m, start)
+    m.vertices[-1][:, 16] = np.array(shade).ravel()
+
+
+def ragged_cap(m, side, cell, seed):
+    """A torn piece of heavy cloth or hide over one shoulder, sewn to the tunic."""
+    rng = np.random.default_rng(seed)
+    arm = 5 if side > 0 else 11
+    sh, el = np.array([.195 * side, 1.445, -.005]), np.array([.359293 * side, 1.218433, -.02])
+    axis = unit(el - sh)
+    outward = unit(np.cross(Z, axis)) * side
+    outward *= np.sign(outward[1])
+    a = np.linspace(-2.25, 2.25, 61)
+    n = outward * np.cos(a)[:, None] + Z * np.sin(a)[:, None]
+    hem = .150 + .022 * np.abs(np.sin(a * 2.3 + seed)) + rng.uniform(-.016, .012, 61)
+    hem -= .05 * np.exp(-((a - .5) / .10) ** 2)
+    rows, shade = [], []
+    for t in np.linspace(0, 1, 18):
+        d = -.115 + t * (hem + .115)
+        r = np.interp(d, [-.115, -.09, -.05, 0, .06, .16], [.034, .073, .105, .117, .113, .108])
+        fold = .005 * np.sin(a * 9 + 2 * t + seed) * t + .0035 * np.sin(a * 17 + 1.) * t
+        rows.append(sh + axis * d[:, None] + n * (r + fold)[:, None])
+        shade.append(np.clip(.8 + 45 * fold, .35, 1))
+    rows.append(rows[-1] - .008 * n - .001 * axis)
+    shade.append(shade[-1] * .4)
+    m.joint = arm
+    m.panel(rows, n - .3 * axis, (0, 0, 1, 1), cell_uv(cell, a[None] / 2.4, np.linspace(0, 1.6, 19)[:, None]))
+    v = m.vertices[-1]
+    v[:, 16] = np.array(shade).ravel()
+
+
+def roundel(m, p, n, r=.026):
+    """A cast brooch with a wheel of spokes."""
+    n = unit(n)
+    m.lathe(p, n, [(-.004, r * .9), (.002, r), (.0055, r * .93), (.0055, r * .80), (.003, r * .76), (.003, r * .30), (.007, r * .24), (.009, .0004)], POLISHED, 28)
+    u = unit(np.cross(n, X))
+    v = np.cross(n, u)
+    for k in range(8):
+        d = np.cos(k * tau / 8) * u + np.sin(k * tau / 8) * v
+        m.lathe(p + .0035 * n + d * r * .25, d, [(0, .0016), (r * .54, .0022)], POLISHED, 5)
+
+
+def linen(m, seed=4):
+    """A strip of white linen knotted round his spear below the head, so that his men can find one another in the smoke."""
+    kit = smesh.read('wardens_spearman_kit')[0]
+    shaft = kit[(kit[:, 8] == 13) & (kit[:, 12] > .9)]
+    middle = lambda z: np.array([*((shaft[np.abs(shaft[:, 2] - z) < .05, :2].min(0) + shaft[np.abs(shaft[:, 2] - z) < .05, :2].max(0)) / 2), z])
+    b, e = middle(.75), middle(1.25)
+    axis = unit(e - b)
+    u = unit(np.cross(axis, Y))
+    v = np.cross(u, axis)
+    rng = np.random.default_rng(seed)
+    a = np.linspace(0, tau, 25)[:, None]
+    ring = u * np.cos(a) + v * np.sin(a)
+    m.joint = 13
+    begin = len(m.vertices)
+    for k in range(5):
+        lean = rng.uniform(-.010, .010)
+        z = k * .012 - .024
+        band = lambda d, r: e + ring * r + axis * (z + d + lean * np.cos(a + k))
+        m.panel([band(-.010, .0165), band(-.006, .0225 + .001 * k), band(.004, .0230), band(.009, .0165)], ring, (0, 0, 1, 1), cell_uv('linen', a.T / 3, np.array([[0], [.05], [.12], [.17]]) + k * .3))
+    knot = e + v * .026
+    m.lathe(knot, u, [(-.017, .004), (-.012, .013), (.003, .015), (.013, .012), (.017, .004)], (0, .25, .25, .5), 12)
+    for k, (turn, long) in enumerate(((-.5, .36), (.55, .27))):
+        t = np.linspace(0, 1, 30)
+        way = v * np.cos(turn) + u * np.sin(turn)
+        c = knot - axis * (t * long)[:, None] + way * (.018 + .050 * np.sin(t * 2.6) + .014 * np.sin(t * 9 + k))[:, None]
+        across = unit(np.cross(axis, way))
+        x = np.linspace(-1, 1, 7)
+        wide = np.interp(t, [0, .12, 1], [.008, .019, .024])
+        twist = .8 * np.sin(t * 5 + k)
+        s_ = across * np.cos(twist)[:, None] + way * np.sin(twist)[:, None]
+        rag = rng.uniform(-.02, .012, 7) * sstep(.85, 1, t)[:, None]
+        p = c[:, None] + s_[:, None] * (x[None] * wide[:, None])[..., None] - axis * rag[..., None]
+        o = np.cross(s_, axis)
+        for f in (1, -1): m.panel(p + f * .0008 * o[:, None], f * o[:, None], (0, 0, 1, 1), cell_uv('linen', x[None] * .12 + .4 + k * .3, t[:, None] * long / .16))
+    for q in m.vertices[begin:]: q[:, 8], q[:, 12], q[:, 16] = 13, 1, .95
+
+
 def finish(name, m, dress):
     v, f = SA.data(m)
     f = np.asarray(f).reshape(-1, 3)
@@ -328,6 +433,39 @@ def jeyne():
     dress = shawl(under, 'red', lambda a: .135 + .055 * np.exp(-((a - .75) / .75) ** 2) + .030 * np.exp(-(np.abs(np.abs(a) - pi) / .7) ** 2) - .030 * np.exp(-((a + 1.5) / .5) ** 2))
     tail(dress, under, 'red', [(.07, 1.50, -.165), (.085, 1.44, -.205), (.090, 1.33, -.215), (.095, 1.20, -.205), (.10, 1.08, -.215)], .15)
     finish(0, m, dress)
+
+
+def pate():
+    """Merryweather's spearman: a kettle hat, a hood of mail thrown round his neck, a wine-red tunic, one torn shoulder."""
+    army, kind = 'wardens', 'spearman'
+    m, cloth = Weapon(CHEST), SA.Cloth(army, kind)
+
+    def metal():
+        SA.helm(m, True, kind, 0)
+        SA.aventail(m, True, 0)
+        mail_collar(m, True, 1.405, .112, 16, 86)
+    with_fittings(FORGED, POLISHED, metal)
+    with_fittings(IRON, STEEL, lambda: [SA.boots(m, side, True, kind, 2) for side in (-1, 1)])
+    start = len(m.vertices)
+    with_fittings(BUFF, HIDE, lambda: SA.shoulder(m, 1, False, kind, 2, True))
+    joint = np.array([.195, 1.445, -.005])
+    for v in m.vertices[start:]: v[:, :3] = joint + (v[:, :3] - joint) * 1.075      # over the steel cop of the tunic
+    baldric(m, cloth)
+    # a strap with a brooch on the other side
+    start = len(m.vertices)
+    y = np.linspace(1.44, 1.21, 9)
+    path = cloth(y, np.linspace(-.62, -.50, 9), np.interp(y, [1.21, 1.3, 1.44], [.030, .036, .052]))
+    n = unit(path * (1, 0, 1))
+    strip(m, path, .022, n, HIDE, .0032)
+    roundel(m, path[2] + .004 * n[2], n[2] + .15 * Y)
+    SA.follow_spine(m, start)
+    SA.belt(m, True, kind, 2)
+    SA.wear(m, 4200)
+    dress = Weapon(CHEST)
+    surcoat(dress, cloth, 'red', 11)
+    ragged_cap(dress, -1, 'grey', 3)
+    linen(dress)
+    finish(1, m, dress)
 
 
 if __name__ == '__main__':

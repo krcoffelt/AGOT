@@ -76,6 +76,7 @@ struct FStrandHeroLook
 	FStrandPool Head, Armour, Dress;
 	FStrandPool CoatShade, KitShade, BoardShade;      // the shared parts, for the shadow only
 	bool Ready=false, HasDress=false;
+	static bool Helmeted(int32 Hero) { return Hero==1; }      // Pate has kept his kettle hat; the others fight bareheaded
 };
 
 UCLASS()

@@ -18,10 +18,16 @@ from build import *
 CHEST = 2
 ROPE = (1280 + 4 * 96, 1280 + 5 * 96)      # pixels across; hair above row 984, cord below
 
+SCALP.update(sable=(.034, .022, .0155))
+HAIR_COLOR.update(sable=HAIR_COLOR['dark'])
+
 HEROES = dict(
-    jeyne=dict(index=0, person=P(.14, .62, .38, 'oval fine fulllip', 'mane', 'dark', 'none', 'hazel', 'cheek', male=0, freckles=.35),
+    jeyne=dict(index=0, person=P(.14, .62, .38, 'oval fine fulllip', 'mane', 'sable', 'none', 'hazel', male=0, freckles=.35),
                look=dict(rough_skin=.35, dirt=1.1, scar_depth=.55, line=dict(up=-.007, peak=.002)), bones={'cheek/cheek-bones-incr': .5, 'chin/chin-width-incr': .25},
-               mane=dict(gather=(.026, 1.572, -.096), body=.027, wave=.0075, curl=8.), braid=dict(side=1, end=1.285, radius=.0205), loose=(300, .17, .34)),
+               cut=[(.040, 1.646), (.045, 1.636), (.049, 1.627), (.054, 1.616)],
+               mane=dict(gather=(.026, 1.572, -.096), body=.029, wave=.0105, curl=10.5, stray=170), braid=dict(side=1, end=1.285, radius=.0205), loose=(300, .17, .34)),
+    pate=dict(index=1, person=P(.58, .80, .62, 'square broad heavybrow deepset', 'long', 'dark', 'full', 'brown', 'nose'),
+              look=dict(dirt=2.0), grizzle=.30),
 )
 for _name, _h in HEROES.items(): FOLK[_name] = _h['person']
 
@@ -38,7 +44,7 @@ BD.look = look
 
 
 # ------------------------------------------------------------------ hair
-def mane(s, gather, body, wave, curl, n=26000):
+def mane(s, gather, body, wave, curl, stray=0, n=26000):
     """Hair combed back off the brow and over the ears to one point at the nape, in loose waves."""
     rng = s.rng
     h = s.hairline()
@@ -57,7 +63,12 @@ def mane(s, gather, body, wave, curl, n=26000):
     across = nrm(np.cross(np.gradient(q, axis=1), out))
     q = q + across * (wave * np.sin(t * curl + lock * 16) * free)[..., None] + out * (.5 * wave * (1 + np.sin(t * curl * 1.15 + lock * 23)) * free)[..., None]
     HR.curves('mane', None, B(q))
-    return p
+    if stray:
+        # single locks the wind has lifted off the rest, each its own way
+        i = rng.choice(len(q), stray, False)
+        up = (rng.uniform(.004, .017, (stray, 1)) * free + .010 * np.sin(t * rng.uniform(6, 15, (stray, 1)) + rng.uniform(0, 6, (stray, 1))) * free)
+        side = rng.normal(0, .013, (stray, 1)) * np.sin(t * rng.uniform(3, 8, (stray, 1))) * free
+        HR.curves('stray', None, B(q[i] + out[i] * up[..., None] + across[i] * side[..., None]))
 
 
 def tresses(s, count, length, spread):
@@ -83,11 +94,11 @@ def tresses(s, count, length, spread):
 def braid_line(side, end, index, clear):
     """From the nape round the neck, over the collarbone and down the breast, on top of whatever the person wears there:
     build the armour first."""
-    P_ = [(.026 * side, 1.590, -.098), (.050 * side, 1.560, -.108), (.092 * side, 1.532, -.082), (.108 * side, 1.522, -.030), (.112 * side, 1.516, .034),
+    P_ = [(.026 * side, 1.590, -.098), (.046 * side, 1.562, -.106), (.082 * side, 1.538, -.080), (.100 * side, 1.526, -.030), (.112 * side, 1.516, .034),
           (.104 * side, 1.492, .098), (.098 * side, 1.450, .142), (.092 * side, 1.400, .176), (.090 * side, 1.345, .194), (.088 * side, end, .200)]
     C = catmull(np.array(P_), 9)
     out = nrm(C - np.c_[0 * C[:, 0], C[:, 1], np.full(len(C), -.02)] + A(0, .02, 0))
-    out[:, 1] += .55 * bell(C[:, 1] - 1.52, .022)
+    out[:, 1] += 2.2 * sstep(1.485, 1.52, C[:, 1])
     out = nrm(out)
     worn = []
     for part in ('dress', 'armour'):
@@ -192,7 +203,7 @@ def capture_hero(name):
     strands['comb'] = np.concatenate([v for k, x in keep.items() if k.startswith('comb') for v in x])
     if 'mane' in h: mane(s, **h['mane'])
     if 'loose' in h: tresses(s, *h['loose'])
-    for k in ('mane', 'loose'):
+    for k in ('mane', 'loose', 'stray'):
         if k in keep: strands[k] = np.concatenate(keep[k])
     return s, strands
 
@@ -205,8 +216,10 @@ def head(name):
     tag = f"Hero{h['index']}"
     if not os.environ.get('MESH_ONLY'):
         textures(s, strands, bake(s), name, index, tag)
+        if 'grizzle' in h: grizzle(tag, h['grizzle'], index)
         ropes(tag, name, index)
-    v, f = meshes(s, strands, False)
+        if 'cut' in h: wound(s, tag, h['cut'])
+    v, f = meshes(s, strands, False, 1.8)
     rng = np.random.default_rng(40 + index)
     bv, bn, bf, raw = low(s)
     tree = cKDTree(bv)
@@ -225,6 +238,7 @@ def head(name):
         shells = np.array_split(order, 3)
         for part, count, width, dark in zip(shells, (330, 330, 360), (.017, .014, .0105), (.45, .62, .80)):
             lay_cards(q[part], count, width, 9, [0, 1, 2, 3], around, on_head, dark)
+    if 'stray' in strands: lay_cards(strands['stray'], 170, .0060, 10, [3, 5, 6], around, on_head, .75)
     if 'loose' in strands:
         lay_cards(strands['loose'], 72, .0095, 9, [0, 2, 3, 5], around, lambda p, a, r: hair_weights(p, a, np.eye(64)[np.full(len(p), HEAD)], 'hair'))
     if 'braid' in h:
@@ -237,6 +251,45 @@ def head(name):
     v, f = smesh.merge(*parts)
     smesh.write(f"hero_{h['index']}_head", v, f)
     print(name, h['index'], len(v), 'points', len(f), 'triangles', flush=True)
+
+
+def grizzle(tag, share, index):
+    """Grey hairs among the dark ones, on the hair cards."""
+    from scipy.ndimage import gaussian_filter
+    path = os.path.join(ART, f'T_Face{tag}_BaseColor.jpg')
+    im = (np.asarray(Image.open(path), np.float32) / 255) ** 2.2
+    g = gaussian_filter(np.random.default_rng(index).normal(size=(704, 672)), (40, .8))
+    grey = sstep(0, .5, g / g.std() - np.quantile(g / g.std(), 1 - share))[..., None]
+    cell = im[320:, 1280:1952]
+    cell[:] = mix(cell, np.array((.20, .185, .165)) * (.5 + cell.mean(-1, keepdims=True) / max(cell.mean(), 1e-4) * .5), .8 * grey)
+    Image.fromarray((np.clip(im, 0, 1) ** (1 / 2.2) * 255 + .5).astype(np.uint8)).save(path, quality=91, subsampling=0)
+
+
+def wound(s, tag, line):
+    """A cut a few hours old: a dark split, raw edges, bruised skin round it and a little dried blood that ran down."""
+    v, n, f, raw = low(s)
+    who, bary = raster(place(raw)[f])
+    on = who >= 0
+    p = (v[f[who[on]]] * bary[on][..., None]).sum(1)
+    c = catmull(np.array([(x, y, 0.) for x, y in line]), 16)[:, :2]
+    d, i = cKDTree(c).query(p[:, :2])
+    t = i / (len(c) - 1)
+    d = np.where(p[:, 2] > .03, d, 1.) + .0009 * noise(p * 1. + 4, 320, 2)
+    width = .0011 * np.sin(np.pi * np.clip(t * .92 + .04, 0, 1)) ** .7 + 1e-5
+    drips = np.zeros(len(p))
+    for k, (at, length) in enumerate(((.25, .010), (.52, .022), (.80, .013))):
+        x, y = c[int(at * (len(c) - 1))]
+        fall = (y - p[:, 1]) / length
+        drips = np.maximum(drips, sstep(.0011, .0004, np.abs(p[:, 0] - x - .0010 * np.sin(fall * 5 + k))) * (fall > 0) * sstep(1.05, .6, fall) * (p[:, 2] > .03))
+    path = os.path.join(ART, f'T_Face{tag}_BaseColor.jpg')
+    im = (np.asarray(Image.open(path), np.float32) / 255) ** 2.2
+    skin = im[on]
+    skin = mix(skin, skin * (.92, .42, .40), .75 * np.exp(-(d / .0055) ** 2)[:, None])
+    skin = mix(skin, np.array((.115, .012, .010)), (.72 * drips)[:, None])
+    skin = mix(skin, np.array((.23, .028, .022)), sstep(2.6, 1.2, d / width)[:, None])
+    skin = mix(skin, np.array((.045, .005, .005)), sstep(1.1, .4, d / width)[:, None])
+    im[on] = skin
+    Image.fromarray((np.clip(im, 0, 1) ** (1 / 2.2) * 255 + .5).astype(np.uint8)).save(path, quality=91, subsampling=0)
 
 
 def ropes(tag, name, index):

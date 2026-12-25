@@ -385,8 +385,8 @@ def thinner(v, f, target):
     return p, t
 
 
-def meshes(s, strands, mid):
-    """All of one head as (vertices, triangles) in the game's layout."""
+def meshes(s, strands, mid, fine=1.):
+    """All of one head as (vertices, triangles) in the game's layout. fine: narrower locks, and more of them."""
     v, n, f, raw = low(s)
     skin = face_weights(s, v, n, raw)
     out = []
@@ -427,6 +427,7 @@ def meshes(s, strands, mid):
     for name, (count, width, seg, kinds, groups) in layers.items():
         if name not in strands or not count: continue
         q = strands[name]
+        if name != 'brow': count, width, seg = int(count * fine ** 1.35), width / fine, seg + int(fine > 1.3)
         if mid:
             if name == 'brow': continue
             count, width, seg = max(1, int(count * .34)), width * 1.9, max(2, seg // 2)
