@@ -190,7 +190,7 @@ void FBeastBody::Clear(const FBeastWish& W)
 	{
 		const FVec Root = Place[size_t(B.Arm)]; float Most = 0.f, Way = 1.f; auto Try = [&](int I)
 		{      // how far the wing must turn about the shoulder for this joint to be clear
-			const FVec P = Place[size_t(I)]; const float Out = P.X * B.Side; if (Out >= Room) return; const float High = P.Y - Root.Y, Need = std::min(0.5f, (Room - Out) / std::max(0.12f * Rig->Long, std::fabs(High))); if (Need > Most) { Most = Need; Way = High < 0.f ? 1.f : -1.f; }
+			const FVec P = Place[size_t(I)]; const float Outward = P.X * B.Side; if (Outward >= Room) return; const float High = P.Y - Root.Y, Need = std::min(0.5f, (Room - Outward) / std::max(0.12f * Rig->Long, std::fabs(High))); if (Need > Most) { Most = Need; Way = High < 0.f ? 1.f : -1.f; }
 		};
 		for (const int I : B.Fingers) Try(I); for (const int I : B.Tips) Try(I); if (Most < 0.002f) break;
 		const size_t A = size_t(B.Arm); Turn[A] = About(AlongZ, B.Side * Way * Most * Open) * Turn[A]; Local[A] = Even(Back(Turn[size_t(Rig->Joints[A].Parent)]) * Turn[A]); Forward(B.Arm);

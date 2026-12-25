@@ -59,10 +59,10 @@ struct FStage
 		for (int S = 0; S < 2; ++S) { const float L = Slid(S); Lie[S][0] = std::min(Lie[S][0], L); Lie[S][1] = std::max(Lie[S][1], L); }
 		Cost += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - T0).count(); ++Steps;
 	}
-	// How far the harness has slid over the piece of neck it lies on, and off the straight above the spine there. A rig without a rider has none.
+	// How far the harness is from the joint of the neck it lies on. A rig without a rider has none.
 	float Slid(int S) const
 	{
-		const FBeastBody& Q = Claws[S].Body; float M[12]; if (!Q.Collar(M)) return 0.f; const FBeastRig& R = *Q.Rig; const float* N = &Q.Rows()[size_t(R.Collar) * 12]; std::vector<FQuatf4> Turn; std::vector<FVec> At; R.Place(R.Clip("Glide")->First, Turn, At);
+		const FBeastBody& Q = Claws[S].Body; float M[12]; if (!Q.Collar(M)) return 0.f; const FBeastRig& R = *Q.Rig; const float* N = &Q.Rows()[size_t(R.Collar) * 12];
 		const FVec Lies{0, 0, 0.092f * R.Long}; auto By = [](const float* K, const FVec& P) { return FVec{K[0] * P.X + K[1] * P.Y + K[2] * P.Z + K[3], K[4] * P.X + K[5] * P.Y + K[6] * P.Z + K[7], K[8] * P.X + K[9] * P.Y + K[10] * P.Z + K[11]}; };
 		const FVec Now = By(M, Lies) - By(N, R.Joints[size_t(R.Collar)].Rest); return Now.Length();
 	}
