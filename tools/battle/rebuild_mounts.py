@@ -179,6 +179,13 @@ def paint(g,k,part,pale):
         normal=image(k,0)
         pack=image(k,2)
         pack[:,:,0]=255
+        # The scan is almost black, and vanished against the dragon from the chase view. Lift it, and give
+        # each rider the colour of their side: the blacks' red, the greens' green.
+        v=color.astype(np.float32)/255
+        lum=v@np.array([.3,.59,.11],np.float32)
+        red=sstep(.004,.05,v[:,:,0]-np.maximum(v[:,:,1],v[:,:,2]))[:,:,None]*(1-sstep(.30,.42,lum))[:,:,None]
+        cloth=np.clip(v.max(2),0,1)[:,:,None]**.62*np.array([.74,.14,.12] if pale else [.19,.50,.28],np.float32)
+        color=np.uint8(np.clip((v**.66*(1-red)+cloth*red)*255,0,255))
         color[:8,:8]=[61,43,32]
         pack[:8,:8]=[255,158,0]
         normal[:8,:8]=[128,128,255]
