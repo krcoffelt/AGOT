@@ -1,4 +1,4 @@
-"""Sounds built from real recordings: some 130 CC0 clips from Freesound, taken from the FSD50K collection.
+"""Sounds built from real recordings: some 140 CC0 clips from Freesound, taken from the FSD50K collection.
 
 fetch.py downloads them. Every clip used is noted in USED, and build.py lists them in SOURCES.md with their authors.
 """
@@ -63,8 +63,8 @@ PUNCH = Pool('209393 413292', 60); SPLAT = Pool('360942 361030', 120); BODY = Po
 LONGBOW = Pool('394178 394185 394180', 80, floor=-42); FLYBY = Pool('394004', 300, floor=-42); SWISH = Pool('60002 60003 60004 60005 60007 60013 60023 59992', 150); BLADE = Pool('395264 395265 395266', 200)
 TURF = Pool('48248 395564', 150, floor=-19, gap=0.05, longest=0.5); STRAW = Pool('155920', 600, floor=-15, gap=0.05, longest=0.6); MUD = Pool('30934', 90, gap=0.08, longest=1.2); PUDDLE = Pool('249911', 120, floor=-40, gap=0.2, longest=2.0)
 YELL = Pool('249807 396799 416537 416538 416545 243380 249791 104028 104029 219815 398007', 110, longest=3.2); CRY = Pool('345450 243380 249791 391362 336537 104028 402861', 120, longest=3.4); GRUNT = Pool('427972 218894 218895 128227 329908 256603 399626', 90, longest=1.6)
-LION = Pool('69571', 40, floor=-24, gap=0.2, shortest=0.6); LAMENT = Pool('223978', 60, floor=-24, gap=0.2, shortest=1.2); SCREAM = Pool('365134', 150, floor=-24, gap=0.2, shortest=0.9); BEAST = Pool('410343 326743 320345 185069', 35, floor=-24, gap=0.3, shortest=0.7); REPTILE = Pool('253945 154637', 120, floor=-24, gap=0.3, shortest=0.6); TRUMPET = Pool('350424 350415', 150, floor=-20, gap=0.2, shortest=0.8)
-WING = Pool('244976 244977 244978 244979', 28, floor=-30, gap=0.3); CLOTH = Pool('389170', 120); CRACK = Pool('109359', 60, gap=0.05); HINGE = Pool('104098 104097 399449 376477', 100, floor=-28, gap=0.3, shortest=0.6); DOOR = Pool('402465', 40, gap=0.1); THUMP = Pool('401041', 30); CYMBALA = Pool('144494', 100, floor=-40); CAMPANILE = Pool('57197', 100, floor=-34, gap=0.3, longest=30); CROW = Pool('389609 54973', 300, floor=-22, gap=0.15); IGNITE = Pool('386164 386379 214456', 30, longest=7)
+LION = Pool('69571', 40, floor=-24, gap=0.2, shortest=0.6); SCREAM = Pool('365134', 150, floor=-24, gap=0.2, shortest=0.9); BEAST = Pool('410343 326743 320345 185069', 35, floor=-24, gap=0.3, shortest=0.7); REPTILE = Pool('253945 154637', 120, floor=-24, gap=0.3, shortest=0.6); TRUMPET = Pool('350424 350415', 150, floor=-20, gap=0.2, shortest=0.8)
+WING = Pool('244976 244977 244978 244979', 28, floor=-30, gap=0.3); CLOTH = Pool('389170', 120); CRACK = Pool('109359', 60, gap=0.05); HINGE = Pool('104098 104097 399449 376477', 100, floor=-28, gap=0.3, shortest=0.6); DOOR = Pool('402465', 40, gap=0.1); THUMP = Pool('401041', 30); CYMBALA = Pool('144494', 100, floor=-40); CAMPANILE = Pool('57197', 100, floor=-34, gap=0.3, longest=30); PAVING = Pool('422756 422762', 90, gap=0.05); BOARDS = Pool('405112', 60); SPLINTER = Pool('395423', 300); CROW = Pool('389609 54973', 300, floor=-22, gap=0.15); IGNITE = Pool('386164 386379 214456', 30, longest=7)
 
 
 def clash(r, k, heavy=False):
@@ -103,7 +103,7 @@ def arrow_wood(r, k): t = seconds(0.35); return finish(lay(0.5, (tight(CHOP.nth(
 
 
 def step(r, k, ground):
-    p = {'grass': TURF, 'mud': MUD, 'water': PUDDLE}[ground]; parts = [(tight(p.nth(k, r, 0.8, 1.05), 0.55, 0.15), 0, 1), (tight(BODY.pick(r, 1.2, 1.6), 0.15, 0.08), 0, 0.3 if ground != 'water' else 0.15)]
+    p = {'grass': TURF, 'mud': MUD, 'water': PUDDLE, 'stone': PAVING}[ground]; parts = [(tight(p.nth(k, r, 0.8, 1.05), 0.55, 0.15), 0, 1), (tight(BODY.pick(r, 1.2, 1.6), 0.15, 0.08), 0, 0.3 if ground != 'water' else 0.15)]
     if ground == 'grass': parts += [(tight(STRAW.pick(r, 0.8, 1.1), 0.3, 0.12), 0.01, 0.4), (tight(MUD.pick(r, 0.8, 1.0), 0.2, 0.1), 0, 0.3)]
     return finish(lay(0.6, *parts), 0.7)
 
@@ -114,8 +114,8 @@ def grunt(r, k): return finish(tight(GRUNT.nth(k * 3, r, 0.86, 1.02), 1.0, 0.15)
 
 
 # what each dragon's voice is made of: the pools, how loud each is and how far its recordings are slowed down
-VOICES = {'tessarion': ((SCREAM, 1, 1.25, 1.45), (REPTILE, 0.7, 0.95, 1.15), (TRUMPET, 0.35, 1.15, 1.3)), 'silverwing': ((LAMENT, 1, 0.62, 0.7), (SCREAM, 0.6, 0.5, 0.56), (TRUMPET, 0.45, 0.6, 0.68)), 'vermithor': ((BEAST, 1, 0.5, 0.58), (LION, 0.7, 0.42, 0.5), (REPTILE, 0.5, 0.5, 0.6))}
-WINGS = {'tessarion': (0.95, 1.1), 'silverwing': (0.58, 0.68), 'vermithor': (0.38, 0.45)}; FLAMES = {'tessarion': (1.05, 1.25), 'silverwing': (0.75, 0.88), 'vermithor': (0.45, 0.55)}
+VOICES = {'ashwing': ((SCREAM, 1, 1.25, 1.45), (REPTILE, 0.7, 0.95, 1.15), (TRUMPET, 0.35, 1.15, 1.3)), 'cindermaw': ((BEAST, 1, 0.5, 0.58), (LION, 0.7, 0.42, 0.5), (REPTILE, 0.5, 0.5, 0.6))}
+WINGS = {'ashwing': (0.95, 1.1), 'cindermaw': (0.38, 0.45)}; FLAMES = {'ashwing': (1.05, 1.25), 'cindermaw': (0.45, 0.55)}
 
 
 def roar(r, k, who):
@@ -180,15 +180,76 @@ def gate(r):
     place(x, tight(THUMP.nth(1, r, 0.6, 0.7), 1, 0.5), 5.0, 1); return finish(room(r, x, 1.6, 0.3), 0.9, drive=0.5)
 
 
-def postern(r): return finish(room(r, lay(2.6, (tight(SCRAPE.pick(r, 0.5, 0.6), 0.5, 0.1), 0, 0.4), (tight(HINGE.nth(0, r, 0.6, 0.7), 1.4, 0.3), 0.3, 0.6), (tight(DOOR.nth(1, r, 0.6, 0.65), 1.2, 0.5), 1.2, 1), (tight(THUMP.nth(0, r, 0.9, 1), 0.8, 0.4), 1.22, 0.8)), 1.2, 0.2), 0.9, drive=0.6)
-
-
 def collapse(r, k):
     """A burning roof goes: the beams crack, then everything comes down."""
     n = 4.5; t = seconds(n); x = 0.9 * band(noise(r, n), 30, 320)[:len(t)] / 0.1 * 0.12 * np.clip((t - 0.7) / 0.35, 0, 1) * np.exp(-np.clip(t - 1.05, 0, None) / 0.8)
     for _ in range(5): place(x, tight(CRACK.pick(r, 0.45, 0.8), 0.6, 0.3), r.uniform(0, 0.8), r.uniform(0.5, 1))
     for _ in range(34): at = 0.75 + r.exponential(0.55); place(x, tight((PLANK, CHOP, CRACK, POUND, BODY)[r.integers(5)].pick(r, 0.4, 0.75), 0.6, 0.3), min(at, 3.7), r.uniform(0.25, 0.9) * np.exp(-(at - 0.75) / 1.4))
     place(x, tight(THUMP.nth(k, r, 0.5, 0.7), 1.5, 0.7), 0.95, 1.2); place(x, tight(IGNITE.nth(k, r, 0.5, 0.6), 2.5, 1.5), 1.1, 0.6); return finish(room(r, x[:len(t)], 1.8, 0.25, 3000), 0.95, drive=1.0, fade=0.4)
+
+
+def ram(r, k):
+    """An iron-shod trunk swung into the town's doors: the blow, the timber, the bar jumping in its irons."""
+    x = lay(2.2, (tight(THUMP.nth(k, r, 0.75, 0.95), 1.4, 0.7), 0, 0.5), (tight(POUND.pick(r, 0.6, 0.8), 0.8, 0.4), 0, 0.6), (tight(PLANK.nth(k, r, 0.45, 0.6), 0.7, 0.3), 0.004, 1.2), (tight(CHOP.pick(r, 0.5, 0.6), 0.5, 0.2), 0.002, 1.1), (tight(CHAIN.pick(r, 0.7, 0.85), 0.9, 0.5), 0.05, 0.22))
+    if r.random() < 0.6: place(x, tight(CRACK.pick(r, 0.5, 0.8), 0.5, 0.2), 0.03, 0.5)
+    return finish(room(r, x, 1.4, 0.22, 3000), 0.95, drive=1.0, fade=0.3)
+
+
+def hew(r, k): return finish(lay(0.9, (tight(CHOP.nth(k, r, 0.75, 0.95), 0.4, 0.2), 0, 1), (tight(PLANK.pick(r, 0.7, 0.9), 0.4, 0.2), 0.003, 0.5), (tight(CRACK.pick(r, 0.8, 1.1), 0.3, 0.15), 0.02, 0.35)), 0.85, drive=0.5)
+
+
+def ladder_up(r, k):
+    """A scaling ladder comes against the wall: its hooks bite on stone and the rails knock twice."""
+    x = lay(2.0, (tight(HINGE.pick(r, 0.5, 0.6), 0.7, 0.3), 0, 0.4), (tight(PLANK.nth(k, r, 0.6, 0.75), 0.6, 0.3), 0.6, 1), (tight(STEEL.pick(r, 0.6, 0.8), 0.35, 0.2), 0.6, 0.35), (tight(PLANK.pick(r, 0.65, 0.8), 0.5, 0.2), 0.78, 0.5), (tight(CHOP.pick(r, 0.6, 0.7), 0.3, 0.15), 0.6, 0.5)); return finish(room(r, x, 0.9, 0.15), 0.9, drive=0.5)
+
+
+def ladder_down(r, k):
+    """It is thrown back: a creak, a long second of falling, and the crash of wood and men."""
+    x = lay(3.6, (tight(HINGE.nth(k, r, 0.55, 0.7), 1.0, 0.4), 0, 0.5), (tight(CRY.nth(k, r, 0.8, 0.92), 1.3, 0.4), 0.35, 0.35), (tight(THUMP.pick(r, 0.7, 0.85), 0.9, 0.4), 1.4, 0.8))
+    for j in range(8): place(x, tight((PLANK, CRACK, BODY, CHOP)[r.integers(4)].pick(r, 0.5, 0.8), 0.6, 0.3), 1.4 + r.exponential(0.16), r.uniform(0.4, 1))
+    return finish(room(r, x[:int(3.6 * SR)], 1.0, 0.15), 0.95, drive=0.7, fade=0.3)
+
+
+def rung(r, k): return finish(lay(0.5, (tight(BOARDS.nth(k, r, 0.95, 1.2), 0.3, 0.15), 0, 1), (tight(LINKS.pick(r, 0.8, 1), 0.3, 0.1), 0.03, 0.2)), 0.7)
+
+
+def stones(r, k):
+    """Rocks thrown down from the wall, breaking up at its foot."""
+    x = lay(1.8, (tight(THUMP.pick(r, 1.0, 1.3), 0.6, 0.3), 0, 0.3), (tight(BODY.pick(r, 0.7, 0.9), 0.5, 0.2), 0, 0.5))
+    for j in range(12): at = min(1.2, r.exponential(0.22)); place(x, tight(PAVING.pick(r, 0.55, 1.1), 0.25, 0.1), at, r.uniform(0.4, 1.1) * np.exp(-at))
+    return finish(room(r, x[:int(1.8 * SR)], 0.8, 0.12), 0.9, drive=0.6)
+
+
+def quench(r):
+    """Water or wet hides on a fire: a hiss of steam that dies away."""
+    t = seconds(2.4); x = band(noise(r, 2.4), 1800, 9000)[:len(t)] * np.exp(-t / 0.55) * np.minimum(1, t / 0.03) * wander(r, 2.4, 14, 0.5, 1)[:len(t)]; place(x, tight(PUDDLE.pick(r, 0.7, 0.8), 0.7, 0.3), 0, 0.8 * np.max(np.abs(x))); return finish(x, 0.8, fade=0.2)
+
+
+def drum(r, k):
+    """The war drum that beats the muster: a skin a metre across, struck with a padded stick."""
+    n = 1.1; t = seconds(n); f = 57 * (1 + 0.35 * np.exp(-t * 28)); x = np.sin(2 * np.pi * np.cumsum(f) / SR) * hit(n, 0.003, 0.33)[:len(t)] + 0.4 * np.sin(2 * np.pi * np.cumsum(f * 1.59) / SR) * hit(n, 0.002, 0.16)[:len(t)] + 0.25 * np.sin(2 * np.pi * np.cumsum(f * 2.14) / SR) * hit(n, 0.002, 0.09)[:len(t)]
+    place(x, tight(POUND.nth(k, r, 0.9, 1.1), 0.12, 0.08), 0, 0.5); return finish(room(r, x, 1.4, 0.2, 2500), 0.9, drive=0.7)
+
+
+def dragon_land(r, k):
+    """Forty tons come down: the ground, the claws tearing turf, the wings slapping shut."""
+    n = 2.6; t = seconds(n); x = 1.4 * np.sin(2 * np.pi * np.cumsum(30 + 24 * np.exp(-t * 12)) / SR) * hit(n, 0.004, 0.45)[:len(t)] + 0.9 * band(noise(r, n), 30, 220)[:len(t)] / 0.1 * 0.1 * hit(n, 0.006, 0.5)[:len(t)]
+    for at, g in ((0, 1), (0.16, 0.7)): place(x, tight(THUMP.pick(r, 0.45, 0.6), 1.2, 0.6), at, g); place(x, tight(BODY.pick(r, 0.45, 0.6), 0.8, 0.4), at, 0.6)
+    for _ in range(14): place(x, tight((MUD, TURF)[r.integers(2)].pick(r, 0.5, 0.8), 0.3, 0.15), r.uniform(0.02, 0.8), r.uniform(0.35, 0.8))
+    place(x, tight(WING.nth(k, r, 0.6, 0.8), 1.0, 0.5), 0.25, 0.9); place(x, tight(CLOTH.pick(r, 0.45, 0.55), 0.8, 0.4), 0.4, 0.4); return finish(room(r, x[:len(t)], 1.2, 0.12, 2500), 0.95, drive=1.0, fade=0.4)
+
+
+def dragon_step(r, k): n = 1.0; t = seconds(n); x = 0.9 * np.sin(2 * np.pi * np.cumsum(36 + 20 * np.exp(-t * 16)) / SR) * hit(n, 0.005, 0.2)[:len(t)]; place(x, tight(BODY.nth(k, r, 0.5, 0.65), 0.7, 0.3), 0, 0.9); place(x, tight(MUD.pick(r, 0.5, 0.7), 0.5, 0.2), 0.03, 0.9); place(x, tight(TURF.pick(r, 0.45, 0.6), 0.4, 0.2), 0.05, 0.8); return finish(x[:len(t)], 0.9, drive=0.7, fade=0.15)
+
+
+def snap(r, k): return finish(room(r, lay(0.9, (tight(CHOP.nth(k, r, 0.45, 0.55), 0.35, 0.2), 0, 1), (tight(DOOR.pick(r, 0.7, 0.8), 0.4, 0.2), 0, 0.6), (tight(SPLINTER.pick(r, 0.6, 0.8), 0.3, 0.1), 0.004, 0.3)), 0.8, 0.12), 0.9, drive=0.8)
+
+
+def bite(r, k):
+    """Jaws close on mail and bone: a wet crunch with a growl behind it."""
+    x = lay(1.8, (tight(CHOP.nth(k, r, 0.42, 0.52), 0.4, 0.2), 0, 0.8), (tight(BODY.pick(r, 0.5, 0.6), 0.6, 0.3), 0, 0.7), (tight(REPTILE.pick(r, 0.5, 0.65), 1.5, 0.6), 0, 0.4), (tight(CHAIN.pick(r, 0.7, 0.9), 0.5, 0.2), 0.03, 0.3))
+    for j in range(5): place(x, tight(SPLINTER.pick(r, 0.4, 0.8), 0.4, 0.15), 0.02 + r.exponential(0.12), r.uniform(0.3, 0.7)); place(x, tight(SPLAT.pick(r, 0.6, 0.9), 0.35, 0.15), 0.03 + r.exponential(0.15), r.uniform(0.2, 0.45))
+    return finish(room(r, x[:int(1.8 * SR)], 0.8, 0.1), 0.95, drive=0.9, fade=0.2)
 
 
 def town_fire(r, length=30):
@@ -228,8 +289,9 @@ def march(r, length=18):
 
 
 SHORT = {'clash': (clash, 8), 'clash_heavy': (lambda r, k: clash(r, k, True), 6), 'shield': (shield, 8), 'armor': (armor, 8), 'flesh': (flesh, 6), 'swing': (swing, 6), 'swing_heavy': (lambda r, k: swing(r, k, True), 4), 'fall': (fall, 6), 'mail': (mail, 8), 'bow': (bow, 6), 'arrow_by': (flyby, 6), 'arrow_wood': (arrow_wood, 6),
-         'step_grass': (lambda r, k: step(r, k, 'grass'), 10), 'step_mud': (lambda r, k: step(r, k, 'mud'), 8), 'step_water': (lambda r, k: step(r, k, 'water'), 8), 'shout': (shout, 16), 'cry': (cry, 8), 'grunt': (grunt, 14),
-         'bell': (bell, 3), 'collapse': (collapse, 5)}
-ONE = {'gate': gate, 'postern': postern}
+         'step_grass': (lambda r, k: step(r, k, 'grass'), 10), 'step_stone': (lambda r, k: step(r, k, 'stone'), 8), 'step_mud': (lambda r, k: step(r, k, 'mud'), 8), 'step_water': (lambda r, k: step(r, k, 'water'), 8), 'shout': (shout, 16), 'cry': (cry, 8), 'grunt': (grunt, 14),
+         'bell': (bell, 3), 'collapse': (collapse, 5), 'ram': (ram, 5), 'hew': (hew, 6), 'ladder_up': (ladder_up, 3), 'ladder_down': (ladder_down, 3), 'rung': (rung, 6), 'stones': (stones, 4), 'drum': (drum, 3),
+         'dragon_land': (dragon_land, 3), 'dragon_step': (dragon_step, 5), 'dragon_snap': (snap, 3), 'dragon_bite': (bite, 4)}
+ONE = {'gate': gate, 'quench': quench}
 LONG = {'crowd_far': crowd_far, 'fight_near_1': lambda r: fight_near(r, 0), 'fight_near_2': lambda r: fight_near(r, 1), 'fight_near_3': lambda r: fight_near(r, 2), 'march': march, 'burning': burning, 'river': river, 'ford': ford, 'meadow': meadow, 'bells': bells, 'town_fire': town_fire}
 for w in VOICES: SHORT[f'roar_{w}'] = (functools.partial(roar, who=w), 3); SHORT[f'flap_{w}'] = (functools.partial(flap, who=w), 4); ONE[f'firestart_{w}'] = functools.partial(fire_start, k=list(VOICES).index(w), who=w); LONG[f'breath_{w}'] = functools.partial(breath, who=w)

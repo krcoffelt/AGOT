@@ -50,6 +50,10 @@ struct FBeastWish
 };
 struct FFootfall { FVec At; float Weight = 0; int Leg = 0; };
 
+// All the space a dragon's body can fill, in its own axes with the origin under its feet, for one metre of its length. The wings beat far above and below
+// the pose the model was made in, so whatever decides if it is in view has to ask this and not the model. Tests/beast_test.cpp holds the bodies to it.
+struct FBeastRoom { FVec Low{-0.85f, -0.5f, -0.85f}, High{0.85f, 0.85f, 0.5f}; };
+
 class FBeastBody
 {
 public:
