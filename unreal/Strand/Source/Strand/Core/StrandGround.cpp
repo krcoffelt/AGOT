@@ -63,7 +63,11 @@ std::vector<FCampItem> Pitch()
 			const float A = First + J * 6.2832f / (Tents + 1), D = Great ? 10.f : Range(7.4f, 9.6f);
 			Put(Great ? ECamp::Pavilion : J % 2 ? ECamp::TentA : ECamp::TentB, X + D * std::cos(A), Z + D * std::sin(A), A * 57.2958f - 90.f + Range(-12.f, 12.f), Great ? 3.8f : 2.3f);
 		}
-		for (int J = 0; J < 3; ++J) { const float A = Range(0.f, 6.28f), D = Range(4.f, 15.f); Put(J == 1 ? ECamp::Wagon : ECamp::Stores, X + D * std::cos(A), Z + D * std::sin(A), Range(0.f, 360.f), J == 1 ? 2.2f : 1.5f); }
+		for (int J = 0; J < 3; ++J) for (int Try = 0; Try < 6; ++Try)
+		{
+			const float A = Range(0.f, 6.28f), D = Range(4.f, 16.f);
+			if (Put(J ? ECamp::Stores : ECamp::Wagon, X + D * std::cos(A), Z + D * std::sin(A), Range(0.f, 360.f), J ? 1.5f : 2.2f)) break;
+		}
 	}
 	return List;
 }
