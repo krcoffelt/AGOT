@@ -145,6 +145,7 @@ static void TailMotion(const FBeastRig& Rig,int Hz)
 	W.Ground=W.Fold=1.f;
 	FVec Was{},Velocity{};
 	float Peak=0.f,Accel=0.f,Stretch=0.f,Low=100.f,Rest=0.f,Travel=0.f,LastDt=0.f;
+	float Lift=0.f,Left=0.f,Right=0.f;
 	float Time=0.f;
 	for (int I=0;Time<10.f;++I)
 	{
@@ -165,6 +166,17 @@ static void TailMotion(const FBeastRig& Rig,int Hz)
 			Accel=std::max(Accel,(V-Velocity).Length()*2.f/(Dt+LastDt));
 			if (Time>9.f) Rest=std::max(Rest,V.Length());
 			if (Time>2.f && Time<4.f) Travel+=V.Length()*Dt;
+			if (Time>2.f && Time<7.f)
+			{
+				// A rigid tail can pass a speed check just by following the
+				// pelvis. Check lift and lateral curvature along the tail.
+				const FVec End=Body.Joint(Rig.Tail.back());
+				const FVec Mid=Body.Joint(Rig.Tail[Rig.Tail.size()/2]);
+				const float Curve=Body.Frame.X.Dot((End-Mid).Unit()-(Mid-Body.Joint(Rig.Tail.front())).Unit());
+				Left=std::max(Left,Curve);
+				Right=std::min(Right,Curve);
+				Lift=std::max(Lift,End.Y-W.GroundAt(End.X,End.Z));
+			}
 		}
 		for (size_t K=1;K<Rig.Tail.size();++K)
 		{
@@ -179,6 +191,7 @@ static void TailMotion(const FBeastRig& Rig,int Hz)
 	std::printf("  Tail %d Hz (0 variable) peak %.2f m/s, acceleration %.1f m/s2, settled %.2f m/s, ground %.2f m\n",Hz,Peak,Accel,Rest,Low);
 	Check(Peak<Rig.Long && Accel<Rig.Long*6.f,"sudden tail reversal");
 	Check(Rest<.14f*Rig.Long && Travel>.05f*Rig.Long,"tail failed to move or settle");
+	Check(Lift-Low>.018f*Rig.Long && Left>.13f && Right<-.13f,"tail pinned flat or moving as a single piece");
 	Check(Stretch<.001f && Low>=0.f,"tail stretched or passed through terrain");
 }
 

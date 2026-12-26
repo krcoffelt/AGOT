@@ -367,7 +367,14 @@ void FBeastBody::Trail(float Dt, const FBeastWish& W)
 	FVec Point=ToWorld(Place[Rig->Tail.front()]);
 	const bool ResetTrail=bFresh || (W.Pos-WasPos).Length()>Length || Dt>.25f;
 	WasPos=W.Pos;
-	TailPhase=std::fmod(TailPhase+Dt*Rate*(1.15f+.37f*W.Ground),Tau);
+	const float Walk=Stride*W.Ground;
+	const float Turning=std::clamp(W.YawRate,-1.5f,1.5f);
+	TailPhase=std::fmod(TailPhase+Dt*Rate*(1.17f+.22f*W.Ground+.31f*Walk),Tau);
+	const float Sweep=TailPhase+.24f*std::sin(TailPhase+.42f);
+	const float Drive=std::clamp(Frame.In(W.Vel).Z/Length,0.f,.5f)*W.Ground;
+	// At rest the distal weight sometimes settles on the ground. Let a
+	// slow shift of balance change the reach and timing of each sweep.
+	const float Settle=W.Ground*(1.f-Stride)*(.56f+.44f*std::sin(Clock*.72f*Rate));
 	// During a leap the hips rise before the tip. In level flight there
 	// is no such drag along the length of the spine.
 	const float Climb=std::clamp(Frame.In(W.Vel).Y/Length,-.55f,.55f);
@@ -378,29 +385,39 @@ void FBeastBody::Trail(float Dt, const FBeastWish& W)
 		const int J=Rig->Tail[I];
 		const float T=float(I+1)/float(N);
 		Pose=Even(Pose*Local[J]);
-		const float SwayAmount=.035f+.055f*W.Ground+.05f*Stride*W.Ground;
-		const float Yaw=SwayAmount*std::sin(TailPhase-T*3.3f)
-			+.046f*Stride*W.Ground*std::sin(Tau*Gait-T*3.f)
-			-.09f*std::clamp(W.YawRate,-2.f,2.f)*T
+		// Counterbalance the planted hind leg. The travelling curve grows
+		// towards the tip and stays behind the body as it turns.
+		const float Free=Ease(T);
+		const float Wave=Sweep-4.65f*T;
+		const float Step=Tau*Gait-3.45f*T;
+		const float SwayAmount=(.08f+.16f*W.Ground+.095f*Walk-.11f*Settle)*(.22f+Free);
+		const float Yaw=SwayAmount*std::sin(Wave)
+			-.145f*Walk*std::sin(Step)*(.4f+Free)
+			-.26f*Turning*Free
 			+.24f*W.Thrash*std::sin(Clock*9.f*Rate-T*5.f)
 			+.09f*std::max(0.f,W.Coil)*std::sin(Clock*12.f-T*5.f);
-		const float Pitch=.045f*FlyMix*(1.f-W.Ground)*std::sin(Tau*FlyRow-1.2f-T*4.f)
-			-.05f*W.Reach*(1.f-W.Ground)+.08f*W.Crouch;
+		const float Pitch=.085f*FlyMix*(1.f-W.Ground)*std::sin(Tau*FlyRow-1.2f-T*4.f)
+			-.05f*W.Reach*(1.f-W.Ground)+.08f*W.Crouch
+			+W.Ground*Free*(.062f+.11f*Drive+.055f*Walk*std::cos(Step))
+			+T*T*(.105f*W.Ground-.20f*Settle+.11f*std::sin(Wave+1.3f));
 		const FQuatf4 Held=Pose*About(UpY,Yaw)*About(AcrossX,Pitch);
 		FVec Goal=Frame.Out(Spin(Held,TailRest[I]));
-		Goal.Y-=T*(.045f+.115f*W.Ground+.12f*W.Limp+.48f*Climb);
+		Goal.Y-=T*(.045f+.075f*W.Ground+.12f*W.Limp+.48f*Climb);
 		Goal=(Goal+Inertia*T).Unit();
 
-		// Analytic critically damped spring on direction, independent of
-		// translation. Position corrections never become impulses next tick.
+		// The base follows the spine closely. Distal joints carry momentum
+		// past the turn and settle. Integrate the damped spring analytically
+		// so changes of frame rate cannot feed energy back into the tail.
 		FVec& Dir=TailDirection[I];
 		FVec& Speed=TailVelocity[I];
 		if (ResetTrail) { Dir=Goal; Speed={}; }
-		const float Omega=Rate*(6.f+21.f*(1.f-T)*(1.f-T))*(1.f-.3f*W.Limp);
-		const float Decay=std::exp(-Omega*Dt);
-		const FVec Error=Dir-Goal, B=Speed+Error*Omega;
-		Dir=(Goal+(Error+B*Dt)*Decay).Unit();
-		Speed=(Speed-B*(Omega*Dt))*Decay;
+		const float Omega=Rate*(4.1f+18.f*(1.f-T)*(1.f-T))*(1.f-.3f*W.Limp);
+		const float Damping=.97f-.35f*Free;
+		const float Drag=Omega*Damping, Freq=Omega*std::sqrt(1.f-Damping*Damping);
+		const float Decay=std::exp(-Drag*Dt), C=std::cos(Freq*Dt), S=std::sin(Freq*Dt)/Freq;
+		const FVec Error=Dir-Goal;
+		Dir=(Goal+(Error*C+(Speed+Error*Drag)*S)*Decay).Unit();
+		Speed=(Speed*C-(Speed*Drag+Error*(Omega*Omega))*S)*Decay;
 		Speed=Speed-Dir*Speed.Dot(Dir);
 
 		// Keep the spine continuous through tight turns. Lift a low link
