@@ -7,8 +7,8 @@ namespace Strand
 {
 namespace MeleeStart
 {
-// Fly a holding pattern above the rear lines, rolling out towards the broken
-// span. Both mounts arrive on the same pass despite their different airspeeds.
+// Fly a holding pattern above the rear lines, rolling out towards the middle
+// of the field. Both mounts arrive on the same pass despite their different airspeeds.
 inline void Approach(FBattle& Battle, FDragon& D, float Dt, float Elapsed)
 {
 	constexpr float Speed = 30.f, TurnTime = 79.f, Rate = 5.f*6.2831853f/TurnTime;
@@ -16,7 +16,7 @@ inline void Approach(FBattle& Battle, FDragon& D, float Dt, float Elapsed)
 	const float Course = Sign*.51f, Turn = Sign*Rate;
 	if (Elapsed == 0.f)
 	{
-		D.Pos = FVec{0.f,114.f,-12.f} - Heading(Course,0.f)*530.f;
+		D.Pos = FVec{Battle.Points[1].X,114.f,Battle.Points[1].Z+20.f} - Heading(Course,0.f)*530.f;
 		D.Yaw = Course;
 		D.YawRate = Turn;
 	}
@@ -38,13 +38,21 @@ inline void JoinRanks(FBattle& B, FFighter& F)
 	const bool Archer = F.Hero.Kind == EHeroKind::Bow;
 	const float Range = Archer ? 5.5f : 1.88f;
 	float Best = 1.e9f;
-	// The two fallen spans straddle Stone Bridge. Leave a margin around
-	// the stone piers so the eye and weapon can turn freely in either gap.
-	for (int Gap : {-13,13})
+	// The two companies that are fighting nearest to the middle of the field.
+	int Near[2]={-1,-1};
+	for (int I=0; I<int(B.Companies.size()); ++I)
+	{
+		const FCompany& U=B.Companies[size_t(I)];
+		if (U.Side!=Side || U.State!=EState::Melee || U.Zone || U.Arm==Bow) continue;
+		auto Off=[&](int K) { const FCompany& V=B.Companies[size_t(K)]; return std::abs(V.X-B.Points[1].X)+.3f*V.NearFoe; };
+		if (Near[0]<0 || Off(I)<Off(Near[0])) { Near[1]=Near[0]; Near[0]=I; }
+		else if (Near[1]<0 || Off(I)<Off(Near[1])) Near[1]=I;
+	}
+	for (int Gap : Near) if (Gap>=0)
 	for (int Row=-11; Row<=11; ++Row)
 	for (int Col=-44; Col<=44; ++Col)
 	{
-		const float X = Gap+.59f*Row, Z = -.6f*Col*Dir;
+		const float X = B.Companies[size_t(Gap)].X+.59f*Row, Z = B.Companies[size_t(Gap)].Z-.6f*Col*Dir;
 		float PX=X, PZ=Z;
 		if (Ground::Clear(PX,PZ,1.f)) continue;
 		int Enemy=-1, Friends=0, Foes=0, Fighting=0;
@@ -88,7 +96,7 @@ inline void JoinRanks(FBattle& B, FFighter& F)
 		}
 		const float Score = 3.5f*std::abs(Distance-Range) + .55f*(1.f-Dir*DZ)
 			+ 1.9f*(1.f-Facing) - (Exchange ? 1.4f : 0.f) - Pair
-			+ (Blocked ? 7.f : 0.f) + (Gap>0 ? .13f : 0.f)
+			+ (Blocked ? 7.f : 0.f) + (Gap!=Near[0] ? .13f : 0.f)
 			+ .09f*std::abs(Row) + .03f*std::abs(Col) + .37f*(3.f-Closest)
 			- .07f*std::min(14,std::min(Friends,Foes)) - .15f*std::min(Fighting,6);
 		if (Score>=Best) continue;

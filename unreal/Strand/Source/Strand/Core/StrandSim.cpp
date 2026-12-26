@@ -757,7 +757,7 @@ void FBattle::Guard(int Id, float Dt)
 		Post(U, std::min(int(InCastle), std::max(To, U.Arm == Bow && Front <= AtWalls && Posted[AtWalls] < 8 ? int(AtWalls) : Front))); U.bFalling = true; U.Order = EOrder::None;
 		if (!U.bPost && U.Line < InCastle) { const float Loose = U.Line == InMarket ? 5.f : 9.f; U.PostX += (Rand.Next() - .5f) * Loose; U.PostZ += (Rand.Next() - .5f) * Loose; U.PostYaw += (Rand.Next() - .5f) * .3f; } }      // they form up again as best they can
 	// Men who hold a breach or a street against so many tire, and give way after a minute or two.
-	if (Front >= InMarket && U.Line == InMarket && U.State == EState::Melee) U.Morale -= .007f * Dt;
+	if (Front >= InMarket && U.Line == InMarket && U.State == EState::Melee) U.Morale -= .011f * Dt;
 	// Cut off on the way back, with the enemy all round them, they lose heart.
 	if (U.bFalling && U.Zone == 1 && U.NearFoe < 12.f) U.Morale -= .025f * Dt;
 	const bool bShutOut = (Front >= AtDitch && U.Z > 575.f && U.Line >= AtWalls && !(OpenNow & Town::Entries) && !Town::Within(U.X, U.Z + 2.5f)) || (U.Line == InCastle && !(OpenNow >> Town::CastleGate & 1u) && !Town::InBailey(U.X, U.Z));
@@ -873,7 +873,7 @@ void FBattle::Batter(float AtX, float AtZ, float Radius, float Work)
 // The course of the siege: which line is lost, when the gates are shut, and the men hewing at them.
 void FBattle::Siege(float Dt)
 {
-	auto Close = [&](int P, float Range, float Room) { if (OpenNow >> P & 1u && Portal[P] > 0.f) { const Town::FPortal& G = Town::Portal[P]; int In = 0, Clear = 0; float FX, FZ; Beside(G, 0.f, -8.f, FX, FZ); Near(FX, FZ, Range, [&](int K, float) { if (Side[K] == Attacker) ++In; }); Near(G.X, G.Z, Room, [&](int, float) { ++Clear; }); if (In > 10 && Clear < 14) { OpenNow &= ~(1u << P); if (P == Town::MainGate) bGateShut = true; Emit(EEvent::GateShut, G.X, HeightAt(G.X, G.Z), G.Z, Holder, P); } } };
+	auto Close = [&](int P, float Range, float Room) { if (OpenNow >> P & 1u && Portal[P] > 0.f) { const Town::FPortal& G = Town::Portal[P]; int In = 0, Clear = 0, Foes = 0; float FX, FZ; Beside(G, 0.f, -8.f, FX, FZ); Near(FX, FZ, Range, [&](int K, float) { if (Side[K] == Attacker) ++In; }); Near(G.X, G.Z, Room, [&](int, float) { ++Clear; }); Near(G.X, G.Z, 11.f, [&](int K, float) { Foes += Side[K] == Attacker; }); if (In > 10 && (Clear < 14 || Foes > 3)) { OpenNow &= ~(1u << P); if (P == Town::MainGate) bGateShut = true; Emit(EEvent::GateShut, G.X, HeightAt(G.X, G.Z), G.Z, Holder, P); } } };
 	if (Front >= AtDitch) Close(Town::MainGate, 21.f, 3.4f);
 	if (Front >= InMarket) Close(Town::CastleGate, 24.f, 3.f);
 	if (Front == AtWalls && OpenNow >> Town::MainGate & 1u && Portal[Town::MainGate] > 0.f)

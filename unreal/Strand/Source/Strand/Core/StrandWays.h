@@ -22,7 +22,7 @@ struct FWayGrid
 	void Edge();                                         // marks the tight cells
 };
 const FWayGrid& Streets();      // the town and a strip outside its wall, 2 m cells
-const FWayGrid& Field();        // everything outside the wall, 10 m cells. Deep water is solid, the fords are not
+const FWayGrid& Field();        // everything outside the wall, 6 m cells. Deep water is solid, the fords are not
 
 // Keep one per battle.
 class FWays
@@ -33,7 +33,7 @@ public:
 	void Step(int Cells = 6000);      // once a frame. Cells: how much of the maps to fill, about 0.1 ms for a thousand
 	bool Busy() const { return !Pending.empty(); }
 private:
-	static constexpr int Rings = 16, Most = 72; static constexpr uint16_t Unknown = 65535;
+	static constexpr int Rings = 16, Most = 160; static constexpr uint16_t Unknown = 65535;
 	struct FMap { bool bField = false, bDone = false; int Goal = -1; unsigned Doors = 0, Used = 0; std::vector<uint16_t> Far; std::array<std::vector<int>, Rings> Ring; int Now = 0, Left = 0; };
 	int Get(bool bField, float ToX, float ToZ, unsigned Doors);
 	bool Fill(FMap& M, int& Cells);

@@ -50,11 +50,11 @@ FWayGrid MakeStreets()
 }
 FWayGrid MakeField()
 {
-	FWayGrid G; G.Cell = 10.f; G.X0 = -1200.f; G.Z0 = 25.f; G.NX = 240; G.NZ = 160; G.Kind.assign(size_t(G.NX) * G.NZ, FWayGrid::Solid);
+	FWayGrid G; G.Cell = 6.f; G.X0 = -1200.f; G.Z0 = 25.f; G.NX = 400; G.NZ = 267; G.Kind.assign(size_t(G.NX) * G.NZ, FWayGrid::Solid);
 	for (int J = 0; J < G.NZ; ++J) for (int I = 0; I < G.NX; ++I)
 	{
 		const float X = G.X0 + (I + .5f) * G.Cell, Z = G.Z0 + (J + .5f) * G.Cell; if (Oval(X, Z) < 1.1f || Deep(X, Z)) continue;
-		if (Deep(X - 4.f, Z) || Deep(X + 4.f, Z) || Deep(X, Z - 4.f) || Deep(X, Z + 4.f)) continue;
+		if (Deep(X - 2.f, Z) || Deep(X + 2.f, Z) || Deep(X, Z - 2.f) || Deep(X, Z + 2.f)) continue;
 		G.Kind[size_t(J) * G.NX + I] = FWayGrid::Free;
 	}
 	G.Edge(); return G;
@@ -99,7 +99,7 @@ const FWayGrid& Field() { if (IsSiege()) { static const FWayGrid Siege = MakeFie
 int FWays::Get(bool bField, float ToX, float ToZ, unsigned Doors)
 {
 	const FWayGrid& G = bField ? Field() : Streets(); if (bField) Doors = 0; ++Clock;
-	const int Coarse = 4, I = std::clamp(int((ToX - G.X0) / G.Cell), 0, G.NX - 1) / Coarse * Coarse + Coarse / 2, J = std::clamp(int((ToZ - G.Z0) / G.Cell), 0, G.NZ - 1) / Coarse * Coarse + Coarse / 2, Goal = J * G.NX + I;
+	const int Coarse = bField ? 5 : 4, I = std::clamp(int((ToX - G.X0) / G.Cell), 0, G.NX - 1) / Coarse * Coarse + Coarse / 2, J = std::clamp(int((ToZ - G.Z0) / G.Cell), 0, G.NZ - 1) / Coarse * Coarse + Coarse / 2, Goal = J * G.NX + I;
 	for (int N = 0; N < int(Maps.size()); ++N) if (FMap& M = Maps[size_t(N)]; M.Goal == Goal && M.bField == bField && M.Doors == Doors) { M.Used = Clock; return N; }
 	int Slot = -1;
 	if (int(Maps.size()) < Most) { Slot = int(Maps.size()); Maps.emplace_back(); }
@@ -165,20 +165,7 @@ FWays::EAnswer FWays::Follow(bool bField, float X, float Z, float ToX, float ToZ
 		}
 		At = Aim; if (At == From) return EAnswer::Direct;
 	}
-	DX = G.X0 + (At % G.NX + .5f) * G.Cell - X; DZ = G.Z0 + (At / G.NX + .5f) * G.Cell - Z; const float L = std::max(.01f, std::hypot(DX, DZ)); DX /= L; DZ /= L; if (bField) return EAnswer::Go;
-	// The cells are two metres wide, so the corner of a house may still stand in the straight line. Then he takes the free direction that brings him nearest.
-	float Best = 1e9f, BestX = DX, BestZ = DZ;
-	for (float Turn : {0.f, .5f, -.5f, 1.f, -1.f, 1.5f, -1.5f, 2.1f, -2.1f})
-	{
-		const float C = std::cos(Turn), E = std::sin(Turn), A = DX * C - DZ * E, B = DX * E + DZ * C; bool bFree = true;
-		for (float D : {.5f, 1.1f, 1.7f}) if (float PX = X + A * D, PZ = Z + B * D; D < L + .5f && Push(PX, PZ, .4f, Doors)) { bFree = false; break; }
-		if (!bFree) continue;
-		if (Turn == 0.f) return EAnswer::Go;
-		const int C1 = G.At(X + A * 2.6f, Z + B * 2.6f); const float Way = (Known(N, C1) ? float(M.Far[size_t(C1)]) : 9000.f) + std::fabs(Turn);
-		if (Way < Best) { Best = Way; BestX = A; BestZ = B; }
-	}
-	DX = BestX; DZ = BestZ;
-	return EAnswer::Go;
+	DX = G.X0 + (At % G.NX + .5f) * G.Cell - X; DZ = G.Z0 + (At / G.NX + .5f) * G.Cell - Z; const float L = std::max(.01f, std::hypot(DX, DZ)); DX /= L; DZ /= L; return EAnswer::Go;
 }
 FWays::EAnswer FWays::Find(float X, float Z, float ToX, float ToZ, unsigned Open, float& DX, float& DZ)
 {
@@ -191,8 +178,8 @@ FWays::EAnswer FWays::Find(float X, float Z, float ToX, float ToZ, unsigned Open
 	}
 	if (bTo) Exit(X, Z, ToX, ToZ, Open, ToX, ToZ);      // up to the gate first
 	// Over open country straight ahead, unless the town or deep water lies between.
-	const FWayGrid& G = Field(); const float A = ToX - X, B = ToZ - Z, L = std::hypot(A, B); const int N = int(L / 9.f); bool bFree = true;
-	for (int S = 1; S < N && bFree; ++S) bFree = G.Open(G.At(X + A * S / N, Z + B * S / N), 0u) || S * 9 < 14 || (N - S) * 9 < 14;
+	const FWayGrid& G = Field(); const float A = ToX - X, B = ToZ - Z, L = std::hypot(A, B); const int N = int(L / 5.f); bool bFree = true;
+	for (int S = 1; S < N && bFree; ++S) bFree = G.Open(G.At(X + A * S / N, Z + B * S / N), 0u) || S < 3 || N - S < 3;
 	return bFree ? EAnswer::Direct : Follow(true, X, Z, ToX, ToZ, 0u, DX, DZ);
 }
 }
