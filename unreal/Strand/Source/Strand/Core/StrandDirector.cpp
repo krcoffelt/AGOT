@@ -65,6 +65,17 @@ float FrontOf(const FBattle& B, float X, float Wide)
 	if (Z.empty()) return 385.f;      // where their first rank is drawn up
 	const size_t K = Z.size() - 1 - Z.size() / 200; std::nth_element(Z.begin(), Z.begin() + std::ptrdiff_t(K), Z.end()); return Z[K];
 }
+// Where the first rank of the attackers runs straightest beside a camera that walks along it
+float AlongFront(const FBattle& B)
+{
+	float Best = 1e9f, At = 48.f;
+	for (float X = -40.f; X <= 120.f; X += 8.f)
+	{
+		const float A = FrontOf(B, X + 6.f, 4.f), C = FrontOf(B, X + 16.f, 5.f), D = FrontOf(B, X + 28.f, 6.f);
+		const float Score = std::fabs(A - C) + .6f * std::fabs(C - D) + .01f * std::fabs(X - 48.f); if (Score < Best) { Best = Score; At = X; }
+	}
+	return At;
+}
 // Round the player, from before him to behind his shoulder
 FView AtHero(const FPlayerView& Me, float Round, float T, float Turn)
 {
@@ -165,8 +176,8 @@ void FDirector::Opening(const FBattle& B, const FDragon& Pale, const FDragon& Ru
 	}
 	else if (Clock < 12.f)
 	{      // along the first rank of the attackers
-		const float X = bSiege ? -13.f : 48.f, T = (Clock - 7.f) / 5.f;
-		const bool bNew = Shot != 1; if (bNew) { Cut(1, EWords::Attack); Stand = {X, 0.f, FrontOf(B, X + (bSiege ? 13.f : 9.f), bSiege ? 4.f : 8.f) + 2.4f}; }
+		const bool bNew = Shot != 1; const float X = bSiege ? -13.f : bNew ? AlongFront(B) : Stand.X, T = (Clock - 7.f) / 5.f;
+		if (bNew) { Cut(1, EWords::Attack); Stand = {X, 0.f, FrontOf(B, X + (bSiege ? 13.f : 9.f), bSiege ? 4.f : 8.f) + 2.4f}; }
 		const float Along = Mix(0.f, 5.f, T); View = Aimed(OnGround(X + Along, Stand.Z, 1.55f), OnGround(X + (bSiege ? 14.f : 30.f) + Along, Stand.Z - (bSiege ? 13.f : 11.f), bSiege ? 2.3f : 2.f), 50.f);
 		if (bNew) Aside = StepAside(B, View.Eye, View.Eye + View.Look * 9.f, 3.f);
 		View = Shifted(View, Aside);
@@ -181,7 +192,7 @@ void FDirector::Opening(const FBattle& B, const FDragon& Pale, const FDragon& Ru
 	else if (Clock < HeroAt)
 	{      // the dragon over its own side, from among the men below. In the siege there is only the one
 		const float T = Ease((Clock - 17.f) / 4.f); const bool bHome = !bSiege && Me.Side == Holder, bWall = bSiege && !Me.bRider; const FDragon& D = bHome ? Rust : Pale;
-		const FVec Eye = bHome ? OnGround(-26.f, 540.f, 1.7f) : bSiege && Me.bRider ? OnGround(22.f, 492.f, 1.7f) : bWall ? FVec{-15.f, Town::WalkY + 2.3f, 643.f} : OnGround(-52.f, FrontOf(B, -40.f, 40.f) + 9.f, 1.7f);
+		const FVec Eye = bHome ? OnGround(-26.f, 540.f, 2.5f) : bSiege && Me.bRider ? OnGround(22.f, 492.f, 1.7f) : bWall ? FVec{-15.f, Town::WalkY + 2.3f, 643.f} : OnGround(-52.f, FrontOf(B, -40.f, 40.f) + 9.f, 1.7f);
 		const bool bNew = Shot != 3; if (bNew) Cut(3, EWords::Dragon);
 		const float Low = Apart(D.Pos, Eye) * (bWall ? .28f : bHome ? .24f : bSiege ? .11f : .125f); View = Aimed(Eye + FVec{0.f, .5f * T, 0.f}, D.Pos + D.Vel * .35f - FVec{0.f, Low, 0.f}, bWall ? 72.f : bHome ? 66.f : Mix(46.f, 42.f, T));      // low enough to keep the men in the picture
 		if (bNew) Aside = bWall ? 0.f : StepAside(B, View.Eye, View.Eye + View.Look * 9.f, 3.f);
