@@ -113,7 +113,7 @@ void FDirector::Fly(FDragon& D, bool bRidden, float When)
 	else
 	{
 		Rate = -.24f; R = 122.f; const bool bHome = D.Side == Holder;
-		X = bSiege ? 77.f : bHome ? -12.f : 24.f; Z = bSiege ? 430.f : bHome ? 668.f : 265.f; Up = bSiege ? 58.f : bHome ? 132.f : 52.f;
+		X = bSiege ? 77.f : bHome ? -15.f : 100.f; Z = bSiege ? 430.f : bHome ? 800.f : 320.f; Up = bSiege ? 58.f : bHome ? 132.f : 66.f;
 		A = (bHome ? -.5f : .5f) * HalfTurn - Rate * Left;
 	}
 	const float Turn = Rate < 0.f ? -1.f : 1.f;

@@ -12,6 +12,9 @@ namespace
 float WrapAngle(float A) { return std::atan2(std::sin(A), std::cos(A)); }
 float Toward(float A, float B, float Rate, float Dt) { return A + (B - A) * (1.f - std::exp(-Rate * Dt)); }
 constexpr float HalfPi = 1.5707963f;
+// Where a dragon that flies itself may turn: from the edge of the north wood, past the camp and the town, to the landing field in the south.
+constexpr float RoamX = 600.f, RoamZ0 = 190.f, RoamZ1 = 1310.f;
+constexpr float CampX = 100.f, CampZ = 300.f, TownX = -15.f, TownZ = 800.f;      // what each side's dragon keeps watch over
 }
 
 const std::array<FHero, 8> Heroes{{
@@ -32,7 +35,7 @@ FVec Heading(float Yaw, float Pitch) { return {std::sin(Yaw) * std::cos(Pitch), 
 void FDragon::Reset()
 {
 	const bool bHome = Side == Holder;      // over the town, or behind the attack
-	Pos = bHome ? FVec{-90.f, 135.f, 640.f} : FVec{110.f, 105.f, 235.f}; Vel = {}; Goal = Pos; Yaw = bHome ? 2.f * HalfPi : 0.f;
+	Pos = bHome ? FVec{TownX - 75.f, 135.f, TownZ - 80.f} : FVec{CampX - 10.f, 130.f, CampZ - 240.f}; Vel = {}; Goal = Pos; Yaw = bHome ? 2.f * HalfPi : 0.f;
 	Pitch = Roll = YawRate = 0; Speed = 30; Health = MaxHealth = Heroes[Side * 4 + 3].Health;
 	FireKills = 0; Fuel = 1; Down = Clock = FireTick = 0; bBreathing = bScorching = false; Mode = EMode::Wait; Prey = -1; Aim = Heading(Yaw, 0);
 	bGrounded = bPosed = false; Blow = {}; BlowSpin = Lost = Stoop = MarkClock = 0; Stung = 0; Work = -1; Mark = {};
@@ -92,7 +95,7 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 	const float Reserve=std::max(20.f,Speed)*(.08f+.045f*std::abs(YawRate))*(1.f-.85f*Stoop);
 	for (int K = 1; K <= 10; ++K)
 	{
-		const float Reach = K * std::max(3.f, Speed * .15f);
+		const float Reach = K * std::max(3.f, Speed * .15f) * (1.f - .55f * Stoop);      // reaching down for a man it flattens out late
 		const float Rise = FloorAt(Pos.X + Reach * Forward.X, Pos.Z + Reach * Forward.Z) + Reserve - Pos.Y;
 		SafePitch = std::max(SafePitch, std::atan2(Rise, Reach));
 	}
@@ -144,14 +147,14 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 	if (bSees) { SeenAt = Foe.Pos + Foe.Vel; Lost = 0.f; } else Lost += Dt;
 	if (Mode != EMode::Hide && Mode != EMode::Wait && Down <= 0.f && Foe.Down <= 0.f && Health < MaxHealth * .4f && bSees && FoeFar < 170.f)
 	{
-		const FVec Off = (Pos - Foe.Pos).Unit(); Mode = EMode::Hide; Clock = 16.f; Goal = {std::clamp(Pos.X + Off.X * 220.f, -600.f, 600.f), .5f * (CloudBase + CloudTop), std::clamp(Pos.Z + Off.Z * 220.f, 70.f, 1490.f)};
+		const FVec Off = (Pos - Foe.Pos).Unit(); Mode = EMode::Hide; Clock = 16.f; Goal = {std::clamp(Pos.X + Off.X * 220.f, -RoamX, RoamX), .5f * (CloudBase + CloudTop), std::clamp(Pos.Z + Off.Z * 220.f, RoamZ0, RoamZ1)};
 	}
-	if (Mode == EMode::Wait) { Goal = {std::sin(Battle.Time * 0.18f) * 170.f, Side == Holder ? 120.f : 105.f, (Side == Holder ? 825.f : 265.f) + std::cos(Battle.Time * 0.18f) * 150.f}; if (Battle.Time > 48.f + Side * 9.f) Mode = EMode::Climb; }
+	if (Mode == EMode::Wait) { const bool bHome = Side == Holder; Goal = {(bHome ? TownX : CampX) + std::sin(Battle.Time * 0.18f) * 170.f, bHome ? 125.f : 110.f, (bHome ? TownZ : CampZ) + std::cos(Battle.Time * 0.18f) * 150.f}; if (Battle.Time > 48.f + Side * 9.f) Mode = EMode::Climb; }
 	else if (Mode == EMode::Climb)
 	{
 		if (Clock > 0.f && Flat < 40.f)
 		{
-			const float A = Yaw + 1.9f; Goal = {std::clamp(Pos.X + std::sin(A) * 220.f, -600.f, 600.f), Goal.Y, std::clamp(Pos.Z + std::cos(A) * 220.f, 70.f, 1490.f)};
+			const float A = Yaw + 1.9f; Goal = {std::clamp(Pos.X + std::sin(A) * 220.f, -RoamX, RoamX), Goal.Y, std::clamp(Pos.Z + std::cos(A) * 220.f, RoamZ0, RoamZ1)};
 		}
 		else if (Clock <= 0.f)
 		{
@@ -221,7 +224,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 	}
 	else if (Mode == EMode::Hide)
 	{
-		if (Flat < 50.f) { const float A = Rand.Next() * 6.2831853f; Goal.X = std::clamp(Pos.X + std::sin(A) * 190.f, -600.f, 600.f); Goal.Z = std::clamp(Pos.Z + std::cos(A) * 190.f, 70.f, 1490.f); }
+		if (Flat < 50.f) { const float A = Rand.Next() * 6.2831853f; Goal.X = std::clamp(Pos.X + std::sin(A) * 190.f, -RoamX, RoamX); Goal.Z = std::clamp(Pos.Z + std::cos(A) * 190.f, RoamZ0, RoamZ1); }
 		Health = std::min(MaxHealth * .62f, Health + 1.6f * Dt); if (Clock <= 0.f || Foe.Down > 0.f) { Mode = EMode::Climb; Clock = 1.f; }
 	}
 	else
@@ -230,7 +233,7 @@ void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
 		if (bSees) Goal=Foe.Pos+Foe.Vel*std::clamp(Range/(Speed+25.f),.15f,1.55f); else Goal=SeenAt;
 		bAway=Range<15.f || Clock<=0.f || Foe.Down>0.f || Fuel<.02f || Lost>6.f;
 	}
-	if (bAway) { const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -600.f, 600.f), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, 70.f, 1490.f)}; Mode = EMode::Climb; Clock = 14.f + Rand.Next() * 6.f; if (Rand.Next() < .4f) { Goal.Y = CloudBase + 30.f + Rand.Next() * (CloudTop - CloudBase); Clock += 5.f; } }      // a long turn between passes, so that the men below decide the day
+	if (bAway) { const float A = Rand.Next() * 6.2831853f; Goal = {std::clamp(Pos.X + std::sin(A) * 260.f, -RoamX, RoamX), 95.f + Rand.Next() * 50.f, std::clamp(Pos.Z + std::cos(A) * 260.f, RoamZ0, RoamZ1)}; Mode = EMode::Climb; Clock = 14.f + Rand.Next() * 6.f; if (Rand.Next() < .4f) { Goal.Y = CloudBase + 30.f + Rand.Next() * (CloudTop - CloudBase); Clock += 5.f; } }      // a long turn between passes, so that the men below decide the day
 	const FVec To = Goal - Pos; const float D = std::max(0.01f, To.Length()), Ahead = Heading(Yaw, Pitch).Dot(To) / D; bool bFire = false; Aim = Heading(Yaw, Pitch);
 	if (Mode == EMode::Dive)
 	{

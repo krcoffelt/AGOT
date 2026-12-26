@@ -111,12 +111,12 @@ int main(int Count,char** Args)
 		{"DownF",{0,0,110},1.2f,{0,0,1.6f},false}};
 	FVec Slope{};
 	float Steep=0.f;
-	for (float X=-300; X<300; X+=7) for (float Z=-380; Z<500; Z+=9)
+	for (float X=-300; X<300; X+=7) for (float Z=220; Z<1100; Z+=9)
 	{
 		const float G=std::hypot(HeightAt(X+.5f,Z)-HeightAt(X-.5f,Z),HeightAt(X,Z+.5f)-HeightAt(X,Z-.5f));
 		if (G<.55f && G>Steep) { Steep=G; Slope={X,HeightAt(X,Z),Z}; }
 	}
-	const FVec Flat{-125.f,HeightAt(-125.f,-100.f),-100.f};
+	const FVec Flat{60.f,HeightAt(60.f,400.f),400.f};
 	int N=0;
 	for (const FFall& Fall : Falls) for (int Place=0; Place<2; ++Place)
 	{

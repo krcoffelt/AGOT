@@ -34,7 +34,7 @@ FBeastWorld FieldOf(FBattle& B)
 	W.Drop = [Battle](int Who, const FVec& Vel, bool bByPlayer) { Battle->Drop(Who, Vel, bByPlayer); };
 	W.Low = [Battle](float X, float Z, float Wing)
 	{      // the wings pass over roofs and trees, so a man beside them is out of reach
-		const float G = HeightAt(X, Z); for (int I = 0; I < 8; ++I) for (const float Out : {0.5f, 1.f}) { const float Px = X + std::sin(I * 0.7853982f) * Wing * Out, Pz = Z + std::cos(I * 0.7853982f) * Wing * Out; if (std::max(HeightAt(Px, Pz), Ground::Canopy(Px, Pz)) > G + 3.f) return false; } return true;
+		const float G = HeightAt(X, Z); for (int I = 0; I < 12; ++I) for (const float Out : {0.3f, 0.55f, 0.8f, 1.f}) { const float Px = X + std::sin(I * 0.5235988f) * Wing * Out, Pz = Z + std::cos(I * 0.5235988f) * Wing * Out, H = HeightAt(Px, Pz); if (H > G + Wing * Out * 0.2f || Ground::Canopy(Px, Pz) > H + 2.5f || Town::RoofAt(Px, Pz) > H) return false; } return true;
 	};
 	return W;
 }
@@ -42,7 +42,8 @@ FBeastWorld FieldOf(FBattle& B)
 // ---------------------------------------------------------------- choosing where to come down
 bool FClaws::Fits(const FBeastWorld& World, float X, float Z) const
 {
-	if (!World.Ground) return false; const float R = Length * 0.24f, G = World.Ground(X, Z); if (World.Water && World.Water(X, Z) - G > ClawTuning.WadeMost * Length) return false;
+	if (!World.Ground) return false; if (World.Low && !World.Low(X, Z, Length * ClawTuning.WingRoom)) return false;      // it comes down and leaves with its wings spread
+	const float R = Length * 0.24f, G = World.Ground(X, Z); if (World.Water && World.Water(X, Z) - G > ClawTuning.WadeMost * Length) return false;
 	for (int I = 0; I < 8; ++I) { const float A = I * 0.7853982f, Px = X + std::sin(A) * R, Pz = Z + std::cos(A) * R; if (std::fabs(World.Ground(Px, Pz) - G) > R * ClawTuning.SteepMost) return false; if (World.Block) { float Qx = Px, Qz = Pz; if (World.Block(Qx, Qz, Length * 0.10f)) return false; } if (World.Roof) for (const float Out : {0.5f, 1.f, 1.4f}) if (World.Roof(X + std::sin(A) * R * Out, Z + std::cos(A) * R * Out) > G + 1.f) return false; }
 	if (World.Block) { float Qx = X, Qz = Z; if (World.Block(Qx, Qz, Length * 0.16f)) return false; } return true;
 }
@@ -348,9 +349,9 @@ void FClaws::LetGo(bool bTorn)
 bool FClaws::FindPrey(const FBeastWorld& World, FVec& Out)
 {
 	if (!World.Man) return false; const FDragon& D = *Dragon; const float From = 6.2831853f * Rand.Next(); float Best = 1e9f; FVec At;
-	for (const float Far : {90.f, 150.f, 220.f}) for (int I = 0; I < 12; ++I)
-	{      // rather one that lies ahead
-		const float A = From + I * 0.5235988f, X = D.Pos.X + std::sin(A) * Far, Z = D.Pos.Z + std::cos(A) * Far, Cost = Far + 70.f * std::fabs(Wrap(A - D.Yaw)); if (Cost < Best && World.Man({X, 0.f, Z}, 20.f, D.Side, At) && (!World.Low || World.Low(At.X, At.Z, Length * 1.3f))) { Best = Cost; Out = At; }
+	const float Up = D.Pos.Y - World.Ground(D.Pos.X, D.Pos.Z); for (const float Far : {90.f, 150.f, 220.f, 300.f}) for (int I = 0; I < 12; ++I)
+	{      // rather one that lies ahead, and far enough to come down to
+		const float A = From + I * 0.5235988f, X = D.Pos.X + std::sin(A) * Far, Z = D.Pos.Z + std::cos(A) * Far, Cost = Far + 70.f * std::fabs(Wrap(A - D.Yaw)) + 3.f * std::max(0.f, 2.f * Up - Far); if (Cost < Best && World.Man({X, 0.f, Z}, 28.f, D.Side, At) && (!World.Low || World.Low(At.X, At.Z, Length * 1.3f))) { Best = Cost; Out = At; }
 	}
 	return Best < 1e8f;
 }
@@ -365,9 +366,8 @@ FClawInput FClaws::Think(float Dt, const FBeastWorld& World, const std::vector<F
 		if (!bGoing && !bChase && Idea <= 0.f)
 		{
 			Idea = 14.f + 16.f * Rand.Next(); const bool bFit = !bBusy && D.Health > D.MaxHealth * 0.55f, bNear = Foe && Foe->Flies() && Near1 < 320.f; const float Whim = Rand.Next(); Clock = 0.f;
-			if (bFit && bNear && Whim < 0.3f) bChase = true;
-			else if (bFit && !Carrying() && Whim < 0.65f && FindPrey(World, Quarry)) bGoing = bHunt = true;
-			else if (bFit && bMen && Whim < 0.8f) { bGoing = true; bHunt = false; Quarry = Men; Stay = 0.f; }
+			if (bFit && bNear && Whim < 0.25f) bChase = true;
+			else if (bFit && !Carrying() && Whim < 0.95f) { if (FindPrey(World, Quarry)) { bGoing = true; bHunt = Whim < 0.55f; Stay = 0.f; } else Idea = 4.f; }      // nobody in the open: it looks again soon
 		}
 		if (bChase)
 		{      // after the other dragon, with the feet or the jaws
@@ -377,7 +377,7 @@ FClawInput FClaws::Think(float Dt, const FBeastWorld& World, const std::vector<F
 		if (bGoing)
 		{      // comes round and down beside the crowd it picked
 			if (Clock > 22.f || bBusy) { bGoing = false; return In; } const FVec To = Quarry - D.Pos; const float Far = std::hypot(To.X, To.Z), Up = D.Pos.Y - World.Ground(D.Pos.X, D.Pos.Z), Off = std::fabs(Wrap(std::atan2(To.X, To.Z) - D.Yaw)); In.bOwn = true; In.WantYaw = std::atan2(To.X, To.Z); In.WantPitch = Far > 60.f ? std::atan2(28.f + Length * 0.5f - Up, std::max(60.f, Far)) : 0.f; In.Throttle = 0.45f; if (Off > 1.6f && Far < 110.f) In.WantYaw = D.Yaw;
-			if (bHunt) { if (Up < ClawTuning.SwoopFrom && Off < 0.3f && Far < ClawTuning.SwoopRange && Far > Length) { In.bClaw = In.bAt = true; In.At = Quarry; bGoing = false; } else if (Far < Length) { bGoing = false; Idea = std::min(Idea, 3.f); } return In; }      // not to land, but to take someone away
+			if (bHunt) { if (Far < 150.f) In.WantPitch = std::atan2(24.f - Up, std::max(35.f, Far - 60.f)); if (Up < std::min(ClawTuning.SwoopFrom, 5.f + 0.5f * Far) && Off < 0.3f && Far < ClawTuning.SwoopRange && Far > Length) { In.bClaw = In.bAt = true; In.At = Quarry; bGoing = false; } else if (Far < Length) { bGoing = false; Idea = std::min(Idea, 3.f); } return In; }      // not to land, but to take someone away
 			if (Up < ClawTuning.LandFrom && Off < 0.5f && Far < Up * 1.1f + D.Speed * 0.7f + Length * 1.6f) { FVec Where; if (CanLand(World, Where)) { In.bLand = true; Stay = 9.f + 7.f * Rand.Next(); } else if (Far < Length) bGoing = false; }
 		}
 		return In;
