@@ -15,9 +15,9 @@ bool OnWalk(float X,float Z);
 enum EKind { Home0, Home1, Home2, Home3, Home4, Home5, Keep, Gate, Wall, Tower, GateDoors, KeepDoors, Kinds };
 // What can be broken or shut. The two walls are the weak lengths beside the gate. In the siege they are whole, and the first is the wicket at the gate's side
 enum EPortal { MainGate, WestWall, EastWall, CastleGate, SideGate, Portals };
-constexpr unsigned WaysIn = 1u << MainGate | 1u << WestWall | 1u << EastWall | 1u << SideGate;      // open any of them and a man can get into the town
 struct FPortal { const char* Name; float X, Z, Yaw, Half; float Work; };      // Yaw: the way a man faces who walks in, in degrees, 0 towards +z and 90 towards +x. Work: man-seconds of hewing until it falls
 extern const FPortal Portal[Portals];
+constexpr unsigned Entries = ((1u << Portals) - 1u) & ~(1u << CastleGate);      // every way into the town
 
 struct FPiece { int Kind; float X, Y, Z, Yaw, Scale; int Portal = -1; int Look = 0; float Wide = 1, Tall = 1, Pitch = 0; };      // Yaw in degrees as Unreal turns it. Portal: this piece is only there while that portal stands. Look: 0 or 1, for two buildings on the same footprint. Wide and Tall stretch it along its x and upwards; Pitch in degrees, for walls on a slope
 const std::vector<FPiece>& Pieces();

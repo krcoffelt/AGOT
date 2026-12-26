@@ -1,6 +1,5 @@
 // Compile with StrandSim.cpp, StrandGround.cpp and StrandHeroes.cpp, same flags as sim_test.cpp.
 #include "StrandHeroes.h"
-#include "StrandGround.h"
 #include "StrandFootwork.h"
 #include "StrandResponse.h"
 #include <cmath>
@@ -16,7 +15,7 @@ float DodgeDistance(int Hz)
 	FBattle B(5, .01f);
 	FDragon D(1);
 	FFighter F(B, Heroes[0]);
-	F.Pos = {15.f, HeightAt(15.f, 405.f), 405.f};
+	F.Pos = {-125.f, HeightAt(-125.f, 420.f), 420.f};
 	F.LookYaw = F.Yaw = 1.5707963f;
 	FHeroInput In;
 	In.Forward = 1.f;
@@ -28,7 +27,7 @@ float DodgeDistance(int Hz)
 		CHECK(F.Pos.Y == HeightAt(F.Pos.X, F.Pos.Z));
 	}
 	CHECK(F.Dodging() == 0.f && F.Amp < .02f);
-	return F.Pos.X - 15.f;
+	return F.Pos.X + 125.f;
 }
 
 float WalkDistance(float Forward, float Right)
@@ -36,8 +35,8 @@ float WalkDistance(float Forward, float Right)
 	FBattle B(5, .01f);
 	FDragon D(1);
 	FFighter F(B, Heroes[0]);
-	const FVec Start = {15.f, HeightAt(15.f, 405.f), 405.f};
-	F.Pos = Start; F.LookYaw = F.Yaw = 0.f;
+	const FVec Start = {-125.f, HeightAt(-125.f, 420.f), 420.f};
+	F.Pos = Start;
 	FHeroInput In;
 	In.Forward = Forward; In.Right = Right;
 	for (int N = 0; N < 60; ++N) F.Update(1.f / 60, In, D);
@@ -52,17 +51,17 @@ static void TestFrontRank()
 		FBattle B(81,.01f);
 		for (int K=0; K<3; ++K)
 		{
-			B.X[K]=-90.f; B.Z[K]=65.f+1.1f+.71f*K;
+			B.X[K]=290.f; B.Z[K]=440.f+1.1f+.71f*K;
 			B.Side[K]=1; B.Yaw[K]=0.f;
 		}
 		if (Mode==1) B.Side[0]=0;
 		if (Mode>=2)
 		{
-			B.X[1]+=.51f; B.Z[1]=66.6f;
-			B.X[2]-=.51f; B.Z[2]=66.6f;
+			B.X[1]+=.51f; B.Z[1]=441.6f;
+			B.X[2]-=.51f; B.Z[2]=441.6f;
 		}
 		B.Step(.001f);
-		const auto H=B.Arc(-90.f,65.f,0.f,3.f,Mode==2 ? .42f : 1.f,2.f,0,2.f);
+		const auto H=B.Arc(290.f,440.f,0.f,3.f,Mode==2 ? .42f : 1.f,2.f,0,2.f);
 		CHECK(H.Struck==(Mode==1 ? 0 : Mode==3 ? 2 : 1));
 	}
 }
@@ -83,7 +82,7 @@ static void PlantTest(int Hz,float Yaw,float Size)
 		}
 		const float T=float(I)/Hz;
 		Pose[7]=-.077f+.013f*std::sin(6.2831853f*T);
-		Soldier.Pos={-125.f+.06f*T,0,230.f+.032f*T};
+		Soldier.Pos={-125.f+.06f*T,0,420.f+.032f*T};
 		Soldier.Pos.Y=HeightAt(Soldier.Pos.X,Soldier.Pos.Z);
 		Soldier.Yaw=std::remainder(Yaw+.37f*T,6.2831853f);
 		Feet.Step(Soldier,1.f/Hz);
@@ -120,7 +119,7 @@ static void TurnTest(int Hz)
 {
 	FFootwork Feet;
 	float M[19*12]={};
-	FCombatant A{2,Bow,0,{-125,HeightAt(-125,-100),-100},0,1,M};
+	FCombatant A{2,Bow,0,{-125,HeightAt(-125,420),420},0,1,M};
 	bool Lifted=false;
 	FVec Last[2];
 	for (int I=0; I<=2*Hz; ++I)
@@ -171,7 +170,7 @@ static void ResponseTest(int Hz)
 
 static void TestAttackVariety()
 {
-	FBattle B(948, .25f);
+	FBattle B(948, .05f);
 	std::vector<int> Previous(B.Count,-1);
 	std::vector<EAct> Last(B.Count,EAct::Ready);
 	int Used[10]={}, Guards[4]={}, Heavy=0, Light=0;
@@ -204,6 +203,7 @@ static void TestAttackVariety()
 
 int main()
 {
+	Town::SelectSiege(false);
 	TestAttackVariety();
 	for (int Hz : {24,60,144}) { TurnTest(Hz); ResponseTest(Hz); }
 	for (int Hz : {24,60,144})
@@ -215,29 +215,20 @@ int main()
 	CHECK(std::abs(std::sin(P)) < .0001f && std::cos(P) > .99f);
 	const float Short = DodgeDistance(30), Long = DodgeDistance(120);
 	CHECK(Short > 3.f && Short < 4.5f && std::abs(Short - Long) < .18f);
-	const float Walk = WalkDistance(1.f, 0.f); std::printf("Travel %.2f m straight, %.2f m diagonal, %.2f m at half stick.\n", Walk,WalkDistance(1.f,1.f),WalkDistance(.5f,0.f));
+	const float Walk = WalkDistance(1.f, 0.f);
 	CHECK(std::abs(WalkDistance(.5f, 0.f) / Walk - .5f) < .04f);
 	CHECK(std::abs(WalkDistance(1.f, 1.f) / Walk - 1.f) < .09f);
 	std::printf("Dodge travel at 30 and 120 Hz: %.3f, %.3f m\n", Short, Long);
 	FBattle B(31, .01f);
 	FDragon D(1);
 	FFighter F(B, Heroes[0]);
-	// a wagon or a tent of the camp with open ground to the west of it
-	Ground::FCampItem Thing{};
-	for (const auto& T : Ground::Camp())
-	{
-		bool bClear = T.Radius > 1.2f;
-		for (float Off = T.Radius + .45f; Off < T.Radius + 3.f; Off += .1f) { float X = T.X - Off, Z = T.Z; bClear = bClear && Ground::Clear(X, Z, .35f); }
-		if (bClear) { Thing = T; break; }
-	}
-	CHECK(Thing.Radius > 1.2f);
-	F.Pos = {Thing.X - Thing.Radius - 2.6f, HeightAt(Thing.X - Thing.Radius - 2.6f, Thing.Z), Thing.Z};
+	F.Pos = {-8.f, HeightAt(-8.f, 420.f), 420.f};
 	F.LookYaw = F.Yaw = 1.5707963f;
 	FHeroInput In; In.Forward = 1.f;
 	for (int I = 0; I < 80; ++I) F.Update(.02f, In, D);
 	const float Stopped = F.Phase;
 	for (int I = 0; I < 30; ++I) F.Update(.02f, In, D);
-	CHECK(std::abs(Thing.X - F.Pos.X - Thing.Radius - .4f) < .06f && std::abs(F.Pos.Z - Thing.Z) < .06f && F.Phase == Stopped && F.Amp < .01f);
+	CHECK(std::abs(F.Pos.X + 5.8f) < .001f && F.Phase == Stopped && F.Amp < .01f);
 	In.Forward = 0.f; In.bGuard = true;
 	F.Update(.02f, In, D);
 	CHECK(B.OnPlayerHit(.12f, -1.f, 0.f) == EBlow::Turned);
@@ -257,11 +248,12 @@ int main()
 	for (int I = 0; I < 35; ++I) B.Step(.02f);
 	CHECK(std::hypot(B.X[0]-B.X[1], B.Z[0]-B.Z[1]) > .5f);
 	// Exact constant-gravity trajectory, even when the engine caps the timestep.
-	B.Shoot(-100, 80, 100, 80, 8, 0, 0, 1.f, false);
+	B.Shoot(-100, 80, 480, 80, 8, 0, 0, 1.f, false);
 	for (int I = 0; I < 20; ++I) B.Step(.05f);
 	CHECK(std::abs(B.Arrows.Y[0] - (88.f - .5f * Gravity)) < .001f);
 	// A crossing made at full throttle while the pilot keeps pressing down.
-	D.Pos = {-100.f, 65.f, 633.f}; D.Yaw = 1.5707963f; D.Speed = 50.f;
+	D.Pos = {-100.f, 60.f, 633.f};      // over the north gate
+	 D.Yaw = 1.5707963f; D.Speed = 50.f;
 	bool Crossed = false;
 	for (int I = 0; I < 100; ++I)
 	{

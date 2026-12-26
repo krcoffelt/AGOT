@@ -274,7 +274,7 @@ void FFighter::Spawn()
 	const FCompany* Best = nullptr; float Score = 1e9f;
 	for (const FCompany& U : Battle.Companies) if (U.Side == Hero.Side && U.State < EState::Rout && U.Alive > 40 && !U.bFalling) { const float S = std::min(U.Distance, 400.f) + std::fabs(U.X) * .5f - U.Z * Armies[U.Side].Dir * .4f + (U.State == EState::Melee ? 25.f : 0.f); if (S < Score) { Score = S; Best = &U; } }
 	const float Way = Best ? Best->Yaw : Armies[Hero.Side].Dir > 0.f ? 0.f : 2.f * HalfPi, Ahead = Best && Best->State == EState::Melee ? -9.f : 9.5f;
-	Pos.X = (Best ? Best->X : 0.f) + std::sin(Way) * Ahead; Pos.Z = (Best ? Best->Z : -200.f * Armies[Hero.Side].Dir) + std::cos(Way) * Ahead; LookYaw = Yaw = Way; LookPitch = -.1f;
+	Pos.X = (Best ? Best->X : 0.f) + std::sin(Way) * Ahead; Pos.Z = (Best ? Best->Z : Hero.Side == Holder ? 540.f : 370.f) + std::cos(Way) * Ahead; LookYaw = Yaw = Way; LookPitch = -.1f;
 	for (int I = 0; I < 6 && Town::Push(Pos.X, Pos.Z, .5f, Battle.Open()); ++I) {}
 	Ground::Clear(Pos.X, Pos.Z, .4f);
 	PendingGuard=false; StrikeBrake=GuardRecoil=0.f; Health = Hero.Health; Stamina = 1.f; Dead = Attack = Draw = Dodge = VX = VZ = 0;

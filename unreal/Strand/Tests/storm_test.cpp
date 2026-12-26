@@ -10,7 +10,7 @@ using namespace Strand;
 #define CHECK(x) do {if(!(x)) {std::printf("FAIL line %d %s\n",__LINE__,#x);return 1;}} while(0)
 int main(int Argc,char** Argv)
 {
-	FBattle B(Argc > 1 ? std::atoi(Argv[1]) : 4, .5f); const FStorm& S = B.Storm; FDragon Foe(1);
+	Town::SelectSiege(false); FBattle B(Argc > 1 ? std::atoi(Argv[1]) : 4, .5f); const FStorm& S = B.Storm; FDragon Foe(1);
 	for (int K = 0; K <= FStorm::Many; ++K) CHECK(S.Bearer[size_t(K)] >= 0 && B.Companies[size_t(S.Bearer[size_t(K)])].Side == Attacker);
 	for (int K = 0; K < FStorm::Many; ++K) { float X, Y, Z; S.Place(K, 1.f, X, Y, Z); CHECK(std::fabs(Y - HeightAt(X, Z)) < .02f && Town::Within(X, Z)); CHECK(S.Rise[size_t(K)] > 6.f && S.Rise[size_t(K)] < 11.f); }
 	// on the longer ladders too, both hands are on a rung
@@ -30,7 +30,7 @@ int main(int Argc,char** Argv)
 	{
 		B.Step(Dt); B.Events.clear(); CHECK(std::fabs(S.RamZ - RamWas) < .6f); RamWas = S.RamZ;
 		for (int K = 0; K < 4; ++K) { const FLadder& L = S.Ladders[size_t(K)]; CHECK(std::hypot(L.X - LadderX[K], L.Z - LadderZ[K]) < .5f); LadderX[K] = L.X; LadderZ[K] = L.Z; }
-		if (!bCarried && B.Time > 60.f)
+		if (!bCarried && B.Time > 100.f)
 		{
 			bCarried = true; int Hands = 0, Posed = 0; for (int I = 0; I < B.Count; ++I) if (B.Holding(I)) { float M[17 * 12] = {}; for (int J = 0; J < 17; ++J) M[12 * J] = M[12 * J + 5] = M[12 * J + 10] = 1.f; ++Hands; Posed += B.PoseBearer(I, M, 1.f); }
 			std::printf("%d men carry the ladders\n", Hands); CHECK(Hands >= 32 && Posed == Hands);

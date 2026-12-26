@@ -11,17 +11,18 @@ namespace Strand::Town
 struct FWayGrid
 {
 	enum : uint8_t { Solid, Free, Door };      // Door + P: behind portal P
-	static constexpr uint8_t Tight = 128;      // beside something solid; people keep off it where there is room
+	static constexpr uint8_t Tight = 128, Rough = 64, Marks = Tight | Rough;      // Tight: beside something solid; people keep off it where there is room. Rough: something solid reaches into it
 	float Cell = 2, X0 = 0, Z0 = 0; int NX = 0, NZ = 0;
-	std::vector<uint8_t> Kind;
+	std::vector<uint8_t> Kind, Shut;      // Shut: 1 when something thin stands between a cell and the next one along x, 2 along z
 	bool Holds(float X, float Z) const { return X > X0 && Z > Z0 && X < X0 + Cell * NX && Z < Z0 + Cell * NZ; }
 	int At(float X, float Z) const;
-	bool Open(int I, unsigned Doors) const { const int K = Kind[size_t(I)] & ~Tight; return K == Free || (K >= Door && Doors >> (K - Door) & 1u); }
+	bool Open(int I, unsigned Doors) const { const int K = Kind[size_t(I)] & ~Marks; return K == Free || (K >= Door && Doors >> (K - Door) & 1u); }
+	bool Joined(int A, int B) const { if (Shut.empty()) return true; const int Low = A < B ? A : B, D = A < B ? B - A : A - B; return !(Shut[size_t(Low)] & (D == 1 ? 1 : 2)); }      // two cells side by side
 	bool Clear(int A, int B, unsigned Doors) const;      // a man can walk straight from one cell to the other
 	void Edge();                                         // marks the tight cells
 };
 const FWayGrid& Streets();      // the town and a strip outside its wall, 2 m cells
-const FWayGrid& Field();        // everything outside the wall, 10 m cells. Deep water is solid, the fords are not
+const FWayGrid& Field();        // everything outside the wall, 6 m cells. Deep water is solid, the fords are not
 
 // Keep one per battle.
 class FWays
@@ -32,7 +33,7 @@ public:
 	void Step(int Cells = 6000);      // once a frame. Cells: how much of the maps to fill, about 0.1 ms for a thousand
 	bool Busy() const { return !Pending.empty(); }
 private:
-	static constexpr int Rings = 16, Most = 72; static constexpr uint16_t Unknown = 65535;
+	static constexpr int Rings = 16, Most = 160; static constexpr uint16_t Unknown = 65535;
 	struct FMap { bool bField = false, bDone = false; int Goal = -1; unsigned Doors = 0, Used = 0; std::vector<uint16_t> Far; std::array<std::vector<int>, Rings> Ring; int Now = 0, Left = 0; };
 	int Get(bool bField, float ToX, float ToZ, unsigned Doors);
 	bool Fill(FMap& M, int& Cells);
