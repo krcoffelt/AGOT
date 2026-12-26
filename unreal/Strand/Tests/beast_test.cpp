@@ -158,7 +158,7 @@ static void Snatch(FBeastRig* Rigs, int S, float Hz)
 		for (int F = 0; F < int(16 * Hz); ++F)
 		{
 			const FVec To = At - D.Pos; In.WantYaw = bAsked ? D.Yaw : std::atan2(To.X, To.Z); In.WantPitch = C.Carrying() ? 0.25f : -0.1f; In.bAt = true; In.At = At; In.bClaw = !bAsked && std::hypot(To.X, To.Z) < 70.f; bAsked |= In.bClaw;
-			if (Held >= 0 && !bLet && F * Dt > When + 4.f) { In.bClaw = bLet = true; Highest = std::max(Highest, B.Y[size_t(Held)] - HeightAt(B.X[size_t(Held)], B.Z[size_t(Held)])); const FVec P{B.X[size_t(Held)], 0, B.Z[size_t(Held)]}; const float Flight = std::sqrt(2.f * (B.Y[size_t(Held)] - HeightAt(P.X, P.Z)) / Gravity) + 0.3f; for (int N = 1; N < std::min(int(Foes.size()), 401); ++N) Stand(Foes[size_t(N)], P.X + D.Vel.X * Flight + 1.2f * float(N % 20 - 10), P.Z + D.Vel.Z * Flight + 1.2f * float(N / 20 - 10)); }
+			if (Held >= 0 && !bLet && F * Dt > When + 4.f) { In.bClaw = bLet = true; Highest = std::max(Highest, B.Y[size_t(Held)] - HeightAt(B.X[size_t(Held)], B.Z[size_t(Held)])); const FVec P{B.X[size_t(Held)], 0, B.Z[size_t(Held)]}; const float Flight = std::sqrt(2.f * (B.Y[size_t(Held)] - HeightAt(P.X, P.Z)) / Gravity) * 0.95f; for (int N = 1; N < std::min(int(Foes.size()), 401); ++N) Stand(Foes[size_t(N)], P.X + D.Vel.X * Flight + 1.2f * float(N % 20 - 10), P.Z + D.Vel.Z * Flight + 1.2f * float(N / 20 - 10)); }
 			T.Step(Dt, Both); B.Step(Dt); B.Events.clear(); if (Held < 0) for (int L = 0; L < 4; ++L) if (C.Carried(L) >= 0) { Held = C.Carried(L); When = F * Dt; Was = {B.X[size_t(Held)], B.Y[size_t(Held)], B.Z[size_t(Held)]}; }
 			if (Held >= 0 && !bLet) for (int L = 0; L < 4; ++L) if (C.Carried(L) == Held)
 			{
