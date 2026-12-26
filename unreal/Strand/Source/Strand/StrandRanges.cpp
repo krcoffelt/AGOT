@@ -110,6 +110,13 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 				Faces.Append({B-1, B, D-1, B, D, D-1});
 			}
 		}
+		// Where woods stand, and how close: 0 to 1. The material paints their floor from the same number.
+		auto Moist = [](const FVector3f& P) { return FMath::PerlinNoise2D(FVector2D(P.X*.0053f,P.Z*.0053f))+.48f*FMath::PerlinNoise2D(FVector2D(P.X*.024f,P.Z*.021f)); };
+		auto Wooded = [&Moist](const FVector3f& P)
+		{
+			const float Rain = Moist(P);
+			return FMath::SmoothStep(-.24f,-.05f,Rain)*(1-FMath::SmoothStep(120.f,215.f,P.Y+30*Rain));
+		};
 		for (int J = 0; J <= Rings; ++J)
 			for (int I = 0; I < Row; ++I)
 			{
@@ -117,6 +124,9 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 				const FVector3f Along = V[K+(I<Steps)].P - V[K-(I>0)].P;
 				const FVector3f Out = V[K+Row*(J<Rings)].P - V[K-Row*(J>1)].P;
 				V[K].N = FVector3f::CrossProduct(Along, Out).GetSafeNormal();
+				const FVector3f& P = V[K].P;      // the first meadows beyond the rim have trees only where it is wettest
+				const float Dist = FMath::Max(FMath::Abs(P.X)-Wide,FMath::Abs(P.Z)-Deep), Field = 1.f-FMath::SmoothStep(110.f,190.f,Dist);
+				V[K].Shade = 1.f-Wooded(P)*FMath::Lerp(1.f,FMath::SmoothStep(.2f,.34f,Moist(P)),Field);
 			}
 		// The woods. Trees stand as close on the small inner triangles as on the large outer ones, near enough together for the crowns to meet,
 		// and on the triangles themselves, so that they stay rooted where the hill is coarse.
@@ -125,10 +135,8 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 			{
 				const int Base = J*Row+I;
 				const FVector3f A = V[Base].P, B = V[Base+1].P, C = V[Base+Row].P, D = V[Base+Row+1].P;
-				const float Rain = FMath::PerlinNoise2D(FVector2D(A.X*.0053f,A.Z*.0053f))
-					+.48f*FMath::PerlinNoise2D(FVector2D(A.X*.024f,A.Z*.021f));
 				if (A.Y>215 || A.Y<2 || V[Base].N.Y<.62f) continue;
-				const float Thick = FMath::SmoothStep(-.24f,-.05f,Rain)*(1-FMath::SmoothStep(120.f,215.f,A.Y+30*Rain));
+				const float Rain = Moist(A), Thick = Wooded(A);
 				const float Area = FVector3f::CrossProduct(B-A,C-A).Size(), Dist = FMath::Max(FMath::Abs(A.X)-Wide,FMath::Abs(A.Z)-Deep);
 				const float Edge = .55f+.45f*FMath::SmoothStep(0.f,160.f,Dist);      // the wood opens out towards the fields
 				const int Count = FMath::FloorToInt(Area/70.f*Thick*Edge+R.FRand());

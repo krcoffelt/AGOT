@@ -513,7 +513,7 @@ def stable_front(s):
     for x in np.arange(-1.2, 1.25, .24): s.bar([(x, 4.08, z - 1.5), (x, 4.08, z)], .23, .05, up=UP + .01 * SIDE, sides=6, tone=.8)
     hay_heap(s, (0, 4.1, z - .62), (.95, .82), 1.28, 700, 3); hay_heap(s, (.1, 4.02, z + .16), (.5, .2), .26, 160, 8)
     s.bar([(0, 6.1, z - 1.2), (0, 6.1, z + 1.12)], .17, .2, sides=16, tone=OAK); s.lathe([(.001, -.04), (.13, -.04), (.1, 0), (.13, .04), (.001, .04)], WOOD, .7, 16, (0, 5.88, z + .92), turn((0, 0, 1), np.pi / 2))
-    s.bar([(0, 5.88, z + 1.05), (0, 4.35, z + 1.05)], .028, .028, CLOTH, up=OUT, sides=6, square=2, tone=A(.95, .75, .45), rough=.002); g = np.linspace(np.pi / 2, -np.pi * .9, 12); s.bar(np.stack([.07 * np.cos(g), 4.26 + .09 * np.sin(g), g * 0 + z + 1.05], 1), .024, .024, IRON, up=OUT, sides=6, seg=.03, rough=0, tone=.6)
+    s.bar([(0, 5.88, z + 1.05), (0, 4.35, z + 1.05)], .028, .028, CLOTH, up=OUT, sides=6, square=2, tone=A(.4, .29, .17), rough=.002); g = np.linspace(np.pi / 2, -np.pi * .9, 12); s.bar(np.stack([.07 * np.cos(g), 4.26 + .09 * np.sin(g), g * 0 + z + 1.05], 1), .024, .024, IRON, up=OUT, sides=6, seg=.03, rough=0, tone=.6)
 
 
 def rect_wall_at(s, a, b, z, lo=-.75, hi=.98):
