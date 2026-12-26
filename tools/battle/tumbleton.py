@@ -5,7 +5,7 @@ import argparse
 import json
 from pathlib import Path
 
-from dialogue import HERO, RANKS, PROJECT, bake
+from dialogue import HERO, PROJECT, bake
 
 # Each battle call has a role-specific phrase and a tactical or faction-specific response.
 # Order matches Heroes and the event and point masks in StrandDialogue.cpp.
@@ -76,16 +76,15 @@ ROLES = [
      'Back to the castle.|Easy, Cindermaw.|Fold your wings, old beast.',
      'Over the keep and away.|Climb into the clouds.|Take us south, Cindermaw.']
 ]
+RANKS = ['Charging', 'Fighting for ground', 'Dragon attack', 'Helping the wounded', 'In the ranks']
 RANK_LINES = [
     ['Footly men, with me!|Up the bank for the queen!|Black banners forward!|For the market square!|Winter Wolves, now!',
      'They have the rise!|The bridge is lost!|Back from the ford!|We’re losing the riverbank!|The Greens have the high ground!',
-     'The Mander’s up!|The ford’s going under!|Keep the strings dry!|Get up to the bridge!|The current’s taking our dead!',
      'A shadow from Oldtown!|Cindermaw’s coming round!|It’s Ashwing, hold your fire!|Green dragon overhead!|Away from the flames!',
      'Bring the maester!|Put him on my shield!|He’s one of Lord Footly’s!|Stop the blood with my cloak!|Can you hear the sept bells?',
      'Where are the Winter Wolves?|Hold for the queen!|The market’s just ahead!|Keep the black banner up!|I see the caltrops!'],
     ['Hightower, forward!|The king’s men, with me!|Oldtown to the ford!|To the wall for Aegon!|The Reach rides with us!',
      'Their wolves are in the market!|They took the ford!|Black banners on the bridge!|They’re at the castle gate!|They’ve cut us off at the water!',
-     'Back from the Mander!|The river’s rising fast!|The horses can’t cross!|Get to firm ground!|The ford’s too deep!',
      'Black wings above us!|Ashwing’s diving!|That’s Cindermaw, let him pass!|Dragonfire on the right!|Look out above the ford!',
      'Fetch a septon!|He’s still breathing!|Bind his leg above the knee!|Carry him to the tents!|Help me with this knight!',
      'Where is Lord Ormund?|Oldtown holds!|Don’t let the king’s colours fall!|Stay with the Hightower men!|The northmen are coming!']
@@ -109,31 +108,31 @@ def lines():
 
 def deck():
     rows = [(i, event, k, line, f'vo_tb_{i}_{event.split()[0].lower()}_{k:02d}') for i, event, k, line in lines()]
-    assert len(rows) == len({r[3] for r in rows}) == len({r[4] for r in rows}) == 780
+    assert len(rows) == len({r[3] for r in rows}) == len({r[4] for r in rows}) == 770
     return rows
 
 
 SCENES = [
     ('The Dance of the Dragons', 'In 130 AC, a stranger at the gates of Tumbleton can tell which claimant a man serves by the colour of a ribbon. Green for Aegon the Second. Black for his half-sister Rhaenyra, who sits the Iron Throne in King’s Landing. The ribbons cost a copper each. This week only the green ones are for sale.'),
     ('House Footly', 'Lord Footly’s town guards the Mander, with smiths, a sept and a castle on the hill above the market. The iron caltrop of his house is still carved into the gate. A Hightower banner hangs over it. The smiths have been told to make bolts for the engines on the castle, and nothing else.'),
-    ('The host of Oldtown', 'Lord Ormund Hightower has brought the might of Oldtown up through the Reach. He has walled up the lanes, set spearmen at the ford and hauled great scorpions to the castle towers. Every refugee who reached Tumbleton from Bitterbridge has a different account of that town’s last night.'),
-    ('The Winter Wolves', 'North of the river, the men of Longtable share their fires with the Winter Wolves. One of the northmen has taken off his boots. When a boy asks why, he gives them to him. “A long walk home for you,” he says.'),
-    ('Two lengths of wall', 'Long ago the river took the wall on either side of the gate, and the town rebuilt it in a hurry. Every mason in Tumbleton knows the stones there were laid without lime. One of them slipped out by the postern last night. He is sitting at a black fire now, drawing in the mud with a stick.'),
-    ('The black standard', 'At first light the black banners go down toward the broken bridge. In the first ranks a man of House Caswell carries a splintered green spear. He brought it all the way from Bitterbridge. He says he knows where the other half belongs.'),
-    ('At the ford', 'Below the gate the Mander spreads over a bed of shingle, and a man can wade it with his shield held high. A boy on the wall calls out how many have reached the near bank. When he stops counting, the gate will shut, and whoever is still outside will stay there.'),
+    ('The host of Oldtown', 'Lord Ormund Hightower has brought the might of Oldtown up through the Reach. He has walled up the lanes, set spearmen across the gate road and hauled great scorpions to the castle towers. Every refugee who reached Tumbleton from Bitterbridge has a different account of that town’s last night.'),
+    ('The Winter Wolves', 'On the rise north of the town, the men of Longtable share their fires with the Winter Wolves. One of the northmen has taken off his boots. When a boy asks why, he gives them to him. “A long walk home for you,” he says.'),
+    ('Two lengths of wall', 'Long ago a fire brought down the wall on either side of the gate, and the town rebuilt it in a hurry. Every mason in Tumbleton knows the stones there were laid without lime. One of them slipped out by the postern last night. He is sitting at a black fire now, drawing in the mud with a stick.'),
+    ('The black standard', 'At first light the black banners go down across the north field. In the first ranks a man of House Caswell carries a splintered green spear. He brought it all the way from Bitterbridge. He says he knows where the other half belongs.'),
+    ('On the gate road', 'Before the north gate the road runs straight between the fields, and nothing on it gives a man cover but his own shield. A boy on the wall calls out how many have reached the ditch. When he stops counting, the gate will shut, and whoever is still outside will stay there.'),
     ('Before the betrayal', 'Here the maesters set down their quills. This telling puts two dragonseeds above the field, one sworn to either side. Will you break the gate and carry the black banners up to the castle, or hold Tumbleton for the Greens until night falls?'),
     ('The Blacks retake Tumbleton', 'The Hightower banner comes down from the keep a corner at a time, because the rope has burned. On the steps of the sept a woman begins to read the names of the missing. By the time she reaches the men of Longtable, the market square has filled again.'),
-    ('The Greens hold the castle', 'When the last light goes, the black fires are on the far bank again. Inside the gate, men who shared a shield all day ask each other’s names. Someone has hung a green ribbon on the scorpion that never missed. The road to King’s Landing is still open to the king.'),
+    ('The Greens hold the castle', 'When the last light goes, the black fires burn in the northern camp again. Inside the gate, men who shared a shield all day ask each other’s names. Someone has hung a green ribbon on the scorpion that never missed. The road to King’s Landing is still open to the king.'),
     ('The account of the maesters', 'The histories do not agree on who stood inside the walls that day, but they agree on what came after. A dragon turned on its own side, and the sack that followed made the name Tumbleton a byword for treachery. What happened on your field is another telling of the Dance.')
 ]
 
 BIOS = [
     'A bastard of the Reach, Jeyne learned the sword in Lord Footly’s yard. She knows which gate will jam if the iron gets hot. Her brothers are still behind it.',
     'Pate brought a hundred spears down from Longtable for House Merryweather. He has tied a strip of white linen to each shaft so his men can find one another in the smoke.',
-    'Ellyn came south with the riverlords’ scouts and stayed to shoot for the queen. From the shingle below the walls she can put an arrow through the green cloth on a Hightower lance.',
+    'Ellyn came south with the riverlords’ scouts and stayed to shoot for the queen. From the ditch below the walls she can put an arrow through the green cloth on a Hightower lance.',
     'A shipwright’s son from Hull, Gaemon claimed Ashwing in a cave below Dragonmont. The dragon hates the smell of horses. Today it is the scorpions on the castle that he should fear.',
     'Alys guarded the quays at Oldtown before Lord Ormund called the banners. She carried the Hightower colours through the market gate herself, and she means to keep them there.',
-    'Wat once poled a barge up the Honeywine. Now he teaches the king’s levies to set their spear butts in the shingle and wait for the Winter Wolves to come within reach.',
+    'Wat once poled a barge up the Honeywine. Now he teaches the king’s levies to set their spear butts in the turf and wait for the Winter Wolves to come within reach.',
     'Meg won a yew bow at the Ashford fair. A knight of House Peake offered a silver stag for every black pennon she could bring down. She has been counting them from the wall since dawn.',
     'Aethan first saw Cindermaw feeding on a whale off the coast of the Reach. He swore to Aegon at Oldtown. The chain around his waist was forged from the anchors of two cogs.'
 ]

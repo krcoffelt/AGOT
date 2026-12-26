@@ -2,7 +2,7 @@
 
 The First Battle of Tumbleton runs from muster through assault and evacuation on one town map. Choose a side and one of eight roles. The public roster has 4,200 attackers and 3,150 defenders. See [First Tumbleton](FIRST-TUMBLETON.md) for objectives and [the shared map](TUMBLETON-MAP.md) for inspection controls.
 
-After the first build, open [Play-Tumbleton.cmd](Play-Tumbleton.cmd) for the 1080p menu or use the desktop Play Tumbleton shortcut for the fullscreen menu. [Play-4K.cmd](Play-4K.cmd) starts mounted at muster. Direct starts and the menu all enter the same battle. The [4K measurements](../../outputs/Tumbleton/UHD/Results.md) and [flight clip](../../outputs/Tumbleton/Dragons/Ashwing-UHD60.mp4) document an earlier build.
+**Windows playtest.** After the first build, launch [Play-4K.cmd](Play-4K.cmd) for a fullscreen 3840 × 2160 chase view on Ashwing, 95 seconds into the open battle. Press **Cross** or **Enter** to take control. The default profile targets 60 fps with adaptive TSR. [Play-Melee.cmd](Play-Melee.cmd) opens a 1080p window on foot. See the [4K measurements and captures](../../outputs/Tumbleton/UHD/Results.md) and [five-second flight clip](../../outputs/Tumbleton/Dragons/Ashwing-UHD60.mp4).
 
 ## First run (Windows)
 
@@ -58,7 +58,7 @@ Connect a DualSense or DualSense Edge to Windows via USB or Bluetooth and focus 
 | Charge, follow, hold | D-pad up, left, down |
 | In the siege on foot: act, let go, next choice, other choice, power | Cross, Square, Triangle, R1, Create |
 | Siege or open battle, in the menu | R2 |
-| Change fighter at muster | D-pad right, then choose a fighter and press Cross |
+| Restart with a different fighter in the north field | D-pad right, then choose a fighter and press Cross |
 | Pause or resume | Options |
 | Fighter selection | D-pad to choose, L1 / R1 for faction, Triangle for settings, Square for the chronicle |
 
@@ -94,7 +94,7 @@ From the repository root, install the locked JavaScript dependencies and use Pyt
 
 ## Start in the fighting
 
-[Play-Melee.cmd](Play-Melee.cmd) starts Jeyne at muster. [Play-Field.cmd](Play-Field.cmd) starts Alys on the opposing side. Press Enter or Cross to take control. Until then the simulation waits. Use left mouse to attack, right mouse to guard or aim, **V** to switch views, and **Esc** to pause. Hold **C** in first person on foot for a closer view with slower mouse movement. The fight continues while you look.
+After building, double-click [Play-Melee.cmd](Play-Melee.cmd) to enter the open battle as Alys. It opens a windowed Unreal game and runs the first 95 seconds of combat before showing the field. Click or use WASD to take control. Until then the simulation waits. Use left mouse to attack, right mouse to guard or aim, **V** to switch views, and **Esc** to pause. Hold **C** in first person on foot for a closer view with slower mouse movement. The fight continues while you look.
 
 | Start a fresh battle at the crossing | Sword | Spear | Bow | Dragon |
 | --- | --- | --- | --- | --- |
@@ -125,7 +125,7 @@ The first-person sword follows three paths through the hit window. Camera recoil
 
 Run `tools/battle/verify_soldiers.py` after rebuilding the banks to check stance travel, sole clearance, recovery poses and equipment. The C++17 movement test checks planted feet while the body moves and turns at 24, 60 and 144 Hz. Run `Tests/contact_test.cpp` with assertions enabled and the path to `Content/StrandData/` including the trailing slash to test arm lengths and contact with real weapon poses.
 
-For repeatable testing, append `-StrandSeed=917` to the game command. Use `-SiegeHero=0` to start as Jeyne at muster. Omit the seed to vary the deployment.
+For repeatable testing, append `-StrandSeed=917` to the game command. Use `-StrandMelee=0` to start as Jeyne in the open battle. Omit the seed to vary the deployment.
 
 ## First-person detail
 
@@ -182,11 +182,11 @@ Before packaging the game, add each pack's folder to "Additional Asset Directori
 
 Choose **Read the chronicle** on the fighter screen for the eight chapters before the outcome. Selecting a fighter shows their backstory. The result screen follows the winning army and ends with the shared epilogue. The voice button on the fighter and pause screens switches between speech with captions and text alone.
 
-The 780 synthetic voice clips in `Art/Sound/vo_tb_*.flac` use the usual editor sound import. They play offline. To replace a performance, keep its clip name, replace the FLAC and reopen the editor. Missing clips still have subtitles. Run with `-LogCmds="LogTemp Verbose"` to see the chosen clip and duration.
+The 770 synthetic voice clips in `Art/Sound/vo_tb_*.flac` use the usual editor sound import. They play offline. To replace a performance, keep its clip name, replace the FLAC and reopen the editor. Missing clips still have subtitles. Run with `-LogCmds="LogTemp Verbose"` to see the chosen clip and duration.
 
-`Core/StrandDialogue.cpp` matches events to a speaker and situation, then draws from a shuffled pool. The selected fighter and both riders react to their own damage and kills. Other foot characters call for their army’s matching formations. Each army also has 30 soldier shouts. The game plays one line at a time and discards stale calls.
+`Core/StrandDialogue.cpp` matches events to a speaker and situation, then draws from a shuffled pool. The selected fighter and both riders react to their own damage and kills. Other foot characters call for their army’s matching formations. Each army also has 25 soldier shouts. The game plays one line at a time and discards stale calls. Lines recorded for the old ford and bridge stay in the script but are never drawn (`Elsewhere` in that file).
 
-To refresh the text, run `python tools/battle/tumbleton.py` from the repository root and rebuild. Keep the row order within each situation stable for audio IDs and the landmark and dragon warnings. To regenerate the synthetic tracks, append `--synth kokoro-v1.0.onnx voices-v1.0.bin` using the [Kokoro ONNX v1.0 model files](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0) and the dependencies in the script. This replaces all 780 performances. Generation tools and model weights are unnecessary to play.
+To refresh the text, run `python tools/battle/tumbleton.py` from the repository root and rebuild. Keep the row order within each situation stable for audio IDs and the landmark and dragon warnings. To regenerate the synthetic tracks, append `--synth kokoro-v1.0.onnx voices-v1.0.bin` using the [Kokoro ONNX v1.0 model files](https://github.com/thewh1teagle/kokoro-onnx/releases/tag/model-files-v1.0) and the dependencies in the script. This replaces all 770 performances. Generation tools and model weights are unnecessary to play.
 
 Run `Tests/dialogue_test.cpp` as described at the top of that file to check the pools, reactions, rematches and endings.
 

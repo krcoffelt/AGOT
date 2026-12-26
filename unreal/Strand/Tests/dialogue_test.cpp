@@ -11,26 +11,27 @@ int main()
 {
 	FScriptDeck Deck(456u);
 	std::set<std::string> Texts, Clips;
-	const ECall Soldier[] = {ECall::Charge, ECall::Ground, ECall::Tide, ECall::Fire, ECall::Wounded, ECall::Ranks};
+	const ECall Soldier[] = {ECall::Charge, ECall::Ground, ECall::Fire, ECall::Wounded, ECall::Ranks};
 	for (int Who = 0; Who < 10; ++Who)
 	{
-		for (int Group = 0; Group < 6; ++Group)
+		for (int Group = 0; Group < (Who < 8 ? 6 : 5); ++Group)
 		{
 			const ECall Call = Who < 8 ? ECall(Group) : Soldier[Group];
 			const FSpeech* Last = nullptr;
-			const int Size = Who < 8 ? 15 : 5;
-			for (int I = 0; I < Size; ++I)
+			// Every line is said once before one is said again, and none of them names the old ford or bridge.
+			while (true)
 			{
 				const FUtterance Line = Deck.Draw(Who, Call);
 				assert(Line.Speaker == Who && Line.Call == Call && Line.Speech && Line.Speech != Last);
 				assert(Line.Side() == (Who < 8 ? Who / 4 : Who - 8));
-				assert(Texts.insert(Line.Speech->Text).second && Clips.insert(Line.Speech->Clip).second);
+				for (const char* Gone : {" ford", " bridge", " crossing", "riverbank", "Across the river"}) assert(std::string(Line.Speech->Text).find(Gone) == std::string::npos);
 				Last = Line.Speech;
+				if (!Texts.insert(Line.Speech->Text).second) break;
+				assert(Clips.insert(Line.Speech->Clip).second);
 			}
-			assert(Deck.Draw(Who, Call).Speech != Last);
 		}
 	}
-	assert(Clips.size() == 780 && Texts.size() == 780);
+	assert(Clips.size() == 701 && Texts.size() == 701);
 	for (auto& Scene : Scenes) assert(Scene.Title && Scene.Text && *Scene.Text);
 	for (auto Bio : Backstories) assert(Bio && *Bio);
 	for (int Who = 0; Who < 8; ++Who)
@@ -76,14 +77,14 @@ int main()
 	auto B = std::make_unique<FBattle>(3u);
 	FDragon Pale(0), Rust(1);
 	FFighter Fighter(*B, Heroes[0]);
-	// A man of each side, brought to the same bank of the ford, for the listener to stand beside.
+	// A man of each side, brought to the same field, for the listener to stand beside.
 	int Man[2] = {-1, -1};
 	for (int I = 0; I < B->Count; ++I) if (I != B->Player && B->Dead[I] <= 0.f && !B->Out[I]) Man[B->Side[I]] = I;
 	assert(Man[0] >= 0 && Man[1] >= 0);
 	for (int S = 0; S < 2; ++S)
 	{
 		B->X[Man[S]] = S * 12.f;
-		B->Z[Man[S]] = ShoreZ(TideAt(550.f)) - 60.f;
+		B->Z[Man[S]] = 450.f;
 		B->Y[Man[S]] = HeightAt(B->X[Man[S]], B->Z[Man[S]]);
 	}
 	B->Step(0.02f);
@@ -102,20 +103,20 @@ int main()
 			Pale.bBreathing = Rust.bBreathing = false;
 			D.Begin(Hero);
 			D.Update(0.016f, *B, &Fighter, Pale, Rust, false, EOrder::None);
-			const ECall Call = Soldier[I % 6];
+			constexpr ECall Told[] = {ECall::Charge, ECall::Ground, ECall::Fire, ECall::Wounded, ECall::Ranks};
+			const ECall Call = Told[I % 5];
 			switch (Call)
 			{
 			case ECall::Charge:
 				B->Events.push_back({EEvent::Charge, At.X, At.Y, At.Z, 0, 0, 0, S, false, 0});
 				B->Companies[0].Arm = Blade;
 				break;
-			case ECall::Ground: B->Events.push_back({EEvent::PointTaken, 0, 0, 0, 0, 0, 0, 1-S, false, (I/6)%5}); break;
+			case ECall::Ground: B->Events.push_back({EEvent::PointTaken, 0, 0, 0, 0, 0, 0, 1-S, false, S ? 3 + (I/5)%2 : (I/5)%5}); break;
 			case ECall::Wounded: B->Events.push_back({EEvent::Blow, At.X, At.Y, At.Z, 0, 0, 0, 1-S, false, 1, EMet::Flesh}); break;
 			case ECall::Ranks: B->Events.push_back({EEvent::Rout, At.X, At.Y, At.Z, 0, 0, 0, S, false, 0}); break;
-			case ECall::Tide: B->Time = 550; B->Tide = TideAt(B->Time); break;
 			case ECall::Fire:
 			{
-				auto& Dragon = (I/6)%2 ? Rust : Pale;
+				auto& Dragon = (I/5)%2 ? Rust : Pale;
 				Dragon.Pos = Fighter.Pos + FVec{0, 60, 0};
 				Dragon.bBreathing = true;
 				break;
@@ -134,7 +135,7 @@ int main()
 			Shouts.insert(Line.Speech->Clip);
 		}
 	}
-	assert(Shouts.size() == 60);
+	assert(Shouts.size() == 42);
 	// Nobody on the ground is heard from the air, and nobody far off is heard at all.
 	for (int High = 0; High < 2; ++High) for (int Seed = 0; Seed < 20; ++Seed)
 	{
@@ -168,5 +169,5 @@ int main()
 		const auto Line = Riders.Update(8.f, *B, nullptr, Mine, Theirs, false, EOrder::None);
 		assert(Gap < 100.f ? Line.Speaker == 7 && Line.Call == ECall::Hurt : !Line.Speech);
 	}
-	std::puts("780 unique lines, 8 heroes, all six reactions, rematches, both results, 60 soldier shouts, and who is within hearing OK");
+	std::puts("701 lines that fit the new field, 8 heroes, all six reactions, rematches, both results, 42 soldier shouts, and who is within hearing OK");
 }

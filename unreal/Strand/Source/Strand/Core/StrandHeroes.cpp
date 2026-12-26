@@ -23,7 +23,7 @@ const std::array<FHero, 8> Heroes{{
 	{"Ellyn Rivers", "Riverlands archer", "Pick men off the walls with a longbow. Avoid close combat.", 0, EHeroKind::Bow, 85, 1.2f, 6.1f, 2.2f, 0.8f, 0.6f, 0, 0},
 	{"Gaemon Waters", "Rider of Ashwing", "A swift, tight-turning dragon. Keep clear of the scorpions on the castle.", 0, EHeroKind::Rider, 100, 0, 1.12f, 0, 0, 0, 1.25f, 1.f},
 	{"Alys of Oldtown", "Hightower guard", "Hold the breach with a broad blade and a round shield.", 1, EHeroKind::Blade, 125, 1.1f, 5.4f, 2.8f, 1.35f, 0.6f, 0, 0},
-	{"Wat the Pike", "Honeywine levy", "A short boar spear and a quick thrust for the press at the ford.", 1, EHeroKind::Spear, 100, 1.f, 6.2f, 3.9f, 0.4f, 0.46f, 0, 0},
+	{"Wat the Pike", "Honeywine levy", "A short boar spear and a quick thrust for the press at the gate.", 1, EHeroKind::Spear, 100, 1.f, 6.2f, 3.9f, 0.4f, 0.46f, 0, 0},
 	{"Meg of Ashford", "Reach bowyer", "Loose quick volleys from the wall with a yew bow.", 1, EHeroKind::Bow, 85, 1.f, 6.2f, 2.2f, 0.8f, 0.45f, 0, 0},
 	{"Aethan Flowers", "Rider of Cindermaw", "A great copper-winged dragon. Wide turns and sustained fire.", 1, EHeroKind::Rider, 135, 0, 0.95f, 0, 0, 0, 0.85f, 1.5f},
 }};
