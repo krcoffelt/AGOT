@@ -169,7 +169,7 @@ struct FCountry
 			const float Wide = (P.Kind == Town::Keep ? 34.f : P.Kind == Town::Gate ? 15.f : 7.f) + 7.f;
 			for (int J = Row(P.Z - Wide); J <= Row(P.Z + Wide) + 1; ++J) for (int I = Column(P.X - Wide); I <= Column(P.X + Wide) + 1; ++I)
 			{
-				const float Top = P.Y + (P.Kind == Town::Keep ? (std::hypot(MinX + I * Cell - P.X, MinZ + J * Cell - P.Z) < 27.f ? 46.f : 21.f) : P.Kind == Town::Gate ? 27.f : P.Kind == Town::Tower ? 24.f : P.Kind == Town::Wall ? 8.5f * P.Tall : P.Kind == Town::Home2 || P.Kind == Town::Home3 ? 15.f : P.Kind >= Town::Cart ? 5.f : 14.f);
+				const float Top = P.Y + (P.Kind == Town::Keep ? (std::hypot(MinX + I * Cell - P.X, MinZ + J * Cell - P.Z) < 27.f ? 46.f : 21.f) : P.Kind == Town::Gate ? 27.f : P.Kind == Town::Tower ? 24.f : P.Kind == Town::Wall ? 8.5f * P.Tall : P.Kind == Town::Home2 || P.Kind == Town::Home3 ? 15.f : 14.f);
 				float& Corner = Tops[J * (Columns + 1) + I]; Corner = std::max(Corner, Top);
 			}
 		}
