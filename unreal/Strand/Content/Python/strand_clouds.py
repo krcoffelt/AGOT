@@ -107,7 +107,7 @@ LOOP for (int I = 0; I < 8; I++)
     float2 At = UV + Ring[I] * Wide * Pixel;
     float There = SceneTextureLookup(ClampSceneTextureUV(ViewportUVToSceneTextureUV(At, 1), 1), 1, false).r * 0.01;
     float Weight = smoothstep(0.45, 0.8, There / Off);
-    Sum += float4(min(SceneTextureLookup(ClampSceneTextureUV(ViewportUVToSceneTextureUV(At, 14), 14), 14, false).rgb, C * 4.0 + 1.0), 1.0) * Weight;
+    Sum += float4(min(SceneTextureLookup(ClampSceneTextureUV(ViewportUVToSceneTextureUV(At, 14), 14), 14, false).rgb * View.OneOverPreExposure, C * 4.0 + 1.0), 1.0) * Weight;
 }
 C = Sum.rgb / Sum.w;
 float Mist = Deep * (1.0 - exp(-pow((Off - 140.0) / 900.0, 1.25)));
