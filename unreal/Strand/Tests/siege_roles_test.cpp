@@ -51,7 +51,7 @@ int main()
             Place(-38,11,628); S.Ladders[0].Z=628; S.Ladders[0].Raise=1;
             Use();CHECK(S.Climbing(B.Player));Use(false,true);CHECK(S.Feet[B.Player].Descend);
             S.Drop(0);Use(false);CHECK(!S.Climbing(B.Player) && S.Ladders[0].Raise==0);
-            S.Stage=6; Place(0,11,675);
+            S.Stage=6; Place(Barrier.X,11,Barrier.Z+3);
             for(int J=0;J<41;++J) Use();
             CHECK(S.Built);Use(false);
             for(int J=0;J<35;++J) Use();
@@ -74,10 +74,10 @@ int main()
         B.OnPlayerHit(1000,0,1);CHECK(F.IsDown());
         for(int J=0;J<110;++J) F.Update(.05f,{},R);
         CHECK(!F.IsDown() && F.Falls==1 && F.Pos.Z>640 && S.Trench[1].Safe && S.Stage==6);
-        S.Stage=9;S.Age=115;S.InControl=true; S.Step(.05f);CHECK(!S.Done);
+        S.Stage=9;S.Age=171;S.InControl=true; S.Step(.05f);CHECK(!S.Done);
         Place(RamDoor.X+2,RamDoor.Y,RamDoor.Z);
         for(int J=0;J<145;++J) Use();
-        CHECK((B.Open()&4) && S.RamWork>=1);
+        CHECK((B.Open()>>Town::SideGate&1) && S.RamWork>=1);
         Place(1,11,642);for(int J=0;J<250;++J) Use();
         S.Step(.05f);CHECK(S.Done && S.Rearguard);
         std::printf("role %d %s OK\n",I,F.Hero.Role);
