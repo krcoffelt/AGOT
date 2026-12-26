@@ -77,7 +77,7 @@ float EarthAt(float X, float Z)
 float HeightAt(float X, float Z)
 {
 	const float H = EarthAt(X, Z), East = Place::PlanX(X), North = Place::PlanZ(Z);      // the steps beside Castle Street stand on the ground
-	return East >= 89.f && East <= 141.f && North >= 10.f && North <= 41.f && Plan::AtSteps(East, North) ? std::max(H, Plan::WalkHeight(East, North) + Place::Lift) : H;
+	return East >= 89.f && East <= 177.f && North >= 10.f && North <= 57.f && Plan::AtSteps(East, North) ? std::max(H, Plan::WalkHeight(East, North) + Place::Lift) : H;
 }
 
 // Physical travel after resolving collisions drives both gait and footfall audio.

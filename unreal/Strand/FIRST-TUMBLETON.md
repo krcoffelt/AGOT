@@ -4,7 +4,7 @@
 
 Choose a side and a fighter. Both armies fight for the same town. The northern ladder teams and western ram operate at the same time. A breach changes which roads are open, the fighting moves to the market, and the survivors need a way out. Your side changes your duties. Reaching the castle is no longer a separate victory condition on the normal launch.
 
-The public roster contains 4,200 attackers and 3,150 defenders. This is a play balance choice. The old simulation with five capture points came from an earlier field prototype. Its command-line tests still run on the same site.
+12,000 attack and 9,000 defend. The open battle, chosen in the menu, is fought over five points on the same ground.
 
 ## Playing on Windows
 

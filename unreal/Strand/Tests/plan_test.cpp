@@ -50,6 +50,14 @@ int main()
             CHECK(PlotDetail::Gap(B,PlotDetail::FBounds(Lots[I]))>=.43f);
     }
     for(int N:Trades) CHECK(N>=6);
+    int ConeCount=0,Lofts=0,Shops=0;
+    for(const auto& P:Lots) if(auto* F=DistrictHouse(P.Kind,P.Look,P.X,P.Z))
+    {
+        ConeCount+=F==&ConeRow; Lofts+=F==&Lodging; Shops+=F==&Loggia;
+        for(const auto& Q:Porches()) CHECK(&Lots[Q.House]!=&P);
+    }
+    std::printf("Upper ward %d cone houses, %d lodgings, %d loggias\n",ConeCount,Lofts,Shops);
+    CHECK(ConeCount>=5 && Lofts>=3 && Shops>=4);
     for(int I=12;I<72;++I)
     {
         auto P=Meeting(I);
@@ -198,7 +206,24 @@ int main()
             Last=H;
         }
     }
-    CHECK(Grade<.16f);
+    CHECK(Grade<.14f);
+    for(const auto& T:Scarps) CHECK(!Walkable(T.X,T.Z));
+    for(float Offset:{-5.3f,-3.f,-1.2f,0.f,1.2f,3.f,5.3f})
+    {
+        float Last=KeepLevel+.032f;
+        for(int I=0;I<336;++I)
+        {
+            const float D=I*.05f;
+            const float X=Apron::TopX-D*Apron::S+Offset*Apron::C;
+            const float Z=Apron::TopZ-D*Apron::C-Offset*Apron::S;
+            CHECK(Apron::Covers(X,Z) && Walkable(X,Z));
+            float H=WalkHeight(X,Z);
+            CHECK(H>=StreetBed(X,Z).H-.01f && H<=Last+.002f);
+            CHECK(Last-H<=(std::abs(Offset)<1.67f?.007f:.131f));
+            Last=H;
+        }
+    }
+    std::printf("Keep apron, seven tracks, and %zu ledges checked.\n",std::size(Scarps));
     for(float X:{-24.f,24.f}) for(float Z:{-20.f,20.f})
         CHECK(std::abs(Surface(192+X,48+Z)-KeepLevel)<.02f);
     for(const auto& T:Footway())

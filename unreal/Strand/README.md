@@ -1,6 +1,6 @@
 # The First Battle of Tumbleton (Unreal Engine 5.9)
 
-The First Battle of Tumbleton runs from muster through assault and evacuation on one town map. Choose a side and one of eight roles. The public roster has 4,200 attackers and 3,150 defenders. See [First Tumbleton](FIRST-TUMBLETON.md) for objectives and [the shared map](TUMBLETON-MAP.md) for inspection controls.
+The First Battle of Tumbleton is played on one town map, either as a siege from muster through assault and evacuation or as an open battle. Choose a side and one of eight roles. 12,000 attack and 9,000 defend. See [First Tumbleton](FIRST-TUMBLETON.md) for objectives and [the shared map](TUMBLETON-MAP.md) for inspection controls.
 
 **Windows playtest.** After the first build, launch [Play-4K.cmd](Play-4K.cmd) for a fullscreen 3840 × 2160 chase view on Ashwing, 95 seconds into the open battle. Press **Cross** or **Enter** to take control. The default profile targets 60 fps with adaptive TSR. [Play-Melee.cmd](Play-Melee.cmd) opens a 1080p window on foot. See the [4K measurements and captures](../../outputs/Tumbleton/UHD/Results.md) and [five-second flight clip](../../outputs/Tumbleton/Dragons/Ashwing-UHD60.mp4).
 

@@ -140,7 +140,8 @@ struct FTown
 		{
 			const float X = Place::X(P.X), Z = Place::Z(P.Z); const PlotDetail::FBounds B(P);
 			Put(P.Kind, X, Z, P.Yaw, P.Scale, Ground(X, Z) - .11f).Look = P.Look;
-			House(P.X, P.Z, P.Yaw, B.W, B.D, High[P.Kind] * P.Scale);
+			const auto* Form = DistrictHouse(P.Kind, P.Look, P.X, P.Z);
+			House(P.X, P.Z, P.Yaw, B.W, B.D, (Form ? Form->Ridge : High[P.Kind]) * P.Scale);
 		}
 		struct FHall { const FSitePlan* P; float High; };
 		for (const FHall& H : {FHall{&BadgerSite, 9.f}, FHall{&CaltropsSite, 9.f}, FHall{&ForgeSite, 7.f}, FHall{&ForgeWagon, 1.7f}}) House(H.P->X, H.P->Z, H.P->Yaw, H.P->W, H.P->D, H.High);
@@ -152,6 +153,7 @@ struct FTown
 			House(P.X - std::sin(A) * D, P.Z - std::cos(A) * D, P.Yaw, PorchDetail::HalfWidth * P.Scale, D, 3.f);
 		}
 		for (const auto& P : Furnishing::Survey) if (Near(Place::X(P.X), Place::Z(P.Z))) House(P.X, P.Z, P.Yaw, P.HalfWidth * P.Scale, P.HalfDepth * P.Scale, P.Top * P.Scale + P.Lift);
+		for (const FSitePlan& P : Scarps) House(P.X, P.Z, P.Yaw, P.W, P.D, 1.36f * P.Scale);      // the ledges below the castle
 		for (FPoint P : Booths) House(P.X, P.Z, 0, 2.75f, 1.4f, 2.8f);
 		for (FPoint P : Stalls) House(P.X, P.Z, 0, 1.6f, 1.05f, 2.4f);
 		for (int S : {-1, 1}) House(21.f * S, 5.f * S, 67.f * S, .68f, .92f, 1.2f);

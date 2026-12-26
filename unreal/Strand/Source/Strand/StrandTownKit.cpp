@@ -3,6 +3,7 @@
 #include "Core/StrandPlanGround.h"
 #include "Core/StrandPlace.h"
 #include "Core/StrandPlanCamp.h"
+#include "Core/StrandPlanPlots.h"
 #include "Core/StrandSim.h"
 #include "Core/StrandTown.h"
 #include "StrandAssets.h"
@@ -140,7 +141,14 @@ void StoneTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates, 
 		auto Near = [&](const TCHAR* Name, float X, float Y, float Z, float Yaw) { Set({Name, X, Y, Z, Yaw}, At); };
 		if (P.Kind <= Town::Home5)
 		{
-			const FLook& Look = Looks[P.Kind][P.Look];
+			FLook Look = Looks[P.Kind][P.Look];
+            if(const auto* Form=Plan::DistrictHouse(P.Kind,P.Look,Place::PlanX(P.X),Place::PlanZ(P.Z)))
+            {
+                if(Form->Crosswise!=Look.bAlong) Swap(Look.Half,Look.Side);
+                Look.bAlong=Form->Crosswise;
+                Look.Eaves=Form->Eaves;
+                Look.Ridge=Form->Ridge;
+            }
 			const float A = FMath::DegreesToRadians(P.Yaw), S = FMath::Sin(A), C = FMath::Cos(A);
 			Houses.push_back({FVec{P.X, P.Y, P.Z}, Look.Half * P.Scale, Look.Side * P.Scale, Look.bAlong ? FMath::Atan2(-S, C) : FMath::Atan2(-C, -S), Look.Eaves * P.Scale, Look.Ridge * P.Scale});
 			continue;

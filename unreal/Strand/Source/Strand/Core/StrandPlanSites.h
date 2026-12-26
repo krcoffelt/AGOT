@@ -35,6 +35,17 @@ inline const FSitePlan SeptWalls[]={
 };
 inline constexpr FPoint BadgerSign{-73,-42}, CaltropsSign{73.4f,-30.2f};
 
+// Masonry below the keep follows the last bend, clear of the ramp,
+// the forge wagon and the walk along the curtain wall.
+inline const FSitePlan Scarps[]={
+    {150,30,16,.83f,3.65f,1.46f},{156,31,11,1.12f,3.65f,1.46f},
+    {163,32,9,1.02f,3.65f,1.46f},{165,26,78,1.16f,3.65f,1.46f},
+    {171,21,23,1.17f,3.65f,1.46f},{178.5f,19,3,1.24f,3.65f,1.46f},
+    {186,18,3,.95f,3.65f,1.46f},{194,19,-8,1.25f,3.65f,1.46f},
+    {201,20,9,.91f,3.65f,1.46f},{151,50,196,.86f,3.65f,1.46f},
+    {157,52,201,.89f,3.65f,1.46f},{164,54,186,1.04f,3.65f,1.46f},
+    {164,60,97,1.08f,3.65f,1.46f},{169,66,226,1.16f,3.65f,1.46f}
+};
 struct FReturn { FPoint A,B; float Size,Lift; bool End; };
 inline const std::vector<FReturn>& RetainingWalls()
 {
@@ -44,7 +55,7 @@ inline const std::vector<FReturn>& RetainingWalls()
             {{104,55},{135,64},.86f,0,false},{{135,64},{157,66},.9f,0,true}};
         for(int S:{-1,1})
         {
-            FPoint A{140.f-2*S,34.f+S*5.9f},B{148.f-1*S,40.f+S*5.9f};
+            FPoint A{140.f-2*S,34.f+S*5.9f},B{148.f-1*S,40.f+S*6.43f};
             FPoint C{157.f-S,41.6f+S*6.5f},D{168.f-S,43.6f+S*7.3f};
             R.push_back({A,B,1,0,true});
             R.push_back({B,C,1,0,false});
@@ -122,6 +133,7 @@ inline bool SiteBlocks(float X,float Z)
         // The vaulted porch is open up to the recessed door.
         if(std::abs(U)>1.18f*Inn.Scale-.21f || V<3.7f*Inn.Scale+.22f) return true;
     }
+    if(X>143 && X<209 && Z>11 && Z<74) for(const auto& B:Scarps) if(B.Margin(X,Z)<0) return true;
     if(X>103 && X<171 && Z>6 && Z<68)
         for(const auto& R:RetainingWalls())
             if(PlotDetail::SegmentSq(X,Z,R.A,R.B)<.25f*R.Size*R.Size) return true;

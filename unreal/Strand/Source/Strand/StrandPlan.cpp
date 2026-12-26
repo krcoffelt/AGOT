@@ -415,6 +415,11 @@ struct FSite
     }
     void ApproachSteps()
     {
+        int Shelf=0;
+        for(const auto& P:Scarps)
+            Add(Shelf++%2?TEXT("keep_scarp_a"):TEXT("keep_scarp_b"),P.X,P.Z,P.Yaw,P.Scale,-.14f);
+        Kit.Add(TEXT("keep_apron"),FTransform(FRotator(0,79.976f,0),
+            World(Apron::TopX,Apron::TopZ,KeepLevel)));
         for(const auto& T:Footway())
         {
             const float DX=T.B.X-T.A.X,DZ=T.B.Z-T.A.Z;
@@ -533,7 +538,7 @@ struct FSite
                     const float Fan=(std::abs(Z)-4.2f)*.47f+(-43-X)*.56f;
                     Edge=FMath::Min(Edge,Fan+.24f*std::cos(1.6f*Z));
                 }
-                if(Edge>.82f) continue;
+                if(Edge>.82f || Apron::Covers(X,Z,.12f)) continue;
                 float Wear=.26f*std::sin(1.23f*X+.44f*Z)+.19f*std::cos(.62f*X-1.54f*Z);
                 Edge+=Wear+.19f*std::sin(.53f*Z-.24f*X)+R.FRandRange(-.22f,.22f);
                 if(Edge>0 || PlotDetail::Wall(X,Z)<.25f) continue;
@@ -631,17 +636,22 @@ struct FSite
         const auto& Lots=Plots();
         for(const auto& P:Lots)
         {
+            if(const auto* Form=DistrictHouse(P.Kind,P.Look,P.X,P.Z))
+            {
+                Add(ANSI_TO_TCHAR(Form->Mesh),P.X,P.Z,P.Yaw,P.Scale,-.11f);
+                continue;
+            }
             const FString Name=FString::Printf(TEXT("home%d%c"),P.Kind,P.Look?'b':'a');
             Add(*Name,P.X,P.Z,P.Yaw,P.Scale,-.11f);
             const int Picking = FMath::Abs(FMath::RoundToInt(P.X*31 + P.Z*13));
-            if ((P.Kind != 5 || P.Look) && ((P.Kind == 0 && !P.Look) || Picking % 3 != 0))
+            if ((P.Kind != 5 || P.Look) && (P.Kind != 0 || P.Look) && Picking % 3 != 0)
             {
                 const FString Frame = FString::Printf(TEXT("frame%d%c"),P.Kind,P.Look?'b':'a');
                 Add(*Frame,P.X,P.Z,P.Yaw,P.Scale,-.11f);
             }
             bool Workshop=false;
             for(const auto& Shop:Porches()) if(&P==&Lots[Shop.House]) { Workshop=true; break; }
-            if(!Workshop) Frontages(P);
+            if(!Workshop && (P.Kind!=0 || P.Look)) Frontages(P);
         }
         const TCHAR* Trades[]={TEXT("porch_weaver"),TEXT("porch_cooper"),TEXT("porch_mender")};
         for(const auto& Shop:Porches())
@@ -850,6 +860,17 @@ constexpr FLookout Stops[]={
     {TEXT("Bakers"),-13.75f,-2.7f,0,-10,-5.78f,7.2f,55},
     {TEXT("Borough"),-60,8,34,-17,0,6,72},
     {TEXT("Pedestrians"),2,15,0,-3,-4,6.99f,60},
+    {TEXT("E01"),-146.47f,57.13f,8.15f,-146.9f,73.08f,9.05f,66},
+    {TEXT("Gable"),1.74f,6.05f,10.3f,-6.3f,19.8f,10.3f,64},
+    {TEXT("E08"),128.4f,20,38.8f,177.6f,46.6f,27.6f,64},
+    {TEXT("E09"),-129.9f,200.2f,15.8f,-111.64f,170.4f,18.25f,72},
+    {TEXT("Apron"),146.48f,37.15f,0,172.3f,45.1f,23.5f,73},
+    {TEXT("Footly"),156,41.38f,0,178,45.21f,24.75f,74},
+    {TEXT("Parapet"),-245,35,20,-238.44f,21.94f,15.1f,76},
+    {TEXT("E21"),-114,-21,46,64,10,10,42},
+    {TEXT("Cones"),91,3.4f,28,130,29,20,63},
+    {TEXT("Shopfront"),-11.82f,10.95f,8.68f,-12.7f,16.23f,8.65f,87},
+    {TEXT("Lodging"),108.52f,15.8f,17.77f,113.8f,27.12f,18.19f,72},
     {TEXT("Pots"),8,4,0,9.6f,6.6f,6.95f,55}
 };
 }

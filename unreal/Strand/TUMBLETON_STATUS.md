@@ -2,7 +2,7 @@
 
 ## Current playtest
 
-[Choose a fighter](Play-Tumbleton.cmd) or start as [Jeyne](Play-Melee.cmd) or [Alys](Play-Field.cmd). All three open First Tumbleton at muster with a roster of 7,350. [Current map and checks](TUMBLETON-MAP.md)
+[Choose a fighter](Play-Tumbleton.cmd) or start as [Jeyne](Play-Melee.cmd) or [Alys](Play-Field.cmd). All three open First Tumbleton at muster. [Current map and checks](TUMBLETON-MAP.md)
 
 ## Earlier Stone Bridge recording
 
