@@ -75,13 +75,12 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 		float H = std::max({HeightAt(X, Z), Battle.Tide, Ground::Canopy(X,Z)});      // the town's roofs are part of the canopy
 		return H;
 	};
-	const FVec Forward = Heading(Yaw, 0.f);
 	// Half spans and lowest tip positions from the mounted flight clips. Check
 	// under the bent elbow too, so a ridge between the tip and keel counts.
 	const float Wing = Side ? 27.8f : 23.6f;
-	const float Span = Wing * std::cos(Roll), Drop = Wing * std::fabs(std::sin(Roll));
 	const float Stroke = (Side ? 14.7f : 12.5f) * std::clamp((FlapAmount-.28f)*2.5f,.72f,1.f) * (1.f-.85f*Stoop), Keel = 9.f-3.1f*Stoop;
-	auto FloorAt = [&](float X, float Z) {
+	auto FloorAt = [&](float X, float Z, float Way, float Lean) {
+		const FVec Forward = Heading(Way, 0.f); const float Span = Wing * std::cos(Lean), Drop = Wing * std::fabs(std::sin(Lean));
 		const float Left = Clearance(X + Span * Forward.Z, Z - Span * Forward.X);
 		const float Right = Clearance(X - Span * Forward.Z, Z + Span * Forward.X);
 		const float Elbow = std::max(Clearance(X + Span*.5f*Forward.Z, Z - Span*.5f*Forward.X),
@@ -96,7 +95,9 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 	for (int K = 1; K <= 10; ++K)
 	{
 		const float Reach = K * std::max(3.f, Speed * .15f) * (1.f - .55f * Stoop);      // reaching down for a man it flattens out late
-		const float Rise = FloorAt(Pos.X + Reach * Forward.X, Pos.Z + Reach * Forward.Z) + Reserve - Pos.Y;
+		// Straight on, and along the turn it is in, with the wings turned and leaning as they will be by then.
+		const float Bend = std::clamp(YawRate * Reach / std::max(Speed, 1.f), -1.5f, 1.5f), Lean = -std::atan(YawRate * Speed / 23.f); const FVec On = Heading(Yaw, 0.f), Round = Heading(Yaw + .5f * Bend, 0.f);
+		const float Rise = std::max(FloorAt(Pos.X + Reach * On.X, Pos.Z + Reach * On.Z, Yaw, Roll), FloorAt(Pos.X + Reach * Round.X, Pos.Z + Reach * Round.Z, Yaw + Bend, std::fabs(Lean) > std::fabs(Roll) ? Lean : Roll)) + Reserve - Pos.Y;
 		SafePitch = std::max(SafePitch, std::atan2(Rise, Reach));
 	}
 	if (Pitch < SafePitch) Pitch = Toward(Pitch, std::min(.85f, SafePitch), 9.f, Dt);
@@ -104,7 +105,7 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 	Vel = Heading(Yaw, Pitch) * Speed; Pos = Pos + Vel * Dt;
 	if (Down <= 0.f && Pos.Y - HeightAt(Pos.X, Pos.Z) < 55.f) Battle.Warn(Side, {Pos.X, Pos.Z, Vel.X, Vel.Z, 1.f, Side, true});
 	if (bByPlayer) { Battle.Champion(Side * 4 + 3, Side); Battle.Presence(Pos.X, Pos.Z, 1.f - Health / MaxHealth, Down <= 0.f); }
-	const float Floor = FloorAt(Pos.X, Pos.Z);
+	const float Floor = FloorAt(Pos.X, Pos.Z, Yaw, Roll);
 	if (Pos.Y < Floor) { Pos.Y = std::min(Floor, Pos.Y + 16.f * Dt); Pitch = std::max(Pitch, 0.f); Vel.Y = std::max(Vel.Y, 0.f); }      // up from a leap or a stoop it climbs clear, not in one jump
 	Pos.Y = std::min(Pos.Y, SkyCeiling); Pos.X = std::clamp(Pos.X, -HalfW + 60.f, HalfW - 60.f); Pos.Z = std::clamp(Pos.Z, FieldZ0 - 200.f, FieldZ1 + 200.f);
 	const float Beat = std::max(0.f, Pitch)*2.6f + Throttle*.75f + .18f + .34f*Load*Load;

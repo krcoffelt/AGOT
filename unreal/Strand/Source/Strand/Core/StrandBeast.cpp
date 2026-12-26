@@ -450,7 +450,12 @@ void FBeastBody::Trail(float Dt, const FBeastWish& W)
 
 		// Keep the spine continuous through tight turns. Lift a low link
 		// along its arc, retaining both its full length and its heading.
-		FVec Way=Spin(Between(PreviousWay,Dir,I==0 ? .82f : .31f),PreviousWay);
+		// The joint stiffens as it nears its limit. A hard stop there would
+		// change the speed of the whole tip within one frame.
+		const float Limit=I==0 ? .82f : .31f, Give=.5f*Limit;
+		const float Asked=std::atan2(Cross(PreviousWay,Dir).Length(),PreviousWay.Dot(Dir));
+		const float Bent=Asked<Give ? Asked : Give+(Limit-Give)*std::tanh((Asked-Give)/(Limit-Give));
+		FVec Way=Spin(Between(PreviousWay,Dir,Bent),PreviousWay);
 		if (W.GroundAt)
 		{
 			const FVec Next=Point+Way*Links[I];

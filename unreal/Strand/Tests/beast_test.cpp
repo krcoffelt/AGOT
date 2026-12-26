@@ -189,7 +189,7 @@ static void TailMotion(const FBeastRig& Rig,int Hz)
 		Was=Tip; Velocity=V; LastDt=Dt;
 	}
 	std::printf("  Tail %d Hz (0 variable) peak %.2f m/s, acceleration %.1f m/s2, settled %.2f m/s, ground %.2f m\n",Hz,Peak,Accel,Rest,Low);
-	Check(Peak<Rig.Long && Accel<Rig.Long*7.5f,"sudden tail reversal");
+	Check(Peak<Rig.Long && Accel<Rig.Long*4.f,"sudden tail reversal");
 	Check(Rest<.14f*Rig.Long && Travel>.05f*Rig.Long,"tail failed to move or settle");
 	Check(Lift-Low>.018f*Rig.Long && Left>.13f && Right<-.13f,"tail pinned flat or moving as a single piece");
 	Check(Stretch<.001f && Low>=0.f,"tail stretched or passed through terrain");
