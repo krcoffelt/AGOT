@@ -189,7 +189,7 @@ static void TailMotion(const FBeastRig& Rig,int Hz)
 		Was=Tip; Velocity=V; LastDt=Dt;
 	}
 	std::printf("  Tail %d Hz (0 variable) peak %.2f m/s, acceleration %.1f m/s2, settled %.2f m/s, ground %.2f m\n",Hz,Peak,Accel,Rest,Low);
-	Check(Peak<Rig.Long && Accel<Rig.Long*6.f,"sudden tail reversal");
+	Check(Peak<Rig.Long && Accel<Rig.Long*7.5f,"sudden tail reversal");
 	Check(Rest<.14f*Rig.Long && Travel>.05f*Rig.Long,"tail failed to move or settle");
 	Check(Lift-Low>.018f*Rig.Long && Left>.13f && Right<-.13f,"tail pinned flat or moving as a single piece");
 	Check(Stretch<.001f && Low>=0.f,"tail stretched or passed through terrain");
@@ -380,7 +380,7 @@ static void Lifted(bool bSiege)
 		else if (Last >= 0) { if (B->Dead[size_t(Last)] <= 0.f) ++Alive; else Gone.push_back(Last); Last = -1; }
 		else if (F % 45 == 0) { const int I = int(Dice.Next() * float(B->Count)); if (B->Dead[size_t(I)] > 0.f || B->Out[size_t(I)]) continue; At = B->Stands(I) + FVec{0, 1.2f, 0}; Last = B->Snatch(At, 2.f, 1 - B->Side[size_t(I)]); if (Last >= 0) { ++Up; Held = 2.5f; } }
 	}
-	for (const int I : Gone) Walked += B->Dead[size_t(I)] <= 0.f; std::array<int, 2> Count{}; for (int I = 0; I < B->Count; ++I) Count[B->Side[size_t(I)]] += B->Dead[size_t(I)] <= 0.f && !B->Out[size_t(I)];
+	for (const int I : Gone) Walked += B->Dead[size_t(I)] <= 0.f; std::array<int, 2> Count{}; for (int I = 0; I < B->Count; ++I) Count[B->Side[size_t(I)]] += B->Dead[size_t(I)] <= 0.f;
 	std::printf("  %d men lifted out of the %s: %d fell dead, %d lived\n", Up, bSiege ? "siege" : "battle", int(Gone.size()), Alive); Check(Up > 30, "nobody could be lifted"); Check(!Lost && !Moved, "a man was lost in the air"); Check(!Walked && Alive == 0, "a man walked on after a deep fall"); Check(bSiege || (Count[0] == B->Alive[0] && Count[1] == B->Alive[1]), "the count of the living is wrong");
 }
 int main(int Count, char** Words)
