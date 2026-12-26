@@ -165,7 +165,20 @@ FWays::EAnswer FWays::Follow(bool bField, float X, float Z, float ToX, float ToZ
 		}
 		At = Aim; if (At == From) return EAnswer::Direct;
 	}
-	DX = G.X0 + (At % G.NX + .5f) * G.Cell - X; DZ = G.Z0 + (At / G.NX + .5f) * G.Cell - Z; const float L = std::max(.01f, std::hypot(DX, DZ)); DX /= L; DZ /= L; return EAnswer::Go;
+	DX = G.X0 + (At % G.NX + .5f) * G.Cell - X; DZ = G.Z0 + (At / G.NX + .5f) * G.Cell - Z; const float L = std::max(.01f, std::hypot(DX, DZ)); DX /= L; DZ /= L; if (bField) return EAnswer::Go;
+	// The cells are two metres wide, so the corner of a house may still stand in the straight line. Then he takes the free direction that brings him nearest.
+	float Best = 1e9f, BestX = DX, BestZ = DZ;
+	for (float Turn : {0.f, .5f, -.5f, 1.f, -1.f, 1.5f, -1.5f, 2.1f, -2.1f})
+	{
+		const float C = std::cos(Turn), E = std::sin(Turn), A = DX * C - DZ * E, B = DX * E + DZ * C; bool bFree = true;
+		for (float D : {.5f, 1.1f, 1.7f}) if (float PX = X + A * D, PZ = Z + B * D; D < L + .5f && Push(PX, PZ, .4f, Doors)) { bFree = false; break; }
+		if (!bFree) continue;
+		if (Turn == 0.f) return EAnswer::Go;
+		const int C1 = G.At(X + A * 2.6f, Z + B * 2.6f); const float Way = (Known(N, C1) ? float(M.Far[size_t(C1)]) : 9000.f) + std::fabs(Turn);
+		if (Way < Best) { Best = Way; BestX = A; BestZ = B; }
+	}
+	DX = BestX; DZ = BestZ;
+	return EAnswer::Go;
 }
 FWays::EAnswer FWays::Find(float X, float Z, float ToX, float ToZ, unsigned Open, float& DX, float& DZ)
 {

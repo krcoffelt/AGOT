@@ -20,11 +20,8 @@ private:
 };
 // One of those meshes, or null when it has not been made yet.
 UStaticMesh* TownPiece(const TCHAR* Name);
-// The old bridge, stone by stone. False when its pieces have not been made yet.
-bool StoneBridge(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep);
 // Tents, wagons and fires behind the attackers, stakes under the walls and hedges round the fields beyond.
-void PlanKeep(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep);
 void WarCamp(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep);
-// False when the pieces have not been made yet; the simpler town in StrandField.cpp stands in for them.
-bool StoneTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates, std::vector<Strand::FHouse>& Houses);
+// The walls, gates, towers and castle, from the same list as the rules (Core/StrandTown.h). StrandPlan.cpp draws the houses and the streets.
+void StoneTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates, std::vector<Strand::FHouse>& Houses);
 }

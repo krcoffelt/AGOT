@@ -16,7 +16,7 @@ static bool Sound(const FBattle& B)
 	int Left[2] = {0, 0};
 	for (int I = 0; I < B.Count; ++I)
 	{
-		if (!std::isfinite(B.X[I]) || !std::isfinite(B.Z[I]) || !std::isfinite(B.Yaw[I]) || std::fabs(B.X[I]) > HalfW || std::fabs(B.Z[I]) > HalfD) return false;
+		if (!std::isfinite(B.X[I]) || !std::isfinite(B.Z[I]) || !std::isfinite(B.Yaw[I]) || std::fabs(B.X[I]) > HalfW || B.Z[I] < FieldZ0 || B.Z[I] > FieldZ1) return false;
 		if (B.Dead[I] == 0.f) ++Left[B.Side[I]];
 	}
 	for (const FCompany& U : B.Companies) if (U.Claims < 0) return false;
@@ -25,15 +25,14 @@ static bool Sound(const FBattle& B)
 int main(int ArgC, char** ArgV)
 {
 	std::vector<uint32_t> Seeds; for (int I = 1; I < ArgC; ++I) Seeds.push_back(uint32_t(std::atoi(ArgV[I]))); if (Seeds.empty()) Seeds = {1};
-	{ float X = 0, Z = 0; CHECK(PierPush(X, Z, 0.35f)); CHECK(!PierPush(X, Z, 0.34f)); CHECK(TideAt(0) == TideLow && std::fabs(TideAt(9999) - TideHigh) < 1e-4f); }
 	CHECK(!Ground::Landmarks().empty());
 	for (const auto& P : Ground::Landmarks())
 	{
-		CHECK(std::abs(P.X) > 300 || P.Z < -370 || (P.X > -100 && P.X < -65 && P.Z < -240));
+		CHECK(std::abs(P.X) > 140 || P.Z < 290 || P.Z > 620);      // none where the armies fight
 		float X = P.X, Z = P.Z;
-		CHECK(PierPush(X, Z, 0.4f));
+		CHECK(Ground::Clear(X, Z, 0.4f));
 		CHECK(std::hypot(X - P.X, Z - P.Z) >= P.Radius + 0.4f);
-		CHECK(!PierPush(X, Z, 0.4f));
+		CHECK(!Ground::Clear(X, Z, 0.4f));
 	}
 	{
 		FBattle B(1, 0.1f); const int S = 0; int V = -1; for (int I = 0; I < B.Count; ++I) if (B.Side[I] == 1) { V = I; break; }

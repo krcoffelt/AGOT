@@ -33,13 +33,13 @@ Cindermaw (`dragon_rust`) has a body of his own, sculpted in code: `tools/dragon
 
 ### The castle's scorpions
 
-Six great mounted crossbows stand on the gate towers, the keep's front corners and its hall towers. The Greens hold the castle, so they shoot only at the Blacks' dragon. **Fly as Gaemon Waters** and come within 260 m of the towers to meet them.
+Six great mounted crossbows stand on the castle's four corner towers and on the two open wall towers beside the north gate. The Greens hold the castle, so they shoot only at the Blacks' dragon. **Fly as Gaemon Waters** and come within 260 m of the towers to meet them.
 
 - Four corners close on a scorpion while its crew aims, for about two seconds. When they turn red and you hear two knocks of iron, it is about to loose. Turn hard, climb or dive: the bolt goes to where you would have been. An arrow at the edge of the view points to one you cannot see.
 - The first bolt after you come into reach passes in front of you as a warning. A bolt in the body takes 34 of Ashwing's 100 health, one through a wing 20. Never more than two aim at once, and they never loose together.
 - The crew needs eight seconds to wind and load again, and cannot shoot at a dragon that is steeply above. About a second of dragonfire burns a scorpion down for good.
 
-`Core/StrandScorpion.cpp` holds the rules and every number, and `FScorpions::Mounts` the places: change it with the castle. `StrandScorpions.cpp` draws them. The models, the winding and the crew's moves are made by `tools/battle/scorpion.py` and `scorpion_crew.py`, the sounds by `tools/sound/scorpions.py`, and `Tests/scorpion_test.cpp` checks that straight flight is punished and a turn at the warning always saves you.
+`Core/StrandScorpion.cpp` holds the rules and every number, and `FScorpions::Mounts` takes the places from `Town::Pieces()`, so they move with the castle and the wall. The great hall stops bolts and hides a dragon behind it: `HallBetween` has its measurements. `StrandScorpions.cpp` draws them. The models, the winding and the crew's moves are made by `tools/battle/scorpion.py` and `scorpion_crew.py`, the sounds by `tools/sound/scorpions.py`, and `Tests/scorpion_test.cpp` checks that straight flight is punished and a turn at the warning always saves you.
 
 ## PS5 controller and settings
 

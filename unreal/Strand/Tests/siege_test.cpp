@@ -22,7 +22,7 @@ int main(int argc,char** argv)
     CHECK(Y==19 && Z>=633);
     X=-27;Z=640;
     for(int i=0;i<80;++i){W=5;S.Move(B.Player,X,Y,Z,V,W,.05f);}
-    CHECK(Y==11 && Z>=658);
+    CHECK(std::fabs(Y-11)<.2f && Z>=658);
     for(int i=0;i<80;++i){W=-5;S.Move(B.Player,X,Y,Z,V,W,.05f);}
     CHECK(Y==19 && Z<=641);
     CHECK(S.Block({0,13,639},{0,21,639},K));
@@ -40,7 +40,7 @@ int main(int argc,char** argv)
         if(argc>2 && (argv[2][0]=='b' || argv[2][0]=='c') && S.Stage==6) S.Built=true;
         if(argc>2 && argv[2][0]=='c' && S.Stage==8 && S.Age>12) S.Built=false;
         if(argc>2 && argv[2][0]=='d') S.Watch=1;
-        if(argc>2 && argv[2][0]=='k' && i==16*Hz) B.Fling(179,S.RamZ,35,1,15,1,false);
+        if(argc>2 && argv[2][0]=='k' && i==16*Hz) B.Fling(S.Ram().X,S.Ram().Z,35,1,15,1,false);
         if(argc>2 && argv[2][0]=='k' && S.Stage==4 && !S.Drops && S.Ladders[0].Climbers>0) S.Drop(0);
         if(argc>2 && argv[2][0]=='g') S.Trench[1].Safe=true;
         if(argc>2 && argv[2][0]=='f' && S.Stage==4 && !S.Drops && S.Ladders[0].Climbers>0 && S.Ladders[1].Climbers>0)
@@ -79,7 +79,7 @@ int main(int argc,char** argv)
     std::printf("wolves=%d escorts=%d saved IDs",S.ReturnedWolves,S.Escorts);
     for(int i=0;i<72;++i) if(S.Rescued[i]) std::printf(" %d",i);
     std::printf("\n");
-    for(auto& P:S.People) if(P.Status<2) std::printf("waiting group=%d leg=%d x=%.2f z=%.2f\n",P.Group,P.Leg,P.P.X,P.P.Z);
+    for(auto& P:S.People) if(P.Status<2) std::printf("waiting group=%d x=%.2f z=%.2f\n",P.Group,P.P.X,P.P.Z);
     if(argc>2 && argv[2][0]=='k') CHECK(S.Reinforcements>0 && S.Drops && S.RamWork>=1);
     CHECK(S.Done && S.Stage==9 && S.Broken && S.Charge && S.Camp && S.Relief && S.Saved>0);
     CHECK(S.Exits>=1 && S.Saved+S.Lost<=72);

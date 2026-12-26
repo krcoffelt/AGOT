@@ -1,5 +1,6 @@
-// The scorpions without Unreal:  c++ -std=c++17 -O2 -I../Source/Strand/Core scorpion_test.cpp ../Source/Strand/Core/*.cpp -o scorpion_test && ./scorpion_test
+// The scorpions without Unreal:  c++ -std=c++20 -O2 -I../Source/Strand/Core scorpion_test.cpp ../Source/Strand/Core/*.cpp -o scorpion_test && ./scorpion_test
 #include "StrandScorpion.h"
+#include "StrandTown.h"
 #include <cstdio>
 #include <cstdlib>
 using namespace Strand;
@@ -29,8 +30,32 @@ template <typename F> FRun Fly(FBattle& B, int Side, FVec From, float Yaw, float
 static void Say(const char* What, const FRun& R) { std::printf("%-34s %3d loosed, %2d in the body, %2d in a wing, %d wrecked\n", What, R.Loosed, R.Body, R.Wing, R.Wrecks); }
 static FRun Sum(const FRun& A, const FRun& B) { FRun R = A; R.Loosed += B.Loosed; R.Body += B.Body; R.Wing += B.Wing; R.Locks += B.Locks; R.Wrecks += B.Wrecks; R.Gap = std::min(A.Gap, B.Gap); R.Lead = std::min(A.Lead, B.Lead); return R; }
 
+// What the bows can cover from where they stand: every way round, at 80 to 240 m and at three heights over the deck.
+static void Cover()
+{
+	const Town::FPiece* Castle = nullptr; for (const auto& P : Town::Pieces()) if (P.Kind == Town::Keep) Castle = &P;
+	CHECK(Castle && FScorpions::Mounts().size() == 6); FBattle B(1, 0.05f); int Any = 0, All = 0;
+	for (int N = 0; N < 6; ++N)
+	{
+		// One dragon at a time, held still, and one step of a fresh set of crews: bTracking says whether each can see it.
+		const FMount& M = FScorpions::Mounts()[N]; int Seen = 0, Out = 0, Front = 0, Total = 0;
+		for (int A = 0; A < 72; ++A) for (float Far : {80.f, 160.f, 240.f}) for (float High : {20.f, 45.f, 90.f})
+		{
+			const float Turn = A * Pi / 36; FScorpions S(1); FDragon D[2] = {FDragon(0), FDragon(1)}; D[1].Pos = {-900, 300, -600}; D[0].Pos = M.Deck + Heading(Turn, 0) * Far + FVec{0, High, 0}; D[0].Vel = {};
+			S.Step(B, D[0], D[1], 1.f / 60); const bool Sees = S.All[N].bTracking, Forward = std::cos(Turn - M.Yaw) > 0; ++Total; Seen += Sees; Out += Forward; Front += Forward && Sees; bool Some = false; for (const auto& Q : S.All) Some |= Q.bTracking && (Q.Pivot() - D[0].Pos).Length() < FScorpions::Range; Any += Some; ++All;
+		}
+		std::printf("  %d at %.1f %.1f %.1f, faces %4.0f: sees %3d%% all round, %3d%% of its front half\n", N, M.Deck.X, M.Deck.Y, M.Deck.Z, M.Yaw * 57.3f, Seen * 100 / Total, Front * 100 / Out); CHECK(Front * 100 >= Out * 90 && Seen * 100 >= Total * 65);
+	}
+	std::printf("  together: %d%% within reach of somebody\n", Any * 100 / All); CHECK(Any * 100 >= All * 97);
+	{      // a bolt does not go through the great hall
+		FScorpions S(1); FDragon D[2] = {FDragon(0), FDragon(1)}; const FMount& M = FScorpions::Mounts()[2]; const FVec Hall{Castle->X, M.Deck.Y + 2, Castle->Z}, Way = (Hall - M.Deck).Unit(); D[0].Pos = D[1].Pos = {-900, 300, -600};
+		S.Step(B, D[0], D[1], 1.f / 60); FBolt& Q = S.Bolts[0]; Q.bOn = true; Q.Pos = M.Deck + FVec{0, 2, 0}; Q.Vel = Way * FScorpions::BoltSpeed; bool bStopped = false; for (int I = 0; I < 60 && Q.bOn; ++I) { S.Step(B, D[0], D[1], 1.f / 60); for (const auto& E : S.Events) if (E.Type == EShot::Miss) { bStopped = true; CHECK((E.At - Hall).Length() < 24.f * Castle->Scale); } } CHECK(bStopped);
+	}
+}
+
 int main()
 {
+	for (bool bSiege : {true, false}) { Town::SelectSiege(bSiege); std::printf("%s\n", bSiege ? "siege" : "open battle"); Cover(); }
 	FBattle B(1, 0.05f); CHECK(FScorpions::Mounts().size() == 6);
 	for (const FMount& M : FScorpions::Mounts()) { std::printf("mount %.1f %.1f %.1f, faces %.0f, %.1f m above the ground\n", M.Deck.X, M.Deck.Y, M.Deck.Z, M.Yaw * 57.3f, M.Deck.Y - HeightAt(M.Deck.X, M.Deck.Z)); CHECK(M.Deck.Y > HeightAt(M.Deck.X, M.Deck.Z) + 8.f); }
 

@@ -19,6 +19,9 @@
 #include "Misc/Parse.h"
 #include "StrandBattle.h"
 #include "StrandCavalry.h"
+#include "Core/StrandPlace.h"
+#include "Core/StrandPlanGround.h"
+#include "Core/StrandTown.h"
 #include "Core/StrandScorpion.h"
 #include "UnrealClient.h"
 
@@ -1108,28 +1111,34 @@ void AStrandHUD::TacticalMap(const AStrandBattle& B)
 	// Map the whole column of objectives, widening the scale when a
 	// mounted player flies beyond the army. Keep bearings consistent.
 	const float MW=204*U,MH=136*U,MX=W-240*U,MY=H-168*U;
-	// The attack runs left to right: camp, bridge, river, town. North of the river is up the page.
-	const float Span=FMath::Max3(1240.f,FMath::Abs(Me.X)*3.2f,(FMath::Abs(Me.Z-150.f)+20.f)*2.05f);
-	auto Map=[&](float X,float Z){ return FVector2D(MX+MW*.5f+(Z-150.f)*MW/Span,MY+MH*.5f-X*MW/Span); };
+	// The attack runs left to right: camp, field, town. East is up the page.
+	constexpr float Middle=640.f;
+	const float Span=FMath::Max3(1060.f,FMath::Abs(Me.X)*3.2f,(FMath::Abs(Me.Z-Middle)+20.f)*2.05f);
+	auto Map=[&](float X,float Z){ return FVector2D(MX+MW*.5f+(Z-Middle)*MW/Span,MY+MH*.5f-X*MW/Span); };
 	Gradient(MX,MY-24*U,MW,MH+24*U,Fade(Ink,.86f),FLinearColor(.022f,.016f,.009f,.82f),true);
 	Frame(MX,MY-24*U,MW,MH+24*U,Fade(Gold,.38f),true);
 	for (int I=1; I<6; ++I) DrawRect(Fade(Dim,.10f),MX+I*MW/6,MY,U,MH);
 	for (int I=1; I<4; ++I) DrawRect(Fade(Dim,.10f),MX,MY+I*MH/4,MW,U);
-	const float Near=FMath::Clamp(float(Map(0,ShoreZ(S.Tide)).X),MX,MX+MW), Far=FMath::Clamp(float(Map(0,588.f).X),MX,MX+MW);
-	DrawRect(FLinearColor(.016f,.06f,.076f,.86f),Near,MY,Far-Near,MH);
-	auto Wall=[&](float X0,float Z0,float X1,float Z1,FLinearColor Tint)
+	auto Wall=[&](float X0,float Z0,float X1,float Z1,FLinearColor Tint,float Thick=2.f)
 	{
 		const auto P=Map(X0,Z0),Q=Map(X1,Z1);
 		if (FMath::Min(P.X,Q.X)<MX || FMath::Max(P.X,Q.X)>MX+MW || FMath::Min(P.Y,Q.Y)<MY || FMath::Max(P.Y,Q.Y)>MY+MH) return;
-		DrawLine(P.X,P.Y,Q.X,Q.Y,Tint,2*U);
+		DrawLine(P.X,P.Y,Q.X,Q.Y,Tint,Thick*U);
 	};
-	Wall(-161,641,161,641,Fade(Bone,.55f));
-	Wall(-161,641,-161,796,Fade(Bone,.55f));
-	Wall(161,641,161,796,Fade(Bone,.55f));
+	for (float North=-440.f; North<760.f; North+=40.f)
+		Wall(Place::X(Plan::RiverX(North)),Place::Z(North),Place::X(Plan::RiverX(North+40.f)),Place::Z(North+40.f),FLinearColor(.024f,.10f,.13f,.95f),FMath::Max(2.f,2.f*Plan::RiverWidth(North)*MW/(Span*U)));
+	for (const auto& Piece:Town::Pieces())
+	{
+		if (Piece.Kind==Town::Keep) { const auto P=Map(Piece.X,Piece.Z); DrawRect(Fade(Bone,.55f),P.X-4*U,P.Y-4*U,8*U,8*U); }
+		if (Piece.Kind!=Town::Wall || Piece.Portal>=0) continue;
+		const float A=FMath::DegreesToRadians(Piece.Yaw),C=6.2f*Piece.Wide*FMath::Cos(A),E=6.2f*Piece.Wide*FMath::Sin(A);
+		Wall(Piece.X-C,Piece.Z-E,Piece.X+C,Piece.Z+E,Fade(Bone,.55f));
+	}
 	for (int I=0; I<Town::Portals; ++I)
 	{
 		const auto& G=Town::Portal[I];
-		Wall(G.X-9.f,G.Z+4.f,G.X+9.f,G.Z+4.f,S.Portal[I]<=0.f ? Crimson : S.Open()>>I&1u ? Ink : Gold);
+		const float C=9.f*FMath::Cos(FMath::DegreesToRadians(G.Yaw)),E=-9.f*FMath::Sin(FMath::DegreesToRadians(G.Yaw));
+		Wall(G.X-C,G.Z-E,G.X+C,G.Z+E,S.Portal[I]<=0.f ? Crimson : S.Open()>>I&1u ? Ink : Gold);
 	}
 	DrawRect(Brass,MX,MY,MW,U);
 	for (int I=1;I<12;++I)
@@ -1235,7 +1244,7 @@ void AStrandHUD::Chronicle()
 	{
 		const auto& Chapter=Strand::Scenes[StoryPage*2+I];
         const TCHAR* Head[]={TEXT("A town intact"),TEXT("The missing guard"),TEXT("The Winter Wolves"),TEXT("The concealed ditch"),TEXT("A side road"),TEXT("The mounted centre"),TEXT("False relief"),TEXT("The road out")};
-        const TCHAR* Note[]={TEXT("Hightower holds the market and the keep. The Blacks have orders to spare the streets. Their dragon circles while the Wolves prepare to scale the curtain."),TEXT("The defending rider is searching the town on foot. The wall watch has sent men to help. From the west stair you can see the gap in the ranks."),TEXT("Two files carry long ladders. The last man on a ladder can look down on the same ground he crossed with his shield raised."),TEXT("Flame moves along the ditch behind the first wave. A single wet break can carry a file of replacements to the foot of the wall."),TEXT("The southeast works draw out the garrison. Farther north the ram has a quieter target, the little postern on the long street."),TEXT("Even with the beam raised, horse must wait for the main doors to burn. Listen for the horn when the arch is clear."),TEXT("Look back towards the camp. The standards still stand where the reserves waited at muster. A rider approaches from the west."),TEXT("Remember the turns beside the inn. The stone shelter opens south. Both armies may yet need that road.")};
+        const TCHAR* Note[]={TEXT("Hightower holds the market and the keep. The Blacks have orders to spare the streets. Their dragon circles while the Wolves prepare to scale the curtain."),TEXT("The defending rider is searching the town on foot. The wall watch has sent men to help. From the west stair you can see the gap in the ranks."),TEXT("Two files carry long ladders. The last man on a ladder can look down on the same ground he crossed with his shield raised."),TEXT("Flame moves along the ditch behind the first wave. A single wet break can carry a file of replacements to the foot of the wall."),TEXT("The fight on the north wall draws in the garrison. Out to the west the ram has a quieter target, the little side gate below the mill road."),TEXT("Even with the beam raised, horse must wait for the main doors to burn. Listen for the horn when the arch is clear."),TEXT("Look back towards the camp. The standards still stand where the reserves waited at muster. A rider approaches from the west."),TEXT("Remember the lane west of the market. The door of the sept is open, and its walls are stone. Both armies may yet need that road.")};
         const int Leaf=StoryPage*2+I;
 		const float Left=X+I*662*U;
 		Text(Town::IsSiege()?Head[Leaf]:UTF8_TO_TCHAR(Chapter.Title),Left,Y+310*U,Gold,37);
@@ -1371,7 +1380,7 @@ void AStrandHUD::Results(AStrandBattle& B,int Winner)
         Text(FString::Printf(TEXT("%d companies recovered      %d routes open      %d of 6 districts saved"),A.Recovered,A.Exits,A.SavedBlocks()),X,Y+484*U,Bone,29);
         Rule(X,Y+570*U,Width);
         Text(A.Gap?TEXT("The wicket opened before the breach."):TEXT("The wicket stayed barred."),X,Y+619*U,Gold,27);
-        Text(A.RamWork>=1?TEXT("The ram opened the northeast road."):TEXT("The ram failed at the postern."),X,Y+668*U,Bone,25);
+        Text(A.RamWork>=1?TEXT("The ram opened the side gate and the west road."):TEXT("The ram failed at the side gate."),X,Y+668*U,Bone,25);
         Text(A.Dispersed?TEXT("The warning scattered the reserve."):TEXT("The reserve took the full weight of the first pass."),X,Y+713*U,Bone,25);
         Text(A.Family?TEXT("The rider found the family."):TEXT("The rider is still searching."),X,Y+758*U,Bone,25);
     }

@@ -49,7 +49,7 @@ void FSoundscape::Add(ESound S, const FVec& At, float Loud, float Delay, bool bM
 void FSoundscape::Ease(EBed B, float To, float Rate, float Dt) { float& L = Bed(B).Loud; L += (To - L) * (1.f - std::exp(-Rate * Dt)); if (L < 0.0005f && To <= 0.f) L = 0; }
 ESound FSoundscape::StepOn(const FBattle& B, float X, float Y, float Z) const
 {
-	if (Y < B.Tide - 0.03f) return ESound::StepWater; if (Town::OnWalk(X, Z) || Y > EarthAt(X, Z) + 0.12f || (Town::Within(X, Z) && Ground::Street(X, Z) < 3.f)) return ESound::StepStone; return Ground::Trodden(X, Z) > 0.5f || Ground::Standing(X, Z) > 0.3f ? ESound::StepMud : ESound::StepGrass;
+	if (Y < B.Tide - 0.03f) return ESound::StepWater; if (Town::OnWalk(X, Z) || Y > EarthAt(X, Z) + 0.12f || Ground::Paved(X, Z)) return ESound::StepStone; return Ground::Trodden(X, Z) > 0.5f ? ESound::StepMud : ESound::StepGrass;
 }
 
 void FSoundscape::Update(float Dt, const FBattle& B, const FDragon& Pale, const FDragon& Rust, const FEars& InEars)
@@ -171,7 +171,7 @@ void FSoundscape::Siege(const FBattle& B, float Dt)
 		}
 		if (S.Drum > WasDrum && S.Stage == 1) Add(ESound::Drum, {-12.f, HeightAt(-12.f, 470.f) + 1.2f, 470.f}, int(S.Drum) % 4 ? 0.7f : 1.f);
 		for (size_t K = 0; K < S.Ladders.size(); ++K) { const FVec Top = S.Foot(S.Ladders[K]) + FVec{0, 5.f, 0}; if (S.Ladders[K].Raise >= 1.f && WasRaise[K] < 1.f) Add(ESound::LadderRaised, Top); if (S.Ladders[K].Drops > WasDrops[K]) Add(ESound::LadderDown, Top); }
-		// the ram at the postern has no blows of its own: one is heard every two seconds while the work goes on
+		// the ram at the side gate has no blows of its own: one is heard every two seconds while the work goes on
 		RamClock -= Dt; if (S.RamWork > WasSiegeRam && RamClock <= 0.f && S.RamWork < 1.f) { RamClock = 2.1f; Add(ESound::Ram, RamDoor + FVec{0, 1.4f, 0}, 0.85f + 0.25f * Rand.Next()); }
 		if (S.RamWork >= 1.f && WasSiegeRam < 1.f) Add(ESound::Collapse, RamDoor, 0.9f);
 		if (S.Gap && !bWasGap) Add(ESound::Gate, {0, 12.f, 633.f});
