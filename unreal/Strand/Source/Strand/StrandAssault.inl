@@ -1,3 +1,12 @@
+#if !UE_BUILD_SHIPPING
+// Opt-in visual fixture. Use -SiegeTour=0 -SiegeEffectsCheck at 30 Hz on the normal map.
+static bool SiegeEffectsCheck()
+{
+    static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("SiegeEffectsCheck"));
+    return Enabled;
+}
+#endif
+
 // Shared controls. The test driver supplies intentions to the same fighter as the player.
 void AStrandBattle::SiegeInput(FHeroInput& In,float Dt)
 {
@@ -7,6 +16,15 @@ void AStrandBattle::SiegeInput(FHeroInput& In,float Dt)
     FSiegeKey Keys;
     if(bDemo)
     {
+#if !UE_BUILD_SHIPPING
+        if(SiegeEffectsCheck())
+        {
+            if(TourTicks==60) { S.Broken=true; Sim->Portal[0]=0; }
+            if(TourTicks==130) { S.RamWork=1; Sim->Portal[2]=0; }
+            if(TourTicks==165) S.District[2]=S.District[4]=1;
+            return;
+        }
+#endif
         const auto P=F.Pos;
         const auto& L=S.Ladders[0];
         const EDeck Deck=S.Feet[Sim->Player].Deck;
@@ -71,6 +89,17 @@ void AStrandBattle::SiegeView(FVec& Want,FVec& Look,float& Fov)
     bSnap=LastStage!=S.Stage;
     const float Z=S.Ladders[0].Z,A=S.Age;
     auto ShotAt=[&](FVec P,FVec To,float LensAngle=76.f){ Want=P; Look=(To-P).Unit(); Fov=LensAngle; };
+#if !UE_BUILD_SHIPPING
+    if(SiegeEffectsCheck())
+    {
+        bSnap=true;
+        if(TourTicks<95) ShotAt({3,14,619},{0,13,633},42);
+        else if(TourTicks<165) ShotAt({-271,12,841},{Town::PostX,11,Town::PostZ},47);
+        else if(TourTicks<240) ShotAt({42,23,845},{60,20,860},54);
+        else ShotAt({-86,20,852},{-90,17,873},56);
+        return;
+    }
+#endif
     switch(S.Stage)
     {
     case 1: if(S.Side) ShotAt({-42,22,640},{-34,12,601});else ShotAt({-45,16,469+A*.6f},{-38,14,492}); break;
@@ -112,6 +141,20 @@ void AStrandBattle::Measure(double Crowd)
     if(!Story) return;
     auto& S=*Story;
     const float A=S.Age;
+#if !UE_BUILD_SHIPPING
+    if(SiegeEffectsCheck())
+    {
+        ++TourTicks;
+        if(TourTicks==55 || TourTicks==68 || TourTicks==138 || TourTicks==230 || TourTicks==300)
+        {
+            UE_LOG(LogTemp,Display,TEXT("SiegeEffectsCheck frame=%d boards=%d"),TourTicks,int(Effects.Cardmaker().Timber.size()));
+            const FString File=FPaths::ProjectSavedDir()/TEXT("FireReview")/FString::Printf(TEXT("Frame%03d.png"),TourTicks);
+            FScreenshotRequest::RequestScreenshot(File,false,false);
+        }
+        if(TourTicks==310) FPlatformMisc::RequestExit(false);
+        return;
+    }
+#endif
     if(++TourTicks%100==0 || A<.06f || (N==10 && SiegeShot!=10))
     {
         FVec P=Fighter?Fighter->Pos:S.Sky[0].At;

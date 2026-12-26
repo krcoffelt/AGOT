@@ -1,6 +1,7 @@
 #include "StrandFx.h"
 #include "StrandDragonfire.h"
 #include "StrandSiege.h"
+#include "StrandPlanSites.h"
 #include "StrandScorpion.h"
 #include "StrandClaws.h"
 #include <algorithm>
@@ -31,6 +32,8 @@ float FCard::Size(float T) const { return Size0 + (Size1 - Size0) * std::sqrt(st
 
 void FFx::Reset()
 {
+	Timber.clear();
+	SeenBreaches = -1;
 	for (auto& N : New) N.clear(); Marks.clear(); Glows.clear(); Burning.clear(); WasPhase.clear(); WasDead.clear(); Fires.clear(); NextFire = OwedDust = OwedVeil = 0; OwedCamp.clear(); OwedHaze = OwedMist = 0; bFirstMist = true; OwedPall = 0; OwedTown.clear(); Town.Reset(); OwedSmoke = OwedWind = Heat = WasFlap = NextBed = {}; Jets = {}; SiegeDue = {}; Hearth.clear();
 }
 int FFx::Place(size_t Sheet, const FCard& C)
@@ -141,22 +144,127 @@ void FFx::Beds(const FBattle& B, const FVec& Eye)
 	}
 }
 // fire over an area: standing flames of mixed height, tongues that leap off them, sparks near the eye, and smoke that joins into one bank
-void FFx::Blaze(FBlaze& Due, const FVec& At, float HalfX, float HalfZ, float High, float Fierce, float Flames, const FVec& Eye, float Dt)
+void FFx::Blaze(FBlaze& Due, const FVec& At, float HalfX, float HalfZ, float High, float Fierce, float Flames, const FVec& Eye, float Dt,
+                bool Grounded, FVec Along)
 {
-	if (Fierce <= 0.03f) return; const float Far = (At - Eye).Length(), Big = 0.45f + 0.55f * Fierce; const auto Spot = [&](float Up) { const float X = At.X + Roll(-HalfX, HalfX), Z = At.Z + Roll(-HalfZ, HalfZ); return FVec{X, At.Y > -500.f ? At.Y + Up : HeightAt(X, Z) + Up, Z}; };
+	if (Fierce <= 0.03f) return;
+	const FVec Centre = Grounded ? At + FVec{0, HeightAt(At.X, At.Z), 0} : At;
+	const float Far = (Centre - Eye).Length(), Big = 0.45f + 0.55f * Fierce;
+	const auto Spot = [&](float Up) {
+		const float U = Roll(-HalfX, HalfX), V = Roll(-HalfZ, HalfZ);
+		const float X = At.X + Along.X*U - Along.Z*V, Z = At.Z + Along.Z*U + Along.X*V;
+		return FVec{X, At.Y + Up + (Grounded ? HeightAt(X, Z) : 0.f), Z};
+	};
 	for (Due[0] += Dt * Flames * Big; Due[0] >= 1.f; Due[0] -= 1.f) { FCard C; C.Look = ELook::Flame; C.Birth = Now; C.Life = Roll(1.4f, 2.3f); C.At = Spot(-0.15f); C.Size0 = High * Roll(0.9f, 1.8f) * Big; C.Size1 = C.Size0 * Roll(0.85f, 1.25f); C.Seed = Rand.Next(); C.Tint = 1.f; C.Strength = 0.7f + 0.3f * Fierce; Add(C); }
 	for (Due[1] += Dt * Flames * 0.25f * Big; Due[1] >= 1.f; Due[1] -= 1.f) { FCard C; C.Look = ELook::Burst; C.Birth = Now; C.Life = Roll(0.35f, 0.6f); C.At = Spot(High * Roll(0.1f, 0.3f)); C.Vel = {Roll(0.6f, 2.f), Roll(1.6f, 3.2f), Roll(-0.9f, 0.f)}; C.Drag = 0.3f; C.Lift = 1.8f; C.Size0 = High * Roll(0.3f, 0.45f) * Big; C.Size1 = High * Roll(0.55f, 0.9f) * Big; C.Seed = Rand.Next(); C.Tint = 1.f; C.Strength = 0.6f + 0.3f * Fierce; Add(C); }
 	for (Due[2] += Dt * Flames * 0.22f * Big; Due[2] >= 1.f; Due[2] -= 1.f) { FCard C; C.Look = ELook::Smoke; C.Birth = Now; C.Life = Roll(9.f, 13.f); C.At = Spot(High * 0.6f); C.Vel = {Roll(1.5f, 2.6f), Roll(2.2f, 3.8f), Roll(-1.1f, -0.3f)}; C.Drag = 0.07f; C.Size0 = High * 1.3f; C.Size1 = Roll(17.f, 27.f) * Big; C.Seed = Rand.Next(); C.Strength = 0.4f * Big; New[size_t(ESheet::Pall)].push_back(C); }
 	if (Far < 90.f) for (Due[3] += Dt * 7.f * Fierce; Due[3] >= 1.f; Due[3] -= 1.f) { FCard C; C.Birth = Now; C.At = Spot(1.f); C.Vel = FVec{Roll(0.8f, 3.f), Roll(2.5f, 6.5f), Roll(-1.5f, 0.3f)} + Ball(1.3f); C.Drag = 0.5f; C.Lift = Roll(-1.f, 0.8f); C.Life = Roll(1.4f, 3.4f); C.Size0 = Roll(0.04f, 0.09f); C.Size1 = 0.015f; C.Seed = Rand.Next(); C.Tint = 1.f; New[size_t(ESheet::Spark)].push_back(C); }
-	if (Far < 160.f) Hearth.push_back({At.Y > -500.f ? At + FVec{0, High * 0.5f, 0} : FVec{At.X, HeightAt(At.X, At.Z) + High * 0.5f, At.Z}, 26.f, 0.32f * Fierce * (0.86f + 0.14f * std::sin(Now * 11.f + At.X) * std::sin(Now * 17.f + At.Z)), 1.f});
+	if (Far < 160.f) Hearth.push_back({Centre + FVec{0, High * 0.5f, 0}, 26.f, 0.32f * Fierce * (0.86f + 0.14f * std::sin(Now * 11.f + At.X) * std::sin(Now * 17.f + At.Z)), 1.f});
+}
+
+FVec FFx::FTimber::Position(float Age) const
+{
+	FVec P = Origin + Velocity * Age;
+	P.Y -= 4.905f * Age * Age;
+	return P;
+}
+
+void FFx::Breach(int Portal, const FVec& Eye)
+{
+	const auto& Gate = Town::Portal[Portal];
+	const bool Hot = Portal == Town::MainGate;
+	const FVec In = Hot ? FVec{0,0,1} : FVec{1,0,0};
+	const FVec Across{In.Z, 0, -In.X};
+	const FVec Base{Gate.X, HeightAt(Gate.X, Gate.Z), Gate.Z};
+	const float Far = (Eye - Base).Length();
+	if (Far > 320.f) return;
+
+	// The ram drives the smaller door inward. The burnt gate sheds embers on both sides.
+	const float Scale = Hot ? 1.f : .72f;
+	for (int I = 0; I < (Hot ? 10 : 6); ++I)
+	{
+		const float Side = I % 3 == 0 ? -1.f : 1.f;
+		FCard C;
+		C.Look = ELook::Dust;
+		C.Birth = Now;
+		C.At = Base + Across * Roll(-Gate.Half*.8f, Gate.Half*.8f) + FVec{0, Scale*Roll(.3f, 2.6f), 0};
+		C.Vel = In * (Side*Roll(2.f, 6.f)) + FVec{0, Roll(.5f, 2.f), 0};
+		C.Life = Roll(.75f, 1.65f);
+		C.Drag = 1.8f;
+		C.Size0 = .48f*Scale;
+		C.Size1 = Roll(2.4f, 4.4f)*Scale;
+		C.Seed = Rand.Next();
+		C.Strength = .46f;
+		Add(C);
+		if (Hot && I < 4 && Far < 120.f) Sparks(C.At, In*Side + FVec{0,.6f,0}, 8, 9.f);
+	}
+	if (Far > 130.f) return;
+	for (int I = 0; I < (Hot ? 16 : 12); ++I)
+	{
+		const float U = Roll(-.78f, .78f), Side = I % 4 == 0 ? -1.f : 1.f;
+		FTimber T{};
+		T.Birth = Now;
+		T.Origin = Base + Across*(U*Gate.Half) + FVec{0, Scale*Roll(.9f, 4.6f), 0};
+		T.Velocity = In*(Side*Roll(2.5f, 7.5f)) + Across*(U*1.5f) + FVec{0, Roll(.4f, 3.5f), 0};
+		T.Length = Scale*Roll(.35f, 1.55f);
+		T.Width = Roll(.08f, .18f);
+		T.Yaw = Gate.Yaw + Roll(-28.f, 28.f);
+		T.Spin = Roll(240.f, 680.f) * Side;
+		// Estimate ground contact twice along the trajectory to follow the postern slope.
+		T.Life = 0.f;
+		for (int Pass = 0; Pass < 2; ++Pass)
+		{
+			const FVec P = T.Position(T.Life);
+			const float Drop = std::max(0.f, T.Origin.Y - HeightAt(P.X, P.Z));
+			T.Life = (T.Velocity.Y + std::sqrt(T.Velocity.Y*T.Velocity.Y + 19.62f*Drop)) / 9.81f;
+		}
+		Timber.push_back(T);
+	}
 }
 // what the nine-phase siege has set alight: the ditch, the lanes of the town, the camp and the splintered gate
 void FFx::SiegeFires(const FBattle& B, const FVec& Eye, float Dt)
 {
-	Hearth.clear(); if (!B.Story) return; const FSiege& T = *B.Story; constexpr float OnGround = -1000.f; size_t K = 0;
-	for (size_t J = 0; J < T.Trench.size(); ++J, ++K) Blaze(SiegeDue[K], {14.f * float(J) - 56.f, OnGround, Ditch}, 7.f, 1.1f, 3.6f, T.Trench[J].Heat, 6.5f, Eye, Dt);
-	for (size_t J = 0; J < T.District.size(); ++J, ++K) Blaze(SiegeDue[K], Hearths[J] + FVec{0, 1.f, 0}, 3.f, 2.f, 4.f + 2.5f * T.District[J], T.District[J] > 0.f ? 0.3f + 0.7f * T.District[J] : 0.f, 6.f, Eye, Dt);
-	if (T.Camp) Blaze(SiegeDue[K], {38.f, OnGround, 408.f}, 34.f, 11.f, 4.2f, 1.f, 16.f, Eye, Dt); ++K;
+	Hearth.clear();
+	Timber.erase(std::remove_if(Timber.begin(), Timber.end(), [&](const FTimber& T){ return Now - T.Birth >= T.Life; }), Timber.end());
+	if (!B.Story) return;
+	const FSiege& T = *B.Story;
+	const int Broken = (T.Broken ? 1 : 0) | (T.RamWork >= 1.f ? 2 : 0);
+	// Both doors are permanent. Snapshot a late start without replaying old destruction.
+	if (SeenBreaches < 0) SeenBreaches = Broken;
+	if (Broken & ~SeenBreaches & 1) Breach(Town::MainGate, Eye);
+	if (Broken & ~SeenBreaches & 2) Breach(Town::EastWall, Eye); // portal 2 is the western postern
+	SeenBreaches |= Broken;
+
+	size_t K = 0;
+	for (size_t J = 0; J < T.Trench.size(); ++J, ++K)
+		Blaze(SiegeDue[K], {14.f * float(J) - 56.f, 0, Ditch}, 7.f, 1.1f, 3.6f, T.Trench[J].Heat, 6.5f, Eye, Dt, true);
+	for (size_t J = 0; J < T.District.size(); ++J, ++K)
+	{
+		if (T.District[J] <= 0.f)
+		{
+			SiegeDue[K] = {};
+			if (J == 2 || J == 4) SiegeDue[J == 2 ? 17 : 18] = {};
+			continue;
+		}
+		const float High = 4.f + 2.5f*T.District[J], Fierce = .3f + .7f*T.District[J];
+		const FVec P = Hearths[J];
+		// The two inns enclose their hearths. Use the actual eaves of town_landmarks.py,
+		// rotated with the survey, so smoke rises outside the walls and doors stay readable.
+		if (J == 2 || J == 4)
+		{
+			const auto& Site = J == 2 ? Plan::BadgerSite : Plan::CaltropsSite;
+			const FVec Along = J == 2 ? FVec{Site.C,0,Site.S} : FVec{-Site.S,0,Site.C};
+			const FVec Out{-Along.Z, 0, Along.X};
+			const float Roof = (J == 2 ? 5.9f : 7.6f)*Site.Scale;
+			const FVec Centre{P.X, HeightAt(P.X,P.Z)+Roof, P.Z};
+			const FVec Offset = Out*((J == 2 ? 6.1f : 5.3f)*Site.Scale);
+			Blaze(SiegeDue[K], Centre+Offset, 3.6f, .32f, High*.78f, Fierce, 3.4f, Eye, Dt, false, Along);
+			Blaze(SiegeDue[J == 2 ? 17 : 18], Centre-Offset, 3.6f, .32f, High*.78f, Fierce, 2.6f, Eye, Dt, false, Along);
+		}
+		else Blaze(SiegeDue[K], {P.X,1.f,P.Z}, 3.f, 2.f, High, Fierce, 6.f, Eye, Dt, true);
+	}
+	if (T.Camp) Blaze(SiegeDue[K], {38.f, 0, 408.f}, 34.f, 11.f, 4.2f, 1.f, 16.f, Eye, Dt, true);
+	++K;
 	if (T.Broken && T.Stage < 7) Blaze(SiegeDue[K], {0, 11.f, 633.f}, 3.2f, 0.7f, 1.7f, 0.6f, 4.f, Eye, Dt);
 	std::sort(Hearth.begin(), Hearth.end(), [&](const FGlow& P, const FGlow& Q) { const FVec A = P.At - Eye, C = Q.At - Eye; return A.Dot(A) < C.Dot(C); }); if (Hearth.size() > 3) Hearth.resize(3);
 }
