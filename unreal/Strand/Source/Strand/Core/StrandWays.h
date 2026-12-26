@@ -33,11 +33,13 @@ public:
 	void Step(int Cells = 6000);      // once a frame. Cells: how much of the maps to fill, about 0.1 ms for a thousand
 	bool Busy() const { return !Pending.empty(); }
 private:
-	static constexpr int Rings = 16, Most = 160; static constexpr uint16_t Unknown = 65535;
-	struct FMap { bool bField = false, bDone = false; int Goal = -1; unsigned Doors = 0, Used = 0; std::vector<uint16_t> Far; std::array<std::vector<int>, Rings> Ring; int Now = 0, Left = 0; };
-	int Get(bool bField, float ToX, float ToZ, unsigned Doors);
+	static constexpr int Rings = 16, Most = 160, Reach = 250; static constexpr uint16_t Unknown = 65535;
+	struct FMap { bool bField = false, bNear = false, bDone = false; int Goal = -1, Zone = 0; unsigned Doors = 0, Used = 0; std::vector<uint16_t> Far; std::array<std::vector<int>, Rings> Ring; int Now = 0, Left = 0; };
+	// Reach: how far a near map is drawn, five for a cell. From farther off men follow a map to the quarter of the town they are bound for,
+	// which many companies share and which stays when a goal moves a little. A new map of the whole town for every step of a goal would never be finished.
+	int Get(bool bField, bool bNear, float ToX, float ToZ, unsigned Doors);
 	bool Fill(FMap& M, int& Cells);
-	EAnswer Follow(bool bField, float X, float Z, float ToX, float ToZ, unsigned Doors, float& DX, float& DZ);
+	EAnswer Follow(bool bField, bool bNear, float X, float Z, float ToX, float ToZ, unsigned Doors, float& DX, float& DZ, bool& bKnown);
 	std::vector<FMap> Maps; std::vector<int> Pending; unsigned Clock = 0;
 };
 }
