@@ -50,7 +50,7 @@ UStaticMesh* Mesh(const TCHAR* Name)
 {
 	return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Strand/Town/SM_%s.SM_%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
 }
-bool Covered(float X, float Z) { return PierPush(X, Z, .2f); }
+bool Covered(float X, float Z) { return Ground::Clear(X, Z, .2f); }
 }
 
 UStaticMesh* TownPiece(const TCHAR* Name) { return Mesh(Name); }

@@ -15,16 +15,17 @@ Press **V** to switch between first and third person, or click the view button o
 
 While flying, **hold right mouse** to orbit the dragon. Move the mouse to look around and scroll to zoom. The battle continues and the HUD hides until you release the button. Steering resumes in the view you selected.
 
-### Landing, walking and biting
+### Landing, walking, biting and clawing
 
 | On a dragon | Keyboard and mouse | DualSense |
 | --- | --- | --- |
 | Bite: another dragon in the air, or whatever stands in front on the ground | E or middle mouse | R1 |
+| Claws: snatch a soldier off the ground and drop him with a second press, tear at another dragon in passing, or swipe at whatever stands in front on the ground | Q | L1 |
 | Land, take off again | F or Space | Circle |
 | Walk, run | WASD, Shift | Left stick, L3 |
 | Breathe fire, in the air and on the ground | Left mouse | R2 |
 
-You can land from 90 m or lower, where there is room, on ground that is not too steep, and in shallow water. In the air, get within about 60 m of the other dragon, look at it and bite: yours throws itself forward, and if its jaws reach, both dragons tumble together until they tear apart. The heavier dragon throws the lighter one about. Men flee the feet and the jaws, but a crowd around a dragon that stands still wears it down.
+You can land from 90 m or lower, where there is room, on ground that is not too steep, and in shallow water. In the air, get within about 60 m of the other dragon, look at it and bite: yours throws itself forward, and if its jaws reach, both dragons tumble together until they tear apart. The heavier dragon throws the lighter one about. The claws do less harm than the jaws but are ready again sooner and never hold, so they suit a quick pass; aim from the same distance. For a soldier, fly below about 48 m, look at him and press: your dragon goes down over him and takes one man in each hind foot if it can. Whoever you let go from high up dies, and so may those he lands on. A dragon lets go by itself when it lands, is bitten or is beaten off. Men flee the feet and the jaws, but a crowd around a dragon that stands still wears it down.
 
 The dragon's body is worked out every frame in `Core/StrandBeast.cpp`: clips give the wingbeat, and on top of them the tail is a hanging chain, the neck and wings follow with weight, and each foot stays where it was put. `Core/StrandClaws.cpp` decides landing, walking and biting, for the enemy's dragon too. All numbers to tune are in `FClawTuning` at the top of `Core/StrandClaws.h`. Both read the skeleton from `Content/StrandData/dragon_*.sbone`. After changing the dragons' models run `python3 tools/dragonkit/beast_rig.py` from the repository root; `rebuild_mounts.py` does it by itself. Without a fitting `.sbone` the log says so and the dragons only fly. `Tests/beast_test.cpp` checks it all without Unreal.
 
@@ -53,7 +54,7 @@ Connect a DualSense or DualSense Edge to Windows via USB or Bluetooth and focus 
 | Guard, aim, orbit the dragon | L2 |
 | Dodge, inspect on foot | Circle, L1 |
 | Zoom during orbit | L1 / R1 |
-| On a dragon: bite, land or take off | R1, Circle |
+| On a dragon: bite, claws, land or take off | R1, L1, Circle |
 | Charge, follow, hold | D-pad up, left, down |
 | In the siege on foot: act, let go, next choice, other choice, power | Cross, Square, Triangle, R1, Create |
 | Siege or open battle, in the menu | R2 |

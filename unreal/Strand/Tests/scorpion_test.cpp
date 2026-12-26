@@ -1,4 +1,4 @@
-// The scorpions without Unreal:  c++ -std=c++17 -O2 -I../Source/Strand/Core scorpion_test.cpp ../Source/Strand/Core/*.cpp -o scorpion_test && ./scorpion_test
+// The scorpions without Unreal:  c++ -std=c++20 -O2 -I../Source/Strand/Core scorpion_test.cpp ../Source/Strand/Core/*.cpp -o scorpion_test && ./scorpion_test
 #include "StrandScorpion.h"
 #include "StrandTown.h"
 #include <cstdio>

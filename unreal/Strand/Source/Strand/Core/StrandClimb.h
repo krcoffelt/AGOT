@@ -159,4 +159,36 @@ struct FClimb
 		Grasp(M,S,Hold,{0,0,1},Mix(FVec{.20f*S,-1,.05f},FVec{.05f*S,1,.12f},High),Mix(FVec{.55f*S,-.35f,-.8f},FVec{.8f*S,-.6f,.1f},High),Weight);
 	}
 };
+
+// A man in a dragon's claws, or falling out of them. The middle of his chest is at the origin. In the claws he hangs doubled over and kicks;
+// falling he goes head over heels with his arms and legs thrown out. Taken: 0 as he is snatched from his feet, 1 once he hangs.
+struct FDangle
+{
+	static void Pose(float* M,float Time,float Yaw,float Turned,float Taken,bool Falls)
+	{
+		using C=FClimb; using F=FContact;
+		const float Kick=Time*(Falls ? 9.f : 7.f), Sway=std::sin(Time*2.3f), Tip=Falls ? .45f+Turned : Taken*(.95f+.10f*Sway);
+		auto Turn=[&](float Pitch,float Roll=0){ return C::FTurn::Lean(Pitch,Yaw,Roll); };
+		C::Put(M,1,{0,1.2f,0},{},Turn(Tip,.10f*Sway));
+		C::Put(M,0,{0,1.12f,0},F::Joint(M,1,{0,1.12f,0}),Turn(Tip-(Falls ? .15f : .50f*Taken),.16f*Sway));
+		C::Put(M,2,{0,1.28f,0},F::Joint(M,1,{0,1.28f,0}),Turn(Tip+(Falls ? -.20f : .25f*Taken),.05f*Sway));
+		C::Put(M,3,{0,1.5f,0},F::Joint(M,2,{0,1.5f,0}),Turn(Tip-.10f));
+		C::Put(M,4,{0,1.59f,.01f},F::Joint(M,3,{0,1.59f,.01f}),Turn(Tip-(Falls ? .30f : .55f*Taken)+.12f*std::sin(Kick*.6f),.15f*std::sin(Kick*.37f)));
+		for (int S:{1,-1})
+		{
+			const int U=S>0 ? 5 : 11, L=S>0 ? 8 : 14;
+			const float Wave=std::sin(Kick*.8f+S*1.4f), Late=std::sin(Kick*.8f+S*1.4f-.8f);
+			// The arm swings forward and up from his side; the elbow only bends one way.
+			const float Arm=Tip-(Falls ? 1.5f : .9f*Taken)-.55f*Wave, Out=S*(Falls ? .75f : .25f)*Taken;
+			C::Put(M,U,C::Side(C::Shoulder,S),F::Joint(M,2,C::Side(C::Shoulder,S)),Turn(Arm,Out));
+			C::Put(M,U+1,C::Side(C::Elbow,S),F::Joint(M,U,C::Side(C::Elbow,S)),Turn(Arm-.55f-.35f*Late,Out));
+			C::Put(M,U+2,C::Side(C::Wrist,S),F::Joint(M,U+1,C::Side(C::Wrist,S)),Turn(Arm-.65f-.45f*Late,Out));
+			const float Step=std::sin(Kick+(S>0 ? 0.f : 3.0f)), After=std::sin(Kick+(S>0 ? 0.f : 3.0f)-1.1f);
+			const float Thigh=(Falls ? Tip : .10f)-.30f-.55f*Step*Taken, Shin=Thigh+.75f+.55f*After*Taken, Wide=S*(Falls ? .28f : .08f);
+			C::Put(M,L,C::Side(C::Hip,S),F::Joint(M,0,C::Side(C::Hip,S)),Turn(Thigh,Wide));
+			C::Put(M,L+1,C::Side(C::Knee,S),F::Joint(M,L,C::Side(C::Knee,S)),Turn(Shin,Wide));
+			C::Put(M,L+2,C::Side(C::Ankle,S),F::Joint(M,L+1,C::Side(C::Ankle,S)),Turn(Shin+.45f,Wide));
+		}
+	}
+};
 }

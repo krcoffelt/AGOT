@@ -114,6 +114,12 @@ void FBeastBody::Reset(const FBeastRig* InRig, float Length)
 	Links.clear(); for (size_t I = 1; I < Rig->Tail.size(); ++I) Links.push_back((Rig->Joints[size_t(Rig->Tail[I])].Rest - Rig->Joints[size_t(Rig->Tail[I - 1])].Rest).Length() * Size); Links.push_back(Links.back()); Bead.assign(Links.size() + 1, {}); WasBead = Bead;
 	// how it stands: the first row of Idle gives each foot its home under the body
 	const FBeastClip& Idle = *Rig->Clip("Idle"); const size_t Row = size_t(Idle.First); for (size_t I = 0; I < N; ++I) { Local[I] = Rig->Turns[Row * N + I]; Offset[I] = Rig->Offsets[Row * N + I]; } Forward(); Home.clear(); HomeTurn.clear(); for (const FBeastRig::FLeg& L : Rig->Legs) { Home.push_back(Place[size_t(L.Foot)]); if (!L.bFore) LegLong = Offset[size_t(L.Knee)].Length() + Offset[size_t(L.Foot)].Length(); HomeTurn.push_back(Turn[size_t(L.Foot)]); }
+	Palm.clear(); Fist.clear(); LegSpan.clear(); ClawAt = {}; ClawMix = Shut = {}; for (size_t L = 0; L < Rig->Legs.size(); ++L)
+	{      // what a foot closes on lies between its toes; a foot without any has its sole
+		const FBeastRig::FLeg& Leg = Rig->Legs[L]; FVec Sum, Ball; int Of = 0, Roots = 0; for (const int J : Leg.Toes) if (std::find(Leg.Toes.begin(), Leg.Toes.end(), Rig->Joints[size_t(J)].Parent) != Leg.Toes.end()) { Sum = Sum + Rig->Joints[size_t(J)].Rest; ++Of; } else { Ball = Ball + Rig->Joints[size_t(J)].Rest; ++Roots; } LegSpan.push_back(Offset[size_t(Leg.Knee)].Length() + Offset[size_t(Leg.Foot)].Length());
+		Palm.push_back(!Of ? Spin(Back(HomeTurn[L]), {0, -0.8f * Home[L].Y, 0.1f * LegLong}) : Sum * (1.f / float(Of)) - Rig->Joints[size_t(Leg.Foot)].Rest + FVec{0, -0.04f * LegLong, 0});
+		Fist.push_back(!Of ? Palm.back() : Ball * (1.f / float(Roots)) - Rig->Joints[size_t(Leg.Foot)].Rest + FVec{0, -0.20f * LegLong, 0.03f * LegLong});      // shut, the toes hold what is under the ball of the foot
+	}
 	NeckYaw = NeckPitch = HeadYaw = HeadPitch = JawAt = Squat = Sway = Twist = Hang = {}; Load = 0.f; for (int S = 0; S < 2; ++S) { Tip[S] = Wrist[S] = Lift[S] = {}; HandWas[S] = 0.f; } Shove = WasVel = Pull = {}; Clock = Gait = FlyRow = FlyMix = DiveMix = FireMix = Grab = 0.f; bFresh = true;
 }
 void FBeastBody::Forward(int From)
@@ -214,12 +220,31 @@ void FBeastBody::Walk(float Dt, const FBeastWish& W)
 		F.At = Mid(F.From, To, E); F.At.Y = std::max(F.At.Y, W.GroundAt(F.At.X, F.At.Z)) + std::sin(3.1416f * std::pow(T, 0.8f)) * Length * (0.026f + 0.03f * Hurry); if (T >= 1.f) { F.Swing = -1.f; F.At = To; Footfalls.push_back({To, (0.35f + 0.65f * Hurry) * Length / 20.f, int(L)}); }
 	}
 	for (size_t L = 0; L < Count; ++L)
-	{      // two bones between hip and sole; the knee stays on the side it was
+	{
 		const FBeastRig::FLeg& Leg = Rig->Legs[L]; const FFoot& F = Feet[L]; const float G = Ease(W.Ground) * (Leg.bWing ? Ease(W.Fold * 1.6f - 0.6f) : 1.f), E = Length * 0.03f; if (G < 0.002f) continue; const FVec Slope = FVec{W.GroundAt(F.At.X - E, F.At.Z) - W.GroundAt(F.At.X + E, F.At.Z), 2.f * E, W.GroundAt(F.At.X, F.At.Z - E) - W.GroundAt(F.At.X, F.At.Z + E)}.Unit(), Normal = Frame.In(Slope).Unit();
-		const float Roll = F.Swing >= 0.f ? std::sin(3.1416f * std::min(1.f, F.Swing)) : 0.f; const FVec A = Place[size_t(Leg.Hip)], B = Place[size_t(Leg.Knee)], C = Place[size_t(Leg.Foot)]; FVec T = Mid(C, ToModel(F.At) + Normal * Home[L].Y, G); const float One = (B - A).Length(), Two = (C - B).Length(); FVec Way = T - A; const float D = std::clamp(Way.Length(), std::fabs(One - Two) * 1.05f + 0.01f, (One + Two) * 0.998f); Way = Way.Unit(); T = A + Way * D;
-		FVec Bow = (B - A) - Way * (B - A).Dot(Way); Bow = Bow.Length() < 0.02f ? Cross(Way, AcrossX) : Bow.Unit(); const float Along = (One * One - Two * Two + D * D) / (2.f * D), Out2 = std::sqrt(std::max(0.f, One * One - Along * Along)); const FVec Knee = A + Way * Along + Bow * Out2;
-		Aim(Leg.Hip, B - A, Knee - A); Aim(Leg.Knee, Place[size_t(Leg.Foot)] - Place[size_t(Leg.Knee)], T - Place[size_t(Leg.Knee)]);
-		const FQuatf4 Flat2 = Between(UpY, Normal) * About(AcrossX, Roll * (Leg.bWing ? 0.18f : 0.7f)) * HomeTurn[L]; const size_t I = size_t(Leg.Foot); Turn[I] = Mixed(Turn[I], Flat2, G); Local[I] = Even(Back(Turn[size_t(Rig->Joints[I].Parent)]) * Turn[I]); Forward(Leg.Foot);
+		const float Roll = F.Swing >= 0.f ? std::sin(3.1416f * std::min(1.f, F.Swing)) : 0.f; Stretch(L, ToModel(F.At) + Normal * Home[L].Y, G, Between(UpY, Normal) * About(AcrossX, Roll * (Leg.bWing ? 0.18f : 0.7f)) * HomeTurn[L]);
+	}
+}
+
+// two bones between hip and ankle bring the foot to a point; the knee stays on the side it was
+void FBeastBody::Stretch(size_t L, const FVec& To, float G, const FQuatf4& Foot)
+{
+	const FBeastRig::FLeg& Leg = Rig->Legs[L]; const FVec A = Place[size_t(Leg.Hip)], B = Place[size_t(Leg.Knee)], C = Place[size_t(Leg.Foot)]; FVec T = Mid(C, To, G); const float One = (B - A).Length(), Two = (C - B).Length(); FVec Way = T - A; const float D = std::clamp(Way.Length(), std::fabs(One - Two) * 1.05f + 0.01f, (One + Two) * 0.998f); Way = Way.Unit(); T = A + Way * D;
+	FVec Bow = (B - A) - Way * (B - A).Dot(Way); Bow = Bow.Length() < 0.02f ? Cross(Way, AcrossX) : Bow.Unit(); const float Along = (One * One - Two * Two + D * D) / (2.f * D), Out2 = std::sqrt(std::max(0.f, One * One - Along * Along)); const FVec Knee = A + Way * Along + Bow * Out2;
+	Aim(Leg.Hip, B - A, Knee - A); Aim(Leg.Knee, Place[size_t(Leg.Foot)] - Place[size_t(Leg.Knee)], T - Place[size_t(Leg.Knee)]);
+	const size_t I = size_t(Leg.Foot); Turn[I] = Mixed(Turn[I], Foot, G); Local[I] = Even(Back(Turn[size_t(Rig->Joints[I].Parent)]) * Turn[I]); Forward(Leg.Foot);
+}
+
+// the talons: a foot reaches for a point, in the air or on the ground, and its toes spread or close
+FVec FBeastBody::Grip(size_t L) const { return Mid(Palm[L], Fist[L], std::clamp(Shut[L], 0.f, 1.f)); }
+FVec FBeastBody::Spun(const FQuatf4& Q, const FVec& V) { return Spin(Q, V); }
+void FBeastBody::Clutch(float Dt, const FBeastWish& W)
+{
+	for (size_t L = 0; L < Rig->Legs.size() && L < ClawMix.size(); ++L)
+	{
+		const float Pull = W.ClawPull[L]; ClawMix[L] += (Pull - ClawMix[L]) * Near(Pull > ClawMix[L] ? 16.f : 6.f, Dt); Shut[L] += (W.Clench[L] - Shut[L]) * Near(18.f, Dt); if (Pull > 0.f) ClawAt[L] = ToModel(W.Claw[L]); const FBeastRig::FLeg& Leg = Rig->Legs[L];
+		if (ClawMix[L] > 0.01f) { const FQuatf4 Foot = About(AcrossX, 0.05f + 0.10f * Shut[L]) * HomeTurn[L]; Stretch(L, ClawAt[L] - Spin(Foot, Grip(L)), ClawMix[L], Foot); }
+		if (std::fabs(Shut[L]) > 0.01f && !Leg.Toes.empty()) { for (const int J : Leg.Toes) Bend(J, AcrossX, Shut[L] * (Shut[L] > 0.f ? 0.30f : 0.28f)); Forward(Leg.Foot); }
 	}
 }
 
@@ -267,7 +292,7 @@ void FBeastBody::Step(float Dt, const FBeastWish& W)
 	// In the air the body hangs between its wings: each stroke lifts it, and in a hard turn or at the bottom of a dive it sinks.
 	{ const FBeastRig::FWingBones &L = Rig->Wings[0], &R = Rig->Wings[1]; const float High = (Place[size_t(L.Hand)].Y + Place[size_t(R.Hand)].Y - Place[size_t(L.Arm)].Y - Place[size_t(R.Arm)].Y) * 0.5f, Goal = (1.f - W.Ground) * (1.f - 0.6f * W.Ridden) * std::clamp(-0.10f * High * FlyMix + Pull.Y * 0.0045f * Rig->Stand, -0.22f * Rig->Stand, 0.14f * Rig->Stand); for (int K = 0; K < Steps; ++K) Hang.To(Goal, 70.f, 13.f, Dt / Steps); }
 	FVec& RootAt = Offset[size_t(Rig->Root)]; RootAt.Y += Hang.X; RootAt.Y += std::max(-0.3f * Rig->Stand, Squat.X) * std::max(W.Ground, W.Crouch) + Stride * W.Ground * 0.012f * Rig->Stand * std::sin(2.f * Tau * Gait); RootAt.X += Sway.X; Bend(Rig->Root, AlongZ, Sway.X * 0.10f); Bend(Rig->Hips, UpY, Stride * W.Ground * 0.07f * std::sin(Tau * Gait)); Bend(Rig->Chest, UpY, -Stride * W.Ground * 0.08f * std::sin(Tau * Gait));
-	Forward(); Clear(W); Walk(Dt, W); Seize(W, Dt); Trail(Dt, W); bFresh = false;
+	Forward(); Clear(W); Walk(Dt, W); Clutch(Dt, W); Seize(W, Dt); Trail(Dt, W); bFresh = false;
 	for (size_t I = 0; I < Local.size(); ++I)
 	{
 		const FQuatf4& Q = Turn[I]; const FVec T = Place[I] - Spin(Q, Rig->Joints[I].Rest); float* M = &Out[I * 12]; const float X2 = Q.X + Q.X, Y2 = Q.Y + Q.Y, Z2 = Q.Z + Q.Z, XX = Q.X * X2, YY = Q.Y * Y2, ZZ = Q.Z * Z2, XY = Q.X * Y2, XZ = Q.X * Z2, YZ = Q.Y * Z2, WX = Q.W * X2, WY = Q.W * Y2, WZ = Q.W * Z2;

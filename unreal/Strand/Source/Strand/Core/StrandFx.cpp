@@ -232,7 +232,8 @@ void FFx::Claw(const FBattle& B, const FClawNote& Note, float Length)
 	case EClawEvent::Touchdown: Ring(26, 13.f * Note.Force + 5.f, 5.f * Big); break;
 	case EClawEvent::Leap: Ring(18, 13.f, 4.f * Big); break;
 	case EClawEvent::Step: Ring(3 + int(3.f * Note.Force), 2.5f + 3.f * Note.Force, 1.f * Big); break;
-	case EClawEvent::Bite: case EClawEvent::Pierced: for (int I = 0; I < 12; ++I) { FCard C; C.Look = ELook::Blood; C.Birth = Now; C.At = Note.At + Ball(0.5f); C.Vel = Ball(7.f) + FVec{0, 1.5f, 0}; C.Drag = 1.1f; C.Lift = -9.f; C.Life = Roll(0.6f, 1.2f); C.Size0 = Roll(0.3f, 0.6f); C.Size1 = Roll(1.2f, 2.6f); C.Floor = HeightAt(C.At.X, C.At.Z); C.Seed = Rand.Next(); C.Strength = 0.9f; Add(C); } break;
+	case EClawEvent::Seize: Ring(5, 4.f, 1.f * Big); break;
+	case EClawEvent::Bite: case EClawEvent::Rake: case EClawEvent::Pierced: for (int I = 0; I < 12; ++I) { FCard C; C.Look = ELook::Blood; C.Birth = Now; C.At = Note.At + Ball(0.5f); C.Vel = Ball(7.f) + FVec{0, 1.5f, 0}; C.Drag = 1.1f; C.Lift = -9.f; C.Life = Roll(0.6f, 1.2f); C.Size0 = Roll(0.3f, 0.6f); C.Size1 = Roll(1.2f, 2.6f); C.Floor = HeightAt(C.At.X, C.At.Z); C.Seed = Rand.Next(); C.Strength = 0.9f; Add(C); } break;
 	default: break;
 	}
 }

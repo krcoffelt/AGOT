@@ -211,7 +211,7 @@ bool FStrandCavalry::View(AStrandBattle& Game, float Dt, FVec& Want, FVec& LookT
 		Fov = FMath::Lerp(82.f + .55f * Fast, 48.f, Game.BowZoom); return true;
 	}
 	bEyeKnown = false; const float Aim = Game.Hero().Kind == EHeroKind::Bow ? Game.BowZoom : 0.f, Up = bBody ? 1.3f : 2.15f, Back = FMath::Lerp(5.1f + .13f * Fast, 3.1f, Aim), Beside = FMath::Lerp(.35f, .95f, Aim); const FVec Me = bBody ? Out(Through(Man, {0, 1, 0}), Fallen.Last().At.X, Fallen.Last().At.Y - 1.f, Fallen.Last().At.Z, Fallen.Last().Yaw) : FVec{H.X, H.Y + H.Up * .6f, H.Z};
-	Want = Me + LookTo * -Back + FVec{-FMath::Cos(Game.Yaw) * Beside, Up, FMath::Sin(Game.Yaw) * Beside}; float X = Want.X, Z = Want.Z; if (PierPush(X, Z, .3f)) { Want.X = X; Want.Z = Z; }
+	Want = Me + LookTo * -Back + FVec{-FMath::Cos(Game.Yaw) * Beside, Up, FMath::Sin(Game.Yaw) * Beside}; float X = Want.X, Z = Want.Z; if (Ground::Clear(X, Z, .3f)) { Want.X = X; Want.Z = Z; }
 	Fov = 64.f + .8f * Fast - 22.f * Aim; Follow = 16.f; return true;
 }
 

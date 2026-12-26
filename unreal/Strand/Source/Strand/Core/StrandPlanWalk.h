@@ -18,6 +18,7 @@ struct FOpening
 
     FOpening(FPoint Anchor,float Width) : Half(Width)
     {
+        if(Anchor.Z>150.f) { Center={Anchor.X,FrontZ}; Tangent={-1,0}; return; }      // the straight length before the north gate
         const float Angle=std::atan2(Anchor.Z/192.5f,Anchor.X/240.f);
         const float S=std::sin(Angle), C=std::cos(Angle);
         Center={240*C,192.5f*S};
@@ -28,11 +29,7 @@ struct FOpening
 
 inline bool WallBlocks(float X,float Z)
 {
-    const float U=X/240.f,V=Z/192.5f;
-    const float R=std::sqrt(U*U+V*V);
-    if (std::abs(R-1.f)>.01f) return false;
-    // Convert the radial error to metres along the ellipse normal.
-    if (std::abs(R-1.f)*R > 1.6f*std::hypot(U/240.f,V/192.5f)) return false;
+    if (std::abs(WallGap(X,Z))>1.6f) return false;
     static const FOpening Gates[]={
         {Roads()[0].front(),3.2f},{Roads()[1].front(),3.2f},
         {Roads()[2].front(),3.2f},{Roads()[3].front(),2.f}
@@ -57,12 +54,32 @@ inline const std::vector<PlotDetail::FBounds>& Houses()
 }
 }
 
+// What the garrison has dug before this battle. In the siege a fire ditch 60 m before the north front, 1.7 m deep, whose bottom and
+// lips lie on lines of the height grid, with the spoil thrown up on the town's side. The two field ways that the ladders come by
+// still cross it on banked earth: down in the ditch the bearers would lose hold of the rails. In the open battle a bank behind the
+// front, from which archers shoot over the wall, left out behind the gate and the two weak lengths.
+enum class EWorks { None, Ditch, Bank };
+inline thread_local EWorks Digging=EWorks::None;
+inline float Works(float X,float Z)
+{
+    const float Wide=std::abs(X-20.f), Out=Z-FrontZ;
+    if (Digging==EWorks::Ditch && Wide<66.f && Out>49.f && Out<67.f)
+    {
+        const float Ends=Landform::Sat((66.f-Wide)*.25f)*Landform::Sat((std::abs(Wide-38.f)-2.f)*.25f);
+        return Ends*(.55f*std::max(0.f,1.f-std::abs(Out-54.f)*.25f)-1.7f*std::max(0.f,1.f-std::abs(Out-62.f)*.25f));
+    }
+    if (Digging==EWorks::Bank && Wide>16.f && Wide<78.f && Out<-1.1f && Out>-14.f)
+        return 6.1f*Landform::Ease(7.f,12.f,std::abs(Wide-64.f))*Landform::Ease(16.f,21.f,Wide)*Landform::Ease(78.f,74.f,Wide)*Landform::Sat((14.f+Out)/6.5f);
+    return 0.f;
+}
+
 // Cut small level plots into the keep hill. Blend the bank back into the
 // slope outside the walls of each house, on the same surface as the walker.
 inline float Surface(float X,float Z)
 {
     const float Natural=Height(X,Z)+RiverBank(X,Z);
-    if (std::abs(X)>232 || std::abs(Z)>184) return Natural;
+    const float Dug=Z>150.f && Z<270.f ? Works(X,Z) : 0.f;
+    if (std::abs(X)>232 || std::abs(Z)>184) return Natural+Dug;
     float Weight=0.f,Delta=0.f;
     for (const auto& H:WalkDetail::Houses())
     {
@@ -83,7 +100,7 @@ inline float Surface(float X,float Z)
         const float Pad=Height(P->X-Inset*P->S,P->Z-Inset*P->C);
         Grade=Landform::Blend(Grade,Pad,Landform::Ease(8.f,1.35f,D));
     }
-    return Grade;
+    return Grade+Dug;
 }
 
 struct FFlight { FPoint A,B; };
@@ -142,7 +159,7 @@ inline bool Walkable(float X,float Z)
 {
     if (WalkHeight(X,Z)<-.65f || WalkDetail::WallBlocks(X,Z)) return false;
     if (std::abs(X+272)<5.5f && std::abs(Z-190)<5.5f) return false;
-    if (std::abs(X)>240 || std::abs(Z)>192.5f) return true;
+    if (std::abs(X)>240 || std::abs(Z)>193.f) return true;
     if (MarketObstacle(X,Z) || SiteBlocks(X,Z)) return false;
     if (KeepBlocks(X,Z)) return false;
     for (const auto& H:WalkDetail::Houses())

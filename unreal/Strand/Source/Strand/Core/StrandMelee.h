@@ -46,7 +46,7 @@ inline void JoinRanks(FBattle& B, FFighter& F)
 	{
 		const float X = Gap+.59f*Row, Z = -.6f*Col*Dir;
 		float PX=X, PZ=Z;
-		if (PierPush(PX,PZ,1.f)) continue;
+		if (Ground::Clear(PX,PZ,1.f)) continue;
 		int Enemy=-1, Friends=0, Foes=0, Fighting=0;
 		float Closest=3.f, Distance=14.f;
 		B.Near(X,Z,14.f,[&](int I,float D2)
