@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "Core/StrandTownFire.h"
 
+class UMaterialInterface;
 namespace Strand { class FBattle; }
 
 namespace StrandField
@@ -19,7 +20,7 @@ namespace StrandField
 		TArray<FDoor> Doors;
 		void Show(const Strand::FBattle& Battle, float Dt);
 	};
-	void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates);
+	void Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates, UMaterialInterface* Soil);
 	// the houses of the town as Open placed them, for the fires
 	const std::vector<Strand::FHouse>& Homes();
 }

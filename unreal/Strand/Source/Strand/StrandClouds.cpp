@@ -35,7 +35,7 @@ void FStrandClouds::Open(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, UDire
 	if (UMaterialInterface* Air = StrandAssets::Material(TEXT("M_FarAir")); Air && Air->GetMaterial()->MaterialDomain == MD_PostProcess && InSun && FarAir.GetValueOnGameThread() > 0.f)
 	{
 		const float Much = FMath::Min(FarAir.GetValueOnGameThread(), 2.f); Far = UMaterialInstanceDynamic::Create(Air, Owner); Keep.Add(Far);
-		Far->SetScalarParameterValue(TEXT("Soft"), 2.4f * Much); Far->SetScalarParameterValue(TEXT("Deep"), .42f * Much); Far->SetVectorParameterValue(TEXT("HorizonTint"), FLinearColor(.079f, .085f, .0945f) * (InSun->Intensity * CloudBright.GetValueOnGameThread()));
+		Far->SetScalarParameterValue(TEXT("Soft"), 2.4f * Much); Far->SetScalarParameterValue(TEXT("Deep"), .24f * Much); Far->SetVectorParameterValue(TEXT("HorizonTint"), FLinearColor(.0415f, .0435f, .0455f) * (InSun->Intensity * CloudBright.GetValueOnGameThread()));
 		auto* Distance = NewObject<UPostProcessComponent>(Owner); Distance->SetupAttachment(Owner->GetRootComponent()); Distance->bUnbound = true; Distance->Settings.AddBlendable(Far, 1.f); Distance->RegisterComponent(); Keep.Add(Distance);
 	}
 	Sun = InSun; HighClouds = InHighClouds; UMaterialInterface *Over = StrandAssets::Material(TEXT("M_CloudLayer")), *Under = StrandAssets::Material(TEXT("M_CloudShade")); UVolumeTexture* Noise = MakeNoise(); const auto Is = [](const UMaterialInterface* M, EMaterialDomain Domain) { return M && M->GetMaterial() && M->GetMaterial()->MaterialDomain == Domain; };
