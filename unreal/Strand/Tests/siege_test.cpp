@@ -79,7 +79,7 @@ int main(int argc,char** argv)
     std::printf("wolves=%d escorts=%d saved IDs",S.ReturnedWolves,S.Escorts);
     for(int i=0;i<72;++i) if(S.Rescued[i]) std::printf(" %d",i);
     std::printf("\n");
-    for(auto& P:S.People) if(P.Status<2) std::printf("waiting group=%d leg=%d x=%.2f z=%.2f\n",P.Group,P.Leg,P.P.X,P.P.Z);
+    for(auto& P:S.People) if(P.Status<2) std::printf("waiting group=%d x=%.2f z=%.2f\n",P.Group,P.P.X,P.P.Z);
     if(argc>2 && argv[2][0]=='k') CHECK(S.Reinforcements>0 && S.Drops && S.RamWork>=1);
     CHECK(S.Done && S.Stage==9 && S.Broken && S.Charge && S.Camp && S.Relief && S.Saved>0);
     CHECK(S.Exits>=1 && S.Saved+S.Lost<=72);

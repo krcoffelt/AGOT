@@ -62,6 +62,7 @@ struct FSiege {
     // Everybody who has no job in the story fights under his own captain. The story only says where each company should stand.
     struct FCorps { ECorps Kind=ECorps::Told; float X=0,Z=0; int Row=0; };
     std::vector<FCorps> Corps;
+    mutable Town::FWays Streets;      // the ways to the few places where the people of the story go
     std::array<int,4> Afield{};      // men still fighting before the walls: west and east of the Blacks, then of the Greens
     void Array();
     void Order(int Id);

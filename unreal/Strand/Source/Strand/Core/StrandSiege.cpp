@@ -345,9 +345,13 @@ FVec FSiege::Lead(FVec P,FVec T,FVec Rally) const
     if(Far>13)
     {
         float DX=0,DZ=0;
-        if(!B.Path(P.X,P.Z,Rally.X,Rally.Z,DX,DZ)) return P;
+        const auto Way=Streets.Find(P.X,P.Z,Rally.X,Rally.Z,B.OpenNow,DX,DZ);
+        if(Way==Town::FWays::EAnswer::Closed) return P;
+        if(Way==Town::FWays::EAnswer::Direct) { DX=(Rally.X-P.X)/Far; DZ=(Rally.Z-P.Z)/Far; }
         const float Beside=std::clamp((T.X-Rally.X)*.4f,-1.6f,1.6f);      // the file he keeps to in the street
-        T={P.X+DX*6+DZ*Beside,0,P.Z+DZ*6-DX*Beside};
+        FVec Step{P.X+(DX*6+DZ*Beside)*.3f,0,P.Z+(DZ*6-DX*Beside)*.3f};
+        const bool Tight=Town::Push(Step.X,Step.Z,.5f,B.Open());      // at a corner he takes the middle of the way
+        T={P.X+DX*6+(Tight?0:DZ*Beside),0,P.Z+DZ*6-(Tight?0:DX*Beside)};
     }
     // The barricade and the fallen house block all but the east side of the High Street.
     for(const FBox* Box:{Built?&Barricade:nullptr,Rubble?&Heap:nullptr})
@@ -870,7 +874,7 @@ void FSiege::PeopleStep(float Dt)
 void FSiege::Step(float Dt)
 {
     Age+=Dt; Alarm-=Dt; Halt-=Dt; PromptTime-=Dt;
-    Front(Dt); Flight(Dt); PeopleStep(Dt);
+    Streets.Step(); Front(Dt); Flight(Dt); PeopleStep(Dt);
     if(Stage==9)
     {
         const FVec P=At(B,B.Player);
