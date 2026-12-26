@@ -141,7 +141,7 @@ void FScorpions::Fly(const FBattle& Battle, FDragon* const D[2], float Dt)
 			if (Ground >= Battle.Tide) Leave(-1, Spot, Way);
 			Events.push_back({EShot::Miss, B.From, Spot, Way});
 		}
-		else if (B.Age > 8.f || std::abs(B.Pos.X) > HalfW * 1.4f || std::abs(B.Pos.Z) > HalfD * 1.6f) B.bOn = false;
+		else if (B.Age > 8.f || std::abs(B.Pos.X) > HalfW * 1.4f || std::abs(B.Pos.Z - .5f * (FieldZ0 + FieldZ1)) > HalfD * 1.6f) B.bOn = false;
 	}
 }
 

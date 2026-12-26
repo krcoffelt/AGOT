@@ -68,21 +68,21 @@ inline bool StreetTree(FPoint P)
 
 // Local x runs west at yaw 180. Keep the tie rails, stalls, tack and
 // ladder distinct so that both the central aisle and the apron stay open.
+struct FBox {float Left,Right,Back,Front;};
+inline constexpr FBox StableSolid[]={
+    {-5.6f,5.6f,-5.75f,-5.1f}, {-5.75f,-5,-5.75f,5.05f}, {5,5.75f,-5.75f,5.05f},
+    {-5.75f,-1.93f,4.35f,5.05f}, {1.93f,5.75f,4.35f,5.05f},
+    {-5.4f,-1.93f,-5.4f,2.95f}, {1.93f,5.4f,-5.4f,2.95f},
+    {-5.4f,-3.3f,2.6f,4.7f}, {3,5.4f,2.6f,4.7f},
+    {-2.3f,-1.93f,2.5f,3}, {1.93f,3.05f,2.6f,3.6f},
+    {-5.55f,-2.45f,5.5f,5.92f}, {2.45f,5.55f,5.1f,5.95f}
+};
 inline bool StableBlocks(float X,float Z)
 {
     const float U=StableSite.X-X,V=Z-StableSite.Z;
     if(std::abs(U)>6.3f || std::abs(V)>6.3f) return false;
-    struct FBox {float Left,Right,Back,Front;};
-    constexpr FBox Solid[]={
-        {-5.6f,5.6f,-5.75f,-5.1f}, {-5.75f,-5,-5.75f,5.05f}, {5,5.75f,-5.75f,5.05f},
-        {-5.75f,-1.93f,4.35f,5.05f}, {1.93f,5.75f,4.35f,5.05f},
-        {-5.4f,-1.93f,-5.4f,2.95f}, {1.93f,5.4f,-5.4f,2.95f},
-        {-5.4f,-3.3f,2.6f,4.7f}, {3,5.4f,2.6f,4.7f},
-        {-2.3f,-1.93f,2.5f,3}, {1.93f,3.05f,2.6f,3.6f},
-        {-5.55f,-2.45f,5.5f,5.92f}, {2.45f,5.55f,5.1f,5.95f}
-    };
     constexpr float Pad=.21f;
-    for(auto B:Solid)
+    for(const auto& B:StableSolid)
         if(U>B.Left-Pad && U<B.Right+Pad && V>B.Back-Pad && V<B.Front+Pad) return true;
     return false;
 }

@@ -457,7 +457,7 @@ private:
 			for (int I : {int(Pelvis),int(Chest),int(Skull)})
 			{
 				float X=Body[I].P.X, Z=Body[I].P.Z;
-				const bool Stone=PierPush(X,Z,.16f), Wall=Town::Near(X,Z) && Town::Push(X,Z,.16f,Open);
+				const bool Stone=Ground::Clear(X,Z,.16f), Wall=Town::Near(X,Z) && Town::Push(X,Z,.16f,Open);
 				if (Stone || Wall) { Body[I].P.X=X; Body[I].P.Z=Z; }
 			}
 		}

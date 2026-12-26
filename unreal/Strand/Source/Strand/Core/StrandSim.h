@@ -46,9 +46,8 @@ enum class EMet : uint8_t { Air, Weapon, Shield, Armour, Flesh };
 // what a man's body is busy with. Only Ready men choose; the rest are carried through by what was done to them.
 enum class EAct : uint8_t { Ready, Swing, Loose, Parry, Dodge, Stagger, Down, Rise };
 
-constexpr float FieldW = 2400.f, FieldD = 1600.f, HalfW = 1200.f, HalfD = 800.f;
-constexpr float BridgeZ0 = -456.f, BridgeZ1 = 576.f, BridgeStep = 24.f, BridgeDeck = 11.f;      // the last arches before the gate are gone: a causeway climbs there instead
-constexpr float TideLow = -1.5f, TideHigh = 1.35f, TideStart = 60.f, TideFull = 780.f, Gravity = 9.8f;
+constexpr float FieldW = 2400.f, FieldD = 1600.f, HalfW = 1200.f, HalfD = 800.f, FieldZ0 = 25.f, FieldZ1 = FieldZ0 + FieldD;      // the plan of Tumbleton, moved by StrandPlace.h
+constexpr float TideLow = 5.f, WadeMost = 1.f, Gravity = 9.8f;      // the river's level, and how deep a man will go into it
 constexpr float Nightfall = 1320.f;      // the defenders win if the castle is still theirs
 // The army that holds Tumbleton. Everything about attack and defence follows from this one number.
 constexpr int Holder = 1, Attacker = 1 - Holder;
@@ -65,16 +64,13 @@ private:
 };
 
 float RawHeight(float X, float Z);
-float EarthAt(float X, float Z);       // the bare ground, sampled from a 4 m grid. This is what is drawn as terrain
+float EarthAt(float X, float Z);       // the bare ground, on the very triangles that are drawn as terrain
 float HeightAt(float X, float Z);      // where feet stand: the ground, or paving above it
-float TideAt(float Time);
-float ShoreZ(float Tide);              // the furthest seaward line on which men can stand and fight
-bool PierExists(int K);
-bool PierPush(float& X, float& Z, float Radius);      // true when the point was inside a pier and has been moved out
 void MoveOnGround(float& X, float& Y, float& Z, float& VX, float& VZ, float Dt, float Radius,
                   float MaxX, float MinZ, float MaxZ, unsigned Open = 0);      // Open: FBattle::Open()
 void AdvanceGait(float& Phase, float& Amp, float Distance, float Dt, float Response, float ShortStep=0.f, float Legs=1.f);
 float SlopeSpeed(float Rise);
+namespace Ground { bool Clear(float& X, float& Z, float Radius); }      // true when the point was inside a tent or a tree and has been moved out
 
 struct FArmy { const char* Name; int Men; float Dir; /* the way along z that is forward */ float Grit; std::array<float, 3> Mix; };
 extern const std::array<FArmy, 2> Armies;      // 0: the Blacks, 1: the Greens
@@ -249,7 +245,7 @@ private:
 template <typename F> void FBattle::Near(float AtX, float AtZ, float Radius, F&& Fn) const
 {
 	const int I0 = std::max(0, int((AtX - Radius + HalfW) / Cell)), I1 = std::min(GX - 1, int((AtX + Radius + HalfW) / Cell));
-	const int J0 = std::max(0, int((AtZ - Radius + HalfD) / Cell)), J1 = std::min(GZ - 1, int((AtZ + Radius + HalfD) / Cell));
+	const int J0 = std::max(0, int((AtZ - Radius - FieldZ0) / Cell)), J1 = std::min(GZ - 1, int((AtZ + Radius - FieldZ0) / Cell));
 	for (int J = J0; J <= J1; ++J) for (int I = I0; I <= I1; ++I) for (int K = Head[J * GX + I]; K >= 0; K = NextIn[K])
 	{
 		if (Dead[K] > 0.f || Out[K]) continue;

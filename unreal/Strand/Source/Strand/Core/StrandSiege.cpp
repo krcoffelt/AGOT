@@ -10,7 +10,7 @@ float Sat(float V) { return std::clamp(V,0.f,1.f); }
 float Dist(float X,float Z,float A,float C) { return std::hypot(A-X,C-Z); }
 float Range(FVec A,FVec D) { return Dist(A.X,A.Z,D.X,D.Z); }
 FVec At(const FBattle& B,int I) { return {B.X[I],B.Y[I],B.Z[I]}; }
-FVec Ground(float X,float Z) { return {X,HeightAt(X,Z),Z}; }
+FVec Floor(float X,float Z) { return {X,HeightAt(X,Z),Z}; }
 bool Live(const FBattle& B,int I) { return !B.Out[I] && B.Dead[I]<=0 && !B.Aloft(I); }
 float WallFront(float X) { return Town::OnWalk(X,633) ? 633.f : 637.f; }
 bool Inside(float X,float Z,float A,float C,float W,float D) { return std::abs(X-A)<W && std::abs(Z-C)<D; }
@@ -100,21 +100,21 @@ FSiege::FSiege(FBattle& Battle,int Index,FDragon* A,FDragon* R) : B(Battle),Side
         Active.push_back(I);
         Cohort[I]=Job;
         if(Job!=3 && !(Job<2 && N%120<20)) { X+=(B.Seed[I]-.5f)*.9f; Z+=(std::fmod(B.Seed[I]*17,1.f)-.5f)*(Job==7?.5f:1.1f); }      // nobody stands in line with a ruler
-        if(Job!=7) { PierPush(X,Z,.4f); Town::Push(X,Z,.4f,0); }
-        Homes[I]=Ground(X,Z);
+        if(Job!=7) { Ground::Clear(X,Z,.4f); Town::Push(X,Z,.4f,0); }
+        Homes[I]=Floor(X,Z);
         B.X[I]=X; B.Z[I]=Z; B.Y[I]=Job==7 ? Town::WalkY : Homes[I].Y;
         B.Yaw[I]=B.Side[I]?3.14159f:0;
     }
     for(int I=0;I<72;++I)
     {
         FEvac P; P.Group=I/12;
-        P.P=Ground((I%2?1:-1)*(3.f+(I%4)*1.15f),684+(I/4)*1.49f);
-        if(P.Group==0) P.P=Ground((I%4-1.5f)*1.07f,645+I/4);
+        P.P=Floor((I%2?1:-1)*(3.f+(I%4)*1.15f),684+(I/4)*1.49f);
+        if(P.Group==0) P.P=Floor((I%4-1.5f)*1.07f,645+I/4);
         People.push_back(P);
     }
     Assign(Index%4==2?EDuty::Arrows:EDuty::Wolves);
-    Rider=Ground(2,702);
-    Pilot=Ground(-45,430); Pilot.Y=58;
+    Rider=Floor(2,702);
+    Pilot=Floor(-45,430); Pilot.Y=58;
     if(Index==3 && A){A->Pos=Pilot; A->Yaw=0; A->Pitch=-.12f; Sky[0].At=Pilot;}
     Array(); B.BuildGrid(); B.Census(); B.Look(); Shout("Scout: Children on the wall. Keep the dragon back until they are clear.");
 }
@@ -122,7 +122,7 @@ void FSiege::Assign(EDuty Which)
 {
     Duty=Which;
     if(Side) Standard=Which==EDuty::Ram?RamDoor:Which==EDuty::Arrows?EngineSite:Which==EDuty::Horse?Market:FVec{-38,19,635};
-    else Standard=Which==EDuty::Ram?Ground(179,RamZ):Which==EDuty::Horse?Ground(-2,469):Which==EDuty::Arrows?Ground(-51,455):Ground(-38,Ladders[0].Z);
+    else Standard=Which==EDuty::Ram?Floor(179,RamZ):Which==EDuty::Horse?Floor(-2,469):Which==EDuty::Arrows?Floor(-51,455):Floor(-38,Ladders[0].Z);
 }
 void FSiege::Spawn(FFighter& F)
 {
@@ -130,9 +130,9 @@ void FSiege::Spawn(FFighter& F)
     if(Climbing(P)) --Ladders[Feet[P].File].Climbers;
     Feet[P]={}; Engine=Mounted=Carrying=LostGrip=false;
     F.Pos=Standard;
-    if(Stage>=6) F.Pos=Ground(Side?-3.f:3.f,Stage>=8?650.f:678.f);
-    else if(Side && Duty==EDuty::Ram) F.Pos=Ground(156,735);
-    else if(Stage>=2 && !Side) F.Pos=Ground(Duty==EDuty::Ram?182.f:-42.f,Duty==EDuty::Ram?RamZ-5:std::min(619.f,Ladders[0].Z-4));
+    if(Stage>=6) F.Pos=Floor(Side?-3.f:3.f,Stage>=8?650.f:678.f);
+    else if(Side && Duty==EDuty::Ram) F.Pos=Floor(156,735);
+    else if(Stage>=2 && !Side) F.Pos=Floor(Duty==EDuty::Ram?182.f:-42.f,Duty==EDuty::Ram?RamZ-5:std::min(619.f,Ladders[0].Z-4));
     else if(Side && Duty!=EDuty::Ram && Duty!=EDuty::Horse) { Feet[P].Deck=EDeck::Walk; F.Pos.Z=638; F.Pos.Y=19; }
     else if(!Side) F.Pos.X-=1.25f;
     if(!Side && Stage==1 && Duty==EDuty::Horse) Mounted=true;
@@ -335,13 +335,13 @@ int FSiege::Lane(float X) const { return std::clamp(int(std::floor((X+63)/14)),0
 bool FSiege::NearFire(float X,float Z) const
 {
     if(std::abs(Z-Ditch)<2 && std::abs(X)<63 && Trench[Lane(X)].Heat>.4f) return true;
-    for(int J=0;J<6;++J) if(District[J]>.34f && Range(Ground(X,Z),Hearths[J])<5) return true;
+    for(int J=0;J<6;++J) if(District[J]>.34f && Range(Floor(X,Z),Hearths[J])<5) return true;
     return false;
 }
 bool FSiege::Safe(float X,float Z) const { return (Z<595 && std::abs(X)<155) || (X>177 && Z>701); }
 void FSiege::TellOrder(EOrder Which,float X,float Z)
 {
-    Orders=Which; HoldAt=Ground(X,Z); OrderedUntil=B.Time+25;
+    Orders=Which; HoldAt=Floor(X,Z); OrderedUntil=B.Time+25;
     float Best=60;
     for(int I:Active) if(Live(B,I) && B.Side[I]==Side && Cohort[I]!=6)
     {
@@ -381,40 +381,40 @@ void FSiege::Guide(int I,float Dt)
                 T={L.X,0,628};
                 if(!Climbing(B.Player) && Climb(I,J)) return;
             }
-            if(Gap && J==0 && N>54) T=P.Z<626?Ground(-18,627):Ground(-18,652);
-            if(Broken && N>=38) T=Ground(Row*.7f,626);
+            if(Gap && J==0 && N>54) T=P.Z<626?Floor(-18,627):Floor(-18,652);
+            if(Broken && N>=38) T=Floor(Row*.7f,626);
         }
-        else T=Ground(Row,680);
+        else T=Floor(Row,680);
     }
-    else if(J==2) { T=Ground(179+Row,RamZ-2-(I%60)/8);Speed=4.5f;
-        if(RamZ>=734) T=RamWork>=1 ? Ground(149,735+Row*.4f):Ground(170+I%5,735+Row); }
-    else if(J==3) { if(Charge && Age>(I-300)/4*.39f) T=Ground(Row*.66f,696);Speed=10.8f; }
-    else if(J==4) T=Ground(121+Row*4,512-(I-360)/14);      // behind the men who fight before the east wall
-    else if(J==5) T=Ground(T.X,544-Row*2);
-    else if(J==6 && (Stage>=7 || Reinforcements>0)) T=Ground(Dispersed?Homes[I].X+Row*9:Homes[I].X,Stage>=7?365+I%47:520);
-    else if(J==7) T=Ground(Stage>=4?(P.X>0?38.f:-38.f)+Row:Homes[I].X,638+I%2);
-    else if(J==8) T=Ground(Row*1.8f,Stage<4?665+I%7:Stage<6?655+I%6:683+I%12);
-    else if(J==9) T=Ground(158+Row,734+I%4);
-    else if(J==10 && Diverted) T=Ground(119+Row*2,639+I%4);
+    else if(J==2) { T=Floor(179+Row,RamZ-2-(I%60)/8);Speed=4.5f;
+        if(RamZ>=734) T=RamWork>=1 ? Floor(149,735+Row*.4f):Floor(170+I%5,735+Row); }
+    else if(J==3) { if(Charge && Age>(I-300)/4*.39f) T=Floor(Row*.66f,696);Speed=10.8f; }
+    else if(J==4) T=Floor(121+Row*4,512-(I-360)/14);      // behind the men who fight before the east wall
+    else if(J==5) T=Floor(T.X,544-Row*2);
+    else if(J==6 && (Stage>=7 || Reinforcements>0)) T=Floor(Dispersed?Homes[I].X+Row*9:Homes[I].X,Stage>=7?365+I%47:520);
+    else if(J==7) T=Floor(Stage>=4?(P.X>0?38.f:-38.f)+Row:Homes[I].X,638+I%2);
+    else if(J==8) T=Floor(Row*1.8f,Stage<4?665+I%7:Stage<6?655+I%6:683+I%12);
+    else if(J==9) T=Floor(158+Row,734+I%4);
+    else if(J==10 && Diverted) T=Floor(119+Row*2,639+I%4);
     if(Stage>=6 && J<=5 && J!=2 && (J!=5 || I%2==0) && !Wall && !Stair)
     {
         if(J==3 && P.Z<510 && Stage==6 && Age<((I-300)/4)*.39f) T=Homes[I];
-        else if(P.Z<623) T=Ground(Row*.75f,625);
-        else if(P.Z<652) T=Ground(Row*.67f,656);
-        else T=Ground(((I%9)-4)*1.68f,679+I%22);
+        else if(P.Z<623) T=Floor(Row*.75f,625);
+        else if(P.Z<652) T=Floor(Row*.67f,656);
+        else T=Floor(((I%9)-4)*1.68f,679+I%22);
         if(J==3 && P.Z>663) Speed=4.1f;
-        if(J==3 && P.Z<623 && Age>5 && Stage==6) T=Ground((I%4-1.5f)*1.25f,625);
+        if(J==3 && P.Z<623 && Age>5 && Stage==6) T=Floor((I%4-1.5f)*1.25f,625);
     }
     if(Stage==9 || (Stage==8 && J==7))
     {
         Speed=J==3?6.7f:3.4f;
-        if(Wall) T=Ground(P.X<0?-27.f:27.f,639);
+        if(Wall) T=Floor(P.X<0?-27.f:27.f,639);
         else if(J==2 || P.X>94)
-            T=RamWork>=1 ? Ground(std::abs(P.Z-735)>1.5f?153.f:191.f,735):Ground(140,735);
-        else if(P.Z>653) T=Ground(Row*.67f,650);
-        else if(P.Z>624) T=Ground(Row*.71f,621);
-        else T=Ground(19+Row*3,579);
-        if(J==6 && Halt<=0 && Age<17 && !Dispersed) T=Ground(7,619);
+            T=RamWork>=1 ? Floor(std::abs(P.Z-735)>1.5f?153.f:191.f,735):Floor(140,735);
+        else if(P.Z>653) T=Floor(Row*.67f,650);
+        else if(P.Z>624) T=Floor(Row*.71f,621);
+        else T=Floor(19+Row*3,579);
+        if(J==6 && Halt<=0 && Age<17 && !Dispersed) T=Floor(7,619);
         if(Stage==9 && Safe(P.X,P.Z) && Route[I]>0)
         {
             if(J<2) ++ReturnedWolves;
@@ -433,21 +433,21 @@ void FSiege::Guide(int I,float Dt)
         if(Orders==EOrder::Hold) T=HoldAt;
         if(Orders==EOrder::Follow && Live(B,B.Player)) T=At(B,B.Player);
         if(Orders==EOrder::Charge) Speed+=1.2f;
-        if(Wall && T.Z>642) T=Ground(P.X<0?-27.f:27.f,648);
+        if(Wall && T.Z>642) T=Floor(P.X<0?-27.f:27.f,648);
         if(!Wall && P.Z<632 && T.Z>633)
         {
-            if(Broken) T=Ground(Row*.5f,637);
-            else if(Gap) T=Ground(-18,642);
-            else if(J<2) {T=Ground(Ladders[J].X,628); if(Climb(I,J)) return;}
+            if(Broken) T=Floor(Row*.5f,637);
+            else if(Gap) T=Floor(-18,642);
+            else if(J<2) {T=Floor(Ladders[J].X,628); if(Climb(I,J)) return;}
         }
-        if(!Wall && P.Z>=641 && T.Z<633 && Broken) T=Ground(Row*.6f,627);
+        if(!Wall && P.Z>=641 && T.Z<633 && Broken) T=Floor(Row*.6f,627);
     }
     if(Wall)
     {
         if((J<2 || Stage>=8 || T.Z>641) && std::abs(P.X-T.X)<1.6f) T.Z=657;
         else if((P.X>14 && T.X<14) || (P.X<-14 && T.X>-14)) T.Z=639;
     }
-    if(Stair) T=Ground(F.File?27.f:-27.f,660);
+    if(Stair) T=Floor(F.File?27.f:-27.f,660);
     if(P.Z>660 && P.Z<687 && Built && std::abs(P.X)<5) T.X=4.06f;
     if(NearFire(P.X,P.Z+2) && T.Z>P.Z)
     {
@@ -462,7 +462,7 @@ void FSiege::Guide(int I,float Dt)
     else if(P.Z>660 && !Stair) { T.X+=OwnX; T.Z+=OwnZ; }
     int Rails=0;
     const int Post=Stage<6 && !(I/12==Squad && B.Time<OrderedUntil) ? BearerOf(I,Rails) : -1;
-    if(Post>=0) { const auto& L=Ladders[Rails]; T=Ground(L.X+(Post&1?L.Beside:-L.Beside),L.Z+L.Place(Post/2)); Speed=5.f; }
+    if(Post>=0) { const auto& L=Ladders[Rails]; T=Floor(L.X+(Post&1?L.Beside:-L.Beside),L.Z+L.Place(Post/2)); Speed=5.f; }
     float DX=T.X-P.X,DZ=T.Z-P.Z;
     B.Cooldown[I]-=Dt;
     B.Poise[I]=Sat(B.Poise[I]+Dt*.23f); B.Breath[I]=Sat(B.Breath[I]+Dt*.05f);
@@ -517,7 +517,7 @@ void FSiege::Volley()
         if(!Live(B,I) || (J!=5 && J!=7) || (I%3!=B.Frame%3)) continue;
         int S=J==7, File=I%2;
         if(S && Suppressed && I%4) continue;
-        const FVec P=At(B,I), T=S?Ground(Ladders[File].X+B.Rand.Next()*15-7,Ladders[File].Z-B.Rand.Next()*14)
+        const FVec P=At(B,I), T=S?Floor(Ladders[File].X+B.Rand.Next()*15-7,Ladders[File].Z-B.Rand.Next()*14)
                                 :FVec{(B.Rand.Next()-.5f)*125,19.8f,637};
         const float Time=std::max(.54f,Range(P,T)/40);
         B.Shoot(P.X,P.Y+1.65f,P.Z,(T.X-P.X)/Time,(T.Y+.6f-P.Y-1.65f)/Time+Gravity*Time*.5f,(T.Z-P.Z)/Time,S,.34f,false);
@@ -528,7 +528,7 @@ void FSiege::Artillery()
 {
     if(Bolts<=0 || BoltLife>0 || LastEngine+3>B.Time) return;
     const int J=EngineTarget%4;
-    Aim=J<2 ? Ground(Ladders[J].X,Ladders[J].Z-2) : J==2 ? Ground(179,RamZ):Sky[0].At;
+    Aim=J<2 ? Floor(Ladders[J].X,Ladders[J].Z-2) : J==2 ? Floor(179,RamZ):Sky[0].At;
     Bolt=EngineSite+FVec{0,2,0}; BoltV=(Aim-Bolt).Unit()*68; BoltLife=(Aim-Bolt).Length()/68;
     LastEngine=B.Time; --Bolts; B.Emit(EEvent::Loose,50,21,635,1);
 }
@@ -822,27 +822,27 @@ void FSiege::PeopleStep(float Dt)
                 if(P.Leg==-2 && P.P.X<-20) P.Leg=-3;
                 if(P.Leg==-3 && P.P.Z<679) P.Leg=-4;
                 if(P.Leg==-4 && P.P.X<-39.7f) P.Leg=-5;
-                T=P.Leg==-1?Ground(1,690):P.Leg==-2?Ground(-21,690):P.Leg==-3?Ground(-21,678):
-                    P.Leg==-4?Ground(-40,678):Refuge;
+                T=P.Leg==-1?Floor(1,690):P.Leg==-2?Floor(-21,690):P.Leg==-3?Floor(-21,678):
+                    P.Leg==-4?Floor(-40,678):Refuge;
             }
             else
             {
-                if(P.P.Z>680 && P.P.X<-33) T=Ground(-40,678);
-                else if(P.P.X<-21) T=Ground(-20,678);
-                else if(P.P.Z<689) T=Ground(-20,690);
-                else { T=Ground(0,690); if(P.P.X>-7) P.Leg=0; }
+                if(P.P.Z>680 && P.P.X<-33) T=Floor(-40,678);
+                else if(P.P.X<-21) T=Floor(-20,678);
+                else if(P.P.Z<689) T=Floor(-20,690);
+                else { T=Floor(0,690); if(P.P.X>-7) P.Leg=0; }
             }
         }
-        else if(Built && P.P.Z>=676 && std::abs(P.P.X)<3.55f) T=Ground(4.42f,677);
+        else if(Built && P.P.Z>=676 && std::abs(P.P.X)<3.55f) T=Floor(4.42f,677);
         else if(East)
         {
             if(P.Leg==0 && P.P.Z<660) ++P.Leg;
             if(P.Leg==1 && P.P.X>151) ++P.Leg;
             if(P.Leg==2 && P.P.Z>734.6f) ++P.Leg;
-            T=P.Leg==0?Ground(Built?4.f:2.f,659):P.Leg==1?Ground(152,659):P.Leg==2?Ground(152,735):Ground(182,735);
+            T=P.Leg==0?Floor(Built?4.f:2.f,659):P.Leg==1?Floor(152,659):P.Leg==2?Floor(152,735):Floor(182,735);
         }
-        else if(P.P.Z>648) T=Ground((Built && P.P.Z>670)?4.5f:(P.Group-2)*.6f,647);
-        else T=Ground((P.Group-2)*.65f,589);
+        else if(P.P.Z>648) T=Floor((Built && P.P.Z>670)?4.5f:(P.Group-2)*.6f,647);
+        else T=Floor((P.Group-2)*.65f,589);
         const float Speed=2.28f+.16f*P.Group+(P.Helped?.75f:0);
         FVec V=(T-P.P).Unit()*Speed;
         if(Stage==9 && Halt<=0 && Age<12 && P.P.Z<653) V=V*.44f;
@@ -851,7 +851,7 @@ void FSiege::PeopleStep(float Dt)
         for(auto& Box:CoverBoxes) if(Box.Low<=11) PushBox(X,Z,Box);
         if(Built) PushBox(X,Z,{0,675,3,.65f,11,13});
         if(Rubble) PushBox(X,Z,{-7,686,3,2,11,14});
-        P.P=Ground(X,Z);
+        P.P=Floor(X,Z);
         if(Safe(X,Z)) { ++Saved;P.Status=2; Rescued[&P-People.data()]=true; }
         else if(Stage==8 && !P.Helped && Range(P.P,Refuge)>6 &&
           ((FireNow && Range(FireAt,P.P)<4.5f) || (Rubble && P.Group==2 && P.P.Z>680 && Age>27))) { ++Lost; P.Status=3; }
@@ -918,15 +918,15 @@ void FSiege::Input(FFighter& F,FHeroInput& In,FSiegeKey Keys,float Dt)
     const int I=B.Player;
     const bool Top=Feet[I].Deck==EDeck::Walk;
     int J=P.X>0; auto& L=Ladders[J];
-    FVec Foot=Ground(L.X,L.Z);
+    FVec Foot=Floor(L.X,L.Z);
     if(F.Dead>0) { Engine=Mounted=Lifting=Carrying=false; return; }
-    if(LostGrip) { F.Pos=Ground(B.X[I],628);LostGrip=false;return; }
+    if(LostGrip) { F.Pos=Floor(B.X[I],628);LostGrip=false;return; }
     if(Stage==1 && Keys.Next) { Assign(EDuty((int(Duty)+1)%4)); Mounted=Engine=Carrying=false; Spawn(F); Shout(DutyName()); }
-    Goal=Stage==1 ? Standard:Stage<5 ? (Side?FVec{L.X,19,635}:Foot) : Stage==5 ? Ground(0,643) :
-        Stage==6?Market:Stage==7?Ground(32,405):Stage==8?Refuge:Ground(1,589);
-    if(Duty==EDuty::Ram && Stage<6 && Stage>1) Goal=Side?RamDoor:Ground(179,RamZ);
+    Goal=Stage==1 ? Standard:Stage<5 ? (Side?FVec{L.X,19,635}:Foot) : Stage==5 ? Floor(0,643) :
+        Stage==6?Market:Stage==7?Floor(32,405):Stage==8?Refuge:Floor(1,589);
+    if(Duty==EDuty::Ram && Stage<6 && Stage>1) Goal=Side?RamDoor:Floor(179,RamZ);
     if(Stage==4 && Top) Goal=Side?FVec{L.X,19,634}:FVec{0,19,639};
-    if(Stage==9 && P.X>80 && RamWork>=1) Goal=Ground(182,735);
+    if(Stage==9 && P.X>80 && RamWork>=1) Goal=Floor(182,735);
     ETask Next=ETask::None;
     if(Stage==1) Next=ETask::Signal;
     if(Stage==3 && !Side && std::abs(P.Z-Ditch)<14) Next=ETask::Quench;
@@ -937,7 +937,7 @@ void FSiege::Input(FFighter& F,FHeroInput& In,FSiegeKey Keys,float Dt)
     if(Side && Top && Stage<=5 && Range(P,EngineSite)<4) Next=ETask::Shoot;
     else if(Top && Side && Stage>=2 && Stage<6 && Next==ETask::None) Next=Keys.Alt?ETask::Oil:ETask::Stone;
     if(Top && !Gap && std::abs(P.X)<5 && Stage>=4 && Stage<6) Next=ETask::Beam;
-    if(!Side && Range(P,Ground(179,RamZ))<10 && Stage<7) Next=ETask::Drive;
+    if(!Side && Range(P,Floor(179,RamZ))<10 && Stage<7) Next=ETask::Drive;
     if(Range(P,RamDoor)<6 && RamWork<1) Next=ETask::Postern;
     if(!Side && (Mounted || (Duty==EDuty::Horse && Stage==1) || Dist(P.X,P.Z,0,467)<11 || Dist(P.X,P.Z,2,664)<4)) Next=ETask::Mount;
     if(Side && Stage>=5 && !Top && F.Hero.Kind==EHeroKind::Spear) Next=ETask::Brace;
@@ -958,7 +958,7 @@ void FSiege::Input(FFighter& F,FHeroInput& In,FSiegeKey Keys,float Dt)
     if(Engine)
     {
         if(Keys.Next) EngineTarget=(EngineTarget+1)%4;
-        Aim=EngineTarget<2?Ground(Ladders[EngineTarget].X,Ladders[EngineTarget].Z):EngineTarget==2?Ground(179,RamZ):Sky[0].At;
+        Aim=EngineTarget<2?Floor(Ladders[EngineTarget].X,Ladders[EngineTarget].Z):EngineTarget==2?Floor(179,RamZ):Sky[0].At;
         if(Keys.Fire) Artillery();
         In.bAttack=false;In.Forward=In.Right=0;
         return;
@@ -1034,7 +1034,7 @@ void FSiege::Input(FFighter& F,FHeroInput& In,FSiegeKey Keys,float Dt)
 void FSiege::AirInput(FDragon& D,FHeroInput& In,float Dt)
 {
     InControl=true;
-    Goal=Stage<=4?Ground(-38,628):Stage==5?(Timber>0?FVec{38,19,633}:FVec{0,14,633}):Stage<9?Sky[1].At:Ground(0,565);
+    Goal=Stage<=4?Floor(-38,628):Stage==5?(Timber>0?FVec{38,19,633}:FVec{0,14,633}):Stage<9?Sky[1].At:Floor(0,565);
     if(Stage<5) { In.bAttack=false; if(Range(D.Pos,Goal)<88) Mission=1; }
     if(Stage==8 && In.bAttack && (D.Pos-Sky[1].At).Length()<99 && D.Aim.Dot((Sky[1].At-D.Pos).Unit())>.88f) Passed=true;
     if(Stage==9 && Range(D.Pos,Goal)<120) CoverTime+=Dt;

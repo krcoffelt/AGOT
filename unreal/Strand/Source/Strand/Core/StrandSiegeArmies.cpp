@@ -92,7 +92,7 @@ void FSiege::Array()
                 {
                     const float Far=.42f*std::sqrt(float(T)), Way=2.39996f*T, TryX=X+Far*std::cos(Way), TryZ=Z+Far*std::sin(Way);
                     float GoX=TryX, GoZ=TryZ;
-                    if(PierPush(GoX,GoZ,.4f) || Town::Push(GoX,GoZ,.45f,0)) continue;
+                    if(Ground::Clear(GoX,GoZ,.4f) || Town::Push(GoX,GoZ,.45f,0)) continue;
                     if(T && std::any_of(Moved.begin(),Moved.end(),[&](const FVec& P){ return std::hypot(P.X-TryX,P.Z-TryZ)<.55f; })) continue;
                     if(T) { X=TryX; Z=TryZ; Moved.push_back({X,0,Z}); }
                     break;

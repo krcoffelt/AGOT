@@ -24,7 +24,7 @@ FBeastWorld FieldOf(FBattle& B)
 	FBeastWorld W; FBattle* const Battle = &B;
 	W.Ground = [](float X, float Z) { return HeightAt(X, Z); };
 	W.Water = [Battle](float, float) { return Battle->Tide; };
-	W.Block = [Battle](float& X, float& Z, float Radius) { bool bHit = false; for (int Pass = 0; Pass < 3; ++Pass) { const bool bStone = PierPush(X, Z, Radius), bWall = Town::Push(X, Z, Radius, Battle->Open()); if (!bStone && !bWall) break; bHit = true; } return bHit; };
+	W.Block = [Battle](float& X, float& Z, float Radius) { bool bHit = false; for (int Pass = 0; Pass < 3; ++Pass) { const bool bStone = Ground::Clear(X, Z, Radius), bWall = Town::Push(X, Z, Radius, Battle->Open()); if (!bStone && !bWall) break; bHit = true; } return bHit; };
 	W.Roof = [](float X, float Z) { return Town::RoofAt(X, Z); };
 	W.Strike = [Battle](float X, float Z, float Facing, float Range, float HalfAngle, float Damage, float Push, bool bByPlayer, int Side) { return Battle->Maul(X, Z, Facing, Range, HalfAngle, Damage, Side, Push, bByPlayer); };
 	W.Press = [Battle](float X, float Z, float Radius, int Side) { int N = 0; Battle->Near(X, Z, Radius, [&](int K, float) { N += Battle->Side[size_t(K)] != Side && Battle->Act[size_t(K)] != EAct::Down; }); return N; };
@@ -33,8 +33,7 @@ FBeastWorld FieldOf(FBattle& B)
 	W.Carry = [Battle](int Who, const FVec& At, const FVec& Vel, float Yaw, float Dt) { return Battle->Carry(Who, At, Vel, Yaw, Dt); };
 	W.Drop = [Battle](int Who, const FVec& Vel, bool bByPlayer) { Battle->Drop(Who, Vel, bByPlayer); };
 	W.Low = [Battle](float X, float Z, float Wing)
-	{      // the wings pass over the bridge and the trees, so a man beside them is out of reach
-		if (std::fabs(X) < Wing + 36.f && Z > BridgeZ0 - Wing && Z < (Battle->Story ? 264.f : BridgeZ1) + Wing) return false;
+	{      // the wings pass over roofs and trees, so a man beside them is out of reach
 		const float G = HeightAt(X, Z); for (int I = 0; I < 8; ++I) for (const float Out : {0.5f, 1.f}) { const float Px = X + std::sin(I * 0.7853982f) * Wing * Out, Pz = Z + std::cos(I * 0.7853982f) * Wing * Out; if (std::max(HeightAt(Px, Pz), Ground::Canopy(Px, Pz)) > G + 3.f) return false; } return true;
 	};
 	return W;

@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include "StrandPlanGround.h"
 #include <vector>
 
 // Market-centred preview in metres. Positive Z is north. These coordinates
@@ -96,8 +97,8 @@ inline float Plaza(float X,float Z)
 }
 inline float Wall(float X,float Z)
 {
-    // Conservative distance bound to the ellipse, exact on the short axis.
-    return 192.5f-Length(X*(192.5f/240.f),Z);
+    // Conservative distance bound to the wall, exact on the short axis.
+    return 192.5f*(1.f-Rim(X,Z));
 }
 }
 

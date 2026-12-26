@@ -2258,7 +2258,7 @@ void AStrandBattle::MoveCamera(float Dt)
 	{
 		const float Aim=Hero().Kind==EHeroKind::Bow ? BowZoom : 0.f;
 		const float Back=FMath::Lerp(4.7f,2.2f,Aim), Beside=.62f+.12f*Aim, H=1.79f+.06f*Aim;
-		Look = Heading(Yaw, Pitch); Want = Fighter->Pos + Look * -Back + FVec{-FMath::Cos(Yaw) * Beside, H, FMath::Sin(Yaw) * Beside}; float X = Want.X, Z = Want.Z; if (PierPush(X, Z, 0.3f)) { Want.X = X; Want.Z = Z; } Fov=66.f-24.f*Aim;
+		Look = Heading(Yaw, Pitch); Want = Fighter->Pos + Look * -Back + FVec{-FMath::Cos(Yaw) * Beside, H, FMath::Sin(Yaw) * Beside}; float X = Want.X, Z = Want.Z; if (Ground::Clear(X, Z, 0.3f)) { Want.X = X; Want.Z = Z; } Fov=66.f-24.f*Aim;
 	}
 	else
 	{
