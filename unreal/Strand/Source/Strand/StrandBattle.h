@@ -202,7 +202,10 @@ private:
     TArray<Strand::FVec> LastEvac;
     TArray<float> EvacYaw;
     FStrandRig VillageRig;
-    FStrandPool Neighbours[4], FacesInTown[8], WorkersInTown[4];
+    // Townspeople by distance: whole up to 9 m, lighter up to 28 m, lightest up to 80 m, and the same without a shadow beyond.
+    static constexpr int32 VillageLevels=4;
+    FStrandPool Neighbours[VillageLevels][4], FacesInTown[2][8], WorkersInTown[4];
+    int32 WorkersShown=-1;      // what WorkersInTown was last filled for
 	void BuildHeroLooks();
 	void BuildRiders();
 	bool ShowRider(int32 S, const FVector& Spot, const FQuat& Turn, bool bUnseen);
