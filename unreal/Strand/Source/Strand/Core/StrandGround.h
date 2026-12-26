@@ -69,6 +69,8 @@ inline float Trodden(float X, float Z)
 	return std::fmax(std::fmax(std::fmax(Road, Gate), std::fmax(Field, Spur)), std::fmax(Ways, std::fmax(Brink, Cut)));
 }
 
+// The same for the drawn ground (StrandPlan.cpp), where the plan has no road of its own: 0 to 1.
+inline float Trampled(float X, float Z) { return 0.f * (X + Z); }
 // Low ground along the old bridge that the river still fills: 0 to 1, and where water stands on it. Also in TRODDEN.
 inline float Flooded(float X, float Z)
 {

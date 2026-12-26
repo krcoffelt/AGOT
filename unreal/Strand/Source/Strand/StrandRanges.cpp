@@ -1,4 +1,5 @@
 #include "StrandRanges.h"
+#include "Core/StrandPlace.h"
 #include "Core/StrandPlanGround.h"
 #include "Core/StrandSim.h"
 #include "Core/StrandGround.h"
@@ -100,6 +101,7 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 {
 	using namespace Strand;
 	auto* Mat = StrandAssets::Material(TEXT("M_FieldHighland"));
+	const FVector Origin = ToUnreal(Place::X(0), Place::Lift, Place::Z(0));      // the hills are laid out round the market, like the plan
 	FKit Wood;
 	FRandomStream R(1923);
 	int32 Trees = 0;
@@ -166,7 +168,7 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 						: R.FRand()<.42f ? TEXT("spruce_a") : R.FRand()<.5f ? TEXT("spruce_b") : TEXT("spruce_c");
 					const float S = R.FRandRange(.72f,1.24f)*(bOak ? 1.12f : 1.f)*(1-.32f*FMath::SmoothStep(110.f,200.f,P.Y)), H = S*R.FRandRange(.9f,1.2f);
 					const FRotator Turn(R.FRandRange(-2.f,2.f),R.FRand()*360,R.FRandRange(-2.f,2.f));
-					Wood.Add(Kind,FTransform(Turn,ToUnreal(P.X,P.Y-.5f,P.Z),FVector(S,S,H)));
+					Wood.Add(Kind,FTransform(Turn,Origin+ToUnreal(P.X,P.Y-.5f,P.Z),FVector(S,S,H)));
 					++Trees;
 				}
 			}
@@ -175,6 +177,7 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 		auto* C = NewObject<UStaticMeshComponent>(Owner);
 		C->SetupAttachment(Owner->GetRootComponent());
 		C->SetMobility(EComponentMobility::Movable);
+		C->SetRelativeLocation(Origin);
 		C->SetStaticMesh(Mesh);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetCanEverAffectNavigation(false);
