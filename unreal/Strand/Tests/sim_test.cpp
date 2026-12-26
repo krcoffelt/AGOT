@@ -43,8 +43,8 @@ int main(int ArgC, char** ArgV)
 		CHECK(B.GiveOrder(EOrder::Charge, 1, B.Companies.back().X, B.Companies.back().Z) > 0);
 	}
 	{      // a player arrow flown flat at a man thirty metres away
-		FBattle B(2, 0.1f); int V = -1; for (int I = 0; I < B.Count; ++I) if (B.Side[I] == 1 && (V < 0 || B.Z[I] < B.Z[V])) V = I;
-		const float Low = HeightAt(B.X[V], B.Z[V] - 30.f); B.Shoot(B.X[V], Low + 1.5f, B.Z[V] - 30.f, 0.f, 1.2f + (B.Y[V] - Low) * 85.f / 30.f, 85.f, 0, 2.f, true); bool bHit = false; for (int I = 0; I < 60; ++I) { B.Step(1.f / 60); for (const FBattleEvent& E : B.Events) bHit |= E.Type == EEvent::PlayerArrow; B.Events.clear(); } CHECK(bHit); CHECK(B.PlayerKills == 1);
+		FBattle B(2, 0.1f); int V = -1; for (int I = 0; I < B.Count; ++I) if (B.Side[I] == 1 && (V < 0 || B.X[I] < B.X[V])) V = I;
+		B.Shoot(B.X[V] - 30.f, B.Y[V] + 1.5f, B.Z[V], 85.f, 1.2f, 0.f, 0, 2.f, true); bool bHit = false; for (int I = 0; I < 60; ++I) { B.Step(1.f / 60); for (const FBattleEvent& E : B.Events) bHit |= E.Type == EEvent::PlayerArrow; B.Events.clear(); } CHECK(bHit); CHECK(B.PlayerKills == 1);
 	}
 	{      // the player can be hurt
 		FBattle B(3, 0.1f); float Harm = 0; B.OnPlayerHit = [&](float D, float, float) { Harm += D; return EBlow::Landed; }; for (int I = 0; I < 60 * 60; ++I) { const FCompany& U = B.Companies.back(); (void)U; int E = -1; for (int K = 0; K < B.Count; ++K) if (B.Side[K] == 1 && B.Arm[K] != Bow && B.Dead[K] == 0.f) { E = K; break; } if (E < 0) break; B.PlacePlayer(B.X[E] - 1.f, B.Z[E], 0); B.Step(1.f / 60); B.Events.clear(); } CHECK(Harm > 0);
@@ -53,7 +53,8 @@ int main(int ArgC, char** ArgV)
 		const unsigned Shut = 0; float DX = 0, DZ = 0, Enter = 0; Town::FWays Ways;
 		CHECK(Town::Blocks(-40.f, 9.f, 610.f, 0.f, 0.f, 60.f, Shut, Enter) && Enter > .2f && Enter < .8f);
 		CHECK(Town::Blocks(0.f, 12.f, 615.f, 0.f, 0.f, 40.f, Shut, Enter)); CHECK(Town::Blocks(-290.f, 11.f, 839.f, 50.f, 0.f, 4.6f, Shut, Enter)); CHECK(!Town::Blocks(0.f, 12.f, 615.f, 0.f, 0.f, 20.f, 1u << Town::MainGate, Enter));
-		auto Ask = [&](unsigned Open) { Ways.Find(0.f, 600.f, -20.f, 825.f, Open, DX, DZ); for (int I = 0; I < 80; ++I) Ways.Step(); return Ways.Find(0.f, 600.f, -20.f, 825.f, Open, DX, DZ); };      // the first question starts the map
+		// the first question starts the map, and the answer is known some frames later
+		auto Ask = [&](unsigned Open) { Ways.Find(0.f, 600.f, -20.f, 825.f, Open, DX, DZ); for (int I = 0; I < 40; ++I) Ways.Step(); return Ways.Find(0.f, 600.f, -20.f, 825.f, Open, DX, DZ); };
 		CHECK(Ask(Shut) == Town::FWays::EAnswer::Closed);
 		for (int P : {int(Town::MainGate), int(Town::WestWall), int(Town::EastWall), int(Town::SideGate)}) CHECK(Ask(1u << P) == Town::FWays::EAnswer::Go);
 		// A man who walks where he is pointed gets there, whatever stands in between, and never wades out of his depth.

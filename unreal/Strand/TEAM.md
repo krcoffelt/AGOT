@@ -67,6 +67,7 @@ Each saving has a switch, so that it can be measured alone. Those read when a ba
 | `Strand.GrassTiles` | 1: grass and bushes in squares of 72 m, far squares left out whole | 0 | when a battle opens |
 | `Strand.FarWoods` | 1: fewer, broader trees on hills more than 400 m outside the field | 0 | when a battle opens |
 | `Strand.SmallThings` | 450: small town pieces drawn out to 450 times their radius, at least 140 m | 0 | when a battle opens |
+| `Strand.VillageDetail` | 1: lighter townspeople from 9 m on, none behind the camera, birds without shadows, standing workers sent once | 0 | every frame; the birds when a battle opens |
 | `Strand.FarAir` | 1: softer, mistier distance | 0 | when a battle opens |
 | `gc.TimeBetweenPurgingPendingKillObjects` | 900: tidying up waits for the pause page or the menu | 61.1 | always |
 
