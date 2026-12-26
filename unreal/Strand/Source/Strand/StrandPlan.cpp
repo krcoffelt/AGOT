@@ -7,6 +7,8 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Core/StrandPlanGround.h"
 #include "Core/StrandPlanPlots.h"
+#include "Core/StrandPlanFarms.h"
+#include "Core/StrandGround.h"
 #include "Core/StrandPlanVerges.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -27,57 +29,6 @@ namespace Survey
 {
 using namespace Strand::Plan;
 FVector World(float X,float Z,float H) { return ToUnreal(X,H,-Z); }
-// Plots follow the Mander's terraces and the curves of the four approach roads.
-// Tint runs from young green grain through ripe wheat to turned soil.
-struct FCroft
-{
-    float Tint;
-    FRoad Boundary;
-};
-// None lies in the north field: the Blacks' army has fed its horses there for days.
-const FCroft Farms[]={
-    // South gate and the high path from Bitterbridge.
-    {.62f,{{-84,-228},{-185,-205},{-227,-260},{-137,-316},{-100,-286}}},
-    {.21f,{{-132,-331},{-245,-271},{-300,-309},{-275,-361},{-175,-390}}},
-    {.89f,{{-299,-384},{-182,-411},{-222,-471},{-327,-438}}},
-    {.54f,{{-20,-249},{84,-230},{143,-262},{119,-320},{43,-307},{-43,-318}}},
-    {.16f,{{170,-226},{289,-203},{304,-249},{176,-291},{144,-259}}},
-    {.73f,{{323,-209},{456,-171},{475,-261},{343,-280}}},
-    {.37f,{{-44,-367},{35,-347},{75,-417},{-66,-448}}},
-    {.69f,{{-380,-496},{-270,-523},{-304,-600},{-436,-571}}},
-    // The eastern farm terraces leave a grass apron around the curtain.
-    {.12f,{{288,-83},{375,-92},{427,-63},{400,-9},{293,-21}}},
-    {.74f,{{296,7},{385,18},{368,105},{272,133}}},
-    {.39f,{{265,150},{398,122},{435,204},{265,213}}},
-    // Bridge road, mill meadows and the west ford.
-    {.51f,{{-434,191},{-486,199},{-632,261},{-589,330},{-446,300}}},
-    {.83f,{{-466,104},{-544,71},{-605,169},{-524,182}}},
-    {.25f,{{-440,352},{-555,369},{-501,391},{-362,443},{-347,395}}},
-    {.66f,{{-525,-128},{-666,-122},{-721,-210},{-571,-229}}},
-    {.46f,{{-485,-237},{-391,-228},{-327,-273},{-405,-341},{-503,-334}}},
-    {.93f,{{-446,-431},{-583,-407},{-611,-504},{-507,-528}}},
-    {.22f,{{-735,175},{-936,117},{-954,213},{-747,232}}},
-    {.8f,{{-856,41},{-727,80},{-698,-15},{-811,-55}}},
-    {.45f,{{302,-490},{524,-395},{532,-527},{344,-568}}}
-};
-FVector2f Crops(float X,float Z)
-{
-    for(const FCroft& Plot:Farms)
-    {
-        const auto& B=Plot.Boundary;
-        if(std::abs(X-B[0].X)>275 || std::abs(Z-B[0].Z)>185) continue;
-        bool Inside=false;
-        float D=100.f;
-        for(size_t I=0;I<B.size();++I)
-        {
-            auto A=B[I],C=B[(I+1)%B.size()];
-            if((A.Z>Z)!=(C.Z>Z) && X<A.X+(C.X-A.X)*(Z-A.Z)/(C.Z-A.Z)) Inside=!Inside;
-            D=FMath::Min(D,PlotDetail::SegmentSq(X,Z,A,C));
-        }
-        if(Inside) return FVector2f(Landform::Ease(.4f,4.4f,std::sqrt(D)),Plot.Tint);
-    }
-    return FVector2f::ZeroVector;
-}
 void Land(AActor* Owner,TArray<TObjectPtr<UObject>>& Keep)
 {
     auto Place=[&](UStaticMesh* Mesh, FTransform Transform)
@@ -116,8 +67,8 @@ void Land(AActor* Owner,TArray<TObjectPtr<UObject>>& Keep)
             FStrandVertex Q{};
             Q.P=FVector3f(X,H,-Z); Q.N=FVector3f(L-R,4,T-S).GetSafeNormal();
             Q.Shade=1;
-            auto Crop=Ring>1.1f?Crops(X,Z):FVector2f::ZeroVector;
-            Q.Joint=FVector4f(FMath::Min(D,12.f),FMath::Clamp((1.04f-Ring)*12.f,0.f,1.f),Crop.X,Crop.Y);
+            const auto Crop=Ring>1.1f?Crops(X,Z):FCrop{};
+            Q.Joint=FVector4f(FMath::Min(D,12.f),FMath::Clamp((1.04f-Ring)*12.f,0.f,1.f),Crop.In,Crop.Tint);
             auto Ways=Lanes(X,Z);
             Q.Weight=FVector4f(Ways.High,Ways.Cart,Ways.Foot,Ways.Square);
             // The ground takes its texture coordinates from its place in the world.
@@ -243,7 +194,11 @@ void MeadowCover(AActor* Owner,TArray<TObjectPtr<UObject>>& Keep)
         {
             float X=200*I+R.FRand()*200,Z=200*J+R.FRand()*200;
             if (FMath::Square(X/241)+FMath::Square(Z/194)<1 || Height(X,Z)<.4f || Road(X,Z)<4.3f) continue;
-            float S=R.FRandRange(.62f,1.57f);
+            // Boots thin the meadow before they bare it: fewer tufts first, then shorter ones.
+            const auto Spot=Strand::Ground::FromPlan(X,Z);
+            const float Worn=Strand::Ground::Trampled(Spot.X,Spot.Z);
+            if (Worn>.12f+.8f*R.FRand()) continue;
+            float S=R.FRandRange(.62f,1.57f)*(1.f-.45f*Worn);
             Patches.Emplace(FRotator(0,R.FRand()*360,0),World(X,Z,Height(X,Z)-.055f),FVector(S,S,S*.72f));
         }
         if(Patches.IsEmpty()) continue;
@@ -421,7 +376,7 @@ struct FSite
             if(PlotDetail::Wall(X,Z)<-12 && (I!=2 || J!=2))
                 Add((I+J)%3?TEXT("orchard_oak"):TEXT("valley_elm"),X,Z,I*109+J*51,.63f+.09f*J,-.17f);
         }
-        Add(TEXT("wagon"),-242,106,-43,.86f,-.12f);
+        Add(TEXT("wagon"),-236,99,-43,.86f,-.12f);
         Add(TEXT("rick"),-94,-271,-16,.85f,-.17f);
         Add(TEXT("rick"),-101,-276,31,.68f,-.14f);
     }
@@ -437,34 +392,17 @@ struct FSite
                 if((I+Id)%5==1) continue; // headland for wagons
                 const bool Rail=(I+Id)%4==2;
                 Line(Rail?TEXT("fence"):TEXT("hawthorn"),A,C,Rail?7.6f:12.f,Rail?.9f:1.07f,false,-.12f);
-                if(Road(A.X,A.Z)>10 && Height(A.X,A.Z)>2 && (I+Id)%3!=0)
-                    Add((I+Id)%5?TEXT("orchard_oak"):TEXT("valley_elm"),A.X,A.Z,Id*66,.74f+.25f*Rand.FRand(),-.27f);
             }
             ++Id;
         }
-        struct FStead{float X,Z,Yaw;};
-        for(auto P:{FStead{-258,-391,16},FStead{326,-129,107},FStead{-528,343,33}})
+        constexpr float Turned[]={16,107,33};
+        for(int I=0;I<int(UE_ARRAY_COUNT(Steads));++I)
         {
+            const struct {float X,Z,Yaw;} P{Steads[I].X,Steads[I].Z,Turned[I]};
             Add(TEXT("barn"),P.X,P.Z,P.Yaw,.86f,-.22f);
             Add(TEXT("home0b"),P.X+15,P.Z-3,P.Yaw+18,.9f,-.25f);
             Add(TEXT("rick"),P.X-11,P.Z+1,P.Yaw,.78f,-.15f);
             Add(TEXT("cart"),P.X+6,P.Z-7,P.Yaw+15);
-            Add(TEXT("orchard_oak"),P.X+11,P.Z+9,15,.96f,-.21f);
-        }
-        // Copses follow the folds around the valley. Preserve the south landing
-        // field, banner rise, the camp, and uninterrupted lines through both fords.
-        struct FGrove{float X,Z,W,D; int Count;};
-        constexpr FGrove Woods[]={
-            {-370,-329,86,52,41},{-510,-392,93,53,58},{-312,-540,84,93,64},
-            {342,-351,65,95,66},{534,-168,108,201,180},{479,156,61,191,126},
-            {-492,232,111,96,60},{-684,70,84,120,59},{-48,741,206,63,117}};
-        for(const auto& G:Woods) for(int I=0;I<G.Count;++I)
-        {
-            float Angle=I*2.39996f;
-            float Radius=FMath::Sqrt((I+.45f)/G.Count)*(.9f+.16f*FMath::Sin(Angle*3.f));
-            float X=G.X+G.W*Radius*FMath::Cos(Angle),Z=G.Z+G.D*Radius*FMath::Sin(Angle);
-            if(Road(X,Z)<10 || Crops(X,Z).X>.12f || Height(X,Z)<2 || PlotDetail::Wall(X,Z)>-65) continue;
-            Add(I%6==0?TEXT("valley_elm"):I%3?TEXT("orchard_oak"):TEXT("olive_b"),X,Z,I*139,Rand.FRandRange(.72,1.25),-.32f);
         }
     }
     void Frontages(const FPlot& P)
@@ -728,42 +666,17 @@ struct FSite
             if(X>-1195 && Road(X,Z)>5 && FMath::Abs(Z-131)>8 && Height(X,Z)<1.25f)
                 Add(TEXT("reeds"),X,Z,Rand.FRandRange(0,360),Rand.FRandRange(.65,1.3));
         }
-        for(int J=0;J<29500;++J)
+        // Every tree outside the walls stands where the rules have it, so that nobody walks or flies through one.
+        constexpr const TCHAR* Kinds[]={TEXT("valley_elm"),TEXT("orchard_oak"),TEXT("olive_a"),TEXT("olive_b"),TEXT("willow")};
+        static_assert(UE_ARRAY_COUNT(Kinds)==int(Strand::Ground::EKind::Count),"One mesh for each kind of tree");
+        for(const auto& T:Strand::Ground::Landmarks())
         {
-            const float X=Rand.FRandRange(-1195,1195),Z=Rand.FRandRange(-796,796);
-            float Patch=FMath::Sin(.03f*X+.019f*Z)+FMath::Cos(.023f*Z-.008f*X)+.6f*FMath::Cos(.067f*X+.041f*Z);
-            if(Height(X,Z)<16.f || Road(X,Z)<10 || (X<480 && Z<455) || Patch<.06f || Crops(X,Z).X>.1f || std::hypot(X-130,Z-560)<110) continue;
-            Add(J%6==0?TEXT("olive_a"):J%3?TEXT("valley_elm"):TEXT("orchard_oak"),X,Z,J*37.f,Rand.FRandRange(.61,1.4),-.24f);
+            const auto P=Strand::Ground::ToPlan(T.X,T.Z);
+            Add(Kinds[int(T.Kind)],P.X,P.Z,T.Yaw,T.Scale,-.24f);
+            if(T.Kind==Strand::Ground::EKind::Willow) Add(TEXT("briar"),P.X+1.4f,P.Z+1.7f,T.Yaw,.95f,-.12f);
         }
         Parish();
         GateRoads();
-        // A thin, irregular line of pollards follows the banks beyond bow range.
-        for(int J=0;J<1380;++J)
-        {
-            const float Z=Rand.FRandRange(-248,796);
-            const float X=RiverX(Z)+(J%2?1:-1)*(RiverWidth(Z)+Rand.FRandRange(5,22));
-            if(X<-1190 || Height(X,Z)<1 || Road(X,Z)<12 || (Z<207 && Z>104 && X>-339) ||
-                FMath::Sin(.044f*Z+.031f*X)<-.14f) continue;
-            Add(J%5==1?TEXT("willow"):J%2?TEXT("valley_elm"):TEXT("orchard_oak"),X,Z,27*J,Rand.FRandRange(.6,1.07),-.19f);
-            Add(TEXT("briar"),X+1.4f,Z+1.7f,J*55,.95f,-.12f);
-        }
-        for(int J=-4;J<=4;++J) for(int K=-7;K<=7;++K)
-        {
-            float X=130+K*9.6f+Rand.FRandRange(-1.6,1.6),Z=560+J*11.3f+Rand.FRandRange(-1.4,1.4);
-            if(Road(X,Z)<7 || (J==0 && K<2)) continue;
-            const bool Command=(K==1 && J==3) || (K==-2 && J==-2) || (K==4 && J==-3);
-            const float Yaw=(J>0?0:180)+Rand.FRandRange(-18,18);
-            Add(Command?TEXT("tent_a"):J%3?TEXT("tent_b"):TEXT("tent_c"),X,Z,Yaw);
-            if (Command) { Add(TEXT("flag_black"),X+4.5f,Z,Yaw); Add(TEXT("heap_b"),X-4,Z+2,76); }
-            if (!Command && J%2==1 && K%2==0) Add(TEXT("campfire"),X,Z-4,Yaw,.86f);
-            if (J%3==2 && K%2==0) Add(TEXT("logs"),X-3.2f,Z,86);
-            if(K%3==1) Add(TEXT("heap_a"),X+3.3f,Z,31.f);
-        }
-        for(int K=0;K<5;++K) Add(TEXT("wagon"),208+K*5.8f,543+K%2*2,164-K*5);
-        Line(TEXT("fence"),{151,572},{171,575},7.6f,1,false,-.12f);
-        Line(TEXT("fence"),{132,551},{151,554},7.6f,1,false,-.12f);
-        Add(TEXT("wagon"),137,542,167);
-        Add(TEXT("cart"),131,578,-54);
         Line(TEXT("fence"),{-257,190},{-251,163},7.6f,1,false,-.05f);
         Add(TEXT("cart"),-266,181,13);
         Add(TEXT("logs"),-265,193,90);
@@ -885,13 +798,14 @@ constexpr FLookout Stops[]={
 void BuildPlan(AActor* Owner,TArray<TObjectPtr<UObject>>& Keep)
 {
     Survey::Land(Owner,Keep);
-    BuildRanges(Owner,Keep,true);
+    BuildRanges(Owner,Keep);
     Survey::MeadowCover(Owner,Keep);
     Survey::Verge(Owner,Keep);
     Survey::StreetGrass(Owner,Keep);
     Survey::FSite Site;
     Site.Town(); Site.Country(); Site.Kit.Build(Owner,Keep);
     PlanKeep(Owner,Keep);
+    WarCamp(Owner,Keep);
 }
 
 void SurveyPlan(AActor* Owner,UCameraComponent* Cam,float Dt,int32& Frame,bool& Walking)

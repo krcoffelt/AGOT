@@ -47,7 +47,7 @@ void FSoundscape::Add(ESound S, const FVec& At, float Loud, float Delay, bool bM
 void FSoundscape::Ease(EBed B, float To, float Rate, float Dt) { float& L = Bed(B).Loud; L += (To - L) * (1.f - std::exp(-Rate * Dt)); if (L < 0.0005f && To <= 0.f) L = 0; }
 ESound FSoundscape::StepOn(const FBattle& B, float X, float Y, float Z) const
 {
-	if (Y < B.Tide - 0.03f) return ESound::StepWater; if (Town::OnWalk(X, Z) || Y > EarthAt(X, Z) + 0.12f || (Town::Within(X, Z) && Ground::Street(X, Z) < 3.f)) return ESound::StepStone; return Ground::Trodden(X, Z) > 0.5f || Ground::Standing(X, Z) > 0.3f ? ESound::StepMud : ESound::StepGrass;
+	if (Y < B.Tide - 0.03f) return ESound::StepWater; if (Town::OnWalk(X, Z) || Y > EarthAt(X, Z) + 0.12f || Ground::Paved(X, Z)) return ESound::StepStone; return Ground::Trodden(X, Z) > 0.5f ? ESound::StepMud : ESound::StepGrass;
 }
 
 void FSoundscape::Update(float Dt, const FBattle& B, const FDragon& Pale, const FDragon& Rust, const FEars& InEars)

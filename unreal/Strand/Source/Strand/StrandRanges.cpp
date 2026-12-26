@@ -15,7 +15,7 @@ namespace
 {
 using namespace Strand;
 
-// Long summit axes form shoulders and saddles around the river valley.
+// Long summit axes form shoulders and saddles around the river valley. Everything here counts from the market square of the town map, with Z to the south.
 struct FSummit { float X, Z, Height, Along, Across, Bearing; };
 constexpr FSummit Peaks[] = {
 	{-2170,-330, 590, 1440,960, 1.25f}, {-2960,-1380, 968, 1740,1210, .56f},
@@ -31,7 +31,7 @@ constexpr FSummit Peaks[] = {
 	{100,-4490, 1290, 3100,1890,-.17f}, {-3670,-3310, 1390, 2540,1730,-.35f},
 };
 
-float RangeHeight(float X, float Z, float FromEdge, bool bLayout)
+float RangeHeight(float X, float Z, float FromEdge)
 {
 	auto Noise = [](float U, float V) { return FMath::PerlinNoise2D(FVector2D(U,V)); };
 	const float U = X + 184*Noise(X*.0016f, Z*.0012f) + 35*Noise(X*.004f,Z*.005f);
@@ -47,8 +47,6 @@ float RangeHeight(float X, float Z, float FromEdge, bool bLayout)
 		Shoulder = FMath::Max(Shoulder, FMath::Min(High, H));
 		High = FMath::Max(High, H);
 	}
-	const bool bReach = bLayout || (Town::IsSiege() && Z >= HalfD);
-	const float Reach = FMath::SmoothStep(0.f, bReach ? 660.f : 320.f, FromEdge);
 	const float Hills = 91.f + 90*Noise(U*.0027f, V*.0023f) + 23*Noise(U*.006f,V*.008f);
 	float H = FMath::Max((High+.13f*Shoulder)*(.24f+.31f*FMath::SmoothStep(600.f,3000.f,FromEdge)), Hills);
 	// Cut gullies on several scales. Higher rock faces have more relief than the shore.
@@ -60,43 +58,22 @@ float RangeHeight(float X, float Z, float FromEdge, bool bLayout)
 		Weight *= .53f;
 	}
 	H += Erosion * (13.f + H*.128f) + 5*Noise(X*.024f,Z*.019f);
-	if (bReach)
-	{
-		// Stack lower, staggered ridges behind the town to reveal the valley.
-		H *= .46f + .26f*FMath::SmoothStep(900.f, 2500.f, FromEdge);
-		H += 16.f*Noise(U*.0032f,V*.002f);
-	}
+	// Stack lower, staggered ridges behind the town to reveal the valley.
+	H *= .46f + .26f*FMath::SmoothStep(900.f, 2500.f, FromEdge);
+	H += 16.f*Noise(U*.0032f,V*.002f);
 	H = FMath::Lerp(H, -45.f, FMath::SmoothStep(3930.f, 5200.f, FromEdge));
-	if (bLayout)
-    {
-        // Continue the plan beyond the playable rim, including both river mouths.
-        const float Land = Plan::Height(X,-Z);
-        const float Valley=FMath::Lerp(Land,H*.66f+18.f,FMath::SmoothStep(0.f,680.f,FromEdge));
-        const float Bank=FMath::Abs(X-Plan::RiverX(-Z))-Plan::RiverWidth(-Z);
-        return FMath::Lerp(Valley,Land,(1-FMath::SmoothStep(0.f,31.f,Bank))*
-            (1-FMath::SmoothStep(475.f,718.f,FromEdge)));
-    }
-    const float Apron = FMath::Lerp(EarthAt(X*1000.f/(1000.f+FromEdge), Z*1000.f/(1000.f+FromEdge)), H, Reach);
-	if (Town::IsSiege() && X<=-HalfW)
-	{
-		const float Track=Ground::DownstreamZ(X);
-		const float D=FMath::Abs(Z-Track);
-		const float Bed=FMath::Lerp(TideLow-3.1f,Apron,FMath::SmoothStep(12.f,72.f+.22f*FromEdge,D));
-		return FMath::Lerp(Apron,Bed,FMath::SmoothStep(0.f,36.f,FromEdge)*(1.f-FMath::SmoothStep(470.f,920.f,FromEdge)));
-	}
-	if (!bReach) return Apron;
-	// Carry the stream beyond the simulation grid into a fold in the hills.
-	const float Off=FMath::Abs(X-Ground::ChannelX(Z))-Ground::ChannelWidth(Z);
-	const float StreamWeight=FMath::SmoothStep(0.f,39.f,FromEdge)*(1.f-FMath::SmoothStep(460.f,760.f,FromEdge));
-	const float Shelf=FMath::Lerp(TideLow-2.5f,Apron,FMath::SmoothStep(-8.f,50.f,Off));
-	return FMath::Lerp(Apron,Shelf,StreamWeight);
+	// Carry the land on beyond the rim, with both river mouths.
+	const float Land = Plan::Height(X,-Z);
+	const float Valley = FMath::Lerp(Land,H*.66f+18.f,FMath::SmoothStep(0.f,680.f,FromEdge));
+	const float Bank = FMath::Abs(X-Plan::RiverX(-Z))-Plan::RiverWidth(-Z);
+	return FMath::Lerp(Valley,Land,(1-FMath::SmoothStep(0.f,31.f,Bank))*(1-FMath::SmoothStep(475.f,718.f,FromEdge)));
 }
 
 }
 
-// A graded apron starts at the simulation boundary. Each face has the same
+// A graded apron starts where the ground of StrandPlan.cpp ends. Each face has the same
 // radial samples at its corners. Independent meshes allow view-frustum culling.
-void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
+void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 {
 	using namespace Strand;
 	auto* Mat = StrandAssets::Material(TEXT("M_FieldHighland"));
@@ -104,7 +81,9 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 	FRandomStream R(1923);
 	int32 Trees = 0;
 	constexpr int Rings = 113;
-	const FVector2f Rim[] = {{-HalfW,-HalfD}, {HalfW,-HalfD}, {HalfW,HalfD}, {-HalfW,HalfD}};
+	constexpr float Wide = 1200.f, Deep = 800.f;
+	const FVector2f Rim[] = {{-Wide,-Deep}, {Wide,-Deep}, {Wide,Deep}, {-Wide,Deep}};
+	const FVector Middle = ToUnreal(Ground::MarketX,Ground::Raised,Ground::MarketZ);
 	for (int Side = 0; Side < 4; ++Side)
 	{
 		const int Steps = Side%2 ? 208 : 312, Row = Steps+1;
@@ -121,7 +100,7 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 			{
 				const FVector2f P = FMath::Lerp(Rim[Side], Rim[(Side+1)%4], float(I)/Steps)*(1+Dist*.001f);
 				FStrandVertex Q{};
-				const float H = RangeHeight(P.X,P.Y,Dist,bLayout);
+				const float H = RangeHeight(P.X,P.Y,Dist);
 				Q.P = FVector3f(P.X, H - (J == 0 ? 13.f : 0.f), P.Y);
 				Q.UV = P*.003f;
 				Q.Shade = 1;
@@ -141,7 +120,6 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 			}
 		// The woods. Trees stand as close on the small inner triangles as on the large outer ones, near enough together for the crowns to meet,
 		// and on the triangles themselves, so that they stay rooted where the hill is coarse.
-		const bool bValley = bLayout || (Town::IsSiege() && Side == 2);      // the valley behind the town stays open
 		for (int J=2; J<54; ++J)
 			for (int I=0; I<Steps; ++I)
 			{
@@ -151,14 +129,14 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 					+.48f*FMath::PerlinNoise2D(FVector2D(A.X*.024f,A.Z*.021f));
 				if (A.Y>215 || A.Y<2 || V[Base].N.Y<.62f) continue;
 				const float Thick = FMath::SmoothStep(-.24f,-.05f,Rain)*(1-FMath::SmoothStep(120.f,215.f,A.Y+30*Rain));
-				const float Area = FVector3f::CrossProduct(B-A,C-A).Size(), Dist = FMath::Max(FMath::Abs(A.X)-HalfW,FMath::Abs(A.Z)-HalfD);
+				const float Area = FVector3f::CrossProduct(B-A,C-A).Size(), Dist = FMath::Max(FMath::Abs(A.X)-Wide,FMath::Abs(A.Z)-Deep);
 				const float Edge = .55f+.45f*FMath::SmoothStep(0.f,160.f,Dist);      // the wood opens out towards the fields
 				const int Count = FMath::FloorToInt(Area/70.f*Thick*Edge+R.FRand());
 				for (int K=0; K<Count; ++K)
 				{
 					const float U = R.FRand(), W = R.FRand();
 					const FVector3f P = U+W < 1 ? A+(B-A)*U+(C-A)*W : D+(C-D)*(1-U)+(B-D)*(1-W);
-					if (P.Y<2 || (bValley && Dist<135.f && Rain<.26f)) continue;
+					if (P.Y<2 || (Dist<135.f && Rain<.26f)) continue;
 					// oaks and limes on the low ground and along the edge, spruce above them
 					const float Low = 1-FMath::SmoothStep(16.f,74.f,P.Y+34*Rain+float(R.FRandRange(-16.f,16.f)));
 					const bool bOak = R.FRand() < .08f+.74f*Low;
@@ -166,7 +144,7 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 						: R.FRand()<.42f ? TEXT("spruce_a") : R.FRand()<.5f ? TEXT("spruce_b") : TEXT("spruce_c");
 					const float S = R.FRandRange(.72f,1.24f)*(bOak ? 1.12f : 1.f)*(1-.32f*FMath::SmoothStep(110.f,200.f,P.Y)), H = S*R.FRandRange(.9f,1.2f);
 					const FRotator Turn(R.FRandRange(-2.f,2.f),R.FRand()*360,R.FRandRange(-2.f,2.f));
-					Wood.Add(Kind,FTransform(Turn,ToUnreal(P.X,P.Y-.5f,P.Z),FVector(S,S,H)));
+					Wood.Add(Kind,FTransform(Turn,Middle+ToUnreal(P.X,P.Y-.5f,P.Z),FVector(S,S,H)));
 					++Trees;
 				}
 			}
@@ -180,6 +158,7 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 		C->SetCanEverAffectNavigation(false);
 		C->SetCastShadow(false);
 		C->SetAffectDynamicIndirectLighting(false);
+		C->SetRelativeLocation(Middle);
 		C->RegisterComponent();
 	}
 	Wood.Build(Owner,Keep,false);
