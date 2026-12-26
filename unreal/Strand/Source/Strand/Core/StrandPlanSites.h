@@ -35,6 +35,59 @@ inline const FSitePlan SeptWalls[]={
 };
 inline constexpr FPoint BadgerSign{-73,-42}, CaltropsSign{73.4f,-30.2f};
 
+// Masonry below the keep follows the last bend, clear of the ramp,
+// the forge wagon and the walk along the curtain wall.
+inline const FSitePlan Scarps[]={
+    {150,30,16,.83f,3.65f,1.46f},{156,31,11,1.12f,3.65f,1.46f},
+    {163,32,9,1.02f,3.65f,1.46f},{165,26,78,1.16f,3.65f,1.46f},
+    {171,21,23,1.17f,3.65f,1.46f},{178.5f,19,3,1.24f,3.65f,1.46f},
+    {186,18,3,.95f,3.65f,1.46f},{194,19,-8,1.25f,3.65f,1.46f},
+    {201,20,9,.91f,3.65f,1.46f},{151,50,196,.86f,3.65f,1.46f},
+    {157,52,201,.89f,3.65f,1.46f},{164,54,186,1.04f,3.65f,1.46f},
+    {164,60,97,1.08f,3.65f,1.46f},{169,66,226,1.16f,3.65f,1.46f}
+};
+struct FCurtainGate { float X,Z,Half; };
+inline constexpr FCurtainGate CurtainGates[]={{20,192,11.7f},{-208,95,10.45f},{-239,-14,2.1f},{-40,-190,11.7f}};
+inline float GateAngle(FCurtainGate P){return std::atan2(P.Z/192.5f,P.X/240.f);}
+struct FWallArc
+{
+    float Start,End;
+    int Count;
+    explicit FWallArc(int G)
+    {
+        auto Rate=[](float T){return std::hypot(240.f*std::sin(T),192.5f*std::cos(T));};
+        auto A=CurtainGates[G],B=CurtainGates[(G+1)%4];
+        Start=GateAngle(A); End=GateAngle(B);
+        if(End<Start) End+=6.283185307f;
+        Start+=A.Half/Rate(Start); End-=B.Half/Rate(End);
+        Count=std::max(1,int(std::round((End-Start)*Rate((Start+End)*.5f)/12)));
+    }
+    float Angle(int J) const { return Start+(End-Start)*float(J)/Count; }
+};
+struct FWatch { float X,Z,Yaw; bool Roof; };
+inline const std::vector<FWatch>& WatchTowers()
+{
+    static const auto Positions=[]{
+        std::vector<FWatch> T;
+        // Omit the straight section reserved for the north gate ladders.
+        for(int G=0;G<4;++G)
+        {
+            const FWallArc Arc(G);
+            for(int J=2;J<Arc.Count-1;J+=4)
+            {
+                auto At=[&](int K){
+                    float A=Arc.Angle(K);
+                    return FPoint{240*std::cos(A),192.5f*std::sin(A)};
+                };
+                auto A=At(J),B=At(J+1);
+                if(A.Z>150 && std::abs(A.X-20)<75) continue;
+                T.push_back({A.X,A.Z,std::atan2(A.Z-B.Z,B.X-A.X)/PlotDetail::Radians,J%3!=0});
+            }
+        }
+        return T;
+    }();
+    return Positions;
+}
 struct FReturn { FPoint A,B; float Size,Lift; bool End; };
 inline const std::vector<FReturn>& RetainingWalls()
 {
@@ -44,7 +97,7 @@ inline const std::vector<FReturn>& RetainingWalls()
             {{104,55},{135,64},.86f,0,false},{{135,64},{157,66},.9f,0,true}};
         for(int S:{-1,1})
         {
-            FPoint A{140.f-2*S,34.f+S*5.9f},B{148.f-1*S,40.f+S*5.9f};
+            FPoint A{140.f-2*S,34.f+S*5.9f},B{148.f-1*S,40.f+S*6.43f};
             FPoint C{157.f-S,41.6f+S*6.5f},D{168.f-S,43.6f+S*7.3f};
             R.push_back({A,B,1,0,true});
             R.push_back({B,C,1,0,false});
@@ -122,6 +175,7 @@ inline bool SiteBlocks(float X,float Z)
         // The vaulted porch is open up to the recessed door.
         if(std::abs(U)>1.18f*Inn.Scale-.21f || V<3.7f*Inn.Scale+.22f) return true;
     }
+    if(X>143 && X<209 && Z>11 && Z<74) for(const auto& B:Scarps) if(B.Margin(X,Z)<0) return true;
     if(X>103 && X<171 && Z>6 && Z<68)
         for(const auto& R:RetainingWalls())
             if(PlotDetail::SegmentSq(X,Z,R.A,R.B)<.25f*R.Size*R.Size) return true;

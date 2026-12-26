@@ -51,7 +51,8 @@ struct FTown
         for(auto P:Plots()) {
             auto& H=Put(P.Kind,P.X+MarketX,North(P.Z),P.Yaw,P.Scale,WaterY+Surface(P.X,P.Z));
             H.Look=P.Look;
-            Box(H,0,0,PlotDetail::Width[P.Kind]/2,PlotDetail::Depth[P.Kind]/2,P.Kind==3?12:10);
+            const auto* Form=DistrictHouse(P.Kind,P.Look,P.X,P.Z);
+            Box(H,0,0,PlotDetail::Width[P.Kind]/2,PlotDetail::Depth[P.Kind]/2,Form?Form->Ridge:P.Kind==3?12:10);
         }
         for(const auto& P:Porches())
             Box({Cart,P.X+MarketX,WaterY+Surface(P.X,P.Z),North(P.Z),P.Yaw,P.Scale},0,
@@ -59,6 +60,11 @@ struct FTown
         auto Site=[&](float X,float Z,float Turn,float W,float D,float H){
             Box({Cart,X+MarketX,WaterY+Surface(X,Z),North(Z),Turn,1},0,0,W,D,H);
         };
+        for(const auto& P:Scarps) Site(P.X,P.Z,P.Yaw,P.W,P.D,1.36f*P.Scale);
+        // Preserve flight clearance above the shorter slate finials. The siege
+        // uses this envelope for aerial avoidance as well as ground blocking.
+        for(const auto& P:WatchTowers())
+            Box({Tower,P.X+MarketX,WaterY+Height(P.X,P.Z),North(P.Z),P.Yaw,1},0,0,0,0,P.Roof?24.f:15.f,4.62f);
         for(const auto& P:SeptWalls) Site(P.X,P.Z,P.Yaw,P.W,P.D,11.22f);
         for(auto P:{BadgerSite,CaltropsSite,ForgeSite,ForgeWagon}) Site(P.X,P.Z,P.Yaw,P.W,P.D,12);
         for(auto P:Booths) Site(P.X,P.Z,0,2,1.4f,3);
@@ -119,7 +125,7 @@ float WallZ(float X)
     float Z=MarketZ-192.5f*std::sqrt(std::max(0.f,1-U*U));
     return GateZ+(Z-GateZ)*std::clamp((std::abs(X)-48)/40,0.f,1.f);
 }
-float Shape(float X,float Z,float) { return WaterY+Plan::Surface(East(X),North(Z)); }
+float Shape(float X,float Z,float) { return WaterY+Plan::WalkHeight(East(X),North(Z)); }
 float Deck(float X,float Z) { return Plan::WalkDetail::Deck(East(X),North(Z)) ? 9.f : -1000.f; }
 bool InBailey(float X, float Z)
 {

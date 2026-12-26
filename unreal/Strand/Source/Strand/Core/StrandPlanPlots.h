@@ -9,6 +9,25 @@
 namespace Strand::Plan
 {
 struct FPlot { float X,Z,Yaw; int Kind,Look; float Scale; };
+// Small tiled shops run around the market. The uphill district has groups
+// of conical limestone roofs and arcaded lodgings. Keep the original lot
+// dimensions and avoid any wall face already occupied by a workshop.
+struct FHouseForm
+{
+    const char* Mesh;
+    float Eaves,Ridge;
+    bool Crosswise;
+};
+inline constexpr FHouseForm ConeRow{"hill_cones",5.68f,9.53f,false};
+inline constexpr FHouseForm Lodging{"hill_lodging",6.23f,7.6f,true};
+inline constexpr FHouseForm Loggia{"market_loggia",6.06f,7.34f,false};
+inline const FHouseForm* DistrictHouse(int Kind,int Look,float X,float Z)
+{
+    if(Kind==2 && !Look && X>90 && Z>0 && Z<54) return &ConeRow;
+    if(Kind==0 && Look && X>55 && std::abs(Z)<53) return &Lodging;
+    if(Kind==2 && Look && X>-56 && X<68 && std::abs(Z)<42) return &Loggia;
+    return nullptr;
+}
 struct FPoint { float X,Z; };
 using FRoad = std::vector<FPoint>;
 

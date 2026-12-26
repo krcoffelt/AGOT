@@ -31,6 +31,8 @@ inline bool WallBlocks(float X,float Z)
 {
     const float U=X/240.f,V=Z/192.5f;
     const float R=std::sqrt(U*U+V*V);
+    if (std::abs(R-1.f)>.032f) return false;
+    for(const auto& T:WatchTowers()) if((X-T.X)*(X-T.X)+(Z-T.Z)*(Z-T.Z)<4.62f*4.62f) return true;
     if (std::abs(R-1.f)>.01f) return false;
     // Convert the radial error to metres along the ellipse normal.
     if (std::abs(R-1.f)*R > 1.6f*std::hypot(U/240.f,V/192.5f)) return false;
@@ -106,6 +108,7 @@ inline const std::vector<FFlight>& Footway()
 
 inline bool AtSteps(float X,float Z)
 {
+    if(Apron::Covers(X,Z,.35f)) return true;
     if(X>=89 && X<=141 && Z>=10 && Z<=41)
         for(const auto& F:Footway())
             if(PlotDetail::SegmentSq(X,Z,F.A,F.B)<2.56f) return true;
@@ -128,6 +131,7 @@ inline FBed StreetBed(float X,float Z)
 
 inline float WalkHeight(float X,float Z)
 {
+    if(Apron::Covers(X,Z)) return Apron::Tread(X,Z);
     if(X>=90 && X<=140 && Z>10 && Z<40) for(const auto& F:Footway())
     {
         const float DX=F.B.X-F.A.X,DZ=F.B.Z-F.A.Z,L=DX*DX+DZ*DZ;
