@@ -63,7 +63,7 @@ void FFx::Stream(const FBattle& B, const FDragon& D, int S, float Dt)
 	const auto Hash = [](int K, int N) { const float V = std::sin(float(K) * 12.9898f + float(N % 4096) * 78.233f) * 43758.547f; return V - std::floor(V); };
 	struct FLayer { int Count; float First, Length, Loose, Size0, Size1, Life, Power; };
 	// a bright, close-packed throat at the jaws, the white hot core, and rolling fire around it that opens a little way out
-	const FLayer Layers[] = {{30, 0.f, 0.24f, 0.5f, 0.82f, 3.1f, 2.6f, 1.12f}, {58, 0.f, 1.f, 0.42f, 2.05f, 9.4f * Full, 1.18f, 1.f}, {30, 0.14f, 0.86f, 2.4f * Full, 2.2f, 13.f * Full, 1.08f, 0.66f}};
+	const FLayer Layers[] = {{30, 0.f, 0.125f, 0.36f, 1.18f, 3.35f, 1.85f, 1.12f}, {58, 0.f, 1.f, 0.39f, 2.65f, 9.4f * Full, 1.18f, 1.f}, {30, 0.14f, 0.86f, 2.4f * Full, 2.2f, 13.f * Full, 1.08f, 0.66f}};
 	int Slot = 0;
 	for (const FLayer& L : Layers) for (int I = 0; I < L.Count; ++I, ++Slot)
 	{
