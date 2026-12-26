@@ -1,6 +1,7 @@
 #include "StrandTownKit.h"
 #include "Core/StrandGround.h"
 #include "Core/StrandPlanGround.h"
+#include "Core/StrandPlace.h"
 #include "Core/StrandSim.h"
 #include "Core/StrandTown.h"
 #include "StrandAssets.h"
@@ -49,7 +50,6 @@ UStaticMesh* Mesh(const TCHAR* Name)
 {
 	return LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Strand/Town/SM_%s.SM_%s"), Name, Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
 }
-bool Covered(float X, float Z) { return Ground::Clear(X, Z, .2f); }
 }
 
 UStaticMesh* TownPiece(const TCHAR* Name) { return Mesh(Name); }
@@ -188,113 +188,57 @@ void StoneTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates, 
 void WarCamp(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 {
 	if (!Mesh(TEXT("tent_a"))) return;
+	using Ground::ECamp;
 	FKit Kit; FRandomStream R(77);
 	const TCHAR* const Names[] = {TEXT("tent_a"), TEXT("tent_b"), TEXT("tent_c"), TEXT("wagon"), TEXT("campfire"), TEXT("heap_a")};
-	static_assert(UE_ARRAY_COUNT(Names) == int(Ground::ECamp::Count), "One mesh for each thing in the camp");
-	for (const Ground::FCampItem& C : Ground::Camp()) Kit.Stand(Names[int(C.Kind)], C.X, C.Z, C.Yaw, C.Scale, .04f, C.Kind != Ground::ECamp::Pavilion);
-	// sharpened stakes along the foot of the walls, clear of the ways to the gate and the weak lengths
+	static_assert(UE_ARRAY_COUNT(Names) == int(ECamp::Count), "One mesh for each thing in the camp");
+	// What lies about beside the tents is low enough to step over, so the rules don't know of it. It stays out of the roads and off everything else.
+	auto Free = [](float X, float Z, const Ground::FCampItem* Own)
+	{
+		if (Ground::Lane(X, Z) < 4.f) return false;
+		for (const auto& Item : Ground::Camp()) if (&Item != Own && FMath::Square(Item.X - X) + FMath::Square(Item.Z - Z) < FMath::Square(Item.Radius + 1.f)) return false;
+		return true;
+	};
+	for (const Ground::FCampItem& C : Ground::Camp())
+	{
+		Kit.Stand(Names[int(C.Kind)], C.X, C.Z, C.Yaw, C.Scale, .04f, C.Kind != ECamp::Pavilion);
+		if (C.Kind > ECamp::TentB) continue;
+		const bool Lord = C.Kind == ECamp::Pavilion;
+		const float Turn = FMath::DegreesToRadians(C.Yaw), Cos = FMath::Cos(Turn), Sin = FMath::Sin(Turn);
+		for (float Side : {-1.f, 1.f})
+		{
+			if (!Lord && R.FRand() < .6f) continue;
+			const float Across = Side * (Lord ? 4.4f : 2.7f) * C.Scale, Along = R.FRandRange(.6f, 2.1f);
+			const float X = C.X + Across * Cos - Along * Sin, Z = C.Z + Across * Sin + Along * Cos;
+			if (Free(X, Z, &C)) Kit.Stand(Lord && Side > 0 ? TEXT("flag_black") : Side > 0 ? TEXT("heap_b") : TEXT("logs"), X, Z, C.Yaw + R.FRandRange(-17.f, 17.f), Lord && Side > 0 ? 1.f : R.FRandRange(.72f, .96f), .02f, !Lord);
+		}
+	}
+	// the yard where the ram was built: timber, chips and the carts that brought it
+	const Ground::FSpot Yard = Ground::RamRoad().front();
+	for (int32 K = 0; K < 9; ++K)
+	{
+		const float A = 1.9f + K * .52f, D = 9.f + 2.5f * (K % 3), X = Yard.X + D * FMath::Cos(A), Z = Yard.Z - 6.f + D * FMath::Sin(A);
+		if (Free(X, Z, nullptr)) Kit.Stand(K % 4 == 1 ? TEXT("cart") : K % 3 ? TEXT("logs") : TEXT("heap_a"), X, Z, FMath::RadiansToDegrees(A) + R.FRandRange(-30.f, 30.f), R.FRandRange(.85f, 1.1f), .04f, true);
+	}
+	// sharpened stakes beyond the corner towers, clear of the gate and the ladders
 	for (int32 Side : {-1, 1}) for (int32 K = 0; K < 4; ++K)
 	{
-		const float X = Side * (94.f + 17.f * K), Z = Town::WallZ(X) - 13.f - 2.f * FMath::Sin(K * 2.1f);
-		if (EarthAt(X, Z) > -.9f) Kit.Stand(TEXT("stakes"), X, Z, 90.f + R.FRandRange(-6.f, 6.f), 1.f, 0.f, true);
+		// down the outer lip of the dry ditch, which follows the wall round
+		const float East = Place::East + Side * (98.f + 17.f * K), North = 192.5f * 1.1f * FMath::Sqrt(FMath::Max(0.f, 1.f - FMath::Square(East / 264.f)));
+		const auto At = Ground::FromPlan(East, North);
+		if (Ground::Lane(At.X, At.Z) > 9.f) Kit.Stand(TEXT("stakes"), At.X, At.Z, 90.f + FMath::RadiansToDegrees(FMath::Atan(.642f * East / FMath::Sqrt(FMath::Max(1.f, 264.f * 264.f - East * East)))) + R.FRandRange(-6.f, 6.f), 1.f, 0.f, true);
 	}
-	if (Town::IsSiege())
-	{
-		// Break the long canvas rows into occupied messes. Place gear beside
-		// the walls of the larger tents, avoiding entrances and wheel tracks.
-		FRandomStream Gear(3873);
-		for (const Ground::FCampItem& C : Ground::Camp())
-		{
-			if (C.Kind>Ground::ECamp::TentB) continue;
-			const float Turn=FMath::DegreesToRadians(C.Yaw);
-			for (float Side : {-1.f,1.f})
-			{
-				if (C.Kind!=Ground::ECamp::Pavilion && Gear.FRand()<.56f) continue;
-				const float Across=Side*(C.Kind==Ground::ECamp::Pavilion?3.85f:2.32f)*C.Scale;
-				const float Along=Gear.FRandRange(1.f,2.14f);
-				const float X=C.X+Across*FMath::Cos(Turn)-Along*FMath::Sin(Turn);
-				const float Z=C.Z+Across*FMath::Sin(Turn)+Along*FMath::Cos(Turn);
-				if (Ground::Lane(X,Z)<2.8f || (X>26 && X<61 && Z<415)) continue;
-				bool Clear=true;
-				for (const auto& Item : Ground::Camp())
-					if (&C!=&Item && FMath::Square(Item.X-X)+FMath::Square(Item.Z-Z)<FMath::Square(Item.Radius+1.2f)) Clear=false;
-				if (Clear) Kit.Stand(Side>0 ? TEXT("heap_b"):TEXT("logs"),X,Z,C.Yaw+Gear.FRandRange(-17.f,17.f),Gear.FRandRange(.72f,.96f),.02f,true);
-			}
-		}
-		// Anchor planted groves and working farms to the far side of the
-		// combat boundary. Leave both the channel bed and bank path open.
-		FRandomStream Orchard(9120);
-		for (int Side : {-1,1}) for (int Farm=0;Farm<10;++Farm)
-		{
-			const float CX=Side*Orchard.FRandRange(244.f,488.f);
-			const float CZ=328.f+Farm*45.f+Orchard.FRandRange(-12.f,12.f);
-			if (FMath::Abs(CX-Ground::ChannelX(CZ))<Ground::ChannelWidth(CZ)+43.f) continue;
-			if (Farm%3!=2) Kit.Stand(Farm%2 ? TEXT("home1b") : TEXT("home0a"), CX,CZ,82.f*Side+Farm*5.f,1.f,.21f);
-			for (int I=0; I<4; ++I) for (int J=0;J<5;++J)
-			{
-				const float X=CX+Side*(11.f+I*7.f)+Orchard.FRandRange(-1.f,1.f);
-				const float Z=CZ+7.f*(J-2)+Orchard.FRandRange(-1.f,1.f);
-				if (FMath::Abs(X-Ground::ChannelX(Z))<Ground::ChannelWidth(Z)+9.f || Orchard.FRand()<.13f) continue;
-				Kit.Stand((I+J)%2 ? TEXT("olive_a"):TEXT("olive_b"),X,Z,Orchard.FRand()*360.f,Orchard.FRandRange(.72f,1.35f),.11f);
-			}
-		}
-		for (int Side : {-1,1}) for (int I=0; I<152; ++I)
-		{
-			const float Z=Orchard.FRandRange(329.f,793.f);
-			const float X=Ground::ChannelX(Z)+Side*(Ground::ChannelWidth(Z)+Orchard.FRandRange(6.f,22.f));
-			if (FMath::Abs(X)<212.f || FMath::Sin(.053f*Z+2.f*Side)<-.25f) continue;
-			Kit.Stand(I%3?TEXT("olive_a"):TEXT("olive_b"),X,Z,Orchard.FRand()*360.f,Orchard.FRandRange(.78f,1.83f),.18f);
-		}
-		// Riparian shelves alternate between reed beds, open gravel and hedges.
-		FRandomStream Bank(3701);
-		for (int Side : {-1,1}) for (int K=0; K<440; ++K)
-		{
-			const float Z=Bank.FRandRange(333.f,792.f);
-			const float X=Ground::ChannelX(Z)+Side*(Ground::ChannelWidth(Z)+Bank.FRandRange(-4.f,6.f));
-			const float H=EarthAt(X,Z);
-			if (H<TideLow-.44f || H>TideLow+1.25f || FMath::Sin(Z*.071f+Side)<-.34f) continue;
-			Kit.Stand(TEXT("reeds"), X,Z,Bank.FRand()*360.f,Bank.FRandRange(.61f,1.24f),.045f);
-		}
-		for (int Side : {-1,1}) for (int Row=0;Row<6;++Row) for (int K=0;K<16;++K)
-		{
-			const float X=Side*(201.f+17.4f*K), Z=363.f+55.f*Row+.08f*X+1.4f*FMath::Sin(.052f*X);
-			if (Bank.FRand()<.22f || FMath::Abs(X-Ground::ChannelX(Z))<Ground::ChannelWidth(Z)+23.f) continue;
-			Kit.Stand(K%2 ? TEXT("hedge_a") : TEXT("hedge_b"),X,Z,-85.f,Bank.FRandRange(.84f,1.06f),.23f,true);
-		}
-	}
-	// reeds round the pools that the river leaves under the bridge
-	for (int32 K = 0; K < 11000; ++K)
-	{
-		const float X = R.FRandRange(-72.f, 72.f), Z = R.FRandRange(-300.f, 575.f), Pool = Ground::Standing(X, Z);
-		if ((Town::IsSiege() && Z > 258.f) || Ground::Flooded(X, Z) < .35f || Pool < .02f || Pool > .5f || R.FRand() > .5f || Ground::Trodden(X, Z) > .45f || Covered(X, Z)) continue;
-		for (int32 Q = 0; Q < 5; ++Q) Kit.Stand(TEXT("reeds"), X + R.FRandRange(-1.f, 1.f), Z + R.FRandRange(-1.f, 1.f), R.FRand() * 360.f, R.FRandRange(.4f, 1.1f), .04f);
-	}
-	// field stones, half sunk, in loose clusters: over the meadow before the wall, and cleared to the sides of the fields long ago
+	// field stones, half sunk, in loose clusters over the meadow between the camp and the wall; none stands higher than a man's shin or two
 	const TCHAR* const Boulders[] = {TEXT("boulder_a"), TEXT("boulder_b"), TEXT("boulder_c")};
-	for (int32 K = 0; K < 420; ++K)
+	for (int32 K = 0; K < 260; ++K)
 	{
-		const float CX = R.FRandRange(-330.f, 330.f), CZ = K % 3 ? R.FRandRange(270.f, 626.f) : R.FRandRange(-380.f, 270.f);
+		const float CX = R.FRandRange(-250.f, 330.f), CZ = R.FRandRange(290.f, 620.f);
 		for (int32 Q = 0, Many = 2 + R.RandRange(0, 6); Q < Many; ++Q)
 		{
-			const float X = CX + R.FRandRange(-4.5f, 4.5f), Z = CZ + R.FRandRange(-3.f, 3.f), Size = (Q ? .3f : .62f) * R.FRandRange(.35f, 1.f);      // none stands higher than a man's shin or two
-			if (EarthAt(X, Z) < -.6f || FMath::Abs(X) < 7.f || Ground::Trodden(X, Z) > .3f || Covered(X, Z) || (FMath::Abs(X) < 66.f && FMath::Abs(Z - 573.f) < 7.f)) continue;
+			const float X = CX + R.FRandRange(-4.5f, 4.5f), Z = CZ + R.FRandRange(-3.f, 3.f), Size = (Q ? .3f : .62f) * R.FRandRange(.35f, 1.f);
+			const auto P = Ground::ToPlan(X, Z);
+			if (EarthAt(X, Z) < Place::Lift + .6f || Ground::Trodden(X, Z) > .3f || Plan::WallGap(P.X, P.Z) > -7.f) continue;
 			Kit.Stand(Boulders[(K + Q) % 3], X, Z, R.FRand() * 360.f, Size, .12f * Size, true);
-		}
-	}
-	// old hedges round the fields on both flanks, with gaps where gates used to be
-	for (int32 Side : {-1, 1})
-	{
-		for (int32 Row = 0; Row < 4; ++Row) for (int32 K = 0; K < 13; ++K)
-		{
-			const float X = Side * (352.f + 17.4f * K), Z = -330.f + 128.f * Row + 9.f * FMath::Sin(X * .021f + Row), Slope = 9.f * .021f * FMath::Cos(X * .021f + Row);
-			if (R.FRand() < .16f || EarthAt(X, Z) < 2.f) continue;
-			Kit.Stand(K % 2 ? TEXT("hedge_a") : TEXT("hedge_b"), X, Z, -90.f + FMath::RadiansToDegrees(FMath::Atan(Slope)), R.FRandRange(.9f, 1.15f), .25f, true);
-		}
-		for (int32 Column = 0; Column < 3; ++Column) for (int32 K = 0; K < 22; ++K)
-		{
-			const float Z = -326.f + 17.4f * K, X = Side * (346.f + 104.f * Column) + 8.f * FMath::Sin(Z * .024f + Column), Slope = 8.f * .024f * FMath::Cos(Z * .024f + Column);
-			if (R.FRand() < .16f || EarthAt(X, Z) < 2.f) continue;
-			Kit.Stand(K % 2 ? TEXT("hedge_a") : TEXT("hedge_b"), X, Z, -FMath::RadiansToDegrees(FMath::Atan(Slope)), R.FRandRange(.9f, 1.15f), .25f, true);
 		}
 	}
 	Kit.Build(Owner, Keep);

@@ -90,7 +90,7 @@ constexpr float CloseRange = 8.f, FadeBand = 3.f;      // metres; the full model
 TAutoConsoleVariable<float> FaceDistance(TEXT("Strand.FaceDistance"), 20.f, TEXT("How far away, in metres, soldiers still show their own face, armor and shield. 0 turns the middle distance off."));
 constexpr float SunYaw = 139.f, SunAltitude = 15.5f;
 constexpr int32 ShadowSize = 1536;
-constexpr float ShadowSpan = 1152.f; // metres across the central floodplain
+constexpr float ShadowSpan = 1152.f, ShadowZ = 620.f; // metres across the north field and the town, and the middle of it
 
 FVector At(const FVec& V) { return ToUnreal(V.X, V.Y, V.Z); }
 float Turns(float YawRadians) { return -FMath::RadiansToDegrees(YawRadians); }      // battle heading to Unreal yaw, for meshes that face +Y
@@ -491,6 +491,7 @@ void AStrandBattle::BuildField()
 	RankShadow->UpdateResource();
 	Sand->SetTextureParameterValue(TEXT("RankShadow"),RankShadow);
 	Sand->SetScalarParameterValue(TEXT("RankSpan"),ShadowSpan);
+	Sand->SetVectorParameterValue(TEXT("RankMiddle"),FLinearColor(0,ShadowZ,0,0));
 	Sand->SetScalarParameterValue(TEXT("ShadowStart"),LodRange[1]);
 	StrandField::Open(this, Keep, Gates, Sand);
 }
@@ -1321,7 +1322,7 @@ void AStrandBattle::UpdateRankShadow(float Dt)
 	{
 		if (B.Out[I] || B.Dead[I]>0.f || B.Act[I]==EAct::Down || B.Y[I]<B.Tide) continue;
 		float X = B.X[I]*Scale + (ShadowSize-1)*.5f;
-		float Y = B.Z[I]*Scale + (ShadowSize-1)*.5f;
+		float Y = (B.Z[I]-ShadowZ)*Scale + (ShadowSize-1)*.5f;
 		if (X<10 || Y<10 || X>=ShadowSize-10 || Y>=ShadowSize-10) continue;
 		for (int32 J=0; J<Steps; ++J,X+=DX,Y+=DY)
 		{
