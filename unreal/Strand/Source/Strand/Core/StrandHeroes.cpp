@@ -266,7 +266,8 @@ FFighter::FFighter(FBattle& InBattle, const FHero& InHero) : Hero(InHero), Battl
 }
 void FFighter::Spawn()
 {
-	Riposte=ParryRest=BufferedCut=BufferedDodge=0.f; Battle.Archery.Fallen();
+	GuardBreak=Riposte=ParryRest=BufferedCut=BufferedDodge=0.f; Battle.Archery.Fallen();
+	Sweep={}; LastHits={}; Battle.Taken[Battle.Player]={};
 	FreshGuard=Counter=HeldAttack=false;
 	Battle.Arm[Battle.Player]=Hero.Kind==EHeroKind::Bow ? Bow : Hero.Kind==EHeroKind::Spear ? Spear : Blade;
 	// Step out in front of a company where the fighting is or will be, looking the way it looks.
@@ -298,13 +299,27 @@ EBlow FFighter::Struck(float Damage,float Facing)
 		return EBlow::Turned;
 	}
 	EBlow Result = EBlow::Landed;
-	if (Cover && Guard>.5f && Stamina>.05f)
+	if (Cover && Guard>.5f)
 	{
-		Stamina=std::max(0.f,Stamina-(Hero.Kind==EHeroKind::Blade ? .075f : .105f));
-		Damage*=Hero.Kind==EHeroKind::Blade ? .08f : .35f;
-		bBlocked=true;
-		Result=EBlow::Blocked;
-		Shake=std::max(Shake,.12f);
+		const bool Shield=Hero.Kind==EHeroKind::Blade;
+		const float Cost=(Shield ? .075f : .105f)*std::clamp(Damage*10.f,.5f,2.f)*(1.f+.5f*(1.f-Facing));
+		if (Stamina>=Cost)
+		{
+			Stamina-=Cost;
+			Damage*=Shield ? .08f : .35f;
+			bBlocked=true;
+			Result=EBlow::Blocked;
+			Shake=std::max(Shake,.12f);
+		}
+		else
+		{
+			Stamina=Guard=GuardFor=Riposte=Battle.Ready[Battle.Player]=0.f;
+			bBlocked=PendingGuard=FreshGuard=false;
+			GuardBreak=.48f;
+			ParryRest=GuardBreak+.2f;
+			GuardRecoil=1.f;
+			Shake=std::max(Shake,.28f);
+		}
 	}
 	else Riposte=0.f;
 	Health -= Damage * 100.f; SinceHit = 0; Hurt = std::min(1.f, Hurt + Damage * 4.f); Shake = std::max(Shake, Damage * 2.f);
@@ -333,7 +348,8 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 	if (Dead > 0.f) { Dead = std::min(1.f, Dead + Dt * 1.5f); Wait -= Dt; if (Wait <= 0.f) Spawn(); return; }
 	const float Strength = std::min(1.f, std::hypot(In.Forward, In.Right));
 	const bool bBow = Hero.Kind == EHeroKind::Bow, bMoving = Strength > .001f;
-	const bool bBlock = In.bGuard && !bBow && Attack == 0.f && Dodge <= 0.f;
+	GuardBreak=std::max(0.f,GuardBreak-Dt);
+	const bool bBlock = In.bGuard && !bBow && Attack == 0.f && Dodge <= 0.f && GuardBreak==0.f;
 	ParryRest=std::max(0.f,ParryRest-Dt);
 	Riposte=std::max(0.f,Riposte-Dt);
 	if (bBlock && GuardFor==0.f)
@@ -463,24 +479,33 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 		const float Range=std::min(Hero.Range,BladeAttack ? 1.95f : 3.02f)*(bHeavy ? 1.08f : 1.f);
 		const float Arc=Hero.ArcHalf*(bHeavy && BladeAttack ? 1.35f : 1.f);
 		if (Was<.19f && Attack>=.19f) Battle.Telegraph(LookYaw,Range,Arc,Combo,(.48f-Attack)*Hero.Swing/Tempo);
-		if (Was < 0.48f && Attack >= 0.48f)
+		if (Sweep.Advance(Was,Attack))
 		{
-			LastHits=Battle.Arc(Pos.X,Pos.Z,LookYaw,Range,Arc,Hero.Damage*(bHeavy ? 1.5f : Counter ? 1.24f : 1.f),Hero.Side,bHeavy ? 4.5f : 3.f);
-			bLanded=LastHits.Struck>0;
+			const FHits Hits=Battle.Arc(Pos.X,Pos.Z,Yaw,Range,Arc,Hero.Damage*(bHeavy ? 1.5f : Counter ? 1.24f : 1.f),Hero.Side,bHeavy ? 4.5f : 3.f,&Sweep);
+			LastHits.Struck+=Hits.Struck;
+			LastHits.Killed+=Hits.Killed;
+			LastHits.Caught|=Hits.Caught;
+			bLanded=Hits.Struck>0;
 			if (bLanded)
 			{
 				StrikeBrake=LastHits.Caught ? .078f : bHeavy ? .061f : .044f;
 				const float Kick=LastHits.Caught ? .98f : .48f;
 				VX-=S*Kick; VZ-=C*Kick;
+				Shake=std::max(Shake,.1f+.05f*LastHits.Struck);
 			}
-			if (bLanded) Shake = std::max(Shake, 0.1f + 0.05f * std::min(6, LastHits.Struck)); if (std::hypot(ToDragon.X, ToDragon.Z) < 8.5f && ToDragon.Y < 7.f) EnemyDragon.Harm(7.f); }
+		}
+		if (Was<.48f && Attack>=.48f && !Sweep.Stopped && std::hypot(ToDragon.X,ToDragon.Z)<8.5f && ToDragon.Y<7.f && ToDragon.X*S+ToDragon.Z*C>0.f)
+			EnemyDragon.Harm(7.f);
 		if (Attack >= 1.f) { Attack = 0; Rest = 0.45f; } return;
 	}
 	Rest -= Dt;
-	if ((In.bAttack || BufferedCut>0.f) && Stamina>.06f && Dodge<=0.f)
+	if ((In.bAttack || BufferedCut>0.f) && Stamina>.06f && Dodge<=0.f && GuardBreak==0.f)
 	{
 		Counter=Riposte>0.f;
 		Combo=Counter ? 1 : Rest>0.f ? (Combo+1)%3 : 0;
+		Sweep={};
+		Sweep.Move=Combo+(Hero.Kind==EHeroKind::Spear ? 3 : 0);
+		LastHits={};
 		Riposte=GuardFor=BufferedCut=Battle.Ready[Battle.Player]=0.f;
 		Attack=.001f;
 		Stamina-=.055f;

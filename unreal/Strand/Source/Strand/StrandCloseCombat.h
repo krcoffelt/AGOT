@@ -56,6 +56,7 @@ struct FStrandCloseCombat
 	bool HasViewHands=false;
 	float Aim=0.f;      // how far the player has raised his bow
 	Strand::FFootwork PlayerFeet;
+	Strand::FRecoil PlayerRecoil;
 	int32 FighterIds[Capacity+1]={};
 	// Below the poses of this frame each palette holds the same men's poses of the frame before, for the motion vectors.
 	struct FStood { FVector4f At=FVector4f(0,0,0,0); bool Known=false; };
@@ -151,6 +152,7 @@ struct FStrandCloseCombat
 		Contact=Strand::FContact{};
 		HasViewHands=false;
 		PlayerFeet={};
+		PlayerRecoil={};
 		Trail.Reset();
 		MiddleTrail.Reset();
 		Stood.Reset();
@@ -340,10 +342,11 @@ struct FStrandCloseCombat
 		if (!F.IsDown() && !Carries)
 		{
 			Strand::FCombatant Actor{B.Player,int(F.Hero.Kind),F.Hero.Side,F.Pos,F.Yaw,1.05f,M};
+			PlayerRecoil.Step(B,B.Player,M,Dt);
 			PlayerFeet.Step(Actor,Dt,F.Dodging()<=0.f,F.Velocity(),F.Amp,F.Phase);
 			Actors.Add(Actor);
 		}
-		else PlayerFeet={};
+		else { PlayerFeet={}; PlayerRecoil={}; }
 		return Row;
 	}
 	void Player(const Strand::FBattle& B, const Strand::FFighter& F, FStrandGrip& Grip, float* Pose,
@@ -353,6 +356,7 @@ struct FStrandCloseCombat
 		check(Row<=Capacity);
 		HasViewHands=true;
 		PlayerFeet={};
+		PlayerRecoil={};
 		float* M=Matrices.GetData()+Row*Stride;
 		const Strand::FVec At{float(Origin.X*.01),float(Origin.Z*.01),float(Origin.Y*.01)};
 		const float Heading=float(FMath::Atan2(Forward.X,Forward.Y));

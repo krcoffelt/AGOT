@@ -114,7 +114,7 @@ public:
 
 	// what the player and dragons can do to the field
 	void Telegraph(float Facing, float Range, float HalfAngle, int Combo, float UntilImpact);
-	FHits Arc(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push);
+	FHits Arc(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push, struct FWeaponSweep* Sweep=nullptr);
 	// A dragon landing, a tail or a falling wall: everyone but BySide within Radius is thrown away from the point, less the further off he
 	// stands. Speed is in metres a second at the centre. Way, if it is not zero, sweeps them along instead of outwards.
 	FHits Fling(float AtX, float AtZ, float Radius, float Speed, float Damage, int BySide, bool bByPlayer, float WayX = 0.f, float WayZ = 0.f);

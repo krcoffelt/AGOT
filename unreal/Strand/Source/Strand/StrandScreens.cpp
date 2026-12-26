@@ -765,7 +765,12 @@ void AStrandHUD::Display(AStrandBattle& B)
 					Fade(Crimson,FMath::Min(1.f,F->Hurt*2.5f)*(1-.12f*FMath::Abs(I))),4*U);
 			}
 		}
-		if (F->RiposteTime()>0.f)
+		if (F->GuardBreak>0.f)
+		{
+			Text(TEXT("GUARD BROKEN"),Mid,CY+63*U,Crimson,22,.5f);
+			Bar(Mid-54*U,CY+91*U,108*U,3*U,F->GuardBreak/.48f,Crimson);
+		}
+		else if (F->RiposteTime()>0.f)
 		{
 			Text(TEXT("RIPOSTE"),Mid,CY+63*U,Gold,22,.5f);
 			Bar(Mid-54*U,CY+91*U,108*U,3*U,F->RiposteTime()/.46f,Gold);

@@ -14,7 +14,7 @@ try {
     & $compiler @opts /MP4 /c @cpp
     if($LASTEXITCODE) { throw "Core compilation failed" }
     $obj=$cpp|ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_)+'.obj' }
-    foreach($name in @('siege_effects','siege','siege_roles','siege_flight','siege_columns','siege_armies','storm','pad','scenery','plan')) {
+    foreach($name in @('weapon','duel','siege_effects','siege','siege_roles','siege_flight','siege_columns','siege_armies','storm','pad','scenery','plan')) {
         & $compiler @opts "$PSScriptRoot/${name}_test.cpp" @obj "/Fe:$name.exe"
         if($LASTEXITCODE) { throw "Compilation failed for $name" }
         $runs=switch($name) {
