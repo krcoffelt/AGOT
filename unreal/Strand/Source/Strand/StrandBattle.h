@@ -49,8 +49,12 @@ struct FStrandCrowd
 	FStrandRig Rig;
 	FStrandGrip Grip;
 	// By level of detail, and by which of the three suits of armour a soldier wears.
-	FStrandPool Pools[4][3], Arms, Weapon;
-	bool HasSuits=false;
+	// Levels 0 to 3 go from near to far; 4 stands between 1 and 2, and 5 comes after 3.
+	static constexpr int32 Levels=6, Between=4, Vanishing=5;
+	static int32 Suits(int32 Level) { return Level==3 || Level==Vanishing ? 1 : 3; }
+	FStrandPool Pools[Levels][3], Arms, Weapon;
+	bool HasSuits=false, HasBetween=false;
+	FStrandPool BetweenShadow, BetweenLoneShadow;
 	// Near soldiers keep one look throughout a fight. Their four material
 	// groups share the animation texture and all six instance parameters.
 	FStrandPool Coat, Kit, Armour[3], Shadow, Boards[4];
@@ -60,7 +64,7 @@ struct FStrandCrowd
 	FStrandPool Hands, Stow, Rack, Slung[4], Bare[3];      // Rack is the back and rim of a slung shield
 	bool HasStow=false;
 	// Men who have no shield: the distant crowd again, their weapon for close by, and their shadow.
-	FStrandPool Lone[4][3], Held, LoneShadow, MiddleLoneShadow;
+	FStrandPool Lone[Levels][3], Held, LoneShadow, MiddleLoneShadow;
 	bool HasLone=false;
 	bool Detailed=false;
 	// Lighter copies of the same parts for the middle distance, solid and fading in.

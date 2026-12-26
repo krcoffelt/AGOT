@@ -108,8 +108,13 @@ def mittens(v, f):
     return merge(*out)
 
 
-def welded(v, f):
-    """One vertex where several say nearly the same. Every vertex is moved by its bones, so far off they cost more than triangles."""
+def welded(v, f, joints):
+    """One vertex where several say nearly the same. Every vertex is moved by its bones, so far off they cost more than triangles.
+    Each keeps only its strongest few joints, because the shader reads the others from memory too."""
+    weak = np.argsort(np.argsort(-v[:, WEIGHT], 1), 1) >= joints
+    v = v.copy()
+    v[:, WEIGHT] = np.where(weak, 0, v[:, WEIGHT])
+    v[:, WEIGHT] /= v[:, WEIGHT].sum(1, keepdims=True)
     key = np.c_[np.round(v[:, P], 4), np.round(v[:, UV] * 300), np.round(v[:, N] * 1.2), v[:, JOINT][:, :1]]
     _, first, again = np.unique(key, axis=0, return_index=True, return_inverse=True)
     again = again.ravel()
@@ -269,10 +274,10 @@ def between(kind):
     lone = '_archer' not in kind
     for variant in range(3):
         for what, without in (('crowd', False), ('bare', True))[:1 + lone]:
-            v, f = welded(*level(kind, variant, 4, None, without))
+            v, f = welded(*level(kind, variant, 4, None, without), 2)
             write(f'{kind}_{what}4_{variant}', v, f)
             print(kind, what, 'armour', variant, len(f), 'triangles', len(v), 'vertices', flush=True)
-    v, f = welded(*level(kind, 0, 5, None))
+    v, f = welded(*level(kind, 0, 5, None), 1)
     write(f'{kind}_crowd5_0', v, f)
     print(kind, 'farthest', len(f), 'triangles', len(v), 'vertices', flush=True)
     if lone: unshielded(kind, ('5_0',))

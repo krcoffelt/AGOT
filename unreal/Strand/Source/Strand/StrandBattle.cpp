@@ -82,6 +82,10 @@ const int32 LodCap[4] = {60, 600, 3000, 7000};      // for each of the six kinds
 const TCHAR* HeroRoles[8] = {TEXT("hero_marr"), TEXT("hero_teck"), TEXT("hero_quill"), TEXT("hero_sallow"), TEXT("hero_roe"), TEXT("hero_thatch"), TEXT("hero_ames"), TEXT("hero_oster")};
 enum { StarPlayer, StarDragon, StarRider = StarDragon + 2 };      // bodies kept for the player, each dragon and each rider
 const float LodRange[3] = {12.f, 38.f, 146.f};      // metres
+// Two levels more: one from 26 to 46 m, where a man is one to two hundred pixels high at 4K, and one from 260 m on, where he is twenty.
+constexpr float BetweenFrom = 26.f, BetweenTo = 46.f, VanishFrom = 260.f;
+constexpr int32 BetweenCap = 1600, VanishCap = 7000;
+TAutoConsoleVariable<int32> CrowdDetail(TEXT("Strand.CrowdDetail"), 1, TEXT("1 draws soldiers from 26 to 46 m and beyond 260 m with lighter models and simpler shadows. 0 is as before."));
 constexpr float CloseRange = 8.f, FadeBand = 3.f;      // metres; the full models, and the depth over which the middle distance fades in
 TAutoConsoleVariable<float> FaceDistance(TEXT("Strand.FaceDistance"), 20.f, TEXT("How far away, in metres, soldiers still show their own face, armor and shield. 0 turns the middle distance off."));
 constexpr float SunYaw = 139.f, SunAltitude = 15.5f;
@@ -338,8 +342,18 @@ void AStrandBattle::Begin(int32 InHero)
 	Phase = EStrandPhase::Playing;
 	MessageLeft=0.f;      // the screen opens with the orders, see AStrandHUD::Opening
 }
-void AStrandBattle::ToMenu() { bMelee=bAwaitControl=false; Phase = EStrandPhase::Menu; Muster(); }
-void AStrandBattle::SetPaused(bool bPause) { if (Phase == EStrandPhase::Playing && bPause) Phase = EStrandPhase::Paused; else if (Phase == EStrandPhase::Paused && !bPause) Phase = EStrandPhase::Playing; }
+// Unreal looks for objects nobody uses any more once a minute, and the picture may stand still for a sixth of a second then.
+// DefaultEngine.ini puts that off, and it is done here instead, where nothing moves.
+static void TidyUp()
+{
+	static double Last=0;
+	const double Now=FPlatformTime::Seconds();
+	if (Now-Last<60. || !GEngine) return;
+	Last=Now;
+	GEngine->ForceGarbageCollection(true);
+}
+void AStrandBattle::ToMenu() { bMelee=bAwaitControl=false; Phase = EStrandPhase::Menu; Muster(); TidyUp(); }
+void AStrandBattle::SetPaused(bool bPause) { if (Phase == EStrandPhase::Playing && bPause) { Phase = EStrandPhase::Paused; TidyUp(); } else if (Phase == EStrandPhase::Paused && !bPause) Phase = EStrandPhase::Playing; }
 
 void AStrandBattle::BuildField()
 {
@@ -567,6 +581,26 @@ bool AStrandBattle::AddCrowd(const FString& Files, UMaterialInstanceDynamic* Mat
 			MakePool(C.Pools[L][V],Mesh,Material,FMath::CeilToInt(LodCap[L]*Share*(Suits>1 ? .45f : 1.f)),L<2,9);
 		}
 	}
+	// The two levels in between and at the end. A checkout without their files goes on as before.
+	auto Level=[&](FStrandPool& Pool,const TCHAR* What,int32 L,int32 V,float Room,bool bShadow)
+	{
+		UStaticMesh* Mesh=StrandAssets::LoadMesh(this,{FString::Printf(TEXT("%s_%s%d_%d.smesh"),*Files,What,L,V)},Material);
+		if (!Mesh) return false;
+		Keep.Add(Mesh);
+		MakePool(Pool,Mesh,Material,FMath::CeilToInt(Room*Share),bShadow,9);
+		return true;
+	};
+	// Between 26 and 38 m a man's shadow is that of the next lighter model, a quarter of the triangles of his own.
+	auto Shade=[&](FStrandPool& Pool,const FStrandPool& From,float Room)
+	{
+		auto* Cast=MakePool(Pool,From.Mesh->GetStaticMesh(),Material,FMath::CeilToInt(Room*Share),true,9);
+		Cast->SetCastHiddenShadow(true);
+		Cast->SetHiddenInGame(true);
+	};
+	C.HasBetween=C.HasSuits && FPaths::FileExists(Dir / (Files+TEXT("_crowd4_0.smesh"))) && FPaths::FileExists(Dir / (Files+TEXT("_crowd5_0.smesh")));
+	for (int32 V=0; V<3 && C.HasBetween; ++V) C.HasBetween=Level(C.Pools[FStrandCrowd::Between][V],TEXT("crowd"),FStrandCrowd::Between,V,BetweenCap*.45f,false);
+	C.HasBetween=C.HasBetween && Level(C.Pools[FStrandCrowd::Vanishing][0],TEXT("crowd"),FStrandCrowd::Vanishing,0,VanishCap,false);
+	if (C.HasBetween) Shade(C.BetweenShadow,C.Pools[2][0],BetweenCap);
 	// The same men without a shield, about one in five. tools/faces/crowd.py bare makes them.
 	constexpr float LoneShare[4]={.2f,.16f,.13f,.26f};
 	const FStrandClip& Both=Rig.Clip(TEXT("Ready_2h"));
@@ -579,6 +613,9 @@ bool AStrandBattle::AddCrowd(const FString& Files, UMaterialInstanceDynamic* Mat
 		Keep.Add(Mesh);
 		MakePool(C.Lone[L][V],Mesh,Material,FMath::CeilToInt(LodCap[L]*Share*LoneShare[L]),L<2,9);
 	}
+	for (int32 V=0; V<3 && C.HasLone && C.HasBetween; ++V) C.HasBetween=Level(C.Lone[FStrandCrowd::Between][V],TEXT("bare"),FStrandCrowd::Between,V,BetweenCap*.16f,false);
+	if (C.HasLone && C.HasBetween) C.HasBetween=Level(C.Lone[FStrandCrowd::Vanishing][0],TEXT("bare"),FStrandCrowd::Vanishing,0,VanishCap*.26f,false);
+	if (C.HasLone && C.HasBetween) Shade(C.BetweenLoneShadow,C.Lone[2][0],BetweenCap*.4f);
 	if (!Rig.Poses.IsEmpty() && Rig.Clip(TEXT("March")).Last>0.f && FPaths::FileExists(Dir / (Files+TEXT("_coat.smesh"))))
 	{
 		const auto& NearRig=CloseCombat.Palette;
@@ -1316,9 +1353,13 @@ void AStrandBattle::ShowSoldier(int32 Crowd, int32 Lod, const FVector& Spot, flo
 	const int32 Suit=C.HasSuits ? int32(StyleOf(Who)%3u) : 0;
 	// The sixth number holds which face and whose arms he has as well: twice the face, 64 for each house, plus how badly he was just hurt.
 	const FVector3f Moved=CloseCombat.Back(*Sim,Who);
+	if (Lod==FStrandCrowd::Vanishing) { if (Blend>.5f) RowA=RowB; Blend=0.f; }      // at twenty pixels one pose will do, and it is half the work
 	const float D[9]={RowA,RowB,Blend,Heading,Seed,C.HasSuits ? 64.f*HouseOf(Who,Seed)+2.f*FaceOf(Who)+FMath::Clamp(Hurt,0.f,1.f) : Hurt,Moved.X,Moved.Y,Moved.Z};
 	const bool bLone=C.HasLone && Sim->Bare(Who);
-	for (int32 L=Lod; L<4; ++L) if ((bLone ? C.Lone : C.Pools)[L][L<3 ? Suit : 0].Add(Spot,D)) return;
+	if (Lod==FStrandCrowd::Between && FVector::DistSquared(Spot,Eye)<FMath::Square(LodRange[1]*100.f)) (bLone ? C.BetweenLoneShadow : C.BetweenShadow).Add(Spot,D);
+	// Whoever finds his level full takes the next lighter one.
+	constexpr int32 Next[FStrandCrowd::Levels]={1,2,3,FStrandCrowd::Levels,2,3};
+	for (int32 L=Lod; L<FStrandCrowd::Levels; L=Next[L]) if ((bLone ? C.Lone : C.Pools)[L][FStrandCrowd::Suits(L)>1 ? Suit : 0].Add(Spot,D)) return;
 }
 // Beyond the last shadow-casting infantry LOD, project each standing
 // soldier along the sun ray onto one shared ground mask. A bilinear splat
@@ -1658,9 +1699,15 @@ void AStrandBattle::DrawArmies(float Dt)
 		if (Story && Story->Cohort[I]==3 && !B.Dead[I]) P.Y+=1.18f;      // in the saddle
 		return At(P);
 	};
-	auto Level=[](float Far){return Far<LodRange[0] ? 0 : Far<LodRange[1] ? 1 : Far<LodRange[2] ? 2 : 3;};
 	// Looking through a drawn bow brings faces nearer without moving the eye.
 	const float Zoom=FMath::Clamp(FMath::Tan(FMath::DegreesToRadians(35.f))/FMath::Tan(FMath::DegreesToRadians(Camera->FieldOfView*.5f)),1.f,3.f);
+	const bool bLighter=CrowdDetail.GetValueOnGameThread()!=0;
+	auto Level=[&](int32 I,float Far)
+	{
+		if (!bLighter || !Crowds[CrowdOf[I]].HasBetween) return Far<LodRange[0] ? 0 : Far<LodRange[1] ? 1 : Far<LodRange[2] ? 2 : 3;
+		return Far<LodRange[0] ? 0 : Far<FMath::Min(LodRange[1],BetweenFrom*Zoom) ? 1 : Far<BetweenTo*Zoom ? int32(FStrandCrowd::Between)
+			: Far<LodRange[2] ? 2 : Far<VanishFrom*Zoom ? 3 : int32(FStrandCrowd::Vanishing);
+	};
 	const float Farthest=FaceDistance.GetValueOnGameThread()*Zoom;
 	TArray<FFront,TInlineAllocator<512>> Middle;
 	for (int32 I = 0; I < B.Count; ++I)
@@ -1687,7 +1734,7 @@ void AStrandBattle::DrawArmies(float Dt)
 			Front.Add({I,Far*(Center ? 1.f : 1.5f)*(B.Dead[I]>=1.f ? 1.35f : 1.f)*(Kept ? .88f : 1.f)});
 		}
 		else if (Far<Farthest && Crowds[CrowdOf[I]].HasMiddle) Middle.Add({I,Far});
-		else Draw(I,Level(Far),Spot,false);
+		else Draw(I,Level(I,Far),Spot,false);
 	}
 	Front.Sort([](const FFront& L,const FFront& R){return L.Distance<R.Distance;});
 	for (int32 J=0; J<Front.Num(); ++J)
@@ -1717,7 +1764,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		if (Fade>0.f) Half(I,Spot,Fade);
 		// The crowd's version stays underneath until he is fully there.
 		// Beyond the capacity the crowd is too dense for its most detailed mesh.
-		if (Fade<1.f) Draw(I,FMath::Max(Level(Far),int32(J>=FStrandCloseCombat::MiddleCapacity)),Spot,false);
+		if (Fade<1.f) Draw(I,FMath::Max(Level(I,Far),int32(J>=FStrandCloseCombat::MiddleCapacity)),Spot,false);
 	}
 	FStrandBody* Star = nullptr; const int32 Kind = Hero().Side * 3 + int32(Hero().Kind);
 	if (!bFirstPerson && Fighter && !Cavalry->HidesPlayer() && !(Story && Story->Mounted && Cavalry->Horsemen() && !bFirstPerson) && !B.Climbing(B.Player) && Phase != EStrandPhase::Menu) { Star = Troupe.Star(StarPlayer, HeroRoles[HeroIndex]); if (!Star) Star = Troupe.Star(StarPlayer, SoldierNames[Kind]); }
@@ -1846,6 +1893,7 @@ void AStrandBattle::DrawArmies(float Dt)
 	for (FStrandCrowd& Crowd : Crowds)
 	{
 		for (auto& Suits : Crowd.Pools) for (FStrandPool& P : Suits) P.Flush();
+		Crowd.BetweenShadow.Flush();
 		if (Crowd.Detailed)
 		{
 			Crowd.Coat.Flush();
@@ -1879,7 +1927,8 @@ void AStrandBattle::DrawArmies(float Dt)
 		}
 		if (Crowd.HasLone)
 		{
-			for (int32 L=0; L<4; ++L) for (int32 V=0; V<(L<3 ? 3 : 1); ++V) Crowd.Lone[L][V].Flush();
+			for (auto& Suits : Crowd.Lone) for (FStrandPool& P : Suits) P.Flush();
+			Crowd.BetweenLoneShadow.Flush();
 			if (Crowd.Detailed) { Crowd.Held.Flush(); Crowd.LoneShadow.Flush(); }
 			if (Crowd.HasMiddle)
 			{
