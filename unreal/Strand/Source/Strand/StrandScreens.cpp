@@ -34,8 +34,8 @@ const FLinearColor Bone(0.97f, 0.90f, 0.77f), Dim(0.62f, 0.56f, 0.46f), Ink(0.00
 FLinearColor Colours(int32 S) { return S ? Emerald : Crimson; }
 FLinearColor Fade(FLinearColor C, float A) { C.A = A; return C; }
 const TCHAR* Stories[2] = {
-	TEXT("Lord Ormund Hightower has taken Tumbleton for the Greens. Cross the Mander, break the gate and win back the castle for Queen Rhaenyra."),
-	TEXT("Hold Tumbleton for King Aegon II. Fight them at the bridge, the ford and the walls, and keep the castle until nightfall.")
+	TEXT("Lord Ormund Hightower has taken Tumbleton for the Greens. Cross the north field, break the gate and win back the castle for Queen Rhaenyra."),
+	TEXT("Hold Tumbleton for King Aegon II. Fight them in the north field, on the gate road and at the walls, and keep the castle until nightfall.")
 };
 // What the page keeps while the level is loaded again for the other battle. The HUD itself is made anew.
 struct FCrossing { bool bOn=false, bPad=false; int32 Pick=0; };
@@ -240,7 +240,7 @@ void AStrandHUD::CaptureInterface(AStrandBattle& B)
 void AStrandHUD::DrawHUD()
 {
 	Super::DrawHUD();
-	if (FParse::Param(FCommandLine::Get(),TEXT("SiegeScenery")) || FParse::Param(FCommandLine::Get(),TEXT("TumbletonPlan"))) return;
+	if (FParse::Param(FCommandLine::Get(),TEXT("SiegeScenery")) || FParse::Param(FCommandLine::Get(),TEXT("CastPhotos")) || FParse::Param(FCommandLine::Get(),TEXT("TumbletonPlan"))) return;
 	auto* Mode=GetWorld()->GetAuthGameMode<AStrandGameMode>();
 	auto* PC=GetOwningPlayerController();
 	if (!Mode || !Mode->Battle || !Mode->Battle->Sim || !PC || !Canvas) return;
@@ -631,7 +631,7 @@ void AStrandHUD::Entry(const AStrandBattle& B)
 	Gradient(0,0,W,310*U,Fade(Ink,.88f),Fade(Ink,0),true);
 	Gradient(0,H-370*U,W,370*U,Fade(Ink,0),Fade(Ink,.99f),true);
 	Text(TEXT("T U M B L E T O N      /      1 3 0   A C"),Mid,45*U,Gold,21,.5f);
-	Text(B.Sim->Story ? TEXT("THE SIEGE") : TEXT("STONE BRIDGE"),Mid,74*U,Bone,71,.5f);
+	Text(B.Sim->Story ? TEXT("THE SIEGE") : TEXT("THE NORTH FIELD"),Mid,74*U,Bone,71,.5f);
 	Rule(Mid-300*U,161*U,600*U);
 	Text(TEXT("The battle waits for you"),Mid,182*U,Bone,26,.5f);
 
@@ -650,7 +650,8 @@ void AStrandHUD::Entry(const AStrandBattle& B)
 	Text(bUsingPad ? TEXT("Cross") : TEXT("Enter    /    Cross"),Mid,Y+85*U,Gold,23,.5f);
 
 	const float Right=W-X;
-	Text(Rider ? TEXT("LMB  /  R2     Dragonfire") : Bow ? TEXT("LMB  /  R2     Hold to draw, release to fire") :
+	const bool HoldFire=Rider && B.Sim->Story && B.Sim->Story->Stage<5;
+	Text(HoldFire ? TEXT("Dragonfire unlocks in phase V") : Rider ? TEXT("LMB  /  R2     Dragonfire") : Bow ? TEXT("LMB  /  R2     Hold to draw, release to fire") :
 		TEXT("LMB  /  R2     Strike"),Right,Y+1*U,Bone,22,1);
 	Text(Rider ? TEXT("RMB  /  L2     Orbit") : Bow ? TEXT("RMB  /  L2     Aim") :
 		TEXT("RMB  /  L2     Guard or parry"),Right,Y+36*U,Bone,22,1);
@@ -767,7 +768,12 @@ void AStrandHUD::Display(AStrandBattle& B)
 					Fade(Crimson,FMath::Min(1.f,F->Hurt*2.5f)*(1-.12f*FMath::Abs(I))),4*U);
 			}
 		}
-		if (F->RiposteTime()>0.f)
+		if (F->GuardBreak>0.f)
+		{
+			Text(TEXT("GUARD BROKEN"),Mid,CY+63*U,Crimson,22,.5f);
+			Bar(Mid-54*U,CY+91*U,108*U,3*U,F->GuardBreak/.48f,Crimson);
+		}
+		else if (F->RiposteTime()>0.f)
 		{
 			Text(TEXT("RIPOSTE"),Mid,CY+63*U,Gold,22,.5f);
 			Bar(Mid-54*U,CY+91*U,108*U,3*U,F->RiposteTime()/.46f,Gold);
@@ -794,6 +800,8 @@ void AStrandHUD::Display(AStrandBattle& B)
 			Diamond(Mid+(I-2.5f)*17*U,CY+66*U,3.5f,Fade(I<Shot.Points ? Gold : Dim,I<Shot.Points ? V : .35f),I<Shot.Points ? 3 : 1);
 		if (Shot.Level()) Text(Shot.Level()>1 ? TEXT("DEADLY AIM") : TEXT("TRUE AIM"),Mid,CY+78*U,Fade(Gold,V),19,.5f);
 	}
+	if (Rider && S.Story && S.Story->Stage<5 && B.Phase==EStrandPhase::Playing) Text(TEXT("HOLD FIRE   /   PHASE V"),Mid,CY+44*U,Fade(Gold,.92f),17,.5f);
+	else if (Rider && !D.bBreathing && D.Fuel<.12f) Text(TEXT("RECOVERING"),Mid,CY+44*U,Fade(Bone,.92f),17,.5f);
 	if (Rider && S.Engines && B.Phase==EStrandPhase::Playing) Scorpions(B);
 	DrawRect(Fade(Ink,.85f),Mid-3*U,CY-3*U,6*U,6*U);
 	DrawRect(Bone,Mid-1.6f*U,CY-1.6f*U,3.2f*U,3.2f*U);
@@ -806,7 +814,8 @@ void AStrandHUD::Display(AStrandBattle& B)
 		if (Rider)
 		{
 			const bool Walking=B.Grounded();
-			Hint(0,TEXT("LMB   Dragonfire     RMB   Orbit"),TEXT("R2   Dragonfire     L2   Orbit"));
+			if (S.Story && S.Story->Stage<5) Hint(0,TEXT("Hold fire until phase V     RMB   Orbit"),TEXT("Hold fire until phase V     L2   Orbit"));
+			else Hint(0,TEXT("LMB   Dragonfire     RMB   Orbit"),TEXT("R2   Dragonfire     L2   Orbit"));
 			Hint(1,Walking ? TEXT("WASD   Walk     Shift   Run") : TEXT("W / S   Speed     Shift   Surge"),
 				Walking ? TEXT("Left stick   Walk     L3   Run") : TEXT("Left stick   Speed     L3   Surge"));
 			if (B.CanBite()) Hint(2,TEXT("E   Bite     Q   Claws     R   Power"),TEXT("R1   Bite     L1   Claws     Triangle   Power"));      // landing has a prompt of its own
@@ -854,7 +863,7 @@ void AStrandHUD::Opening(const AStrandBattle& B)
 	Text(bBegun ? TEXT("T H E   B A T T L E   H A S   B E G U N") : TEXT("T H E   S I E G E   O F   T U M B L E T O N"),Mid,Y,Fade(Gold,V),19,.5f);
 	Text(A ? ANSI_TO_TCHAR(A->Title()) : ANSI_TO_TCHAR(Armies[Q.Side].Name),Mid,Y+27*U,Fade(Bone,V),50,.5f);
 	const TCHAR* Orders=Rider ? (Greens ? TEXT("Guard the skies above Tumbleton") : TEXT("Clear the walls. Beware the engines on the castle")) :
-		Greens ? TEXT("Hold Tumbleton until nightfall") : TEXT("Cross the Mander and take the castle");
+		Greens ? TEXT("Hold Tumbleton until nightfall") : TEXT("Break the north gate and take the castle");
 	Text(A ? ANSI_TO_TCHAR(A->Objective()) : Orders,Mid,Y+94*U,Fade(Bone,V),25,.5f);
 }
 void AStrandHUD::Bands(const AStrandBattle& B)
@@ -1328,7 +1337,8 @@ void AStrandHUD::PauseMenu(AStrandBattle& B)
 	};
 	Row(0,Air ? TEXT("Steer and throttle") : TEXT("Move"),TEXT("Left stick   /   WASD"));
 	Row(1,TEXT("Look"),TEXT("Right stick   /   Mouse"));
-	Row(2,Air ? TEXT("Dragonfire") : Archer ? TEXT("Hold to draw, release to shoot") : TEXT("Strike"),TEXT("R2   /   Left mouse"));
+	if (Air && B.Sim->Story && B.Sim->Story->Stage<5) Row(2,TEXT("Dragonfire"),TEXT("Unlocks in phase V"));
+	else Row(2,Air ? TEXT("Dragonfire") : Archer ? TEXT("Hold to draw, release to shoot") : TEXT("Strike"),TEXT("R2   /   Left mouse"));
 	Row(3,Air ? TEXT("Orbit") : Archer ? TEXT("Aim") : TEXT("Guard or parry"),TEXT("L2   /   Right mouse"));
 	Row(4,Air ? TEXT("Surge, run on the ground") : TEXT("Run"),TEXT("L3   /   Shift"));
 	Row(5,Air ? TEXT("Bite     Claws     Land or take off") : TEXT("Dodge"),Air ? TEXT("R1     L1     Circle   /   E     Q     F") : TEXT("Circle   /   Space"));

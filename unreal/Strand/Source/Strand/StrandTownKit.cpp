@@ -2,11 +2,14 @@
 #include "Core/StrandGround.h"
 #include "Core/StrandPlanGround.h"
 #include "Core/StrandPlace.h"
+#include "Core/StrandPlanCamp.h"
+#include "Core/StrandPlanPlots.h"
 #include "Core/StrandSim.h"
 #include "Core/StrandTown.h"
 #include "StrandAssets.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "GameFramework/Actor.h"
 #include "HAL/IConsoleManager.h"
 
@@ -67,6 +70,7 @@ void FKit::Stand(const TCHAR* Name, float X, float Z, float Yaw, float Scale, fl
 void FKit::Build(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bShadow)
 {
 	int32 Count = 0;
+	UMaterialInterface* Paving=nullptr;
 	for (const auto& [Name, List] : Where)
 	{
 		UStaticMesh* const M = Mesh(*Name.ToString());
@@ -76,19 +80,30 @@ void FKit::Build(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bShadow)
 		C->SetupAttachment(Owner->GetRootComponent());
 		C->SetMobility(EComponentMobility::Movable);
 		C->SetStaticMesh(M);
+        if(Name.ToString().StartsWith(TEXT("sett_")))
+        {
+            if(!Paving) Paving=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Strand/Town/M_KitSett.M_KitSett"));
+            if(Paving) C->SetMaterial(0,Paving);
+        }
 		C->SetCanEverAffectNavigation(false);
 		C->SetGenerateOverlapEvents(false);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetAffectDynamicIndirectLighting(false);
-		C->SetWorldPositionOffsetDisableDistance(40000);
-		C->SetCastShadow(bShadow);
-		C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;      // a flag's shadow holds still
-		// Pots, setts and weeds are left out where they are only a few pixels wide and lie behind the haze.
-		if (const float Reach = SmallThings.GetValueOnGameThread(); Reach > 0.f)
+		C->SetWorldPositionOffsetDisableDistance(17000);
+        const FString Key=Name.ToString();
+        if(Key.Contains(TEXT("sett")) || Key.Contains(TEXT("grit")) || Key.Contains(TEXT("weed")) ||
+           Key.Contains(TEXT("tuft")) || Key.Contains(TEXT("collar"))) {
+            C->SetCullDistances(6000,9500);
+            C->SetCastShadow(false);
+        }
+		// Pots and tools are left out where they are only a few pixels wide and lie behind the haze.
+		else if (const float Reach = SmallThings.GetValueOnGameThread(); Reach > 0.f)
 		{
 			double Size = 0; for (const FTransform& At : List) Size = FMath::Max(Size, At.GetMaximumAxisScale());
 			if (const double Far = M->GetBounds().SphereRadius * Size * Reach; Far < 90000.) C->SetCullDistances(int32(FMath::Max(Far, 14000.) * .9), int32(FMath::Max(Far, 14000.)));
 		}
+		if (!bShadow) C->SetCastShadow(false);
+		C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;      // a flag's shadow holds still
 		C->AddInstances(List, false, true);
 		C->RegisterComponent();
 		Count += List.Num();
@@ -126,7 +141,14 @@ void StoneTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates, 
 		auto Near = [&](const TCHAR* Name, float X, float Y, float Z, float Yaw) { Set({Name, X, Y, Z, Yaw}, At); };
 		if (P.Kind <= Town::Home5)
 		{
-			const FLook& Look = Looks[P.Kind][P.Look];
+			FLook Look = Looks[P.Kind][P.Look];
+            if(const auto* Form=Plan::DistrictHouse(P.Kind,P.Look,Place::PlanX(P.X),Place::PlanZ(P.Z)))
+            {
+                if(Form->Crosswise!=Look.bAlong) Swap(Look.Half,Look.Side);
+                Look.bAlong=Form->Crosswise;
+                Look.Eaves=Form->Eaves;
+                Look.Ridge=Form->Ridge;
+            }
 			const float A = FMath::DegreesToRadians(P.Yaw), S = FMath::Sin(A), C = FMath::Cos(A);
 			Houses.push_back({FVec{P.X, P.Y, P.Z}, Look.Half * P.Scale, Look.Side * P.Scale, Look.bAlong ? FMath::Atan2(-S, C) : FMath::Atan2(-C, -S), Look.Eaves * P.Scale, Look.Ridge * P.Scale});
 			continue;
@@ -190,8 +212,6 @@ void WarCamp(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	if (!Mesh(TEXT("tent_a"))) return;
 	using Ground::ECamp;
 	FKit Kit; FRandomStream R(77);
-	const TCHAR* const Names[] = {TEXT("tent_a"), TEXT("tent_b"), TEXT("tent_c"), TEXT("wagon"), TEXT("campfire"), TEXT("heap_a")};
-	static_assert(UE_ARRAY_COUNT(Names) == int(ECamp::Count), "One mesh for each thing in the camp");
 	// What lies about beside the tents is low enough to step over, so the rules don't know of it. It stays out of the roads and off everything else.
 	auto Free = [](float X, float Z, const Ground::FCampItem* Own)
 	{
@@ -201,17 +221,15 @@ void WarCamp(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	};
 	for (const Ground::FCampItem& C : Ground::Camp())
 	{
-		Kit.Stand(Names[int(C.Kind)], C.X, C.Z, C.Yaw, C.Scale, .04f, C.Kind != ECamp::Pavilion);
-		if (C.Kind > ECamp::TentB) continue;
-		const bool Lord = C.Kind == ECamp::Pavilion;
-		const float Turn = FMath::DegreesToRadians(C.Yaw), Cos = FMath::Cos(Turn), Sin = FMath::Sin(Turn);
-		for (float Side : {-1.f, 1.f})
-		{
-			if (!Lord && R.FRand() < .6f) continue;
-			const float Across = Side * (Lord ? 4.4f : 2.7f) * C.Scale, Along = R.FRandRange(.6f, 2.1f);
-			const float X = C.X + Across * Cos - Along * Sin, Z = C.Z + Across * Sin + Along * Cos;
-			if (Free(X, Z, &C)) Kit.Stand(Lord && Side > 0 ? TEXT("flag_black") : Side > 0 ? TEXT("heap_b") : TEXT("logs"), X, Z, C.Yaw + R.FRandRange(-17.f, 17.f), Lord && Side > 0 ? 1.f : R.FRandRange(.72f, .96f), .02f, !Lord);
-		}
+		Kit.Stand(ANSI_TO_TCHAR(C.Mesh), C.X, C.Z, C.Yaw, C.Scale, .04f, C.Kind != ECamp::Pavilion);
+	}
+	// chips and trodden stones along the tracks between the tents
+	for (int32 K = 0; K < 2600; ++K)
+	{
+		const float East = R.FRandRange(58.f, 241.f), North = R.FRandRange(507.f, 614.f), Side = Plan::Road(East, North);
+		if (Side < 1.8f || (Side > 4.36f && Plan::CampWear(East, North) < .33f) || Plan::CampBlocks(East, North)) continue;
+		const auto At = Ground::FromPlan(East, North);
+		Kit.Stand(K % 3 ? TEXT("grit_b") : TEXT("grit_a"), At.X, At.Z, R.FRandRange(0.f, 360.f), R.FRandRange(.29f, .83f), .007f);
 	}
 	// the yard where the ram was built: timber, chips and the carts that brought it
 	const Ground::FSpot Yard = Ground::RamRoad().front();

@@ -46,8 +46,13 @@ static void OneHorse()
 // a player who finds a horse, rides at the enemy, fights, gets down, and loses the horse
 static void Saddle(int Hero)
 {
-	auto P = std::make_unique<FBattle>(3u, 1.f); FBattle& B = *P; auto Foe = std::make_unique<FDragon>(1 - Heroes[Hero].Side); FFighter F(B, Heroes[Hero]); FCavalry C; C.Muster(60, 3); FSaddle S; S.Muster(F, 5); F.Pos.X = -60; F.Pos.Z = Heroes[Hero].Side == Attacker ? -150.f : 40.f; S.Horse.Place(F.Pos.X + 4, F.Pos.Z, 0);
+	auto P = std::make_unique<FBattle>(3u, 1.f); FBattle& B = *P; auto Foe = std::make_unique<FDragon>(1 - Heroes[Hero].Side); FFighter F(B, Heroes[Hero]); FCavalry C; C.Muster(60, 3); FSaddle S; S.Muster(F, 5); F.Pos.X = -60; F.Pos.Z = Heroes[Hero].Side == Attacker ? 235.f : 432.f; S.Horse.Place(F.Pos.X + 4, F.Pos.Z, 0);
 	FHeroInput In; FSaddleAsk Ask; const auto Run = [&](float Seconds, const auto& Each) { for (int I = 0; I < int(Seconds * 60); ++I) { S.Step(B, F, C, *Foe, In, Ask, Dt); Ask.bMount = Ask.bWhistle = false; In.bDodge = false; CHECK(std::isfinite(F.Pos.X + F.Pos.Z + F.LookYaw + S.Horse.Yaw)); Each(); } }; const auto None = [] {};
+	// A waiting horse cannot swallow the first-person camera when walking into its flank.
+	S.Horse.Place(F.Pos.X + 1.2f, F.Pos.Z, 0);
+	F.LookYaw = F.Yaw = 1.5707963f; In.Forward = 1.f;
+	Run(.45f, [&] { CHECK(S.Horse.X - F.Pos.X > .90f); });
+	In.Forward = 0.f;
 	Ask.bWhistle = true; Run(2.f, None); CHECK(S.Offer == 0); if (S.Offer < 0) std::printf("  horse at %.1f %.1f, player %.1f %.1f\n", S.Horse.X, S.Horse.Z, F.Pos.X, F.Pos.Z);
 	Ask.bMount = true; FVec Was = F.Pos; float Leap = 0; Run(2.f, [&] { Leap = std::max(Leap, std::hypot(F.Pos.X - Was.X, F.Pos.Z - Was.Z)); Was = F.Pos; }); CHECK(S.InSaddle()); CHECK(Leap < .75f);
 	In.Forward = 1; Run(4.f, None); CHECK(S.Horse.Move == EHorseMove::Trot); In.bRun = true; Run(4.f, None); CHECK(S.Horse.Move == EHorseMove::Gallop && S.Horse.Speed > 9.f); std::printf("hero %d: gallops at %.1f m/s, ", Hero, S.Horse.Speed);

@@ -99,12 +99,15 @@ static void Projectile(int Hz)
 		B.Act[K+N]=EAct::Stagger;
 	}
 	B.Shoot(X,Y+1.5f,Z,90.f,0,0,0,2.f,true);
-	B.Shoot(-7.f,6.f,0,90.f,0,0,0,2.f,true);
-	B.Shoot(-7.f,15.f,0,90.f,0,0,0,2.f,true);
+	// The live terrain has no piers. Check a swept ground impact and a
+	// clear flight across the former bridge footprint.
+	const float Ground=HeightAt(-7.f,0.f);
+	B.Shoot(-7.f,Ground+2.f,0,0,-90.f,0,0,2.f,true);
+	B.Shoot(-7.f,Ground+15.f,0,90.f,0,0,0,2.f,true);
 	for (int N=0;N<Hz/8;++N) B.Step(1.f/Hz);
 	CHECK(B.Dead[K]>0.f && B.Dead[K+1]==0.f);
 	CHECK(std::abs(B.Arrows.X[0]-(X+1.517f))<.002f);
-	CHECK(!B.Arrows.On[1] && std::abs(B.Arrows.X[1]+5.4f)<.001f);
+	CHECK(!B.Arrows.On[1] && std::abs(B.Arrows.Y[1]-Ground)<.001f);
 	CHECK(B.Arrows.On[2] && B.Arrows.X[2]>0.f);
 }
 

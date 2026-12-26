@@ -5,11 +5,30 @@
 #include "StrandPlanGround.h"
 #include <vector>
 
-// Market-centred preview in metres. Positive Z is north. These coordinates
-// are independent of the siege simulation and its existing town layout.
+// Market-centred survey in metres. Positive Z is north. Both the siege
+// and the walking survey use these plots, in their own coordinate frames.
 namespace Strand::Plan
 {
 struct FPlot { float X,Z,Yaw; int Kind,Look; float Scale; };
+// Small tiled shops run around the market. The uphill district has groups
+// of conical limestone roofs and arcaded lodgings. Keep the original lot
+// dimensions and avoid any wall face already occupied by a workshop.
+struct FHouseForm
+{
+    const char* Mesh;
+    float Eaves,Ridge;
+    bool Crosswise;
+};
+inline constexpr FHouseForm ConeRow{"hill_cones",5.68f,9.53f,false};
+inline constexpr FHouseForm Lodging{"hill_lodging",6.23f,7.6f,true};
+inline constexpr FHouseForm Loggia{"market_loggia",6.06f,7.34f,false};
+inline const FHouseForm* DistrictHouse(int Kind,int Look,float X,float Z)
+{
+    if(Kind==2 && !Look && X>90 && Z>0 && Z<54) return &ConeRow;
+    if(Kind==0 && Look && X>55 && std::abs(Z)<53) return &Lodging;
+    if(Kind==2 && Look && X>-56 && X<68 && std::abs(Z)<42) return &Loggia;
+    return nullptr;
+}
 struct FPoint { float X,Z; };
 using FRoad = std::vector<FPoint>;
 
@@ -179,7 +198,7 @@ inline bool Reserved(const FBounds& B)
     std::size_t Index=0;
     for(const auto& R:Roads())
     {
-        const float Clear=Index==4?4.35f:Index<2?3.03f:Index==2 || (Index>=5 && Index<=9)?2.38f:1.89f;
+        const float Clear=Index==4?4.35f:Index<2?2.39f:Index==2?2.27f:Index>=5 && Index<=9?1.97f:1.51f;
         if(Conflicts(R,Clear)) return true;
         ++Index;
     }
@@ -195,9 +214,8 @@ inline std::vector<FPlot> Plots()
     std::vector<FBounds> Bounds;
     std::uint32_t Seed=710033u;
     auto Rand=[&](){Seed=Seed*1664525u+1013904223u; return float(Seed>>8)/16777216.f;};
-    // The inner wall walk opens into small commons. Leave the stretches
-    // either side of each gate free for turning teams and unloading carts.
-    bool WallRow=false;
+    // Compact burgh within the defences. Outer tracks serve crofts and orchards.
+    // Every fifth lot has room to work under a projecting pentice.
     auto Row=[&](const FRoad& R,int Side,float Offset)
     {
         float At=Rand()*4;
@@ -208,24 +226,24 @@ inline std::vector<FPlot> Plots()
             for(;At<L;)
             {
                 int Kind=int(Rand()*6);
-                float Scale=.87f+Rand()*.19f;
-                float Setback=Depth[Kind]*Scale*.5f+Offset+Rand()*.94f;
+                float Scale=.89f+Rand()*.17f;
+                float Setback=Depth[Kind]*Scale*.5f+Offset+Rand()*.38f+(Result.size()%5==2 ? 1.55f : 0.f);
                 float X=R[I-1].X+U*At-Side*V*Setback;
                 float Z=R[I-1].Z+V*At+Side*U*Setback;
-                float Yaw=std::atan2(-Side*V,Side*U)/Radians + (Rand()-.5f)*6;
+                float Yaw=std::atan2(-Side*V,Side*U)/Radians + (Rand()-.5f)*4;
                 FPlot P{X,Z,Yaw,Kind,int(Rand()*2),Scale};
                 FBounds B(P);
                 bool Fits=!Reserved(B);
-                if(WallRow && (X>100 || Z<-87 || (X>-70 && X<83) || (X<-150 && Z<96))) Fits=false;
+                if(Length((X+5)/171.f,(Z+3)/137.f)>1.f) Fits=false;
                 if(Fits) for(const auto& Other:Bounds)
-                    if(Gap(B,Other)<1.05f) { Fits=false; break; }
+                    if(Gap(B,Other)<.56f) { Fits=false; break; }
                 if(Fits)
                 {
                     Result.push_back(P);
                     Bounds.push_back(B);
-                    At+=B.W+4.55f+Rand()*1.35f;
+                    At+=B.W+3.63f+Rand()*.54f;
                 }
-                else At+=1.65f;
+                else At+=.65f;
             }
             At-=L;
         }
@@ -233,15 +251,8 @@ inline std::vector<FPlot> Plots()
     Row({{-46,12},{46,12}},1,2.9f);
     Row({{-46,-12},{46,-12}},-1,2.9f);
     for(std::size_t I=0;I<Roads().size();++I)
-        for(int Side:{1,-1}) Row(Roads()[I],Side,I==4?4.65f:I<2?3.24f:I==2 || (I>=5 && I<=9)?2.55f:2.06f);
-    FRoad Ring;
-    for(int I=0;I<=128;++I)
-    {
-        float Angle=I*(360*Radians/128);
-        Ring.push_back({230*std::cos(Angle),184.5f*std::sin(Angle)});
-    }
-    WallRow=true;
-    Row(Ring,1,15.4f);
+        for(int Side:{1,-1}) Row(Roads()[I],Side,I==4?4.56f:I<2?2.52f:I==2?2.53f:I>=5 && I<=9?2.11f:1.64f);
+    for(const auto& R:CourtWays()) for(int Side:{1,-1}) Row(R,Side,2.28f);
     // Taken out last, so that every other house keeps its place: the yard in
     // which the garrison meets a ram at the north gate, and the ground at the
     // feet of the two wall stairs, which come down 26 m east and west of it.

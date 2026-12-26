@@ -18,6 +18,8 @@
 #include "StrandTroupe.h"
 #include "StrandMounts.h"
 #include "Core/StrandSiege.h"
+#include "StrandFlock.h"
+#include "StrandWardrobe.h"
 #include "StrandBattle.generated.h"
 
 class UCameraComponent;
@@ -78,6 +80,7 @@ struct FStrandCrowd
 struct FStrandHeroLook
 {
 	FStrandPool Head, Armour, Dress;
+	TStrandWardrobe<FStrandPool> Outfit;
 	FStrandPool CoatShade, KitShade, BoardShade;      // the shared parts, for the shadow only
 	bool Ready=false, HasDress=false;
 	static bool Helmeted(int32 Hero) { return Hero==1; }      // Pate has kept his kettle hat; the others fight bareheaded
@@ -135,6 +138,8 @@ private:
 	Strand::EOrder SpokenOrder = Strand::EOrder::None;
 	void Muster();
 	void BuildField();
+    FStrandFlock Flock;
+    int32 CastFrame=0;
     bool bMapPreview=false, bPlanWalk=false;
     int32 PlanFrame=0;
 	void BuildArmies();
@@ -190,6 +195,14 @@ private:
 	int32 EntryFrames=0;
 	bool AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share);
 	void BuildHeads();
+    void OpenVillage();
+    void DrawVillage(float Seconds);
+    bool VillageReady=false;
+    float VillageTime=0;
+    TArray<Strand::FVec> LastEvac;
+    TArray<float> EvacYaw;
+    FStrandRig VillageRig;
+    FStrandPool Neighbours[4], FacesInTown[8], WorkersInTown[4];
 	void BuildHeroLooks();
 	void BuildRiders();
 	bool ShowRider(int32 S, const FVector& Spot, const FQuat& Turn, bool bUnseen);
@@ -213,6 +226,7 @@ private:
 	FStrandPool Heads[Strand::FaceCount], MiddleHeads[Strand::FaceCount];
 	bool HasHeads=false;
 	FStrandHeroLook HeroLooks[8];
+	TStrandWardrobe<FStrandPool> DutyLooks[2];
 	FStrandRiderLook RiderLooks[2]; FStrandSeat RiderSeat;
 	float MiddleEdge=0.f;      // metres; how far out the middle distance reaches just now
 	float BowRecovery = 0.f, BowZoom = 0.f, LastDraw = 0.f;

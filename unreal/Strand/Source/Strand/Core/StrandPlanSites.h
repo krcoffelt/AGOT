@@ -1,6 +1,8 @@
 ﻿#pragma once
+#include "StrandSiteProps.h"
 
 #include "StrandPlanStreets.h"
+#include "StrandPlanPorches.h"
 #include "StrandPlanGround.h"
 
 namespace Strand::Plan
@@ -21,8 +23,29 @@ struct FSitePlan
 inline const FSitePlan SeptSite(-42,46,0,1,4,4), BadgerSite(-70,-48,180,1,5,5),
     CaltropsSite(80,-35,105,.92f,5,5), StableSite(0,-146,180,1,6,6),
     ForgeSite(147.5f,79,-15,.96f,5,6), ForgeWagon(135,71,17,.8f,1.3f,2.6f);
+// The octagonal sept keeps a square foundation for grading. Cross the two
+// long walls and two diagonals for the solid footprint used in both modes.
+inline const FSitePlan SeptWalls[]={
+    {SeptSite.X,SeptSite.Z,0,1,4.14f,2.17f},
+    // Stop the north/south solid at the door leaf so the stone
+    // threshold remains walkable across the full court approach.
+    {SeptSite.X,SeptSite.Z,90,1,4.f,2.17f},
+    {SeptSite.X,SeptSite.Z,45,1,4.27f,1.62f},
+    {SeptSite.X,SeptSite.Z,-45,1,4.27f,1.62f}
+};
 inline constexpr FPoint BadgerSign{-73,-42}, CaltropsSign{73.4f,-30.2f};
 
+// Masonry below the keep follows the last bend, clear of the ramp,
+// the forge wagon and the walk along the curtain wall.
+inline const FSitePlan Scarps[]={
+    {150,30,16,.83f,3.65f,1.46f},{156,31,11,1.12f,3.65f,1.46f},
+    {163,32,9,1.02f,3.65f,1.46f},{165,26,78,1.16f,3.65f,1.46f},
+    {171,21,23,1.17f,3.65f,1.46f},{178.5f,19,3,1.24f,3.65f,1.46f},
+    {186,18,3,.95f,3.65f,1.46f},{194,19,-8,1.25f,3.65f,1.46f},
+    {201,20,9,.91f,3.65f,1.46f},{151,50,196,.86f,3.65f,1.46f},
+    {157,52,201,.89f,3.65f,1.46f},{164,54,186,1.04f,3.65f,1.46f},
+    {164,60,97,1.08f,3.65f,1.46f},{169,66,226,1.16f,3.65f,1.46f}
+};
 struct FReturn { FPoint A,B; float Size,Lift; bool End; };
 inline const std::vector<FReturn>& RetainingWalls()
 {
@@ -32,7 +55,7 @@ inline const std::vector<FReturn>& RetainingWalls()
             {{104,55},{135,64},.86f,0,false},{{135,64},{157,66},.9f,0,true}};
         for(int S:{-1,1})
         {
-            FPoint A{140.f-2*S,34.f+S*5.9f},B{148.f-1*S,40.f+S*5.9f};
+            FPoint A{140.f-2*S,34.f+S*5.9f},B{148.f-1*S,40.f+S*6.43f};
             FPoint C{157.f-S,41.6f+S*6.5f},D{168.f-S,43.6f+S*7.3f};
             R.push_back({A,B,1,0,true});
             R.push_back({B,C,1,0,false});
@@ -68,21 +91,12 @@ inline bool StreetTree(FPoint P)
 
 // Local x runs west at yaw 180. Keep the tie rails, stalls, tack and
 // ladder distinct so that both the central aisle and the apron stay open.
-struct FBox {float Left,Right,Back,Front;};
-inline constexpr FBox StableSolid[]={
-    {-5.6f,5.6f,-5.75f,-5.1f}, {-5.75f,-5,-5.75f,5.05f}, {5,5.75f,-5.75f,5.05f},
-    {-5.75f,-1.93f,4.35f,5.05f}, {1.93f,5.75f,4.35f,5.05f},
-    {-5.4f,-1.93f,-5.4f,2.95f}, {1.93f,5.4f,-5.4f,2.95f},
-    {-5.4f,-3.3f,2.6f,4.7f}, {3,5.4f,2.6f,4.7f},
-    {-2.3f,-1.93f,2.5f,3}, {1.93f,3.05f,2.6f,3.6f},
-    {-5.55f,-2.45f,5.5f,5.92f}, {2.45f,5.55f,5.1f,5.95f}
-};
 inline bool StableBlocks(float X,float Z)
 {
     const float U=StableSite.X-X,V=Z-StableSite.Z;
     if(std::abs(U)>6.3f || std::abs(V)>6.3f) return false;
     constexpr float Pad=.21f;
-    for(const auto& B:StableSolid)
+    for(auto B:Furnishing::Stable)
         if(U>B.Left-Pad && U<B.Right+Pad && V>B.Back-Pad && V<B.Front+Pad) return true;
     return false;
 }
@@ -97,7 +111,11 @@ inline const FSitePlan Thorns[]={
 
 inline bool SiteBlocks(float X,float Z)
 {
-    for(auto P:{&SeptSite,&BadgerSite,&ForgeSite,&ForgeWagon})
+    if(PorchBlocks(X,Z)) return true;
+    if(SeptSite.Margin(X,Z)<.6f)
+        for(const auto& T:SeptWalls)
+            if(T.Margin(X,Z)<0) return true;
+    for(auto P:{&BadgerSite,&ForgeSite,&ForgeWagon})
         if(P->Margin(X,Z)<-.0001f) return true;
     for(auto P:PlotDetail::Greens)
         if(std::abs(X-P.X)<.48f && std::abs(Z-P.Z)<.48f && StreetTree(P)) return true;
@@ -115,6 +133,7 @@ inline bool SiteBlocks(float X,float Z)
         // The vaulted porch is open up to the recessed door.
         if(std::abs(U)>1.18f*Inn.Scale-.21f || V<3.7f*Inn.Scale+.22f) return true;
     }
+    if(X>143 && X<209 && Z>11 && Z<74) for(const auto& B:Scarps) if(B.Margin(X,Z)<0) return true;
     if(X>103 && X<171 && Z>6 && Z<68)
         for(const auto& R:RetainingWalls())
             if(PlotDetail::SegmentSq(X,Z,R.A,R.B)<.25f*R.Size*R.Size) return true;

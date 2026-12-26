@@ -1,8 +1,14 @@
 # First Tumbleton
 
+## One continuous battle
+
+Choose a side and a fighter. Both armies fight for the same town. The northern ladder teams and western ram operate at the same time. A breach changes which roads are open, the fighting moves to the market, and the survivors need a way out. Your side changes your duties. Reaching the castle is no longer a separate victory condition on the normal launch.
+
+12,000 attack and 9,000 defend. The open battle, chosen in the menu, is fought over five points on the same ground.
+
 ## Playing on Windows
 
-Run **Play-Tumbleton.cmd** to choose a fighter. Press **B** or **R2** in the menu to change between the siege and the open battle; the field is built again, which takes a while. Play-Melee starts immediately with Jeyne. Play-4K starts on Ashwing. Play-Field uses the old bridge battle. The launchers use the local Development Editor build, require UE 5.9 and read UE_5_9_ROOT if set. The default project starts the siege even without the launchers.
+Run **Play-Tumbleton.cmd** to choose a side and a fighter in the First Battle of Tumbleton. The same battle runs continuously from muster through the siege and evacuation. Play-Melee and Play-Field start directly on opposite sides. Play-4K starts mounted. All use the local UE 5.9 Development Editor build and respect UE_5_9_ROOT. The town walk is an inspection camera on the same site. The old five-objective simulation remains available to developers through the StrandField, StrandDemo and StrandMelee test flags.
 
 From this folder in PowerShell, rebuild if needed.
 
@@ -26,8 +32,8 @@ Run one launch command at a time. Leave out `-SiegePhase` for continuous play. P
 |---|---|---|
 | 0 | West ladder | West stair |
 | 1 | Archer line | Wall engine |
-| 2 | Ram escort | Northeast postern |
-| 3 | Mounted centre | Gate yard |
+| 2 | Ram escort | Western postern |
+| 3 | Mounted centre | Market square |
 
 The first eleven seconds are deployment. Cycling duty relocates the fighter to the selected muster station. A signal shortens deployment. The two bow roles start at duty 1. The flying rider keeps the reins throughout play.
 
@@ -53,14 +59,14 @@ Release use between actions. Mount and dismount with a fresh press. Engine targe
 ## Fighting along the route
 
 1. **Muster**. Look for the standards above the camp. A scout explains the delay. Cycle duty first. Signal from the selected station or wait for the advance.
-2. **Charge**. Keep a shield up as volleys arrive. Stay alongside the ladder to help it move. The ram travels up the outer east road. Mounted troops wait until the main doors fail.
+2. **Charge**. Keep a shield up as volleys arrive. Stay alongside the ladder to help it move. The ram travels along the western approach. Mounted troops wait until the main doors fail.
 3. **Trap**. Watch the ditch behind the first wave. Quench a section from close range. A west crossing lets the rear ranks catch up. Defenders can spend oil or stones over the front.
 4. **Battlements**. At the foot, help raise the ladder. Once upright press use within two metres. Wait for space between climbers. Back down with S or Square. Cross the walk behind the gate towers to the beam. Stairs descend at the two breaks either side of the gate. Opening the wicket admits infantry.
 5. **Breach**. Ashwing's rider must burn the hoardings above the ladder heads, then hit the doors below the arch after the yard clears. Approach from the field and release fire to try again. Other roles leave these passes to the AI.
 6. **Apparent victory**. Ride the main road or take the side lanes past the carts. Help the rider near the inn, work the square standard, build a barricade or open the shelter. The shelter entrance faces the gate.
 7. **Betrayal**. Sound a warning while the reserve still has time to scatter. The betrayal always comes from an AI rider.
 8. **Inferno**. Watch the call for the direction of each pass. Use near survivors or burning districts. Clear collapsed beams on the west side of the square. Ashwing can interrupt a pass by aiming at the rogue within range.
-9. **Retreat**. Return down the market road and through the arch, or follow the east road to the postern. Get beyond the approaches or work the rearguard for twelve seconds. The rider can cover the column for ten seconds or fly south. The results wait for civilian resolution or the evacuation cutoff. Missing people are counted separately from confirmed deaths.
+9. **Retreat**. Return down the market road and through the arch, or follow the west road to the postern. Get beyond the approaches or work the rearguard for twelve seconds. The rider can cover the column for ten seconds or fly north past the gate. The results wait for civilian resolution or the evacuation cutoff. Missing people are counted separately from confirmed deaths.
 
 ## Reference and implementation notes
 

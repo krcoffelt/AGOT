@@ -30,7 +30,7 @@ float Trodden(float X, float Z);
 
 // What stands in the attackers' camp, north of the field
 enum class ECamp { Pavilion, TentA, TentB, Wagon, Fire, Stores, Count };
-struct FCampItem { ECamp Kind; float X, Z, Yaw, Scale, Radius; };      // Yaw in degrees as Unreal turns it
+struct FCampItem { ECamp Kind; float X, Z, Yaw, Scale, Radius; const char* Mesh; };      // Yaw in degrees as Unreal turns it
 const std::vector<FCampItem>& Camp();
 
 // The trees outside the walls: farm hedgerows, copses, the woods on the hills and the pollards along the river

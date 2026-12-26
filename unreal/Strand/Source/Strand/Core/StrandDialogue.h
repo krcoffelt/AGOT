@@ -8,9 +8,9 @@ struct FScene { const char* Title; const char* Text; };
 struct FSpeech { const char* Text; const char* Clip; };
 extern const FScene Scenes[11];   // eight chapters, Black or Green victory, epilogue
 extern const char* const Backstories[8];
-extern const FSpeech Script[780];
+extern const FSpeech Script[770];
 
-enum class ECall { Charge, Order, Hurt, Kill, Win, Lose, Ground, Tide, Fire, Wounded, Ranks };
+enum class ECall { Charge, Order, Hurt, Kill, Win, Lose, Ground, Fire, Wounded, Ranks };
 struct FUtterance
 {
 	int Speaker = -1;     // Heroes index, then 8 and 9 for the two armies

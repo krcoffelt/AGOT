@@ -124,6 +124,12 @@ void FSiege::Array()
             const int I=U.First+M; Homes[I]=P[M]; B.X[I]=P[M].X; B.Y[I]=P[M].Y; B.Z[I]=P[M].Z;
             Feet[I].Deck=std::abs(P[M].X)>75 ? EDeck::Post : EDeck::Walk;
         }
+        for(int M=int(P.size());M<U.Men;++M)
+        {      // the rest stand ready behind the wall
+            const int I=U.First+M,K=M-int(P.size()); float X=(U.PostX>0?1.f:-1.f)*(44+(K%14)*1.5f)+Dice.Around(.3f),Z=644.f+float(K/14)*1.6f+Dice.Around(.3f);
+            for(int T=0;T<4 && Town::Push(X,Z,.4f,0);++T) {}
+            B.X[I]=X; B.Z[I]=Z; B.Y[I]=HeightAt(X,Z); Homes[I]={X,B.Y[I],Z};
+        }
     }
 }
 

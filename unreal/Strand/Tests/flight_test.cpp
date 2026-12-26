@@ -97,7 +97,7 @@ static void Pilot(bool Duel)
 	D.Yaw=Side ? -HalfPi : HalfPi;
 	D.Pos={U.X+(Side ? 195.f : -195.f),82.f,U.Z};
 	if (Duel) D.Pos={Side ? 5.f : -5.f,82.f,430.f};      // over open ground, whatever the armies are doing
-	Other.Pos=Duel ? D.Pos+Heading(D.Yaw,0.f)*90.f : FVec{0,200,600};
+	Other.Pos=Duel ? D.Pos+Heading(D.Yaw,0.f)*90.f : FVec{-650,200,1000};
 	Other.Vel=Duel ? FVec{0,0,5.f} : FVec{};
 	Other.bBreathing=Duel;
 	const float Dt=1.f/Rate;

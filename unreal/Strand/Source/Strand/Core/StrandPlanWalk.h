@@ -1,4 +1,5 @@
 #pragma once
+#include "StrandPlanCamp.h"
 
 #include "StrandPlanSites.h"
 
@@ -122,6 +123,7 @@ inline const std::vector<FFlight>& Footway()
 
 inline bool AtSteps(float X,float Z)
 {
+    if(Apron::Covers(X,Z,.35f)) return true;
     if(X>=89 && X<=141 && Z>=10 && Z<=41)
         for(const auto& F:Footway())
             if(PlotDetail::SegmentSq(X,Z,F.A,F.B)<2.56f) return true;
@@ -144,6 +146,7 @@ inline FBed StreetBed(float X,float Z)
 
 inline float WalkHeight(float X,float Z)
 {
+    if(Apron::Covers(X,Z)) return Apron::Tread(X,Z);
     if(X>=90 && X<=140 && Z>10 && Z<40) for(const auto& F:Footway())
     {
         const float DX=F.B.X-F.A.X,DZ=F.B.Z-F.A.Z,L=DX*DX+DZ*DZ;
@@ -157,7 +160,7 @@ inline float WalkHeight(float X,float Z)
 
 inline bool Walkable(float X,float Z)
 {
-    if (WalkHeight(X,Z)<-.65f || WalkDetail::WallBlocks(X,Z)) return false;
+    if (CampBlocks(X,Z) || Furnishing::Blocks(X,Z) || WalkHeight(X,Z)<-.8f || WalkDetail::WallBlocks(X,Z)) return false;
     if (std::abs(X+272)<5.5f && std::abs(Z-190)<5.5f) return false;
     if (std::abs(X)>240 || std::abs(Z)>193.f) return true;
     if (MarketObstacle(X,Z) || SiteBlocks(X,Z)) return false;

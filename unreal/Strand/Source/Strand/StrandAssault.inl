@@ -1,3 +1,12 @@
+#if !UE_BUILD_SHIPPING
+// Opt-in visual fixture. Use -SiegeTour=0 -SiegeEffectsCheck at 30 Hz on the normal map.
+static bool SiegeEffectsCheck()
+{
+    static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("SiegeEffectsCheck"));
+    return Enabled;
+}
+#endif
+
 // Shared controls. The test driver supplies intentions to the same fighter as the player.
 void AStrandBattle::SiegeInput(FHeroInput& In,float Dt)
 {
@@ -7,6 +16,15 @@ void AStrandBattle::SiegeInput(FHeroInput& In,float Dt)
     FSiegeKey Keys;
     if(bDemo)
     {
+#if !UE_BUILD_SHIPPING
+        if(SiegeEffectsCheck())
+        {
+            if(TourTicks==60) { S.Broken=true; Sim->Portal[0]=0; }
+            if(TourTicks==130) { S.RamWork=1; Sim->Portal[Town::SideGate]=0; }
+            if(TourTicks==165) S.District[2]=S.District[4]=1;
+            return;
+        }
+#endif
         const auto P=F.Pos;
         const auto& L=S.Ladders[0];
         const EDeck Deck=S.Feet[Sim->Player].Deck;
@@ -71,11 +89,22 @@ void AStrandBattle::SiegeView(FVec& Want,FVec& Look,float& Fov)
     bSnap=LastStage!=S.Stage;
     const float Z=S.Ladders[0].Z,A=S.Age;
     auto ShotAt=[&](FVec P,FVec To,float LensAngle=76.f){ Want=P; Look=(To-P).Unit(); Fov=LensAngle; };
+#if !UE_BUILD_SHIPPING
+    if(SiegeEffectsCheck())
+    {
+        bSnap=true;
+        if(TourTicks<95) ShotAt({3,14,619},{0,13,633},42);
+        else if(TourTicks<165) ShotAt({-271,12,841},{RamDoor.X,11,RamDoor.Z},47);
+        else if(TourTicks<240) ShotAt({42,23,845},{60,20,860},54);
+        else ShotAt({-86,20,852},{-90,17,873},56);
+        return;
+    }
+#endif
     switch(S.Stage)
     {
-    case 1: if(S.Side) ShotAt({-42,22,640},{-34,12,601});else ShotAt({-45,4,469+A*.6f},{-38,2,492}); break;
+    case 1: if(S.Side) ShotAt({-42,22,640},{-34,12,601});else ShotAt({-45,16,469+A*.6f},{-38,14,492}); break;
     case 2: ShotAt({-44,HeightAt(-44,Z-8)+4,Z-8},{-37,HeightAt(-37,Z)+2,Z+3});break;
-    case 3: ShotAt({-47,10,551+A*.4f},{-33,4,579},67);break;
+    case 3: ShotAt({-47,19,551+A*.4f},{-33,12,579},67);break;
     case 4: {
         float H=FMath::Clamp(12+(A-5.f)*1.6f,12.f,20.f);
         if(Fighter && !S.Side && A<13) H=Fighter->Pos.Y+1.1f;
@@ -112,6 +141,20 @@ void AStrandBattle::Measure(double Crowd)
     if(!Story) return;
     auto& S=*Story;
     const float A=S.Age;
+#if !UE_BUILD_SHIPPING
+    if(SiegeEffectsCheck())
+    {
+        ++TourTicks;
+        if(TourTicks==55 || TourTicks==68 || TourTicks==138 || TourTicks==230 || TourTicks==300)
+        {
+            UE_LOG(LogTemp,Display,TEXT("SiegeEffectsCheck frame=%d boards=%d"),TourTicks,int(Effects.Cardmaker().Timber.size()));
+            const FString File=FPaths::ProjectSavedDir()/TEXT("FireReview")/FString::Printf(TEXT("Frame%03d.png"),TourTicks);
+            FScreenshotRequest::RequestScreenshot(File,false,false);
+        }
+        if(TourTicks==310) FPlatformMisc::RequestExit(false);
+        return;
+    }
+#endif
     if(++TourTicks%100==0 || A<.06f || (N==10 && SiegeShot!=10))
     {
         FVec P=Fighter?Fighter->Pos:S.Sky[0].At;
@@ -218,7 +261,7 @@ void AStrandBattle::DrawSiege()
     const auto Cart=S.Ram(); Put(PropRam,Cart.X,HeightAt(Cart.X,Cart.Z),Cart.Z,-Cart.Yaw,FMath::Atan(Cart.Grade));
     Put(S.Flag>=1?PropBlack:PropGreen,Market.X+4,HeightAt(Market.X+4,Market.Z),Market.Z,Windward);
     if(S.BoltLife>0) Put(PropBolt,S.Bolt.X,S.Bolt.Y,S.Bolt.Z,-FMath::Atan2(S.BoltV.X,S.BoltV.Z),FMath::Asin(S.BoltV.Unit().Y));
-    for(auto& E:S.People) if(E.Status<2 && !E.Within) Put(PropCivil,E.P.X,E.P.Y,E.P.Z,E.Group*.19f);
+    if(!VillageReady) for(auto& E:S.People) if(E.Status<2 && !E.Within) Put(PropCivil,E.P.X,E.P.Y,E.P.Z,E.Group*.19f);
     if(S.Stage>=6 && !S.Family) { Put(PropCivil,S.Rider.X,S.Rider.Y,S.Rider.Z); Put(PropGreen,S.Rider.X+.5f,S.Rider.Y,S.Rider.Z,Windward); }
     auto Horse=[&](FVec P,float H,float Rate){
         Put(PropHorse,P.X,P.Y,P.Z,-H);

@@ -88,6 +88,7 @@ inline float WallGap(float X, float Z)
         }
         if (Front<Oval) return Gap;
     }
+    if (Oval<.05f) return 192.5f;      // at the market the formula below has no direction to measure along
     return (1.f-Oval)*Oval/std::max(1e-6f,Landform::Radius(U/240.f,V/192.5f));
 }
 
@@ -106,12 +107,32 @@ inline float RiverWidth(float Z)
 // The castle occupies a shelf on a spur extending west from the eastern ridge.
 // Castle Street gains elevation across the entire approach with gentle landings.
 constexpr float KeepLevel=21.f, GateLevel=6.f;
+// Local +Z points downhill along the last straight of Castle Street.
+// Keep the centre ramp continuous for wheels and put steps to either side.
+namespace Apron
+{
+constexpr float C=.1740653f,S=.9847341f,Run=16.8f,Step=1.12f,Rise=.13f;
+constexpr float TopX=148+S*Run,TopZ=40+C*Run;
+inline float Down(float X,float Z){ return (TopX-X)*S+(TopZ-Z)*C; }
+inline float Across(float X,float Z){ return (X-TopX)*C-(Z-TopZ)*S; }
+inline bool Covers(float X,float Z,float Pad=0)
+{
+    if(X<146-Pad || X>176+Pad) return false;
+    const float D=Down(X,Z);
+    const float Width=5.9f-.41f*std::max(0.f,std::floor(-D/.74f)-5);
+    return D>=-9.62f-Pad && D<=Run+Pad && std::abs(Across(X,Z))<Width+Pad;
+}
+inline float Tread(float X,float Z)
+{
+    const float D=std::clamp(Down(X,Z),0.f,Run);
+    return KeepLevel+.032f-Rise*(std::abs(Across(X,Z))<1.67f ? D/Step : std::floor(D/Step));
+}
+}
 inline float Approach(float X)
 {
-    const float T=Landform::Sat((X-38.f)/123.f);
-    // Twenty percent easements, constant grade between them.
-    const float Rise=T<.2f ? 2.5f*T*T : T>.8f ? .8f-2.5f*(1-T)*(1-T) : T-.1f;
-    return Landform::Blend(6.f,KeepLevel,Rise/.8f);
+    const float T=Landform::Sat((X-38.f)/110.f);
+    const float Rise=T<.2f ? 2.5f*T*T : T-.1f;
+    return Landform::Blend(6.f,19.05f,Rise/.9f)+Landform::Sat((X-148.f)/16.54f)*1.95f;
 }
 
 inline float Height(float X, float Z)
@@ -149,6 +170,12 @@ inline float Height(float X, float Z)
     // Preserve the flat castle foundation, while the outer hillside continues
     // across the curtain instead of forming a circular mound at the last house.
     H=Blend(H,KeepLevel,Ease(44,31,Radius(X-192,Z-48)));
+    if(X>140 && X<170 && std::abs(Z-42)<16)
+    {
+        const float D=Apron::Down(X,Z);
+        const float Shelf=KeepLevel-std::max(0.f,D)*Apron::Rise/Apron::Step;
+        H=Blend(H,Shelf,Ease(14,6.5f,std::abs(Apron::Across(X,Z)))*Ease(23,17,D));
+    }
     // Fold the upper river into wooded foothills beyond the northern ford.
     H += Ease(575,840,Z)*Ease(530,220,std::abs(X))*
         (36.f+10.f*std::cos(.018f*X+.007f*Z)+7.f*std::sin(.016f*Z-.021f*X));
@@ -167,6 +194,8 @@ inline float Height(float X, float Z)
     }
     // The curtain beside the north gate stands level: its walk is one long deck.
     H=Blend(H,GateLevel,Ease(27,15,std::abs(192.5f*(Town-1.f)))*Ease(0,60,Z)*Ease(-96,-64,X)*Ease(136,104,X));
+    if(Z>155 && Z<196 && std::abs(X-20)<36)
+        H=Blend(H,GateLevel,Ease(155,164,Z)*Ease(36,31,std::abs(X-20)));
     // Older field banks at the margins of the south road. Keep their crowns
     // away from the cart ruts and taper the ends into the pasture.
     if (Z<-210 && Z>-360)
