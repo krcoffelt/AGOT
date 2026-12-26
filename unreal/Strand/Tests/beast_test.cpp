@@ -134,6 +134,54 @@ static void FoldedWing(const FBeastRig& Rig,const std::string& Path)
 	Check(Margin>.075f*Rig.Long,"folded wing crossed the ribs");
 }
 
+// Measure the tip relative to the hips so a fast-moving dragon cannot hide
+// a reversal. Include a varying frame time, a stride, a turn and a hard stop.
+static void TailMotion(const FBeastRig& Rig,int Hz)
+{
+	FBeastBody Body;
+	Body.Reset(&Rig,Rig.Long);
+	FBeastWish W;
+	W.GroundAt=[](float X,float Z){ return .23f*std::sin(.21f*Z)+.09f*std::cos(.34f*X); };
+	W.Ground=W.Fold=1.f;
+	FVec Was{},Velocity{};
+	float Peak=0.f,Accel=0.f,Stretch=0.f,Low=100.f,Rest=0.f,Travel=0.f,LastDt=0.f;
+	float Time=0.f;
+	for (int I=0;Time<10.f;++I)
+	{
+		const float Dt=Hz ? 1.f/Hz : 1.f/(I%3==0 ? 30.f : I%3==1 ? 144.f : 60.f);
+		Time+=Dt;
+		W.YawRate=Time>4.f && Time<6.f ? .6f : 0.f;
+		W.Yaw+=W.YawRate*Dt;
+		W.Look=Heading(W.Yaw,0.f);
+		W.Vel=W.Look*(Time<2.f || Time>7.f ? 0.f : Time<4.f ? 6.f : 10.f);
+		W.Pos=W.Pos+W.Vel*Dt;
+		W.Pos.Y=Rig.Stand+W.GroundAt(W.Pos.X,W.Pos.Z);
+		Body.Step(Dt,W);
+		const FVec Tip=Body.Joint(Rig.Tail.back())-Body.Joint(Rig.Tail.front());
+		const FVec V=(Tip-Was)*(1.f/Dt);
+		if (Time>.5f)
+		{
+			Peak=std::max(Peak,V.Length());
+			Accel=std::max(Accel,(V-Velocity).Length()*2.f/(Dt+LastDt));
+			if (Time>9.f) Rest=std::max(Rest,V.Length());
+			if (Time>2.f && Time<4.f) Travel+=V.Length()*Dt;
+		}
+		for (size_t K=1;K<Rig.Tail.size();++K)
+		{
+			const int A=Rig.Tail[K-1],B=Rig.Tail[K];
+			const float Link=(Rig.Joints[B].Rest-Rig.Joints[A].Rest).Length();
+			const FVec P=Body.Joint(B);
+			Stretch=std::max(Stretch,std::abs((P-Body.Joint(A)).Length()-Link));
+			Low=std::min(Low,P.Y-W.GroundAt(P.X,P.Z));
+		}
+		Was=Tip; Velocity=V; LastDt=Dt;
+	}
+	std::printf("  Tail %d Hz (0 variable) peak %.2f m/s, acceleration %.1f m/s2, settled %.2f m/s, ground %.2f m\n",Hz,Peak,Accel,Rest,Low);
+	Check(Peak<Rig.Long && Accel<Rig.Long*6.f,"sudden tail reversal");
+	Check(Rest<.14f*Rig.Long && Travel>.05f*Rig.Long,"tail failed to move or settle");
+	Check(Stretch<.001f && Low>=0.f,"tail stretched or passed through terrain");
+}
+
 static void Ground(FBeastRig* Rigs, float Hz)
 {
 	FStage T(Rigs); FClawInput In, Away; In.bOwn = Away.bOwn = true; const FClawInput* Both[2] = {&In, &Away}; T.B.Pos = {-700, 150, 180}; T.A.Pos = {150, HeightAt(150, 210) + 65.f, 210}; T.A.Yaw = 0; const float Dt = 1.f / Hz;
@@ -257,6 +305,7 @@ int main(int Count, char** Words)
 		FBeastRig Rigs[2]; if (!Read(Folder + "dragon_pale", bWingsOnly, Rigs[0]) || !Read(Folder + "dragon_rust", bWingsOnly, Rigs[1])) { std::printf("cannot read the dragons in %s\n", Folder.c_str()); return 1; }
 		if (!bWingsOnly)
 		{
+			for (const auto& Rig:Rigs) for (int Hz:{24,60,144,0}) TailMotion(Rig,Hz);
 			FoldedWing(Rigs[0],Folder+"dragon_pale_wingskin.smesh");
 			FoldedWing(Rigs[1],Folder+"dragon_rust_wingskin.smesh");
 		}

@@ -156,7 +156,18 @@ bool FBeastBody::Collar(float* Row) const
 void FBeastBody::Reset(const FBeastRig* InRig, float Length)
 {
 	Rig = InRig; Size = Length / Rig->Long; const size_t N = Rig->Joints.size(); Local.assign(N, {}); Turn.assign(N, {}); Place.assign(N, {}); Offset.assign(N, {}); Out.assign(N * 12, 0.f); Feet.assign(Rig->Legs.size(), {}); LegSwing.assign(Rig->Legs.size(), {}); LegSpread = LegSwing; Footfalls.clear();
-	Links.clear(); for (size_t I = 1; I < Rig->Tail.size(); ++I) Links.push_back((Rig->Joints[size_t(Rig->Tail[I])].Rest - Rig->Joints[size_t(Rig->Tail[I - 1])].Rest).Length() * Size); Links.push_back(Links.back()); Bead.assign(Links.size() + 1, {}); WasBead = Bead;
+	Links.clear(); TailRest.clear();
+	for (size_t I=1; I<Rig->Tail.size(); ++I)
+	{
+		const FVec Link=Rig->Joints[Rig->Tail[I]].Rest-Rig->Joints[Rig->Tail[I-1]].Rest;
+		Links.push_back(Link.Length()*Size);
+		TailRest.push_back(Link.Unit());
+	}
+	Links.push_back(Links.back());
+	TailRest.push_back(TailRest.back());
+	TailDirection.assign(Links.size(),{});
+	TailVelocity.assign(Links.size(),{});
+	TailPhase=0.f;
 	// how it stands: the first row of Idle gives each foot its home under the body
 	const FBeastClip& Idle = *Rig->Clip("Idle"); const size_t Row = size_t(Idle.First); for (size_t I = 0; I < N; ++I) { Local[I] = Rig->Turns[Row * N + I]; Offset[I] = Rig->Offsets[Row * N + I]; } Forward(); Home.clear(); HomeTurn.clear(); for (const FBeastRig::FLeg& L : Rig->Legs) { Home.push_back(Place[size_t(L.Foot)]); if (!L.bFore) LegLong = Offset[size_t(L.Knee)].Length() + Offset[size_t(L.Foot)].Length(); HomeTurn.push_back(Turn[size_t(L.Foot)]); }
 	NeckYaw = NeckPitch = HeadYaw = HeadPitch = JawAt = Squat = Sway = Twist = Hang = {}; Load = 0.f; for (int S = 0; S < 2; ++S) { Tip[S] = Wrist[S] = Lift[S] = FoldLag[S] = {}; HandWas[S] = 0.f; } Shove = WasVel = Pull = {}; Clock = Gait = Stride = FlyRow = FlyMix = DiveMix = FireMix = Grab = 0.f; bFresh = true;
@@ -297,7 +308,13 @@ void FBeastBody::Walk(float Dt, const FBeastWish& W)
 		F.Swing += Dt / F.Length; const float T = std::min(1.f, F.Swing), E = Ease(T); FVec To = Want[L]; if (bMoving) To = To + Move[L] * (std::max(0.f, 1.f - T) * F.Length + 0.5f * (1.f - Off) / Rate); To.Y = W.GroundAt(To.X, To.Z);
 		F.At = Mid(F.From, To, E); F.At.Y = std::max(F.At.Y, W.GroundAt(F.At.X, F.At.Z)) + std::sin(3.1416f * std::pow(T, 0.8f)) * Length * (0.026f + 0.03f * Hurry); if (T >= 1.f) { F.Swing = -1.f; F.At = To; Footfalls.push_back({To, (0.35f + 0.65f * Hurry) * Length / 20.f, int(L)}); }
 	}
-	for (size_t L = 0; L < Count; ++L)
+}
+
+void FBeastBody::Plant(float Dt,const FBeastWish& W)
+{
+	if (W.Ground<.02f || !W.GroundAt) return;
+	const float Length=Rig->Long*Size;
+	for (size_t L = 0; L < Feet.size(); ++L)
 	{      // two bones between hip and sole; the knee stays on the side it was
 		const FBeastRig::FLeg& Leg = Rig->Legs[L]; const FFoot& F = Feet[L]; const float G = Ease(W.Ground) * (Leg.bWing ? Ease(W.Fold * 1.6f - 0.6f) : 1.f), E = Length * 0.03f; if (G < 0.002f) continue; const FVec Slope = FVec{W.GroundAt(F.At.X - E, F.At.Z) - W.GroundAt(F.At.X + E, F.At.Z), 2.f * E, W.GroundAt(F.At.X, F.At.Z - E) - W.GroundAt(F.At.X, F.At.Z + E)}.Unit(), Normal = Frame.In(Slope).Unit();
 		const float Roll = F.Swing >= 0.f ? std::sin(3.1416f * std::min(1.f, F.Swing)) : 0.f; const FVec A = Place[size_t(Leg.Hip)], B = Place[size_t(Leg.Knee)], C = Place[size_t(Leg.Foot)]; FVec T = Mid(C, ToModel(F.At) + Normal * Home[L].Y, G); const float One = (B - A).Length(), Two = (C - B).Length(); FVec Way = T - A; const float D = std::clamp(Way.Length(), std::fabs(One - Two) * 1.05f + 0.01f, (One + Two) * 0.998f); Way = Way.Unit(); T = A + Way * D;
@@ -337,44 +354,95 @@ void FBeastBody::Seize(const FBeastWish& W, float Dt)
 	for (int Pass = 0; Pass < 4; ++Pass) for (size_t K = Rig->Neck.size() + 1; K-- > 0;) { const int J = K == Rig->Neck.size() ? Rig->Head : Rig->Neck[K]; const FVec Mouth = Place[H] + Spin(Turn[H], Lips), From = Place[size_t(J)]; if ((To - From).Length() > 0.05f) Aim(J, Mouth - From, To - From, 0.16f * Grab); }
 }
 
-// the tail is a chain of weights: it keeps its shape by muscle, strongly at the root and hardly at the tip, and the rest is drag, gravity and ground
+// Follow the animated pose in world space. Each link lags the hips a little
+// longer than the preceding one. Use the unmodified clip for the next target
+// so a bend at the root cannot be amplified nine times on its way to the tip.
 void FBeastBody::Trail(float Dt, const FBeastWish& W)
 {
-	const size_t N = Rig->Tail.size(); const float Total = Rig->Long * Size; const int First = Rig->Tail[0], Parent = Rig->Joints[size_t(First)].Parent; const FVec Root = ToWorld(Place[size_t(First)]);
-	std::vector<FVec>& Rest = TailRest; Rest.resize(N); for (size_t I = 0; I < N; ++I) Rest[I] = (I + 1 < N ? Rig->Joints[size_t(Rig->Tail[I + 1])].Rest - Rig->Joints[size_t(Rig->Tail[I])].Rest : Rig->Joints[size_t(Rig->Tail[I])].Rest - Rig->Joints[size_t(Rig->Tail[I - 1])].Rest).Unit();
-	if (bFresh || (Root - Bead[0]).Length() > Total) { FQuatf4 Q = Turn[size_t(Parent)]; Bead[0] = Root; for (size_t I = 0; I < N; ++I) { Q = Q * Local[size_t(Rig->Tail[I])]; Bead[I + 1] = Bead[I] + Frame.Out(Spin(Q, Rest[I])) * Links[I]; } WasBead = Bead; for (FVec& P : WasBead) P = P - W.Vel * (1.f / 120.f); }
-	const int Steps = std::clamp(int(std::ceil(Dt * 120.f)), 1, 12); const float H = Dt / Steps, Ratio = LastH > 0.f ? H / LastH : 1.f; LastH = H; const FVec RootWas = Bead[0]; const float Loose = 1.f - 0.6f * W.Limp, Slow = 1.f / std::sqrt(std::clamp(Size, 0.4f, 2.5f));
-	auto Muscle = [&](size_t I, float& Yaw, float& Pitch)
+	const size_t N=Rig->Tail.size();
+	const float Length=Rig->Long*Size;
+	const float Rate=1.f/std::sqrt(std::clamp(Length/32.f,.45f,2.5f));
+	const int Parent=Rig->Joints[Rig->Tail.front()].Parent;
+	FQuatf4 Pose=Turn[Parent], Previous=Pose;
+	FVec Point=ToWorld(Place[Rig->Tail.front()]);
+	const bool ResetTrail=bFresh || (W.Pos-WasPos).Length()>Length || Dt>.25f;
+	WasPos=W.Pos;
+	TailPhase=std::fmod(TailPhase+Dt*Rate*(1.15f+.37f*W.Ground),Tau);
+	// During a leap the hips rise before the tip. In level flight there
+	// is no such drag along the length of the spine.
+	const float Climb=std::clamp(Frame.In(W.Vel).Y/Length,-.55f,.55f);
+	const FVec Inertia=Frame.Out(Pull)*.0025f;
+	FVec PreviousWay=Frame.Z*-1.f;
+	for (size_t I=0; I<N; ++I)
 	{
-		const float T = float(I) / float(N); const float Lash = 0.05f + 0.05f * W.Ground + 0.10f * Stride * W.Ground; Yaw = Lash * std::sin(Clock * (1.3f + 0.6f * W.Ground) * Slow - T * 4.5f) - W.YawRate * (0.07f - 0.02f * W.Ground) + (Stride * W.Ground) * 0.07f * std::sin(Tau * Gait - T * 4.f) + W.Thrash * 0.24f * std::sin(Clock * 9.f * Slow - T * 5.f) + std::max(0.f, W.Coil) * 0.10f * std::sin(Clock * 12.f - T * 5.f);
-		Pitch = 0.045f * FlyMix * (1.f - W.Ground) * std::sin(Tau * FlyRow - 1.2f - T * 4.f) + W.Reach * (1.f - W.Ground) * -0.05f + W.Crouch * 0.08f;
-	};
-	for (int Step = 1; Step <= Steps; ++Step)
-	{
-		WasBead[0] = Bead[0]; Bead[0] = Mid(RootWas, Root, float(Step) / Steps); FQuatf4 Q = Turn[size_t(Parent)]; const float Ratio1 = Step == 1 ? Ratio : 1.f;
-		for (size_t I = 0; I < N; ++I)
-		{
-			const float T = float(I + 1) / float(N); FVec& P = Bead[I + 1]; FVec V = (P - WasBead[I + 1]) * (Ratio1 / H); WasBead[I + 1] = P; const float Fast = V.Length(); V = V * std::exp(-(0.35f + 0.011f * Fast * (0.5f + T) / std::max(0.5f, Size)) * H); V.Y -= Gravity * H * (0.6f + 0.4f * W.Ground); V = V + Shove * (H * 5.f * T); P = P + V * H;
-			float Yaw, Pitch; Muscle(I, Yaw, Pitch); Q = Q * Local[size_t(Rig->Tail[I])]; const FQuatf4 Held = Q * About(UpY, Yaw) * About(AcrossX, Pitch); const FVec Like = Frame.Out(Spin(Held, Rest[I])); const float Hold = (90.f * (1.f - T) * (1.f - T) + 7.f) * Loose * Slow * Slow; P = P + (Bead[I] + Like * Links[I] - P) * Near(Hold, H);
-			if (W.GroundAt) { const float Low = W.GroundAt(P.X, P.Z) + Total * (0.022f - 0.016f * T); if (P.Y < Low) { P.Y = Low; const float Grip = Near(9.f, H); WasBead[I + 1] = {WasBead[I + 1].X + (P.X - WasBead[I + 1].X) * Grip, std::min(WasBead[I + 1].Y, P.Y), WasBead[I + 1].Z + (P.Z - WasBead[I + 1].Z) * Grip}; } }
-			FVec Way = (P - Bead[I]).Unit(); const float Turned = Way.Dot(Like), Limit = 0.90f - 0.18f * T; if (Turned < Limit) { const FVec Side = (Way - Like * Turned).Unit(); Way = Like * Limit + Side * std::sqrt(1.f - Limit * Limit); } P = Bead[I] + Way * Links[I];      // no joint bends farther than a tail can
-			Q = Even(Between(Spin(Q, Rest[I]), Frame.In(Way)) * Q);
-		}
-	}
-	FQuatf4 Q = Turn[size_t(Parent)]; for (size_t I = 0; I < N; ++I) { const size_t J = size_t(Rig->Tail[I]); const FQuatf4 Free = Q * Local[J]; Turn[J] = Even(Between(Spin(Free, Rest[I]), Frame.In(Bead[I + 1] - Bead[I])) * Free); Place[J] = ToModel(Bead[I]); Local[J] = Even(Back(Q) * Turn[J]); Q = Turn[J]; }
-}
+		const int J=Rig->Tail[I];
+		const float T=float(I+1)/float(N);
+		Pose=Even(Pose*Local[J]);
+		const float SwayAmount=.035f+.055f*W.Ground+.05f*Stride*W.Ground;
+		const float Yaw=SwayAmount*std::sin(TailPhase-T*3.3f)
+			+.046f*Stride*W.Ground*std::sin(Tau*Gait-T*3.f)
+			-.09f*std::clamp(W.YawRate,-2.f,2.f)*T
+			+.24f*W.Thrash*std::sin(Clock*9.f*Rate-T*5.f)
+			+.09f*std::max(0.f,W.Coil)*std::sin(Clock*12.f-T*5.f);
+		const float Pitch=.045f*FlyMix*(1.f-W.Ground)*std::sin(Tau*FlyRow-1.2f-T*4.f)
+			-.05f*W.Reach*(1.f-W.Ground)+.08f*W.Crouch;
+		const FQuatf4 Held=Pose*About(UpY,Yaw)*About(AcrossX,Pitch);
+		FVec Goal=Frame.Out(Spin(Held,TailRest[I]));
+		Goal.Y-=T*(.045f+.115f*W.Ground+.12f*W.Limp+.48f*Climb);
+		Goal=(Goal+Inertia*T).Unit();
 
+		// Analytic critically damped spring on direction, independent of
+		// translation. Position corrections never become impulses next tick.
+		FVec& Dir=TailDirection[I];
+		FVec& Speed=TailVelocity[I];
+		if (ResetTrail) { Dir=Goal; Speed={}; }
+		const float Omega=Rate*(6.f+21.f*(1.f-T)*(1.f-T))*(1.f-.3f*W.Limp);
+		const float Decay=std::exp(-Omega*Dt);
+		const FVec Error=Dir-Goal, B=Speed+Error*Omega;
+		Dir=(Goal+(Error+B*Dt)*Decay).Unit();
+		Speed=(Speed-B*(Omega*Dt))*Decay;
+		Speed=Speed-Dir*Speed.Dot(Dir);
+
+		// Keep the spine continuous through tight turns. Lift a low link
+		// along its arc, retaining both its full length and its heading.
+		FVec Way=Spin(Between(PreviousWay,Dir,I==0 ? .82f : .31f),PreviousWay);
+		if (W.GroundAt)
+		{
+			const FVec Next=Point+Way*Links[I];
+			const float Floor=W.GroundAt(Next.X,Next.Z)+Length*(.022f-.014f*T);
+			const float Rise=std::clamp((Floor-Point.Y)/Links[I],-1.f,.995f);
+			// Ease into contact over the last few centimetres.
+			const float Blend=.065f;
+			if (Rise>Way.Y-Blend)
+			{
+				const float Soft=std::max(0.f,Blend-std::abs(Rise-Way.Y));
+				const float Y=std::min(1.f,std::max(Rise,Way.Y)+Soft*Soft/(4.f*Blend));
+				const FVec Flat{Way.X,0,Way.Z};
+				Way=Flat.Unit()*std::sqrt(1.f-Y*Y)+UpY*Y;
+			}
+		}
+		Place[J]=ToModel(Point);
+		Turn[J]=Even(Between(Spin(Pose,TailRest[I]),Frame.In(Way))*Pose);
+		Local[J]=Even(Back(Previous)*Turn[J]);
+		Point=Point+Way*Links[I];
+		Previous=Turn[J];
+		PreviousWay=Way;
+	}
+}
 void FBeastBody::Step(float Dt, const FBeastWish& W)
 {
 	Footfalls.clear(); if (!Rig || Dt <= 0.f) return; Clock += Dt; if (bFresh) { WasVel = W.Vel; FlyMix = Sat((W.FlapAmount - 0.35f) * 2.6f); }
 	const FVec Gain = (W.Vel - WasVel) * (1.f / Dt); WasVel = W.Vel; Frame = Facing(W.Yaw, W.Pitch, W.Roll); Spot = W.Pos - Frame.Y * (Rig->Stand * Size); FVec Felt = Frame.In(Gain * -1.f - Shove * 9.f); const float Hard = Felt.Length(); if (Hard > 45.f) Felt = Felt * (45.f / Hard); Pull = Mid(Pull, Felt, Near(14.f, Dt)); Shove = Shove * std::exp(-7.f * Dt);
 	Blend(Dt, W); Forward(); Limbs(Dt, W);
+	// Sample this frame's gait before posing the hips. Using the previous
+	// step here gives a planted tail an alternating kick at uneven frame times.
+	Walk(Dt,W);
 	// the trunk rides on the legs: it sinks under a landing and before a leap, and rolls a little with each stride
 	const int Steps = std::max(1, int(std::ceil(Dt * 120.f))); for (int K = 0; K < Steps; ++K) { Squat.To(-W.Crouch * 0.19f * Rig->Stand + std::clamp(Pull.Y, -40.f, 40.f) * 0.018f * W.Ground, 95.f / std::sqrt(Size), 11.f, Dt / Steps); Sway.To(Stride * W.Ground * std::sin(Tau * Gait) * 0.035f * Rig->Stand, 60.f, 12.f, Dt / Steps); }
 	// In the air the body hangs between its wings: each stroke lifts it, and in a hard turn or at the bottom of a dive it sinks.
 	{ const FBeastRig::FWingBones &L = Rig->Wings[0], &R = Rig->Wings[1]; const float High = (Place[size_t(L.Hand)].Y + Place[size_t(R.Hand)].Y - Place[size_t(L.Arm)].Y - Place[size_t(R.Arm)].Y) * 0.5f, Goal = (1.f - W.Ground) * (1.f - 0.6f * W.Ridden) * std::clamp(-0.10f * High * FlyMix + Pull.Y * 0.0045f * Rig->Stand, -0.22f * Rig->Stand, 0.14f * Rig->Stand); for (int K = 0; K < Steps; ++K) Hang.To(Goal, 70.f, 13.f, Dt / Steps); }
 	FVec& RootAt = Offset[size_t(Rig->Root)]; RootAt.Y += Hang.X; RootAt.Y += std::max(-0.3f * Rig->Stand, Squat.X) * std::max(W.Ground, W.Crouch) + Stride * W.Ground * 0.012f * Rig->Stand * std::sin(2.f * Tau * Gait); RootAt.X += Sway.X; Bend(Rig->Root, AlongZ, Sway.X * 0.10f); Bend(Rig->Hips, UpY, Stride * W.Ground * 0.07f * std::sin(Tau * Gait)); Bend(Rig->Chest, UpY, -Stride * W.Ground * 0.08f * std::sin(Tau * Gait));
-	Forward(); Clear(W); Walk(Dt, W); ClearGround(W); Seize(W, Dt); Trail(Dt, W); bFresh = false;
+	Forward(); Clear(W); Plant(Dt, W); ClearGround(W); Seize(W, Dt); Trail(Dt, W); bFresh = false;
 	for (size_t I = 0; I < Local.size(); ++I)
 	{
 		const FQuatf4& Q = Turn[I]; const FVec T = Place[I] - Spin(Q, Rig->Joints[I].Rest); float* M = &Out[I * 12]; const float X2 = Q.X + Q.X, Y2 = Q.Y + Q.Y, Z2 = Q.Z + Q.Z, XX = Q.X * X2, YY = Q.Y * Y2, ZZ = Q.Z * Z2, XY = Q.X * Y2, XZ = Q.X * Z2, YZ = Q.Y * Z2, WX = Q.W * X2, WY = Q.W * Y2, WZ = Q.W * Z2;

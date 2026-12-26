@@ -1,5 +1,5 @@
 // A dragon's body, worked out bone by bone every frame in plain C++17. No engine types.
-// The clips say roughly how it holds itself; on top of them the tail is a hanging chain that drags, whips and lies on the ground,
+// The clips say roughly how it holds itself; on top of them the tail follows the hips with increasing lag and rests on the ground,
 // the neck and the wings follow through with weight, and the feet hang in the air, reach for the ground, and stay where they are put.
 // What it decides to do (land, walk, bite, seize another dragon) is in StrandClaws.h. Tests/beast_test.cpp runs both on their own.
 #pragma once
@@ -72,9 +72,9 @@ private:
 	struct FSpring { float X = 0, V = 0; void To(float Goal, float Stiff, float Damp, float Dt) { V += ((Goal - X) * Stiff - V * Damp) * Dt; X += V * Dt; } };
 	struct FFoot { FVec At, From; float Swing = -1, Length = 0.4f, Rest = 0; };
 	void Blend(float Dt, const FBeastWish& W); void Forward(int From = 0); void Bend(int Joint, const FVec& Axis, float Angle); void Aim(int Joint, const FVec& Was, const FVec& Now, float Most = 9.f);
-	void Limbs(float Dt, const FBeastWish& W); void Walk(float Dt, const FBeastWish& W); void Trail(float Dt, const FBeastWish& W); void Seize(const FBeastWish& W, float Dt); void Clear(const FBeastWish& W); void ClearGround(const FBeastWish& W);
+	void Limbs(float Dt, const FBeastWish& W); void Walk(float Dt, const FBeastWish& W); void Plant(float Dt, const FBeastWish& W); void Trail(float Dt, const FBeastWish& W); void Seize(const FBeastWish& W, float Dt); void Clear(const FBeastWish& W); void ClearGround(const FBeastWish& W);
 	std::vector<FQuatf4> Local, Turn; std::vector<FVec> Place, Offset; std::vector<float> Out; FVec MouthAt, SaddleAt, Shove, WasPos, WasVel, Pull;
-	std::vector<FFoot> Feet; std::vector<FVec> Bead, WasBead, TailRest, Home; std::vector<FQuatf4> HomeTurn; FVec GripAt; std::vector<float> Links; FSpring NeckYaw, NeckPitch, HeadYaw, HeadPitch, JawAt, Squat, Sway, Twist, Hang; std::vector<FSpring> LegSwing, LegSpread; FSpring Tip[2], Wrist[2], Lift[2], FoldLag[2];
-	float Load = 0, LegLong = 4, Clock = 0, Gait = 0, Stride = 0, HandWas[2] = {0, 0}, FlyRow = 0, FlyMix = 0, DiveMix = 0, FireMix = 0, Grab = 0, LastH = 0; bool bFresh = true;
+	std::vector<FFoot> Feet; std::vector<FVec> TailDirection, TailVelocity, TailRest, Home; std::vector<FQuatf4> HomeTurn; FVec GripAt; std::vector<float> Links; FSpring NeckYaw, NeckPitch, HeadYaw, HeadPitch, JawAt, Squat, Sway, Twist, Hang; std::vector<FSpring> LegSwing, LegSpread; FSpring Tip[2], Wrist[2], Lift[2], FoldLag[2];
+	float Load = 0, LegLong = 4, Clock = 0, Gait = 0, Stride = 0, HandWas[2] = {0, 0}, FlyRow = 0, FlyMix = 0, DiveMix = 0, FireMix = 0, Grab = 0, TailPhase = 0; bool bFresh = true;
 };
 }
