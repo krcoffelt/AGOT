@@ -1,6 +1,7 @@
 // Tumbleton itself: where every house, wall and tower stands, what stops a man or an arrow, and the way through the streets.
 // The scene (StrandField.cpp) and the rules use the same list, so nothing is drawn that cannot be walked into and the other way round.
 #pragma once
+#include "StrandWays.h"
 #include <vector>
 
 namespace Strand::Town
@@ -35,19 +36,4 @@ bool InBailey(float X, float Z);
 bool Push(float& X, float& Z, float Radius, unsigned Open);
 bool Blocks(float X, float Y, float Z, float DX, float DY, float DZ, unsigned Open, float& Enter);      // a straight line from a point; Enter is how far along it something solid stands
 float RoofAt(float X, float Z);                    // for flying over
-
-// Streets. Each place people head for gets a map of the shortest way there. Keep one per battle.
-class FWays
-{
-public:
-	enum class EAnswer { Go, Direct, Closed };      // Direct: nothing to go round, or outside the town
-	EAnswer Find(float X, float Z, float ToX, float ToZ, unsigned Open, float& DX, float& DZ);
-	void Step() { Budget = 2; }                     // at most two new maps a step, so that no frame waits for many
-private:
-	struct FMap { int Key = -1; unsigned Used = 0; std::vector<float> Far; };
-	static constexpr int Cell = 2, NX = int(2 * ReachX) / Cell, NZ = int(FarZ - NearZ) / Cell;
-	const FMap* Get(float ToX, float ToZ, unsigned Open);
-	const std::vector<unsigned char>& Ground(unsigned Open);
-	std::vector<FMap> Maps; std::vector<unsigned char> Free[1 << Portals]; unsigned Clock = 0; int Budget = 2;
-};
 }

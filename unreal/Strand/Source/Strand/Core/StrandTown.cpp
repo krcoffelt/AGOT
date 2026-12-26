@@ -3,7 +3,6 @@
 #include "StrandGround.h"
 #include <cmath>
 #include <cstring>
-#include <queue>
 
 namespace Strand::Town
 {
@@ -372,70 +371,5 @@ float RoofAt(float X, float Z)
 		if (B.R > 0 ? U * U + V * V < B.R * B.R : std::abs(U) < B.HX && std::abs(V) < B.HZ) Top = std::max(Top, B.Top + (B.R > 0 ? 8.f : 3.f));
 	}
 	return Top;
-}
-
-// ---------------------------------------------------------------- the streets
-const std::vector<unsigned char>& FWays::Ground(unsigned Open)
-{
-	std::vector<unsigned char>& F = Free[Open]; if (!F.empty()) return F;
-	F.assign(size_t(NX) * NZ, 1);
-	for (int J = 0; J < NZ; ++J) for (int I = 0; I < NX; ++I)
-	{
-		float X = (I + .5f) * Cell - ReachX, Z = NearZ + (J + .5f) * Cell; const float X0 = X, Z0 = Z;
-		if (HeightAt(X, Z) < -.2f) F[J * NX + I] = 0;
-		else if (Push(X, Z, .5f, Open) && std::hypot(X - X0, Z - Z0) > .55f) F[J * NX + I] = 0;
-		else if (X = X0, Z = Z0, Push(X, Z, .05f, Open)) F[J * NX + I] = 0;      // just inside a face, or where two lengths of wall push different ways
-		else if (std::abs(X0) > 167.f && Z0 > 640.f) F[J * NX + I] = 0;
-	}
-	return F;
-}
-const FWays::FMap* FWays::Get(float ToX, float ToZ, unsigned Open)
-{
-	constexpr int Coarse = 8; ++Clock;
-	const int KX = std::clamp(int((ToX + ReachX) / Coarse), 0, int(2 * ReachX) / Coarse - 1), KZ = std::clamp(int((ToZ - NearZ) / Coarse), 0, int(FarZ - NearZ) / Coarse - 1), Key = (KZ * 64 + KX) * 16 + int(Open);
-	for (FMap& M : Maps) if (M.Key == Key) { M.Used = Clock; return &M; }
-	if (Budget <= 0) return nullptr;
-	--Budget;
-	if (Maps.size() < 64) Maps.emplace_back();
-	FMap& M = Maps.back().Key < 0 ? Maps.back() : *std::min_element(Maps.begin(), Maps.end(), [](const FMap& A, const FMap& B) { return A.Used < B.Used; });
-	M.Key = Key; M.Used = Clock; M.Far.assign(size_t(NX) * NZ, 1e9f);
-	const auto& F = Ground(Open);
-	int From = -1; float Least = 1e9f; const float AtX = (KX + .5f) * Coarse - ReachX, AtZ = NearZ + (KZ + .5f) * Coarse;      // the nearest free ground to the place asked for
-	for (int J = std::max(0, (KZ - 1) * Coarse / Cell); J < std::min(NZ, (KZ + 2) * Coarse / Cell); ++J) for (int I = std::max(0, (KX - 1) * Coarse / Cell); I < std::min(NX, (KX + 2) * Coarse / Cell); ++I)
-		if (F[J * NX + I]) { const float D = std::hypot((I + .5f) * Cell - ReachX - AtX, NearZ + (J + .5f) * Cell - AtZ); if (D < Least) { Least = D; From = J * NX + I; } }
-	if (From < 0) return &M;
-	std::priority_queue<std::pair<float, int>, std::vector<std::pair<float, int>>, std::greater<>> Next; M.Far[From] = 0; Next.push({0.f, From});
-	while (!Next.empty())
-	{
-		const auto [D, At] = Next.top(); Next.pop(); if (D > M.Far[At]) continue;
-		const int I = At % NX, J = At / NX;
-		for (int B = -1; B <= 1; ++B) for (int A = -1; A <= 1; ++A)
-		{
-			if ((!A && !B) || I + A < 0 || I + A >= NX || J + B < 0 || J + B >= NZ) continue;
-			const int To = At + B * NX + A; if (!F[To] || (A && B && (!F[At + A] || !F[At + B * NX]))) continue;
-			const float Go = D + Cell * (A && B ? 1.414f : 1.f); if (Go < M.Far[To]) { M.Far[To] = Go; Next.push({Go, To}); }
-		}
-	}
-	return &M;
-}
-FWays::EAnswer FWays::Find(float X, float Z, float ToX, float ToZ, unsigned Open, float& DX, float& DZ)
-{
-	auto In = [](float A, float B) { return B > NearZ && B < FarZ && std::abs(A) < ReachX; };
-	if (!In(X, Z) || (ToZ < NearZ && Z < 596.f)) return EAnswer::Direct;
-	if (std::hypot(ToX - X, ToZ - Z) < 9.f) { float Enter; if (!Blocks(X, HeightAt(X, Z) + 1.f, Z, ToX - X, 0.f, ToZ - Z, Open, Enter)) return EAnswer::Direct; }
-	if (ToZ < NearZ + 6.f) { const float Half = Campaign ? ReachX - 20.f : FordHalf; ToX = std::clamp(ToX, -Half, Half); ToZ = NearZ + 6.f; }
-	const FMap* M = Get(ToX, ToZ, Open); if (!M) return EAnswer::Direct;
-	const int I = std::clamp(int((X + ReachX) / Cell), 0, NX - 1), J = std::clamp(int((Z - NearZ) / Cell), 0, NZ - 1);
-	float Best = M->Far[J * NX + I]; int BI = I, BJ = J; const bool bLost = Best > 1e8f;      // pressed into a wall: any open neighbour will do
-	const int Look = bLost ? 2 : 1;
-	for (int B = -Look; B <= Look; ++B) for (int A = -Look; A <= Look; ++A)
-	{
-		if (I + A < 0 || I + A >= NX || J + B < 0 || J + B >= NZ) continue;
-		const float D = M->Far[(J + B) * NX + I + A] + (bLost ? 0.f : (A && B ? .414f * Cell : 0.f) * .99f); if (D < Best) { if (!bLost && A && B && (M->Far[J * NX + I + A] > 1e8f || M->Far[(J + B) * NX + I] > 1e8f)) continue; Best = D; BI = I + A; BJ = J + B; }
-	}
-	if (Best > 1e8f) return EAnswer::Closed;
-	if (BI == I && BJ == J) return EAnswer::Direct;
-	DX = (BI + .5f) * Cell - ReachX - X; DZ = NearZ + (BJ + .5f) * Cell - Z; const float L = std::max(.01f, std::hypot(DX, DZ)); DX /= L; DZ /= L;
-	return EAnswer::Go;
 }
 }
