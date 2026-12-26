@@ -53,8 +53,10 @@ int main(int ArgC, char** ArgV)
 		const unsigned Shut = 0; float DX = 0, DZ = 0, Enter = 0; Town::FWays Ways;
 		CHECK(Town::Blocks(-40.f, 9.f, 610.f, 0.f, 0.f, 60.f, Shut, Enter) && Enter > .2f && Enter < .8f);
 		CHECK(Town::Blocks(0.f, 12.f, 615.f, 0.f, 0.f, 40.f, Shut, Enter)); CHECK(Town::Blocks(-290.f, 11.f, 839.f, 50.f, 0.f, 4.6f, Shut, Enter)); CHECK(!Town::Blocks(0.f, 12.f, 615.f, 0.f, 0.f, 20.f, 1u << Town::MainGate, Enter));
-		CHECK(Ways.Find(0.f, 600.f, -20.f, 825.f, Shut, DX, DZ) == Town::FWays::EAnswer::Closed);
-		for (int P : {int(Town::MainGate), int(Town::WestWall), int(Town::EastWall), int(Town::SideGate)}) { for (int I = 0; I < 40; ++I) Ways.Step(); CHECK(Ways.Find(0.f, 600.f, -20.f, 825.f, 1u << P, DX, DZ) == Town::FWays::EAnswer::Go); }
+		// the first question starts the map, and the answer is known some frames later
+		auto Ask = [&](unsigned Open) { Ways.Find(0.f, 600.f, -20.f, 825.f, Open, DX, DZ); for (int I = 0; I < 40; ++I) Ways.Step(); return Ways.Find(0.f, 600.f, -20.f, 825.f, Open, DX, DZ); };
+		CHECK(Ask(Shut) == Town::FWays::EAnswer::Closed);
+		for (int P : {int(Town::MainGate), int(Town::WestWall), int(Town::EastWall), int(Town::SideGate)}) CHECK(Ask(1u << P) == Town::FWays::EAnswer::Go);
 		// A man who walks where he is pointed gets there, whatever stands in between, and never wades out of his depth.
 		constexpr unsigned N = 1u << Town::MainGate, W = 1u << Town::SideGate, C = 1u << Town::CastleGate, E = 1u << Town::EastWall;
 		struct FWalk { const char* Name; float X, Z, ToX, ToZ; unsigned Open; };
