@@ -18,6 +18,7 @@
 #include "UnrealClient.h"
 #include "InputCoreTypes.h"
 #include "InputKeyEventArgs.h"
+#include "HAL/IConsoleManager.h"
 
 // The plan's north is -Y in Unreal, so an observer facing north has east on the right.
 // This scene shares art and lighting with the siege but never instantiates its simulation.
@@ -27,6 +28,35 @@ namespace Survey
 {
 using namespace Strand::Plan;
 FVector World(float X,float Z,float H) { return ToUnreal(X,H,-Z); }
+TAutoConsoleVariable<int32> GrassTiles(TEXT("Strand.GrassTiles"),1,TEXT("1 plants grass and bushes in squares of 72 m, so that far squares cost nothing. 0 plants each kind in one piece. Read when a battle opens."));
+// Plants of one kind, without shadows. The distances are in centimetres: they thin out at Start and are gone at End.
+// Each square is left out as a whole beyond that, before the graphics card has to look at its single plants.
+void Scatter(AActor* Owner,UStaticMesh* Mesh,const TArray<FTransform>& Plants,int32 Start,int32 End)
+{
+    constexpr double Square=7200;
+    const bool bTiles=GrassTiles.GetValueOnGameThread()!=0;
+    TMap<FIntPoint,TArray<FTransform>> Squares;
+    for(const FTransform& At:Plants)
+    {
+        const FVector P=At.GetLocation();
+        Squares.FindOrAdd(bTiles?FIntPoint(FMath::FloorToInt32(P.X/Square),FMath::FloorToInt32(P.Y/Square)):FIntPoint(0,0)).Add(At);
+    }
+    for(const auto& Each:Squares)
+    {
+        auto* C=NewObject<UInstancedStaticMeshComponent>(Owner);
+        C->SetupAttachment(Owner->GetRootComponent());
+        C->SetStaticMesh(Mesh);
+        C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        C->SetCastShadow(false);
+        C->SetAffectDynamicIndirectLighting(false);
+        C->SetCullDistances(Start,End);
+        C->AddInstances(Each.Value,false,true);
+        C->ComponentTags.Add(TEXT("Plant"));
+        C->RegisterComponent();
+        // Measured from the middle of the square, so its far corner counts too.
+        if(bTiles) C->SetCullDistance(float(End+C->Bounds.SphereRadius));
+    }
+}
 // Plots follow the Mander's terraces and the curves of the four approach roads.
 // Tint runs from young green grain through ripe wheat to turned soil.
 struct FCroft
@@ -217,15 +247,7 @@ void StreetGrass(AActor* Owner,TArray<TObjectPtr<UObject>>& Keep)
     {
         auto* Mesh=K==3?LowGrass(Owner,Material):Meadow::Build(Owner,Material,Meadow::EStand(K));
         Keep.Add(Mesh);
-        auto* C=NewObject<UInstancedStaticMeshComponent>(Owner);
-        C->SetupAttachment(Owner->GetRootComponent());
-        C->SetStaticMesh(Mesh);
-        C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        C->SetCastShadow(false);
-        C->SetAffectDynamicIndirectLighting(false);
-        C->SetCullDistances(K==3?1650:3700,K==3?2500:5200);
-        C->AddInstances(Plants[K],false,true);
-        C->RegisterComponent();
+        Scatter(Owner,Mesh,Plants[K],K==3?1650:3700,K==3?2500:5200);
         UE_LOG(LogTemp,Display,TEXT("PLAN grass %d stands=%d"),K,Plants[K].Num());
     }
 }
@@ -247,15 +269,7 @@ void MeadowCover(AActor* Owner,TArray<TObjectPtr<UObject>>& Keep)
             Patches.Emplace(FRotator(0,R.FRand()*360,0),World(X,Z,Height(X,Z)-.055f),FVector(S,S,S*.72f));
         }
         if(Patches.IsEmpty()) continue;
-        auto* C=NewObject<UInstancedStaticMeshComponent>(Owner);
-        C->SetupAttachment(Owner->GetRootComponent());
-        C->SetStaticMesh(Mesh);
-        C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        C->SetCastShadow(false);
-        C->SetAffectDynamicIndirectLighting(false);
-        C->SetCullDistances(12000,16200);
-        C->AddInstances(Patches,false,true);
-        C->RegisterComponent();
+        Scatter(Owner,Mesh,Patches,12000,16200);
     }
 }
 // The same road mask also cuts the grass out of wheel tracks. Grasses grow in
@@ -305,15 +319,7 @@ void Verge(AActor* Owner,TArray<TObjectPtr<UObject>>& Keep)
         auto* Mesh=StrandAssets::LoadMesh(Owner,Files,StrandAssets::Material(Flora[I].Surface));
         if(!Mesh) continue;
         Keep.Add(Mesh);
-        auto* C=NewObject<UInstancedStaticMeshComponent>(Owner);
-        C->SetupAttachment(Owner->GetRootComponent());
-        C->SetStaticMesh(Mesh);
-        C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-        C->SetCastShadow(false);
-        C->SetAffectDynamicIndirectLighting(false);
-        C->SetCullDistances(Flora[I].Range*76,Flora[I].Range*100);
-        C->AddInstances(Groups[I],false,true);
-        C->RegisterComponent();
+        Scatter(Owner,Mesh,Groups[I],Flora[I].Range*76,Flora[I].Range*100);
     }
 }
 struct FSite

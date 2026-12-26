@@ -7,6 +7,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Actor.h"
+#include "HAL/IConsoleManager.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogStrandTown, Log, All);
 
@@ -16,6 +17,7 @@ using namespace Strand;
 
 namespace
 {
+TAutoConsoleVariable<float> SmallThings(TEXT("Strand.SmallThings"), 450.f, TEXT("How far off the town's small pieces are still drawn, in times their own radius, and never less than 140 m. 0 draws them all. Read when a battle opens."));
 // Where a mesh of tools/battlefield/siege_town.py goes within one of the town's buildings: metres on the building's own axes, and a turn.
 struct FPart { const TCHAR* Mesh; float X, Y, Z, Yaw; };
 constexpr FPart Castle[] = {
@@ -84,6 +86,12 @@ void FKit::Build(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bShadow)
 		C->SetWorldPositionOffsetDisableDistance(40000);
 		C->SetCastShadow(bShadow);
 		C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;      // a flag's shadow holds still
+		// Pots, setts and weeds are left out where they are only a few pixels wide and lie behind the haze.
+		if (const float Reach = SmallThings.GetValueOnGameThread(); Reach > 0.f)
+		{
+			double Size = 0; for (const FTransform& At : List) Size = FMath::Max(Size, At.GetMaximumAxisScale());
+			if (const double Far = M->GetBounds().SphereRadius * Size * Reach; Far < 90000.) C->SetCullDistances(int32(FMath::Max(Far, 14000.) * .9), int32(FMath::Max(Far, 14000.)));
+		}
 		C->AddInstances(List, false, true);
 		C->RegisterComponent();
 		Count += List.Num();

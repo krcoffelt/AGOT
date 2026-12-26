@@ -6,6 +6,7 @@
 #include "StrandTownKit.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "HAL/IConsoleManager.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInterface.h"
 
@@ -14,6 +15,8 @@ namespace StrandField
 namespace
 {
 using namespace Strand;
+
+TAutoConsoleVariable<int32> FarWoods(TEXT("Strand.FarWoods"), 1, TEXT("1 plants fewer, broader trees on the hills more than 400 m outside the field. 0 plants them all. Read when a battle opens."));
 
 // Long summit axes form shoulders and saddles around the river valley.
 struct FSummit { float X, Z, Height, Along, Across, Bearing; };
@@ -101,7 +104,8 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 	using namespace Strand;
 	auto* Mat = StrandAssets::Material(TEXT("M_FieldHighland"));
 	FKit Wood;
-	FRandomStream R(1923);
+	FRandomStream R(1923), Axe(711);
+	const bool bThin = FarWoods.GetValueOnGameThread() != 0;
 	int32 Trees = 0;
 	constexpr int Rings = 113;
 	const FVector2f Rim[] = {{-HalfW,-HalfD}, {HalfW,-HalfD}, {HalfW,HalfD}, {-HalfW,HalfD}};
@@ -166,7 +170,10 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 						: R.FRand()<.42f ? TEXT("spruce_a") : R.FRand()<.5f ? TEXT("spruce_b") : TEXT("spruce_c");
 					const float S = R.FRandRange(.72f,1.24f)*(bOak ? 1.12f : 1.f)*(1-.32f*FMath::SmoothStep(110.f,200.f,P.Y)), H = S*R.FRandRange(.9f,1.2f);
 					const FRotator Turn(R.FRandRange(-2.f,2.f),R.FRand()*360,R.FRandRange(-2.f,2.f));
-					Wood.Add(Kind,FTransform(Turn,ToUnreal(P.X,P.Y-.5f,P.Z),FVector(S,S,H)));
+					// Far off, where a tree is some thirty pixels high in the mist, fewer and broader crowns close the wood just as well.
+					const float Stay = bThin ? FMath::Lerp(1.f,.42f,FMath::SmoothStep(380.f,900.f,Dist)) : 1.f, Broad = FMath::Pow(Stay,-.42f);
+					if (Stay < 1.f && Axe.FRand() > Stay) continue;
+					Wood.Add(Kind,FTransform(Turn,ToUnreal(P.X,P.Y-.5f,P.Z),FVector(S*Broad,S*Broad,H)));
 					++Trees;
 				}
 			}

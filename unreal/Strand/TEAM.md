@@ -59,6 +59,17 @@ The whole frame has 16.6 ms on the game thread, draw thread and graphics card al
 | Sound | 0.3 ms | none |
 | Screens | 0.2 ms | 0.3 ms |
 
+Each saving has a switch, so that it can be measured alone. Those read when a battle opens go on the command line as `-dpcvars=Strand.FarWoods=0`.
+
+| Switch | On | Off | Read |
+|---|---|---|---|
+| `Strand.CrowdDetail` | 1: lighter soldiers from 26 to 46 m and beyond 260 m, simpler shadows from 26 to 38 m | 0 | every frame |
+| `Strand.GrassTiles` | 1: grass and bushes in squares of 72 m, far squares left out whole | 0 | when a battle opens |
+| `Strand.FarWoods` | 1: fewer, broader trees on hills more than 400 m outside the field | 0 | when a battle opens |
+| `Strand.SmallThings` | 450: small town pieces drawn out to 450 times their radius, at least 140 m | 0 | when a battle opens |
+| `Strand.FarAir` | 1: softer, mistier distance | 0 | when a battle opens |
+| `gc.TimeBetweenPurgingPendingKillObjects` | 900: tidying up waits for the pause page or the menu | 61.1 | always |
+
 Anything that moves in large numbers needs `SetAffectDynamicIndirectLighting(false)`: without it Lumen cost 5.6 ms.
 
 ## Asking for a test run
