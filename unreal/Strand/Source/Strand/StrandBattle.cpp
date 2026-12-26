@@ -937,6 +937,33 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 	auto Order = [&](const FKey& Key, EOrder O, const TCHAR* Text) { if (Fighter && !Fighter->IsDown() && PC->WasInputKeyJustPressed(Key)) { const int32 N = Fighter->Command(O); if (N > 0) SpokenOrder = O; Say(N ? FString::Printf(TEXT("%s: %d %s"), Text, N, N == 1 ? TEXT("company answers") : TEXT("companies answer")) : FString(TEXT("No company close enough to hear you"))); } };
 	if (ShowWings)
 	{
+		// -StrandDemo=3 (or 7) -StrandOrbit -StrandWingTest. Repeatable
+		// ground inspection with the normal locomotion and orbit camera.
+		if (bBeasts && FParse::Param(FCommandLine::Get(),TEXT("StrandWingTest")))
+		{
+			FClaws& C=Claws[Hero().Side];
+			FDragon& D=*Dragons[Hero().Side];
+			static float Start=DemoClock;
+			const float T=DemoClock-Start;
+			if (T==0.f)
+			{
+				D.Pos={-30.f,HeightAt(-30.f,354.f)+C.Body.Rig->Stand*C.Body.Size,354.f};
+				D.Speed=D.Yaw=D.Pitch=D.Roll=D.YawRate=Yaw=Pitch=0.f;
+				D.Vel={};
+				C.Stance=EStance::Ground;
+				C.Clock=1.f;
+				C.GroundAmount=1.f;
+			}
+			OrbitAzimuth=1.58f+.57f*(T-2.f);
+			OrbitElevation=.16f+.075f*FMath::Sin(T);
+			OrbitDistance=1.29f*C.Length;
+			In=FHeroInput();
+			In.Forward=T>2.5f && T<8.f ? .85f : 0.f;
+			In.LookYaw=T>5.f && T<7.f ? Dt*.45f : 0.f;
+			In.bRun=T>6.5f && T<8.f;
+			Ask.bLand=T>=10.f && T<10.f+Dt;
+			return In;
+		}
 		OrbitAzimuth=1.21f+.29f*DemoClock;
 		OrbitElevation=.26f+.11f*FMath::Sin(.88f*DemoClock);
 		OrbitDistance=Hero().Side ? 50.f : 43.f;

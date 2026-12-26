@@ -71,6 +71,69 @@ struct FStage
 	int Count(int S, EClawEvent What) const { return Counts[S][int(What)]; }
 };
 
+// Check the visible web, including the part beyond the last finger joint.
+// The wing material also draws other pieces (including the tail fin).
+static void FoldedWing(const FBeastRig& Rig,const std::string& Path)
+{
+	if (!Rig.bWingWalk) return;
+	struct FVertex { float P[3],Normal[3],UV[2],Joint[4],Weight[4],Shade; };
+	static_assert(sizeof(FVertex)==68);
+	std::ifstream File(Path,std::ios::binary);
+	uint32_t Header[3]={};
+	File.read(reinterpret_cast<char*>(Header),sizeof(Header));
+	if (!File || std::memcmp(Header,"SMSH",4) || Header[1]>1000000)
+	{
+		Check(false,"missing wing mesh");
+		return;
+	}
+	std::vector<FVertex> Mesh(Header[1]);
+	File.read(reinterpret_cast<char*>(Mesh.data()),Mesh.size()*sizeof(FVertex));
+	if (!File) { Check(false,"incomplete wing mesh"); return; }
+	std::vector<bool> InWing(Rig.Joints.size());
+	for (const auto& Wing : Rig.Wings)
+	{
+		InWing[Wing.Arm]=InWing[Wing.Fore]=InWing[Wing.Hand]=true;
+		for (int I:Wing.Fingers) InWing[I]=true;
+		for (int I:Wing.Tips) InWing[I]=true;
+	}
+	FBeastBody Body;
+	Body.Reset(&Rig,Rig.Long);
+	FBeastWish W;
+	W.GroundAt=[](float,float){return 0.f;};
+	W.Pos.Y=Rig.Stand;
+	W.Ground=1.f;
+	float Lowest=100.f, Standing=100.f, Margin=100.f;
+	for (int Frame=0;Frame<=180;++Frame)
+	{
+		W.Fold=std::min(1.f,Frame/60.f);
+		W.Vel.Z=Frame>75 ? .18f*Rig.Long : 0.f;
+		W.Pos.Z+=W.Vel.Z/60.f;
+		Body.Step(1.f/60.f,W);
+		if (Frame%6) continue;
+		float Low=100.f;
+		for (const FVertex& V:Mesh)
+		{
+			if (!InWing.at(size_t(V.Joint[0]))) continue;
+			float Y=0.f;
+			for (int K=0;K<4;++K) if (V.Weight[K]>0.f)
+			{
+				const float* M=Body.Rows().data()+12*size_t(V.Joint[K]);
+				Y+=V.Weight[K]*(M[4]*V.P[0]+M[5]*V.P[1]+M[6]*V.P[2]+M[7]);
+			}
+			Low=std::min(Low,Y);
+		}
+		Lowest=std::min(Lowest,Low);
+		if (Frame==72) Standing=Low;
+		if (Frame>=60) for (const auto& Wing:Rig.Wings)
+			for (int I:Wing.Tips)
+				Margin=std::min(Margin,Body.ToModel(Body.Joint(I)).X*Wing.Side);
+	}
+	std::printf("  Wing clearance %.3f m, standing %.3f m, closest tip to centre %.2f m\n",Lowest,Standing,Margin);
+	Check(Standing>=-.003f*Rig.Long && Standing<.005f*Rig.Long,"wrist claw not on the ground");
+	Check(Lowest>-.004f*Rig.Long,"wing swept through flat ground");
+	Check(Margin>.075f*Rig.Long,"folded wing crossed the ribs");
+}
+
 static void Ground(FBeastRig* Rigs, float Hz)
 {
 	FStage T(Rigs); FClawInput In, Away; In.bOwn = Away.bOwn = true; const FClawInput* Both[2] = {&In, &Away}; T.B.Pos = {-700, 150, 180}; T.A.Pos = {150, HeightAt(150, 210) + 65.f, 210}; T.A.Yaw = 0; const float Dt = 1.f / Hz;
@@ -192,6 +255,11 @@ int main(int Count, char** Words)
 	for (const bool bWingsOnly : {false, true})
 	{
 		FBeastRig Rigs[2]; if (!Read(Folder + "dragon_pale", bWingsOnly, Rigs[0]) || !Read(Folder + "dragon_rust", bWingsOnly, Rigs[1])) { std::printf("cannot read the dragons in %s\n", Folder.c_str()); return 1; }
+		if (!bWingsOnly)
+		{
+			FoldedWing(Rigs[0],Folder+"dragon_pale_wingskin.smesh");
+			FoldedWing(Rigs[1],Folder+"dragon_rust_wingskin.smesh");
+		}
 		std::printf("%d and %d joints, %s\n", int(Rigs[0].Joints.size()), int(Rigs[1].Joints.size()), Rigs[0].bWingWalk ? "walking on their wings" : "on four legs"); if (bSiege) { Men(Rigs, false); Men(Rigs, true); Pass(Rigs, true); Streets(Rigs, 0); if (Rigs[0].bWingWalk && !bWingsOnly) break; continue; } for (const float Hz : {30.f, 60.f, 144.f}) { Ground(Rigs, Hz); Air(Rigs, Hz); } Bolt(Rigs); Men(Rigs, false); Men(Rigs, true); Pass(Rigs); Streets(Rigs, 0); Streets(Rigs, 1); Fire(Rigs); Minds(Rigs); if (Rigs[0].bWingWalk && !bWingsOnly) break;
 	}
 	std::printf(Failed ? "%d checks failed\n" : "all good\n", Failed); return Failed ? 1 : 0;

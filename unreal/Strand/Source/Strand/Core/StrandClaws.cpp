@@ -80,7 +80,13 @@ void FClaws::Step(float Dt, const FClawInput& In, const FBeastWorld& World, cons
 	if (Stance != EStance::Air) { D.Flap = std::fmod(D.Flap + Dt * (Stance == EStance::Ground ? 0.5f : 7.f), 6.2831853f); Ease(D.FlapAmount, Stance == EStance::Ground ? 0.26f : 1.35f, 5.f, Dt); }
 	if (Stance == EStance::Holding || Stance == EStance::Held || Stance == EStance::Leap) { Breathe(false); }
 	// what the body is doing follows from the stance
-	D.bGrounded = Stance == EStance::Ground || (Stance == EStance::Leap && LeapUp <= 0.f); const bool bDown = Stance == EStance::Ground || (Stance == EStance::Leap && LeapUp <= 0.f); Slide(GroundAmount, bDown ? 1.f : 0.f, Dt * (bDown ? 5.f : 4.f)); Slide(Fold, Stance == EStance::Ground && Clock > 0.35f ? (Body.Rig->bWingWalk ? 1.f : BiteClock >= 0.f ? 0.62f : GroundSpeed > Length * 0.4f ? 0.85f : 1.f) : 0.f, Dt * (Stance == EStance::Ground ? 1.5f : 4.5f));
+	D.bGrounded = Stance == EStance::Ground || (Stance == EStance::Leap && LeapUp <= 0.f); const bool bDown = Stance == EStance::Ground || (Stance == EStance::Leap && LeapUp <= 0.f); Slide(GroundAmount, bDown ? 1.f : 0.f, Dt * (bDown ? 5.f : 4.f));
+	// Set the weight on the hind legs before folding. Open during the whole
+	// crouch, giving larger dragons longer to sweep the wings clear.
+	const bool Folding=Stance==EStance::Ground && Clock>.35f;
+	const float TargetFold=Body.Rig->bWingWalk ? 1.f : BiteClock>=0.f ? .62f : GroundSpeed>Length*.4f ? .85f : 1.f;
+	const float Scale=std::sqrt(Length/20.f);
+	Slide(Fold,Folding ? TargetFold : 0.f,Dt*(Folding ? 1.32f : 2.9f)/Scale);
 }
 
 void FClaws::Land(float Dt, const FClawInput& In, const FBeastWorld& World, const std::function<void(bool)>& Breathe)
