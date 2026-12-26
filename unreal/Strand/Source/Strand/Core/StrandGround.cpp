@@ -8,7 +8,7 @@ namespace
 {
 constexpr int Cell = 10, Columns = int(FieldW) / Cell, Rows = int(FieldD) / Cell;
 int Column(float X) { return std::clamp(int((X + HalfW) / Cell), 0, Columns - 1); }
-int Row(float Z) { return std::clamp(int((Z + HalfD) / Cell), 0, Rows - 1); }
+int Row(float Z) { return std::clamp(int((Z - FieldZ0) / Cell), 0, Rows - 1); }
 
 struct FGroves
 {
@@ -94,7 +94,7 @@ struct FGroves
 			const float Wide = (P.Kind == Town::Keep ? 34.f : P.Kind == Town::Gate ? 15.f : 7.f) + 7.f;
 			for (int J = Row(P.Z - Wide); J <= Row(P.Z + Wide) + 1; ++J) for (int I = Column(P.X - Wide); I <= Column(P.X + Wide) + 1; ++I)
 			{
-				float Top = P.Y + (P.Kind == Town::Keep ? (std::hypot(I * Cell - HalfW - P.X, J * Cell - HalfD - P.Z) < 27.f ? 46.f : 21.f) : P.Kind == Town::Gate ? 27.f : P.Kind == Town::Tower ? 24.f : P.Kind == Town::Wall ? 8.5f : P.Kind == Town::Home2 || P.Kind == Town::Home3 ? 15.f : P.Kind >= Town::Cart ? 5.f : 14.f);
+				float Top = P.Y + (P.Kind == Town::Keep ? (std::hypot(I * Cell - HalfW - P.X, J * Cell + FieldZ0 - P.Z) < 27.f ? 46.f : 21.f) : P.Kind == Town::Gate ? 27.f : P.Kind == Town::Tower ? 24.f : P.Kind == Town::Wall ? 8.5f : P.Kind == Town::Home2 || P.Kind == Town::Home3 ? 15.f : P.Kind >= Town::Cart ? 5.f : 14.f);
 				float& Corner = Tops[J * (Columns + 1) + I]; Corner = std::max(Corner, Top);
 			}
 		}
@@ -119,7 +119,7 @@ const std::vector<FPlant>& Landmarks() { return Groves().Items; }
 float Canopy(float X, float Z)
 {
 	const int I=Column(X),J=Row(Z);
-	const float A=std::clamp((X+HalfW)/Cell-I,0.f,1.f),B=std::clamp((Z+HalfD)/Cell-J,0.f,1.f);
+	const float A=std::clamp((X+HalfW)/Cell-I,0.f,1.f),B=std::clamp((Z-FieldZ0)/Cell-J,0.f,1.f);
 	const float* P=Groves().Tops.data()+J*(Columns+1)+I;
 	const float Near=P[0]+A*(P[1]-P[0]);
 	const float Far=P[Columns+1]+A*(P[Columns+2]-P[Columns+1]);

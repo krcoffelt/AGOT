@@ -17,7 +17,7 @@ bool Standing(const FBattle& B, int I) { return !B.Out[size_t(I)] && B.Dead[size
 // Out of the ground, the water, the old bridge and the houses.
 void Settle(FView& V, float Tide)
 {
-	if (V.Eye.Y < BridgeDeck) PierPush(V.Eye.X, V.Eye.Z, .5f);
+	if (V.Eye.Y < HeightAt(V.Eye.X, V.Eye.Z) + 9.f) Ground::Clear(V.Eye.X, V.Eye.Z, .5f);
 	V.Eye.Y = std::max({V.Eye.Y, HeightAt(V.Eye.X, V.Eye.Z) + .35f, Tide + .35f});
 }
 // Over both hosts, low and fast, toward the town.
@@ -85,7 +85,7 @@ float Clearest(const FBattle& B, const FPlayerView& Me)
 			const FView V = AtHero(Me, R, std::min(1.f, float(K) / 4.f), float(K) / 8.f); const FVec Head = Me.Pos + FVec{0.f, 1.5f, 0.f}, Way = Head - V.Eye; float Hit;
 			Score += Crowd(B, V.Eye, Head) / (1.f + .5f * float(K));
 			if (V.Eye.Y < HeightAt(V.Eye.X, V.Eye.Z) || (B.Story ? B.Story->Block(V.Eye, Head, Hit) && Hit < 1.f : Town::Blocks(V.Eye.X, V.Eye.Y, V.Eye.Z, Way.X, Way.Y, Way.Z, B.Open(), Hit) && Hit < 1.f)) Score += 6.f;
-			float X = V.Eye.X, Z = V.Eye.Z; if (V.Eye.Y < BridgeDeck && PierPush(X, Z, .6f)) Score += 12.f;      // the old bridge
+			float X = V.Eye.X, Z = V.Eye.Z; if (V.Eye.Y < HeightAt(X, Z) + 9.f && Ground::Clear(X, Z, .6f)) Score += 12.f;      // a tent or a tree
 		}
 		if (Score < Best) { Best = Score; Round = R; }
 	}

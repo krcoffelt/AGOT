@@ -60,7 +60,7 @@ void FStorm::Bear(FBattle& B)
 	for (int K = 0; K < Many; ++K)
 	{
 		FLadder& L = Ladders[size_t(K)]; const int Id = Bearer[size_t(K)], Room = Id < 0 || B.Front >= InMarket ? 0 : 2 * L.Pairs(); int Hands = 0;
-		auto Fit = [&](int I) { return !B.Out[I] && B.Dead[I] <= 0.f && B.Company[I] == Id && B.Act[I] == EAct::Ready && B.Target[I] < 0; };
+		auto Fit = [&](int I) { return !B.Out[I] && B.Dead[I] <= 0.f && !B.Aloft(I) && B.Company[I] == Id && B.Act[I] == EAct::Ready && B.Target[I] < 0; };
 		for (int S = 0; S < int(L.Bearers.size()); ++S)
 		{
 			int& Man = L.Bearers[size_t(S)]; const float X = L.X + (S & 1 ? FLadder::Beside : -FLadder::Beside), Z = L.Z + L.Place(S / 2); float Best = 250.f;
@@ -151,7 +151,6 @@ void FStorm::Carry(FBattle& B, float Dt)
 			}
 			if (L.Raise > 0.f || Held[size_t(K)] < 1.f) continue;
 			float X = U.X, Z = U.Z - 4.f; if (bWall && std::hypot(U.X - Places[K], U.Z - FootZ[size_t(K)]) < 55.f) { X = Places[K]; Z = L.Limit(Town::WallZ(X) - .8f, FootZ[size_t(K)], FLadder::Tall + Extra(K)); }
-			if (L.Z < BridgeZ1 + 6.f) { const float Hand = L.X < 0.f ? -1.f : 1.f; X = Hand * std::max(7.7f, Hand * X); }      // on its own side of the bridge, clear of the piers
 			const float A = X - L.X, C = Z - L.Z, D = std::hypot(A, C); if (D > .01f) { const float Go = std::min(D, Carried * Dt * std::min(1.f, .3f + D * .3f)); L.X += A / D * Go; L.Z += C / D * Go; L.Drift = A / D * Go / Dt; L.Pace = C / D * Go / Dt; }
 		}
 		else
@@ -159,7 +158,7 @@ void FStorm::Carry(FBattle& B, float Dt)
 			// It is too wide for the arches, so it goes beside the bridge until it is past the last pier.
 			float X = std::fabs(U.X) < 14.f && RamZ < 588.f ? std::copysign(14.f, RamX) : U.X, Z = U.Z; const bool bNear = bWall && RamZ > 470.f;
 			if (bNear) { X = RamZ < 588.f ? std::copysign(14.f, RamX) : 0.f; Z = RamZ < 588.f ? 590.f : Town::Portal[Town::MainGate].Z - 6.6f; if (std::hypot(U.X - RamX, U.Z - RamZ) > 34.f) Z = RamZ; }
-			const float A = X - RamX, C = Z - RamZ, D = std::hypot(A, C), Go = std::min(D, 3.4f * Dt * std::min(1.f, .3f + D * .3f)); if (D > .05f) { RamX += A / D * Go; RamZ += C / D * Go; PierPush(RamX, RamZ, 1.7f); }
+			const float A = X - RamX, C = Z - RamZ, D = std::hypot(A, C), Go = std::min(D, 3.4f * Dt * std::min(1.f, .3f + D * .3f)); if (D > .05f) { RamX += A / D * Go; RamZ += C / D * Go; Ground::Clear(RamX, RamZ, 1.7f); }
 			const float Way = D > 2.f ? std::atan2(A, C) : 0.f; RamYaw += std::clamp(std::remainder(Way - RamYaw, 6.2831853f), -.7f * Dt, .7f * Dt);
 		}
 	}
