@@ -9,6 +9,10 @@ the material moves on to the soldier's own.
 
 KIND_bareL_V.smesh is the same man without a shield, his weapon in both hands. python crowd.py bare makes only those, in seconds;
 run tools/battle/soldier_stow.py first.
+
+KIND_crowd4_V and KIND_bare4_V stand between levels 1 and 2, from 26 to 46 m, where a man is one to two hundred pixels high at 4K.
+KIND_crowd5_0 and KIND_bare5_0 follow level 3 from 260 m on, where he is twenty. python crowd.py between makes only those, from the
+same parts and with the same textures.
 """
 import os
 import sys
@@ -19,6 +23,7 @@ import bpy
 import numpy as np
 from PIL import Image
 from scipy.ndimage import distance_transform_edt
+from scipy.spatial import ConvexHull
 import lighter as LT
 from soldier_stow import longsword
 from smesh import KINDS, DATA, JOINT, N, P, UV, WEIGHT, merge, read, write
@@ -30,6 +35,9 @@ HEAD = 'head_00'      # his skull stands in for all of them; from 20 m on only t
 NEARER, NEARER_SMALLEST = (420, 560, 1100, 560, 150), .055
 # level 2: one skin round the whole man, and the long things he carries
 SKIN, CARRIED = 460, 50
+BETWEEN, BETWEEN_SMALLEST = (130, 420, 700, 480, 70), .07      # level 4, as level 1
+VANISHING = 70      # level 5: the skin beyond 260 m
+SKINS = (2, 3, 5)      # the levels that are one skin instead of the near model's parts
 FARTHEST = 120      # the same skin beyond 146 m, where a man is a few dozen pixels high
 
 
@@ -62,7 +70,57 @@ def simplified(name, budget, smallest, least=4):
     return LT.lighter(v, f, budget)
 
 
-def carried(kind, variant, budget=90):
+def pieces(v, f):
+    """Which connected piece each triangle belongs to."""
+    same, back = np.unique(np.round(v[:, P], 5), axis=0, return_inverse=True)
+    g = back.ravel()[f]
+    link = LT.sp.coo_matrix((np.ones(2 * len(g)), (np.r_[g[:, 0], g[:, 1]], np.r_[g[:, 1], g[:, 2]])), (len(same),) * 2)
+    return LT.sp.csgraph.connected_components(link, False)[1][g[:, 0]]
+
+
+def mittens(v, f):
+    """The fingers, which the decimator leaves as they are, as plain wedges, and no straps inside the shield."""
+    piece, out = pieces(v, f), []
+    for i in np.unique(piece):
+        g = f[piece == i]
+        used = np.unique(g)
+        size = np.ptp(v[used][:, P], 0).max()
+        if len(g) <= 24: out.append((v[used], np.searchsorted(used, g)))
+        if len(g) <= 24 or size > .45 and len(g) > 300: continue
+        if size > .16:
+            out.append((v[used], np.searchsorted(used, g)))
+            continue
+        points = v[used][:, P]
+        c = points.mean(0)
+        axes = np.linalg.svd(points - c, full_matrices=False)[2]
+        q = (points - c) @ axes.T
+        lo, hi = q.min(0), q.max(0)
+        box = np.array([[x, y, z] for x in (0, 1) for y in (0, 1) for z in (0, 1)])
+        box = (lo + (hi - lo) * (.08 + .84 * box)) @ axes + c
+        t = ConvexHull(box).simplices
+        way = np.cross(box[t[:, 1]] - box[t[:, 0]], box[t[:, 2]] - box[t[:, 0]])
+        turned = (way * (box[t].mean(1) - c)).sum(1) < 0
+        t[turned] = t[turned][:, ::-1]
+        w = v[used][LT.cKDTree(points).query(box)[1]].copy()
+        w[:, P] = box
+        w[:, N] = (box - c) / np.linalg.norm(box - c, axis=1, keepdims=True).clip(1e-9)
+        out.append((w, t))
+    return merge(*out)
+
+
+def welded(v, f):
+    """One vertex where several say nearly the same. Every vertex is moved by its bones, so far off they cost more than triangles."""
+    key = np.c_[np.round(v[:, P], 4), np.round(v[:, UV] * 300), np.round(v[:, N] * 1.2), v[:, JOINT][:, :1]]
+    _, first, again = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    again = again.ravel()
+    mean = np.zeros((len(first), 3))
+    np.add.at(mean, again, v[:, N])
+    out = v[first].copy()
+    out[:, N] = mean / np.linalg.norm(mean, axis=1, keepdims=True).clip(1e-6)
+    return out, again[f]
+
+
+def carried(kind, variant, budget=90, held=CARRIED):
     """The blade, shaft or bow and the shield, without hands, belts and scabbards."""
     out = []
     for name, to in parts(kind, variant)[3:]:
@@ -70,7 +128,7 @@ def carried(kind, variant, budget=90):
             LT.SMALLEST, LT.LINKS, LT.LEAST = .45, 0, 4
             v, f = read(name)
             if '_archer' not in kind: f = f[v[f][:, :, 0].max(1) < -.3]      # the left hand holds the shield's straps, too small to see
-            v, f = LT.lighter(v, f, CARRIED)
+            v, f = LT.lighter(v, f, held)
         else:
             v, f = simplified(name, budget, .3)
         out.append((moved(v, to), f))
@@ -159,12 +217,14 @@ def wrap(v, f, target, cell, sheets=None):
 def level(kind, variant, number, sheets, without=False):
     meshes = []
     for i, (name, to) in enumerate(parts(kind, variant, without)):
-        v, f = simplified(name, NEARER[i], .02 if name == HEAD else NEARER_SMALLEST) if number == 1 else read(name + '_mid')
+        budget, smallest = (BETWEEN, BETWEEN_SMALLEST) if number == 4 else (NEARER, NEARER_SMALLEST)
+        v, f = simplified(name, budget[i], .02 if name == HEAD else smallest) if number in (1, 4) else read(name + '_mid')
+        if number == 4 and name.endswith(('_kit', '_hands')): v, f = mittens(v, f)
         if name == HEAD:
             v, f = bare(v, f)
             v[:, JOINT] = np.where(v[:, JOINT] >= 19, 4, v[:, JOINT])
-        if number >= 2 and '_board' in name: continue
-        if number >= 2 and name.endswith('_kit'):
+        if number in SKINS and '_board' in name: continue
+        if number in SKINS and name.endswith('_kit'):
             # The skin needs forearms and hands but no weapon or shield. The right arm stands in for the left one.
             q = v[f]
             arm = (q[:, :, 0].max(1) < -.24) & (q[:, :, 1].min(1) > .76) & (np.abs(q[:, :, 2]).max(1) < .085)
@@ -177,10 +237,11 @@ def level(kind, variant, number, sheets, without=False):
             used, g = np.unique(f, return_inverse=True)
             v, f = v[used], g.reshape(-1, 3)
         meshes.append((moved(v, to), f))
-    if number < 2: return merge(*meshes)
+    if number not in SKINS: return merge(*meshes)
     place = KINDS.index(kind) % 3 * 3 + variant
     cell = (1024 + place % 3 * 341, 1024 + place // 3 * 341, 340, 340)
     if number == 3: return merge(wrap(*merge(*meshes), FARTHEST, cell), *carried(kind, variant, 16))
+    if number == 5: return merge(wrap(*merge(*meshes), VANISHING, cell), *carried(kind, variant, 8, 14))
     return merge(wrap(*merge(*meshes), SKIN, cell, sheets), *carried(kind, variant))
 
 
@@ -189,7 +250,11 @@ def without_shield(kind):
     it is enough to leave out the painted boards, which are all that points at the clothes, and to give him the longer sword."""
     for variant in range(3):
         for number in (0, 1): write(f'{kind}_bare{number}_{variant}', *level(kind, variant, number, None, True))
-    for name in ('2_0', '2_1', '2_2', '3_0'):
+    unshielded(kind, ('2_0', '2_1', '2_2', '3_0'))
+
+
+def unshielded(kind, names):
+    for name in names:
         v, f = read(f'{kind}_crowd{name}')
         f = f[(v[f][:, :, UV] >= .5).any(2).all(1)]
         used, g = np.unique(f, return_inverse=True)
@@ -198,6 +263,19 @@ def without_shield(kind):
             held = (v[:, UV][:, 0] >= .5) & (v[:, UV][:, 1] < .5) & (v[:, JOINT][:, 0] == 13)
             v[held] = longsword(v[held])
         write(f'{kind}_bare{name}', v, g.reshape(-1, 3))
+
+
+def between(kind):
+    lone = '_archer' not in kind
+    for variant in range(3):
+        for what, without in (('crowd', False), ('bare', True))[:1 + lone]:
+            v, f = welded(*level(kind, variant, 4, None, without))
+            write(f'{kind}_{what}4_{variant}', v, f)
+            print(kind, what, 'armour', variant, len(f), 'triangles', len(v), 'vertices', flush=True)
+    v, f = welded(*level(kind, 0, 5, None))
+    write(f'{kind}_crowd5_0', v, f)
+    print(kind, 'farthest', len(f), 'triangles', len(v), 'vertices', flush=True)
+    if lone: unshielded(kind, ('5_0',))
 
 
 def textures(army):
@@ -220,6 +298,9 @@ if __name__ == '__main__':
         for kind in KINDS:
             if '_archer' not in kind: without_shield(kind)
         sys.exit()
+    if 'between' in sys.argv:
+        for kind in KINDS: between(kind)
+        sys.exit()
     for army in ('Wardens', 'Levy'):
         sheets = textures(army)
         for kind in KINDS:
@@ -233,4 +314,5 @@ if __name__ == '__main__':
                 print(kind, 'armour', variant, 'triangles', *sizes, flush=True)
             write(f'{kind}_crowd3_0', *level(kind, 0, 3, sheets))
             if '_archer' not in kind: without_shield(kind)
+            between(kind)
         for what, sheet in sheets.items(): Image.fromarray(sheet).save(os.path.join(ART, f'T_{army}Crowd_{what}.jpg'), quality=93, subsampling=0)
