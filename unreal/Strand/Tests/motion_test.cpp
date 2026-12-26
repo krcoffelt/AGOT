@@ -222,16 +222,16 @@ int main()
 	FBattle B(31, .01f);
 	FDragon D(1);
 	FFighter F(B, Heroes[0]);
-	F.Pos = {-8.f, HeightAt(-8.f, 420.f), 420.f};
-	F.LookYaw = F.Yaw = 1.5707963f;
+	F.Pos = {20.f, HeightAt(20.f, 629.f), 629.f};      // facing the town wall
+	F.LookYaw = F.Yaw = 0.f;
 	FHeroInput In; In.Forward = 1.f;
 	for (int I = 0; I < 80; ++I) F.Update(.02f, In, D);
-	const float Stopped = F.Phase;
+	const float Stopped = F.Phase, Wall = F.Pos.Z;
 	for (int I = 0; I < 30; ++I) F.Update(.02f, In, D);
-	CHECK(std::abs(F.Pos.X + 5.8f) < .001f && F.Phase == Stopped && F.Amp < .01f);
+	CHECK(std::abs(F.Pos.Z - Wall) < .001f && Wall > 630.f && Wall < 632.f && F.Phase == Stopped && F.Amp < .01f);
 	In.Forward = 0.f; In.bGuard = true;
 	F.Update(.02f, In, D);
-	CHECK(B.OnPlayerHit(.12f, -1.f, 0.f) == EBlow::Turned);
+	CHECK(B.OnPlayerHit(.12f, 0.f, -1.f) == EBlow::Turned);
 	In.bGuard = false;
 	// A parry can arrive between player updates. Consume it once even if
 	// the shield button was released before the view samples the impact.
@@ -240,9 +240,9 @@ int main()
 	F.Update(.02f, In, D);
 	CHECK(!F.bBlocked);
 	for (int I = 2; I < 30; ++I) F.Update(.02f, In, D);
-	CHECK(B.OnPlayerHit(.12f, -1.f, 0.f) == EBlow::Landed);
+	CHECK(B.OnPlayerHit(.12f, 0.f, -1.f) == EBlow::Landed);
 	F.Update(.02f, In, D);
-	CHECK(F.Pos.X < -5.81f);
+	CHECK(F.Pos.Z < Wall - .01f);
 	// Two soldiers spawn on exactly the same point. Keep their separation finite.
 	B.X[0] = B.X[1]; B.Z[0] = B.Z[1]; B.Y[0] = B.Y[1];
 	for (int I = 0; I < 35; ++I) B.Step(.02f);
