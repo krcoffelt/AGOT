@@ -1380,7 +1380,7 @@ void AStrandHUD::Results(AStrandBattle& B,int Winner)
         Text(FString::Printf(TEXT("%d companies recovered      %d routes open      %d of 6 districts saved"),A.Recovered,A.Exits,A.SavedBlocks()),X,Y+484*U,Bone,29);
         Rule(X,Y+570*U,Width);
         Text(A.Gap?TEXT("The wicket opened before the breach."):TEXT("The wicket stayed barred."),X,Y+619*U,Gold,27);
-        Text(A.RamWork>=1?TEXT("The ram opened the northeast road."):TEXT("The ram failed at the postern."),X,Y+668*U,Bone,25);
+        Text(A.RamWork>=1?TEXT("The ram opened the side gate and the west road."):TEXT("The ram failed at the side gate."),X,Y+668*U,Bone,25);
         Text(A.Dispersed?TEXT("The warning scattered the reserve."):TEXT("The reserve took the full weight of the first pass."),X,Y+713*U,Bone,25);
         Text(A.Family?TEXT("The rider found the family."):TEXT("The rider is still searching."),X,Y+758*U,Bone,25);
     }

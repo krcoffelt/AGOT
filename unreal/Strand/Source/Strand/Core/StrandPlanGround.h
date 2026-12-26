@@ -186,8 +186,14 @@ inline float Height(float X, float Z)
     const float Margin = (std::abs(X - RiverX(Z)) - RiverWidth(Z)) / (1.f + 1.62f * West);
     if (Margin > 96.f) return H;
     // Fords follow the road across the current, not along its valley.
-    const float FordWest = Ease(22, 7, std::abs(.92f*(X+560) + .39f*(Z+25))) * Ease(102, 45, std::abs(Z+25));
-    const float FordNorth = Ease(22, 7, std::abs(.45f*(X+205) + .89f*(Z-520))) * Ease(100, 45, std::abs(Z-520));
+    // Shoals of gravel, so their edges wander and the bed is uneven.
+    auto Shoal = [](float Off, float Along)
+    {
+        Off += 3.7f*std::sin(.083f*Along) + 2.1f*std::sin(.19f*Along+1.7f) + .8f*std::sin(.47f*Along+.09f*Off);
+        return Ease(25,5,std::abs(Off)) * Ease(104,42,std::abs(Along)) * (1.f+.07f*std::sin(.31f*Along+.23f*Off)*std::sin(.27f*Off-.12f*Along)-.07f);
+    };
+    const float FordWest = Shoal(.92f*(X+560) + .39f*(Z+25), .92f*(Z+25) - .39f*(X+560));
+    const float FordNorth = Shoal(.45f*(X+205) + .89f*(Z-520), .89f*(X+205) - .45f*(Z-520));
     const float Ford = FordWest + FordNorth;
     if (Margin < 0.f)
     {

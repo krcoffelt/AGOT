@@ -171,7 +171,7 @@ void FSoundscape::Siege(const FBattle& B, float Dt)
 		}
 		if (S.Drum > WasDrum && S.Stage == 1) Add(ESound::Drum, {-12.f, HeightAt(-12.f, 470.f) + 1.2f, 470.f}, int(S.Drum) % 4 ? 0.7f : 1.f);
 		for (size_t K = 0; K < S.Ladders.size(); ++K) { const FVec Top = S.Foot(S.Ladders[K]) + FVec{0, 5.f, 0}; if (S.Ladders[K].Raise >= 1.f && WasRaise[K] < 1.f) Add(ESound::LadderRaised, Top); if (S.Ladders[K].Drops > WasDrops[K]) Add(ESound::LadderDown, Top); }
-		// the ram at the postern has no blows of its own: one is heard every two seconds while the work goes on
+		// the ram at the side gate has no blows of its own: one is heard every two seconds while the work goes on
 		RamClock -= Dt; if (S.RamWork > WasSiegeRam && RamClock <= 0.f && S.RamWork < 1.f) { RamClock = 2.1f; Add(ESound::Ram, RamDoor + FVec{0, 1.4f, 0}, 0.85f + 0.25f * Rand.Next()); }
 		if (S.RamWork >= 1.f && WasSiegeRam < 1.f) Add(ESound::Collapse, RamDoor, 0.9f);
 		if (S.Gap && !bWasGap) Add(ESound::Gate, {0, 12.f, 633.f});

@@ -22,15 +22,15 @@ void AStrandBattle::SiegeInput(FHeroInput& In,float Dt)
         {
             if(S.Stage==9)
             {
-                Target=P.Z>649?FVec{0,11,645}:FVec{0,1,582};
+                Target=P.Z>649?S.Lead(P,{0,11,645},{0,11,648}):FVec{0,11,582};
                 Keys.Use=P.Z<652;
             }
             else if(P.Z>=640)
             {
-                Target=FMath::Abs(P.X)>4 && P.Z<666?FVec{0,11,660}:Market;
-                Keys.Use=(S.Stage==6 && P.Z>682) || S.Stage==7;
+                Target=FMath::Abs(P.X)>4 && P.Z<656?FVec{0,11,655}:S.Lead(P,Market,Market);
+                Keys.Use=(S.Stage==6 && P.Z>815) || S.Stage==7;
             }
-            else if(S.Stage>=6) Target=FMath::Abs(P.X)>2?FVec{0,11,620}:FVec{0,11,662};
+            else if(S.Stage>=6) Target=FMath::Abs(P.X)>2?FVec{0,11,620}:FVec{0,11,657};
             else
             {
                 Target={L.X,11,L.Z-.8f};
@@ -84,7 +84,7 @@ void AStrandBattle::SiegeView(FVec& Want,FVec& Look,float& Fov)
     case 5: ShotAt({-25,24,599},{0,18,626});break;
     case 6: ShotAt({-2.1f,14,643+FMath::Clamp((A-16)*3,0.f,18.f)},{1,13,632},73);break;
     case 7: ShotAt({9,17,353},{35,22,410},78);break;
-    case 8: ShotAt({-6,16,655+A*.19f},{3,16,692});break;
+    case 8: ShotAt({-13,17,768+A*.19f},{-20,14,826});break;
     default:
         if(Fighter) {auto P=Fighter->Pos; ShotAt(P+FVec{.8f,3.05f,4},P+FVec{0,1.15f,-5});}
         break;
@@ -166,10 +166,9 @@ void AStrandBattle::BuildSiege()
     }
     for(int K=0;K<9;++K)
     {
-        // The ground rises towards the wall, and the ditch lies in that slope. Town::Shape leaves the ground whole at these two lines.
+        // The ground rises towards the wall, and the ditch lies in that slope. Plan::Works leaves the ground whole at these two lines.
         const float X=-56+K*14, Front=HeightAt(X,568), Behind=HeightAt(X,576);
         Set(K==1?TEXT("siege_ditch_west"):K==7?TEXT("siege_ditch_east"):K%2?TEXT("siege_ditch_b"):TEXT("siege_ditch_a"),X,Front+(Behind-Front)*.375f,Ditch,0,FMath::Atan((Behind-Front)*.125f));
-        Kit.Stand(TEXT("stakes"),94+8*K,627.5f+.5f*FMath::Sin(K*2.f),90.f+5*FMath::Sin(K*3.f),1,.1f,true);
     }
     Kit.Build(this,Keep);
 }
@@ -202,8 +201,8 @@ void AStrandBattle::DrawSiege()
     auto Put=[&](int I,float X,float Y,float Z,float Angle=0,float Tilt=0){
         if(Props[I].Mesh) Props[I].Add(ToUnreal(X,Y,Z),V,FQuat(FVector::UpVector,Angle)*FQuat(FVector::ForwardVector,Tilt));};
     if(!S.Broken) Put(PropBeam,0,12.55f+2*S.Lift,636);
-    if(S.Built) Put(PropWreck,0,11,675);
-    if(S.Rubble) Put(PropWreck,-7,11,686);
+    if(S.Built) Put(PropWreck,Barrier.X,HeightAt(Barrier.X,Barrier.Z),Barrier.Z);
+    if(S.Rubble) Put(PropWreck,Frontage.X,HeightAt(Frontage.X,Frontage.Z),Frontage.Z);
     // timber screens along the wall, open where the ladders come up and before the wall engine
     // They stand still, so they are sent to the renderer only when they come or go, and the shadows they lie in are kept.
     const bool SameScreens=(Props[PropScreen].LastUsed>0)==(S.Timber>0);
@@ -216,10 +215,10 @@ void AStrandBattle::DrawSiege()
         Put(PropLadder,Foot.X,Foot.Y,Foot.Z,0,S.Tilt(L));
         Put(PropBlack,L.X+5,HeightAt(L.X+5,L.Z-5),L.Z-5,Windward);
     }
-    Put(PropRam,179,HeightAt(179,S.RamZ),S.RamZ,S.RamZ>727?1.57f:0);
-    Put(S.Flag>=1?PropBlack:PropGreen,2,11,688,Windward);
+    const auto Cart=S.Ram(); Put(PropRam,Cart.X,HeightAt(Cart.X,Cart.Z),Cart.Z,-Cart.Yaw,FMath::Atan(Cart.Grade));
+    Put(S.Flag>=1?PropBlack:PropGreen,Market.X+4,HeightAt(Market.X+4,Market.Z),Market.Z,Windward);
     if(S.BoltLife>0) Put(PropBolt,S.Bolt.X,S.Bolt.Y,S.Bolt.Z,-FMath::Atan2(S.BoltV.X,S.BoltV.Z),FMath::Asin(S.BoltV.Unit().Y));
-    for(auto& E:S.People) if(E.Status<2) Put(PropCivil,E.P.X,E.P.Y,E.P.Z,E.Group*.19f);
+    for(auto& E:S.People) if(E.Status<2 && !E.Within) Put(PropCivil,E.P.X,E.P.Y,E.P.Z,E.Group*.19f);
     if(S.Stage>=6 && !S.Family) { Put(PropCivil,S.Rider.X,S.Rider.Y,S.Rider.Z); Put(PropGreen,S.Rider.X+.5f,S.Rider.Y,S.Rider.Z,Windward); }
     auto Horse=[&](FVec P,float H,float Rate){
         Put(PropHorse,P.X,P.Y,P.Z,-H);
