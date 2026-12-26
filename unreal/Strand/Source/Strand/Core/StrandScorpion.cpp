@@ -1,10 +1,12 @@
 #include "StrandScorpion.h"
+#include "StrandTown.h"
 
 namespace Strand
 {
 namespace
 {
 constexpr float Pi = 3.1415927f;
+constexpr float WallTop = 11.f, CornerTop = 15.f;      // the decks of tower_b and castle_tower_deck in tools/battlefield/siege_town.py
 float Wrap(float A) { return std::atan2(std::sin(A), std::cos(A)); }
 
 // closest distance between the segments P..P+U and Q..Q+V; T is how far along the first
@@ -18,25 +20,51 @@ float Between(const FVec& P, const FVec& U, const FVec& Q, const FVec& V, float&
 }
 }
 
-const std::vector<FMount>& FScorpions::Mounts()
+namespace
 {
-	// The flat tower tops of the gate and the keep, as StrandField.cpp's MarketTown places them and tools/field/town.py builds them.
-	static const std::vector<FMount> List = [] {
-		std::vector<FMount> M;
-		auto Put = [&](float X, float Y, float Z, float Turn, float Scale, float East, float South, float High)
-		{
-			const float C = std::cos(Turn), S = std::sin(Turn);
-			M.push_back({{X + Scale * (East * C + South * S), Y + Scale * High, Z + Scale * (East * S - South * C)}, std::atan2(-S, C)});
-		};
-		constexpr float Gate = Pi, Keep = 166.f * Pi / 180.f;
-		const float Hill = HeightAt(83.f, 751.f);
-		for (float Side : {-1.f, 1.f}) Put(0.f, 11.f, 633.f, Gate, 1.14f, Side * 8.f, 0.f, 13.f);
-		for (float Side : {-1.f, 1.f}) Put(83.f, Hill, 751.f, Keep, 1.07f, Side * 26.f, -20.f, 15.f);
-		for (float Side : {-1.f, 1.f}) Put(83.f, Hill, 751.f, Keep, 1.07f, Side * 12.f, -10.f, 27.f);
-		return M;
-	}();
-	return List;
+// A place on one of the town's buildings, from the building's own metres. Yaw comes in as the building's local direction (X, Z).
+FMount On(const Town::FPiece& P, float X, float Y, float Z, float OutX, float OutZ)
+{
+	const float A = P.Yaw * Pi / 180.f, C = std::cos(A), S = std::sin(A);
+	return {{P.X + P.Scale * (X * C - Z * S), P.Y + P.Scale * Y, P.Z + P.Scale * (X * S + Z * C)}, std::atan2(OutX * C - OutZ * S, OutX * S + OutZ * C)};
 }
+struct FSites { std::vector<FMount> Mounts; Town::FPiece Castle{Town::Keep, 0, 0, 0, 0, 1}; };
+// Two open towers of the north wall, one on either side of the gate, and the castle's four corners. The gate's own towers have roofs.
+FSites Look()
+{
+	FSites R; const Town::FPiece* Gate = nullptr; const Town::FPiece* Side[2] = {};
+	for (const Town::FPiece& P : Town::Pieces()) { if (P.Kind == Town::Gate && !Gate) Gate = &P; if (P.Kind == Town::Keep) R.Castle = P; }
+	for (const Town::FPiece& P : Town::Pieces())
+	{
+		if (!Gate || P.Kind != Town::Tower || std::abs(P.Z - Gate->Z) > 15.f) continue;
+		const Town::FPiece*& Best = Side[P.X > Gate->X]; if (!Best || std::abs(P.X - Gate->X) < std::abs(Best->X - Gate->X)) Best = &P;
+	}
+	for (const Town::FPiece* P : Side) if (P) { FMount M = On(*P, 0, WallTop, 0, 0, 1); M.Yaw = Pi; R.Mounts.push_back(M); }      // towards the enemy in the north, whichever way the tower is turned
+	for (float Front : {1.f, -1.f}) for (float X : {-1.f, 1.f}) R.Mounts.push_back(On(R.Castle, X * 26.f, CornerTop, Front * 20.f, X, Front));
+	return R;
+}
+// The field and the siege each have a layout of their own.
+const FSites& Sites() { static FSites Both[2]; FSites& R = Both[Town::IsSiege()]; if (R.Mounts.empty()) R = Look(); return R; }
+
+// The great hall stands between the castle's corners, taller than they are: its block and its watchtower, as tools/battlefield/footly.py builds them.
+// Enter is how far along the line it begins. Asked every frame, so it does not go through the whole town as Town::Blocks does.
+bool HallBetween(const FVec& From, const FVec& To, float& Enter)
+{
+	const Town::FPiece& P = Sites().Castle; const float A = P.Yaw * Pi / 180.f, C = std::cos(A), S = std::sin(A), K = 1.f / P.Scale; Enter = 2.f;
+	auto Local = [&](const FVec& V) { const float X = V.X - P.X, Z = V.Z - P.Z; return FVec{(X * C + Z * S) * K, (V.Y - P.Y) * K, (Z * C - X * S) * K}; };
+	const FVec O = Local(From), D = Local(To) - O;
+	constexpr float Blocks[][5] = {{0, 0, 12.6f, 14.1f, 18.3f}, {0, 0, 9.6f, 10.6f, 25.3f}, {12, 10, 4.2f, 4.2f, 23.9f}, {-12, 10, 4.2f, 4.2f, 23.9f}, {-12, -12, 4.8f, 4.8f, 24.4f}, {12, -12, 4.8f, 4.8f, 29.9f}};
+	for (const auto& B : Blocks)
+	{
+		float T0 = 0.f, T1 = 1.f;
+		auto Clip = [&](float Start, float Go, float Low, float High) { if (std::abs(Go) < 1e-6f) { if (Start < Low || Start > High) T0 = 2.f; return; } const float U = (Low - Start) / Go, V = (High - Start) / Go; T0 = std::max(T0, std::min(U, V)); T1 = std::min(T1, std::max(U, V)); };
+		Clip(O.X, D.X, B[0] - B[2], B[0] + B[2]); Clip(O.Z, D.Z, B[1] - B[3], B[1] + B[3]); Clip(O.Y, D.Y, -5.f, B[4]); if (T0 <= T1) Enter = std::min(Enter, T0);
+	}
+	return Enter <= 1.f;
+}
+}
+
+const std::vector<FMount>& FScorpions::Mounts() { return Sites().Mounts; }
 
 float FScorpion::Steady() const { return State == EEngine::Aim ? std::min(1.f, Clock / FScorpions::AimTime) : 0.f; }
 
@@ -57,7 +85,7 @@ int FScorpions::Standing() const { return int(std::count_if(All.begin(), All.end
 
 bool FScorpions::Sees(const FScorpion& S, const FVec& At) const
 {
-	const FVec From = S.Pivot(), To = At - From;
+	const FVec From = S.Pivot(), To = At - From; float Enter; if (HallBetween(From, At, Enter)) return false;
 	for (int K = 1; K < 14; ++K) { const FVec P = From + To * (K / 14.f); if (P.Y < HeightAt(P.X, P.Z)) return false; }
 	return !Hidden || !Hidden(From, At);
 }
@@ -134,6 +162,7 @@ void FScorpions::Fly(const FBattle& Battle, FDragon* const D[2], float Dt)
 			Events.push_back({EShot::Hit, B.From, Spot, Way, bWing});
 			continue;
 		}
+		if (float Enter; HallBetween(From, B.Pos, Enter)) { const FVec Spot = From + (B.Pos - From) * Enter; B.bOn = false; Leave(-1, Spot, Way); Events.push_back({EShot::Miss, B.From, Spot, Way}); continue; }
 		const float Ground = HeightAt(B.Pos.X, B.Pos.Z), Floor = std::max(Battle.Tide, Ground);
 		if (B.Pos.Y <= Floor)
 		{
@@ -141,7 +170,7 @@ void FScorpions::Fly(const FBattle& Battle, FDragon* const D[2], float Dt)
 			if (Ground >= Battle.Tide) Leave(-1, Spot, Way);
 			Events.push_back({EShot::Miss, B.From, Spot, Way});
 		}
-		else if (B.Age > 8.f || std::abs(B.Pos.X) > HalfW * 1.4f || std::abs(B.Pos.Z - .5f * (FieldZ0 + FieldZ1)) > HalfD * 1.6f) B.bOn = false;
+		else if (B.Age > 8.f) B.bOn = false;
 	}
 }
 

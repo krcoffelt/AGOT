@@ -199,7 +199,6 @@ private:
 	void TestView(Strand::FVec& Want, Strand::FVec& Look, float& Fov);      // unattended runs only
 
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> Water;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> Sand;
 	UPROPERTY() TObjectPtr<UTexture2D> RankShadow;
 	float RankShadowTime = 0.f;

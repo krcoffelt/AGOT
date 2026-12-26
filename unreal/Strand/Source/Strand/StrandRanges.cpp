@@ -1,4 +1,5 @@
 #include "StrandRanges.h"
+#include "Core/StrandPlace.h"
 #include "Core/StrandPlanGround.h"
 #include "Core/StrandSim.h"
 #include "Core/StrandGround.h"
@@ -103,6 +104,7 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 {
 	using namespace Strand;
 	auto* Mat = StrandAssets::Material(TEXT("M_FieldHighland"));
+	const FVector Origin = ToUnreal(Place::X(0), Place::Lift, Place::Z(0));      // the hills are laid out round the market, like the plan
 	FKit Wood;
 	FRandomStream R(1923), Axe(711);
 	const bool bThin = FarWoods.GetValueOnGameThread() != 0;
@@ -173,7 +175,7 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 					// Far off, where a tree is some thirty pixels high in the mist, fewer and broader crowns close the wood just as well.
 					const float Stay = bThin ? FMath::Lerp(1.f,.42f,FMath::SmoothStep(380.f,900.f,Dist)) : 1.f, Broad = FMath::Pow(Stay,-.42f);
 					if (Stay < 1.f && Axe.FRand() > Stay) continue;
-					Wood.Add(Kind,FTransform(Turn,ToUnreal(P.X,P.Y-.5f,P.Z),FVector(S*Broad,S*Broad,H)));
+					Wood.Add(Kind,FTransform(Turn,Origin+ToUnreal(P.X,P.Y-.5f,P.Z),FVector(S*Broad,S*Broad,H)));
 					++Trees;
 				}
 			}
@@ -182,6 +184,7 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout)
 		auto* C = NewObject<UStaticMeshComponent>(Owner);
 		C->SetupAttachment(Owner->GetRootComponent());
 		C->SetMobility(EComponentMobility::Movable);
+		C->SetRelativeLocation(Origin);
 		C->SetStaticMesh(Mesh);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetCanEverAffectNavigation(false);
