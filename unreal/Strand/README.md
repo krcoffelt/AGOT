@@ -1,8 +1,8 @@
 # The First Battle of Tumbleton (Unreal Engine 5.9)
 
-This playable version of the Dance of the Dragons opens before the betrayal at Tumbleton. The market is intact. Two armies field 21,000 soldiers, eight playable fighters and two mounts adapted from the supplied Drogon rig. The Mander rises during the battle. The chronicle separates the game’s alternate outcome from the history of the sack.
+The First Battle of Tumbleton runs from muster through assault and evacuation on one town map. Choose a side and one of eight roles. The public roster has 4,200 attackers and 3,150 defenders. See [First Tumbleton](FIRST-TUMBLETON.md) for objectives and [the shared map](TUMBLETON-MAP.md) for inspection controls.
 
-**Windows playtest.** After the first build, launch [Play-4K.cmd](Play-4K.cmd) for a fullscreen 3840 × 2160 chase view on Ashwing, 95 seconds into the battle at Stone Bridge. Press **Cross** or **Enter** to take control. The default profile targets 60 fps with adaptive TSR. [Play-Melee.cmd](Play-Melee.cmd) opens a 1080p window on foot. See the [4K measurements and captures](../../outputs/Tumbleton/UHD/Results.md) and [five-second flight clip](../../outputs/Tumbleton/Dragons/Ashwing-UHD60.mp4).
+After the first build, open [Play-Tumbleton.cmd](Play-Tumbleton.cmd) for the 1080p menu or use the desktop Play Tumbleton shortcut for the fullscreen menu. [Play-4K.cmd](Play-4K.cmd) starts mounted at muster. Direct starts and the menu all enter the same battle. The [4K measurements](../../outputs/Tumbleton/UHD/Results.md) and [flight clip](../../outputs/Tumbleton/Dragons/Ashwing-UHD60.mp4) document an earlier build.
 
 ## First run (Windows)
 
@@ -58,7 +58,7 @@ Connect a DualSense or DualSense Edge to Windows via USB or Bluetooth and focus 
 | Charge, follow, hold | D-pad up, left, down |
 | In the siege on foot: act, let go, next choice, other choice, power | Cross, Square, Triangle, R1, Create |
 | Siege or open battle, in the menu | R2 |
-| Restart with a different fighter at Stone Bridge | D-pad right, then choose a fighter and press Cross |
+| Change fighter at muster | D-pad right, then choose a fighter and press Cross |
 | Pause or resume | Options |
 | Fighter selection | D-pad to choose, L1 / R1 for faction, Triangle for settings, Square for the chronicle |
 
@@ -68,7 +68,7 @@ Choose Adaptive TSR, Native TAA at 100%, or fixed 75% TSR. Adjust the output siz
 
 ## Rendering and material checks
 
-[Compare daylight, armor, terrain and flight at 1080p](../../outputs/Tumbleton/Rendering/Daylight/Compare.html). Both builds use seed 948. The first pair of cameras starts 95 seconds into the battle. The two moving shots show the state after another 20 seconds of real-time play. Camera framing and troop positions can vary. The [previous comparison](../../outputs/Tumbleton/Rendering/SecondPass/Compare.html) and [first Stone Bridge comparison](../../outputs/Tumbleton/Rendering/Compare.html) are also available.
+[Compare daylight, armor, terrain and flight at 1080p](../../outputs/Tumbleton/Rendering/Daylight/Compare.html). These earlier captures use seed 948. The first pair of cameras starts 95 seconds into the battle. The two moving shots show the state after another 20 seconds of real-time play. Camera framing and troop positions can vary. The [previous comparison](../../outputs/Tumbleton/Rendering/SecondPass/Compare.html) and [first Stone Bridge comparison](../../outputs/Tumbleton/Rendering/Compare.html) are also available.
 
 The [4K profile](Config/Battle4K.txt) gives each frame 16.667 ms, with a 15 ms dynamic resolution budget and 17% GPU headroom. Adaptive TSR varies internal width and height between 58% and 100%. The 1,536-square ground mask updates 15 times per second. It projects the ranks beyond the 38 m infantry shadow cutoff, leaving the close formations to virtual shadow maps.
 
@@ -94,7 +94,7 @@ From the repository root, install the locked JavaScript dependencies and use Pyt
 
 ## Start in the fighting
 
-After building, double-click [Play-Melee.cmd](Play-Melee.cmd) to enter Stone Bridge as Alys. It opens a windowed Unreal game and runs the first 95 seconds of combat before showing the field. Click or use WASD to take control. Until then the simulation waits. Use left mouse to attack, right mouse to guard or aim, **V** to switch views, and **Esc** to pause. Hold **C** in first person on foot for a closer view with slower mouse movement. The fight continues while you look.
+[Play-Melee.cmd](Play-Melee.cmd) starts Jeyne at muster. [Play-Field.cmd](Play-Field.cmd) starts Alys on the opposing side. Press Enter or Cross to take control. Until then the simulation waits. Use left mouse to attack, right mouse to guard or aim, **V** to switch views, and **Esc** to pause. Hold **C** in first person on foot for a closer view with slower mouse movement. The fight continues while you look.
 
 | Start a fresh battle at the crossing | Sword | Spear | Bow | Dragon |
 | --- | --- | --- | --- | --- |
@@ -125,7 +125,7 @@ The first-person sword follows three paths through the hit window. Camera recoil
 
 Run `tools/battle/verify_soldiers.py` after rebuilding the banks to check stance travel, sole clearance, recovery poses and equipment. The C++17 movement test checks planted feet while the body moves and turns at 24, 60 and 144 Hz. Run `Tests/contact_test.cpp` with assertions enabled and the path to `Content/StrandData/` including the trailing slash to test arm lengths and contact with real weapon poses.
 
-For repeatable testing, append `-StrandSeed=917` to the game command. Use `-StrandMelee=0` to start as Jeyne at Stone Bridge. Omit the seed to vary the deployment.
+For repeatable testing, append `-StrandSeed=917` to the game command. Use `-SiegeHero=0` to start as Jeyne at muster. Omit the seed to vary the deployment.
 
 ## First-person detail
 

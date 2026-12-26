@@ -3,6 +3,7 @@
 #include "StrandGround.h"
 #include "StrandPlace.h"
 #include "StrandPlanWalk.h"
+#include "StrandPlanPorches.h"
 #include <cmath>
 #include <cstring>
 
@@ -142,8 +143,15 @@ struct FTown
 			House(P.X, P.Z, P.Yaw, B.W, B.D, High[P.Kind] * P.Scale);
 		}
 		struct FHall { const FSitePlan* P; float High; };
-		for (const FHall& H : {FHall{&SeptSite, 10.f}, FHall{&BadgerSite, 9.f}, FHall{&CaltropsSite, 9.f}, FHall{&ForgeSite, 7.f}, FHall{&ForgeWagon, 1.7f}}) House(H.P->X, H.P->Z, H.P->Yaw, H.P->W, H.P->D, H.High);
-		for (const FBox& B : StableSolid) House(StableSite.X - (B.Left + B.Right) * .5f, StableSite.Z + (B.Back + B.Front) * .5f, 0, (B.Right - B.Left) * .5f, (B.Front - B.Back) * .5f, 5.f);
+		for (const FHall& H : {FHall{&BadgerSite, 9.f}, FHall{&CaltropsSite, 9.f}, FHall{&ForgeSite, 7.f}, FHall{&ForgeWagon, 1.7f}}) House(H.P->X, H.P->Z, H.P->Yaw, H.P->W, H.P->D, H.High);
+		for (const auto& B : Furnishing::Stable) House(StableSite.X - (B.Left + B.Right) * .5f, StableSite.Z + (B.Back + B.Front) * .5f, 0, (B.Right - B.Left) * .5f, (B.Front - B.Back) * .5f, 5.f);
+		for (const FSitePlan& P : SeptWalls) House(P.X, P.Z, P.Yaw, P.W, P.D, 10.f);      // eight-sided, from four crossed boxes
+		for (const FPorch& P : Porches())
+		{
+			const float A = P.Yaw * Radians, D = PorchDetail::HalfDepth * P.Scale;
+			House(P.X - std::sin(A) * D, P.Z - std::cos(A) * D, P.Yaw, PorchDetail::HalfWidth * P.Scale, D, 3.f);
+		}
+		for (const auto& P : Furnishing::Survey) if (Near(Place::X(P.X), Place::Z(P.Z))) House(P.X, P.Z, P.Yaw, P.HalfWidth * P.Scale, P.HalfDepth * P.Scale, P.Top * P.Scale + P.Lift);
 		for (FPoint P : Booths) House(P.X, P.Z, 0, 2.75f, 1.4f, 2.8f);
 		for (FPoint P : Stalls) House(P.X, P.Z, 0, 1.6f, 1.05f, 2.4f);
 		for (int S : {-1, 1}) House(21.f * S, 5.f * S, 67.f * S, .68f, .92f, 1.2f);

@@ -3,9 +3,12 @@
 #include "StrandPlanGround.h"
 #include "StrandPlanStreets.h"
 #include "StrandPlanFarms.h"
+#include "StrandPlanCamp.h"
+#include "StrandSiteProps.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <string_view>
 
 namespace Strand::Ground
 {
@@ -34,40 +37,20 @@ struct FRamRoad
 const FRamRoad& Ram() { static const FRamRoad R; return R; }
 
 // ---------------------------------------------------------------- the camp
-constexpr float CampX = 110.f, CampZ = 230.f, CampWide = 138.f, CampDeep = 60.f;
+constexpr float CampX = 130.f, CampZ = 262.f, CampWide = 122.f, CampDeep = 66.f;
 constexpr FSpot RamYard{-180.f, 484.f};
 float CampEdge(float X, float Z) { return std::hypot((X - CampX) / CampWide, (Z - CampZ) / CampDeep); }
 
-// Every mess has its fire in the middle, with the tents facing it in a ring.
+// What StrandPlanCamp.h lays out, in the battle's axes.
 std::vector<FCampItem> Pitch()
 {
-	std::vector<FCampItem> List; FRandom Dice(50231);
-	auto Range = [&](float A, float B) { return A + (B - A) * Dice.Next(); };
-	auto Put = [&](ECamp Kind, float X, float Z, float Yaw, float Radius)
+	std::vector<FCampItem> List;
+	for (const Plan::FCampSpot& C : Plan::CampSpots())
 	{
-		if (Lane(X, Z) < Radius + 2.6f || CampEdge(X, Z) > 1.06f) return false;
-		for (const FCampItem& C : List) if (std::hypot(C.X - X, C.Z - Z) < C.Radius + Radius + 1.3f) return false;      // room for a man between two tents
-		if (std::fabs(HeightAt(X + Radius, Z) - HeightAt(X - Radius, Z)) + std::fabs(HeightAt(X, Z + Radius) - HeightAt(X, Z - Radius)) > Radius * 1.1f) return false;
-		List.push_back({Kind, X, Z, Yaw, Range(.94f, 1.1f), Radius}); return true;
-	};
-	int Mess = 0;
-	for (int Row = 0; Row < 4; ++Row) for (int K = 0; K < 10; ++K)
-	{
-		const float X = CampX + (K - 4.5f) * 29.f + (Row % 2 ? 7.f : -7.f) + Range(-4.f, 4.f), Z = CampZ + (Row - 1.5f) * 29.f + Range(-3.f, 3.f);
-		if (!Put(ECamp::Fire, X, Z, Range(0.f, 360.f), .9f)) continue;
-		const bool Lord = Mess++ % 5 == 1;
-		const int Tents = 5 + int(Range(0.f, 2.99f)); const float First = Range(0.f, 6.28f);
-		for (int J = 0; J < Tents; ++J)
-		{
-			const bool Great = Lord && J == 0;
-			const float A = First + J * 6.2832f / (Tents + 1), D = Great ? 10.f : Range(7.4f, 9.6f);
-			Put(Great ? ECamp::Pavilion : J % 2 ? ECamp::TentA : ECamp::TentB, X + D * std::cos(A), Z + D * std::sin(A), A * 57.2958f - 90.f + Range(-12.f, 12.f), Great ? 3.8f : 2.3f);
-		}
-		for (int J = 0; J < 3; ++J) for (int Try = 0; Try < 6; ++Try)
-		{
-			const float A = Range(0.f, 6.28f), D = Range(4.f, 16.f);
-			if (Put(J ? ECamp::Stores : ECamp::Wagon, X + D * std::cos(A), Z + D * std::sin(A), Range(0.f, 360.f), J ? 1.5f : 2.2f)) break;
-		}
+		const std::string_view Name = C.Mesh; const FSpot P = FromPlan(C.X, C.Z);
+		const ECamp Kind = Name == "tent_a" || Name == "striped_pavilion" ? ECamp::Pavilion : Name == "tent_b" || Name == "ridge_canvas" ? ECamp::TentA : Name == "tent_c" ? ECamp::TentB
+			: Name == "wagon" || Name == "cart" ? ECamp::Wagon : Name == "campfire" ? ECamp::Fire : ECamp::Stores;
+		List.push_back({Kind, P.X, P.Z, C.Yaw, C.Scale, Kind <= ECamp::TentB ? .8f * C.Radius : std::min(2.f, C.Radius), C.Mesh});
 	}
 	return List;
 }
@@ -178,6 +161,11 @@ struct FCountry
 	{
 		Farmland(); Hills();
 		Tents = Pitch();
+		for (const auto& P : Furnishing::Survey)
+		{      // what the town keeps outside its walls
+			const FSpot At = FromPlan(P.X, P.Z);
+			if (!Town::Near(At.X, At.Z)) Block(At.X, At.Z, P.Scale * std::min(P.HalfWidth, P.HalfDepth));
+		}
 		for (const FCampItem& C : Tents) { Block(C.X, C.Z, C.Radius); if (C.Kind <= ECamp::TentB) Raise(C.X, C.Z, 7.f + C.Radius, HeightAt(C.X, C.Z) + 5.5f); }
 		Roofs();
 		// Spread the high points outward without lowering a single corner in use. Two sweeps bound the grade along both axes.

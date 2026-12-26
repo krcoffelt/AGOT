@@ -20,19 +20,19 @@ static void Playtest(int Hero, unsigned Seed)
 	assert(B.Count==21000 && B.Companies.size()==140 && B.Winner<0);
 	assert(B.PlayerKills==0 && B.Events.empty() && B.Time>90.f);
 	assert(B.Out[B.Player]==!F);
-	int Engaged=0, Arrows=0, NearBridge[2]={}, Swinging=0;
+	int Engaged=0, Arrows=0, NearField[2]={}, Swinging=0;
 	for (int I=0; I<B.Count; ++I)
 	{
 		Engaged += B.Target[I]>=0;
 		Swinging += B.Act[I]==EAct::Swing;
 	}
 	for (auto On:B.Arrows.On) Arrows+=On!=0;
-	// The lines meet across the bridge, so look along it rather than at one spot.
-	for (int I=0; I<B.Count; ++I) if (!B.Out[I] && B.Dead[I]==0.f && std::abs(B.X[I])<34.f && std::abs(B.Z[I])<40.f) ++NearBridge[B.Side[I]];
-	std::printf("seed=%u hero=%d %.2fs alive=%d+%d engaged=%d swinging=%d arrows=%d bridge=%d+%d ",
-		Seed,Hero,Seconds,B.Alive[0],B.Alive[1],Engaged,Swinging,Arrows,NearBridge[0],NearBridge[1]);
+	// The lines meet in the north field, so look along it rather than at one spot.
+	for (int I=0; I<B.Count; ++I) if (!B.Out[I] && B.Dead[I]==0.f && std::abs(B.X[I])<34.f && std::abs(B.Z[I]-448)<40.f) ++NearField[B.Side[I]];
+	std::printf("seed=%u hero=%d %.2fs alive=%d+%d engaged=%d swinging=%d arrows=%d field=%d+%d ",
+		Seed,Hero,Seconds,B.Alive[0],B.Alive[1],Engaged,Swinging,Arrows,NearField[0],NearField[1]);
 	std::fflush(stdout);
-	assert(Swinging>100 && Arrows>0 && NearBridge[0]>30 && NearBridge[1]>30);
+	assert(Swinging>100 && Arrows>0 && NearField[0]>30 && NearField[1]>30);
 	const int Side=Heroes[Hero].Side;
 	if (F)
 	{
@@ -46,7 +46,7 @@ static void Playtest(int Hero, unsigned Seed)
 		std::printf("foot %.1f %.1f yaw %.2f pitch %.2f clear=%.2f enemy=%.2f\n",
 			P.X,P.Z,F->Yaw,F->LookPitch,Space,Enemy);
 		std::fflush(stdout);
-		assert(std::abs(P.X)<21.f && std::abs(P.Z)<28.f && !PierPush(P.X,P.Z,.4f));
+		assert(std::abs(P.X)<21.f && std::abs(P.Z-448)<28.f);
 		assert(Space>.9f && Enemy<10.f);
 		assert(B.X[B.Player]==P.X && B.Z[B.Player]==P.Z && P.Y==HeightAt(P.X,P.Z));
 		assert(F->Health==Heroes[Hero].Health && F->Falls==0 && F->Stamina==1.f);
@@ -57,8 +57,8 @@ static void Playtest(int Hero, unsigned Seed)
 		std::printf("flight %.1f %.1f %.1f yaw %.2f pitch %.2f HP %.1f\n",D.Pos.X,D.Pos.Y,D.Pos.Z,D.Yaw,D.Pitch,D.Health);
 		std::fflush(stdout);
 		assert(D.Pos.Y>26.f && D.Pos.Y<60.f && D.Down==0.f);
-		assert(std::hypot(D.Pos.X,D.Pos.Z+12)<130.f && D.Pitch<0);
-		assert(D.Vel.Dot(FVec{}-D.Pos)>0.f && D.FireKills==0 && D.Fuel==1.f);
+		assert(std::hypot(D.Pos.X,D.Pos.Z-448)<130.f && D.Pitch<0);
+		assert(D.Vel.Dot(FVec{0,0,448}-D.Pos)>0.f && D.FireKills==0 && D.Fuel==1.f);
 	}
 	// Resume live simulation from the handoff, including AI and player input.
 	FHeroInput In;

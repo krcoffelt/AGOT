@@ -17,7 +17,7 @@ int main(int ArgC,char**)
         ++Counts[int(T.Kind)];
         CHECK(Ground::Lane(T.X,T.Z)>T.Radius+2.49f);
         CHECK(HeightAt(T.X,T.Z)>TideLow+1.f);
-        CHECK(T.Z<290.f);      // the armies draw up before it
+        CHECK(T.Z<335.f);      // the armies draw up before it
         for (const auto& U:Ground::Camp()) if (&T!=&U)
             CHECK(std::hypot(U.X-T.X,U.Z-T.Z)>T.Radius+U.Radius+1.2f);
         float X=T.X+.1f,Z=T.Z;
@@ -30,7 +30,7 @@ int main(int ArgC,char**)
     for (const auto& T:Ground::Landmarks())
     {
         CHECK(HeightAt(T.X,T.Z)>TideLow && Ground::Lane(T.X,T.Z)>T.Radius+2.f && !Town::Within(T.X,T.Z));
-        CHECK(std::fabs(T.X)>140.f || T.Z<290.f || T.Z>620.f);      // the field between the camp and the town stays open
+        CHECK(std::fabs(T.X)>140.f || T.Z<335.f || T.Z>620.f);      // the field between the camp and the town stays open
     }
 
     // The ram's road, a metre at a time: dry, gentle, open for the ram's whole width, outside the wall until it stands before the side gate.

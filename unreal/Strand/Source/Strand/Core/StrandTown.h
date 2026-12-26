@@ -15,6 +15,7 @@ bool OnWalk(float X,float Z);
 enum EKind { Home0, Home1, Home2, Home3, Home4, Home5, Keep, Gate, Wall, Tower, GateDoors, KeepDoors, Kinds };
 // What can be broken or shut. The two walls are the weak lengths beside the gate. In the siege they are whole, and the first is the wicket at the gate's side
 enum EPortal { MainGate, WestWall, EastWall, CastleGate, SideGate, Portals };
+constexpr unsigned WaysIn = 1u << MainGate | 1u << WestWall | 1u << EastWall | 1u << SideGate;      // open any of them and a man can get into the town
 struct FPortal { const char* Name; float X, Z, Yaw, Half; float Work; };      // Yaw: the way a man faces who walks in, in degrees, 0 towards +z and 90 towards +x. Work: man-seconds of hewing until it falls
 extern const FPortal Portal[Portals];
 

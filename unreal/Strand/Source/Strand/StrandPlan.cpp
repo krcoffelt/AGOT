@@ -1,4 +1,6 @@
 ﻿#include "StrandPlan.h"
+#include "Core/StrandTown.h"
+#include "Core/StrandGround.h"
 #include "StrandMeadow.h"
 #include "Core/StrandPlanStreets.h"
 #include "StrandAssets.h"
@@ -102,7 +104,7 @@ void Land(AActor* Owner,TArray<TObjectPtr<UObject>>& Keep,UMaterialInterface* M)
             auto Ways=Lanes(X,Z);
             Q.Weight=FVector4f(Ways.High,Ways.Cart,Ways.Foot,Ways.Square);
             // The ground takes its texture coordinates from its place in the world.
-            Q.UV=FVector2f(FMath::Clamp(Ring>1.04f?RoadSide(X,Z):Ways.Side,-12.f,12.f),0);
+            Q.UV=FVector2f(FMath::Clamp(Ring>1.04f?RoadSide(X,Z):Ways.Side,-12.f,12.f),CampWear(X,Z));
             Out.Add(Q);
             if(K<N && J<N)
             {
@@ -194,6 +196,19 @@ void StreetGrass(AActor* Owner,TArray<TObjectPtr<UObject>>& Keep)
         if(S>.1f) Plants[Kind].Emplace(FRotator(0,Yaw,0),World(X,Z,H+.005f),
             FVector(S,S,S*(.52f+.75f*Wet)));
     }
+    // Break up the camp lawn. Scuffed areas keep short tufts at their
+    // edges while the shoulders and fence lines retain thicker grass.
+    for(int I=0;I<37700;++I)
+    {
+        const float X=R.FRandRange(54,249),Z=R.FRandRange(498,620);
+        const float Tread=FMath::Max(CampWear(X,Z),Landform::Ease(4.8f,2.55f,Road(X,Z)));
+        if(Tread>.64f || R.FRand()<Tread) continue;
+        const float S=R.FRandRange(.58f,1.3f)*(1-.81f*Tread);
+        const float H=Surface(X,Z);
+        const int Kind=R.FRand()<.63f ? 3 : R.FRand()<.77f ? 0 : 1;
+        Plants[Kind].Emplace(FRotator(0,R.FRand()*360,0),World(X,Z,H+.007f),
+            FVector(S,S,S*(.71f+.3f*std::sin(.94f*X+.73f*Z))));
+    }
     for(int K=0;K<4;++K)
     {
         auto* Mesh=K==3?LowGrass(Owner,Material):Meadow::Build(Owner,Material,Meadow::EStand(K));
@@ -283,7 +298,8 @@ struct FSite
     FRandomStream Rand{1537};
     void Add(const TCHAR* Name,float X,float Z,float Yaw=0,float Scale=1,float Lift=0)
     {
-        Kit.Add(Name,FTransform(FRotator(0,Yaw,0),World(X,Z,Surface(X,Z)+Lift),FVector(Scale)));
+        const float H=Surface(X,Z)+Lift;
+        Kit.Add(Name,FTransform(FRotator(0,Yaw,0),World(X,Z,H),FVector(Scale)));
     }
     void Building(const TCHAR* Name,const FSitePlan& P)
     {
@@ -463,7 +479,7 @@ struct FSite
                 if(D<Nearest) {Nearest=D;Face=FMath::RadiansToDegrees(FMath::Atan2(X-B.X,Z-B.Z));}
             }
             Taken.Add({X,Z});
-            if(Taken.Num()%3==0)
+            if(Taken.Num()%3==0 || (Nearest>20*20 && Taken.Num()%2==0))
             {
                 Add(TEXT("orchard_oak"),X,Z,N*12,.65f,-.19f);
                 Add(TEXT("olive_b"),X+3,Z+3,N*30,.82f,-.08f);
@@ -472,7 +488,11 @@ struct FSite
             {
                 auto Up=FVector(Height(X-2,Z)-Height(X+2,Z),Height(X,Z+2)-Height(X,Z-2),4).GetSafeNormal();
                 auto Rot=FQuat::FindBetweenNormals(FVector::UpVector,Up)*FRotator(0,Face,0).Quaternion();
-                Kit.Add(N%2?TEXT("yard_a"):TEXT("yard_b"),FTransform(Rot,World(X,Z,Surface(X,Z)-.04f),FVector(.89)));
+                const bool Wash=Nearest<19*19 && Taken.Num()%4==1;
+                const TCHAR* Yard=Wash ? (N%2?TEXT("clothes_a"):TEXT("clothes_b")) :
+                    Nearest>18*18 || Taken.Num()%4==2 ? (N%2?TEXT("garden_a"):TEXT("garden_b")) :
+                    (N%2?TEXT("yard_a"):TEXT("yard_b"));
+                Kit.Add(Yard,FTransform(Rot,World(X,Z,Surface(X,Z)-.04f),FVector(Wash?1.:.96)));
                 Add(TEXT("briar"),X+3.9f*FMath::Sin(FMath::DegreesToRadians(Face)),Z+3.9f*FMath::Cos(FMath::DegreesToRadians(Face)),Face,.79f,-.12f);
             }
         }
@@ -482,7 +502,8 @@ struct FSite
     {
         // Bed each stone in the actual triangle under its centre. All paving
         // lives inside the one-metre part of the terrain mesh.
-        constexpr const TCHAR* Types[]={TEXT("sett_a"),TEXT("sett_b"),TEXT("sett_c"),TEXT("sett_d"),TEXT("sett_e")};
+        constexpr const TCHAR* Types[]={TEXT("sett_a"),TEXT("sett_b"),TEXT("sett_c"),TEXT("sett_d"),TEXT("sett_e"),
+            TEXT("sett_f"),TEXT("sett_g"),TEXT("sett_h"),TEXT("sett_i")};
         FRandomStream R(21543);
         int Count=0;
         // The market is laid in broad courses. Narrow courses run across
@@ -539,7 +560,10 @@ struct FSite
                     FRotator(R.FRandRange(-1.8,1.8),Yaw+180*R.RandRange(0,1)+(Cross?90:0),R.FRandRange(-2,2)).Quaternion();
                 FVector Scale((Cross?Depth:W)/.31f,(Cross?W:Depth)/.27f,R.FRandRange(.82,1.23));
                 float Rise=R.FRandRange(-.009f,.005f)-Sink;
-                Kit.Add(Types[R.RandRange(0,4)],FTransform(Turn,World(X,Z,Bed.H+Rise),Scale));
+                // Concentrate chipped stones at the wheel tracks and loading bays.
+                const float Damage=.13f+.20f*Track+.30f*Scuff+.19f*Landform::Ease(-.74f,0,Edge);
+                const int Shape=R.FRand()<Damage?R.RandRange(5,8):R.RandRange(0,4);
+                Kit.Add(Types[Shape],FTransform(Turn,World(X,Z,Bed.H+Rise),Scale));
                 ++Count;
             }
             Row+=Depth;
@@ -548,6 +572,13 @@ struct FSite
     }
     void StreetLife()
     {
+        for(const auto& P:Strand::Furnishing::Survey)
+        {
+            Add(ANSI_TO_TCHAR(P.Name),P.X,P.Z,P.Yaw,P.Scale,P.Lift);
+        }
+        for(auto Tool:Strand::Furnishing::Tools)
+            Kit.Add(ANSI_TO_TCHAR(Tool.Name),FTransform(World(130+Tool.X,560-Tool.Z,Surface(130,560)+.835f)));
+        Kit.Add(TEXT("river_skiff"),FTransform(FRotator(0,5,0),World(-294,157,0)));
         Add(TEXT("market_well"),6,-7,180,.94f,-.045f);
         Add(TEXT("inn_badger"),BadgerSign.X,BadgerSign.Z,0,.98f,-.045f);
         Add(TEXT("inn_caltrop"),CaltropsSign.X,CaltropsSign.Z,84,.96f,-.045f);
@@ -560,7 +591,7 @@ struct FSite
         for(auto P:PlotDetail::Greens)
         {
             if(!StreetTree(P)) continue;
-            Add(K%3?TEXT("shade_tree"):TEXT("wind_tree"),P.X,P.Z,R.FRandRange(-44,49),R.FRandRange(.72,1.08),-.075f);
+            Add(K%5==1?TEXT("forked_tree"):K%3?TEXT("shade_tree"):TEXT("wind_tree"),P.X,P.Z,R.FRandRange(-44,49),R.FRandRange(.72,1.08),-.075f);
             const float Bearing=R.FRand()*360;
             if(TurfScale(P.X,P.Z)>.5f) Add(TEXT("briar"),P.X+.7f,P.Z-.7f,Bearing,.65f,-.15f);
             ++K;
@@ -602,7 +633,20 @@ struct FSite
         {
             const FString Name=FString::Printf(TEXT("home%d%c"),P.Kind,P.Look?'b':'a');
             Add(*Name,P.X,P.Z,P.Yaw,P.Scale,-.11f);
-            Frontages(P);
+            const int Picking = FMath::Abs(FMath::RoundToInt(P.X*31 + P.Z*13));
+            if ((P.Kind != 5 || P.Look) && ((P.Kind == 0 && !P.Look) || Picking % 3 != 0))
+            {
+                const FString Frame = FString::Printf(TEXT("frame%d%c"),P.Kind,P.Look?'b':'a');
+                Add(*Frame,P.X,P.Z,P.Yaw,P.Scale,-.11f);
+            }
+            bool Workshop=false;
+            for(const auto& Shop:Porches()) if(&P==&Lots[Shop.House]) { Workshop=true; break; }
+            if(!Workshop) Frontages(P);
+        }
+        const TCHAR* Trades[]={TEXT("porch_weaver"),TEXT("porch_cooper"),TEXT("porch_mender")};
+        for(const auto& Shop:Porches())
+        {
+            Add(Trades[Shop.Kind],Shop.X,Shop.Z,Shop.Yaw,Shop.Scale);
         }
         Building(TEXT("market_sept"),SeptSite);
         Building(TEXT("badger_house"),BadgerSite);
@@ -617,7 +661,7 @@ struct FSite
         for(auto P:Stalls) Add(P.X<0?TEXT("stall_a"):TEXT("stall_b"),P.X,P.Z,P.Z<0?180:0,.87f);
         Add(TEXT("wind_tree"),MarketTrees[0].X,MarketTrees[0].Z,15,.81f,-.1f);
         Add(TEXT("shade_tree"),MarketTrees[1].X,MarketTrees[1].Z,-12,.84f,-.1f);
-        Add(TEXT("olive_b"),MarketTrees[2].X,MarketTrees[2].Z,28,.97f,-.1f);
+        Add(TEXT("forked_tree"),MarketTrees[2].X,MarketTrees[2].Z,28,.97f,-.1f);
         Add(TEXT("wind_tree"),MarketTrees[3].X,MarketTrees[3].Z,19,.77f,-.12f);
         UE_LOG(LogTemp,Display,TEXT("PLAN homes=%d gross area=%.2f ha"),int(Lots.size()),PI*240*192.5/10000.);
     }
@@ -694,7 +738,21 @@ void CheckWalk(APlayerController* PC,UCameraComponent* Cam,int Frame,bool Walkin
         {TEXT("BankEdge"),{{-187,85.8f},{-185.9f,88.1f}}},
         {TEXT("RootEdge"),{{18.5f,126.6f},{20.35f,128.4f}}},
         {TEXT("GardenEdge"),{{-44,34},{-46,35.4f}}},
-        {TEXT("WeedEdge"),{{17.2f,15.6f},{15.95f,16.85f}}}
+        {TEXT("WeedEdge"),[]{
+            // Follow the foundation of a real occupied plot after re-parcelling.
+            for(const auto& M:Roadside()) if(M.Kind==EVerge::Weeds)
+            {
+                bool Free=true;
+                for(int J=-10;J<=10;++J)
+                {
+                    auto P=M.At(.09f*J,.24f);
+                    if(!Walkable(P.X,P.Z)) Free=false;
+                }
+                if(Free) return FRoad{M.At(-.9f,.24f),M.At(.9f,.24f)};
+            }
+            checkNoEntry();
+            return FRoad{};
+        }()}
     };
     static int Trip=0,Leg=1,Tick=0,Blocked=0;
     if(Trip>=int(UE_ARRAY_COUNT(Trips)))
@@ -735,7 +793,6 @@ void CheckWalk(APlayerController* PC,UCameraComponent* Cam,int Frame,bool Walkin
         }
     }
 }
-struct FLookout { const TCHAR* Title; float X,Z,Y,TX,TZ,TY,Fov; };
 constexpr FLookout Stops[]={
     {TEXT("Town"),-135,-461,228,-55,2,5,72},
     {TEXT("Market"),-48,-3,7.74f,187,40,27,76},
@@ -766,8 +823,39 @@ constexpr FLookout Stops[]={
     {TEXT("Elm"),14,114,0,21,129,10.3f,68},
     {TEXT("Verge"),-39,30,0,-42,27,5.9f,68},
     {TEXT("Alley"),39,-109,0,42,-86,7,68},
-    {TEXT("WestLane"),-85,24,0,-143,67,7,68}
+    {TEXT("WestLane"),-85,24,0,-143,67,7,68},
+    {TEXT("Landing"),-298,148,4,-286,157,1,61},
+    {TEXT("Bakehouse"),-56,-39,0,-61,-48,7.5f,64},
+    {TEXT("Belfry"),-46,35,0,-49,44,9,66},
+    {TEXT("Doves"),-254,189,8,-263,199,6,57},
+    {TEXT("Wares"),-31,3,0,-27,7,6.95f,59},
+    {TEXT("Trough"),5,-139,0,8,-144,9,54},
+    {TEXT("Sutler"),130,558.35f,0,130,560,12.4f,68},
+    {TEXT("Workbench"),130.5f,558.24f,13.92f,130,560,12.44f,70},
+    {TEXT("Silks"),112,551,16,111,537,13,64},
+    {TEXT("Green"),26,1,0,33,-8,10,66},
+    {TEXT("Herbs"),-71,-56,0,-70,-53,7.3f,61},
+    {TEXT("Scales"),-18,4,0,-20,7,6.95f,53},
+    {TEXT("Skiff"),-300,154,3.1f,-294,157,0.19f,54},
+    {TEXT("Netting"),-288.8f,153.6f,2.9f,-284,152,1.79f,63},
+    {TEXT("Trout"),-23.35f,-4.5f,8.2f,-22.32f,-7,8.34f,53},
+    {TEXT("Hatch"),-64.1f,-42.95f,8.5f,-63,-46,6.07f,65},
+    {TEXT("Buckets"),78.6f,-23.7f,11.76f,80,-28,10.46f,63},
+    {TEXT("Loaves"),-8.75f,-4,7.75f,-10,-7,6.59f,59},
+    {TEXT("Handcart"),19.2f,0.8f,7.92f,20.68f,4.9f,6.65f,53},
+    {TEXT("Masonry"),108,-196,17,109,-172,11.1f,60},
+    {TEXT("Weaver"),-30.74f,10.47f,0,-30.81f,15.47f,7.34f,59},
+    {TEXT("Cooper"),3.89f,-10.33f,0,4,-15.33f,7.32f,60},
+    {TEXT("Mender"),22.56f,10.37f,0,22.51f,15.37f,7.4f,58},
+    {TEXT("Bakers"),-13.75f,-2.7f,0,-10,-5.78f,7.2f,55},
+    {TEXT("Borough"),-60,8,34,-17,0,6,72},
+    {TEXT("Pedestrians"),2,15,0,-3,-4,6.99f,60},
+    {TEXT("Pots"),8,4,0,9.6f,6.6f,6.95f,55}
 };
+}
+const FLookout* Lookout(int32 Index)
+{
+    return Index>=0 && Index<int32(UE_ARRAY_COUNT(Survey::Stops)) ? &Survey::Stops[Index] : nullptr;
 }
 void BuildPlan(AActor* Owner,TArray<TObjectPtr<UObject>>& Keep,UMaterialInterface* Ground)
 {

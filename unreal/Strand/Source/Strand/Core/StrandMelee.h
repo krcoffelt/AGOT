@@ -7,16 +7,16 @@ namespace Strand
 {
 namespace MeleeStart
 {
-// Fly a holding pattern above the rear lines, rolling out towards the broken
-// span. Both mounts arrive on the same pass despite their different airspeeds.
+// Fly a holding pattern above the rear lines, rolling out towards the north
+// field. Both mounts arrive on the same pass despite their different airspeeds.
 inline void Approach(FBattle& Battle, FDragon& D, float Dt, float Elapsed)
 {
 	constexpr float Speed = 30.f, TurnTime = 79.f, Rate = 5.f*6.2831853f/TurnTime;
 	const float Sign = D.Side ? -1.f : 1.f;
-	const float Course = Sign*.51f, Turn = Sign*Rate;
+	const float Course = Sign*1.24f, Turn = Sign*Rate;
 	if (Elapsed == 0.f)
 	{
-		D.Pos = FVec{0.f,114.f,-12.f} - Heading(Course,0.f)*530.f;
+		D.Pos = FVec{0.f,124.f,448.f} - Heading(Course,0.f)*530.f;
 		D.Yaw = Course;
 		D.YawRate = Turn;
 	}
@@ -38,13 +38,12 @@ inline void JoinRanks(FBattle& B, FFighter& F)
 	const bool Archer = F.Hero.Kind == EHeroKind::Bow;
 	const float Range = Archer ? 5.5f : 1.88f;
 	float Best = 1.e9f;
-	// The two fallen spans straddle Stone Bridge. Leave a margin around
-	// the stone piers so the eye and weapon can turn freely in either gap.
+    // Sample both sides of the field where the armies meet.
 	for (int Gap : {-13,13})
 	for (int Row=-11; Row<=11; ++Row)
 	for (int Col=-44; Col<=44; ++Col)
 	{
-		const float X = Gap+.59f*Row, Z = -.6f*Col*Dir;
+		const float X = Gap+.59f*Row, Z = 448.f-.6f*Col*Dir;
 		float PX=X, PZ=Z;
 		if (Ground::Clear(PX,PZ,1.f)) continue;
 		int Enemy=-1, Friends=0, Foes=0, Fighting=0;

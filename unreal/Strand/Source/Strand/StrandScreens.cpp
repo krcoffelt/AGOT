@@ -240,7 +240,7 @@ void AStrandHUD::CaptureInterface(AStrandBattle& B)
 void AStrandHUD::DrawHUD()
 {
 	Super::DrawHUD();
-	if (FParse::Param(FCommandLine::Get(),TEXT("SiegeScenery")) || FParse::Param(FCommandLine::Get(),TEXT("TumbletonPlan"))) return;
+	if (FParse::Param(FCommandLine::Get(),TEXT("SiegeScenery")) || FParse::Param(FCommandLine::Get(),TEXT("CastPhotos")) || FParse::Param(FCommandLine::Get(),TEXT("TumbletonPlan"))) return;
 	auto* Mode=GetWorld()->GetAuthGameMode<AStrandGameMode>();
 	auto* PC=GetOwningPlayerController();
 	if (!Mode || !Mode->Battle || !Mode->Battle->Sim || !PC || !Canvas) return;
@@ -650,7 +650,8 @@ void AStrandHUD::Entry(const AStrandBattle& B)
 	Text(bUsingPad ? TEXT("Cross") : TEXT("Enter    /    Cross"),Mid,Y+85*U,Gold,23,.5f);
 
 	const float Right=W-X;
-	Text(Rider ? TEXT("LMB  /  R2     Dragonfire") : Bow ? TEXT("LMB  /  R2     Hold to draw, release to fire") :
+	const bool HoldFire=Rider && B.Sim->Story && B.Sim->Story->Stage<5;
+	Text(HoldFire ? TEXT("Dragonfire unlocks in phase V") : Rider ? TEXT("LMB  /  R2     Dragonfire") : Bow ? TEXT("LMB  /  R2     Hold to draw, release to fire") :
 		TEXT("LMB  /  R2     Strike"),Right,Y+1*U,Bone,22,1);
 	Text(Rider ? TEXT("RMB  /  L2     Orbit") : Bow ? TEXT("RMB  /  L2     Aim") :
 		TEXT("RMB  /  L2     Guard or parry"),Right,Y+36*U,Bone,22,1);
@@ -767,7 +768,12 @@ void AStrandHUD::Display(AStrandBattle& B)
 					Fade(Crimson,FMath::Min(1.f,F->Hurt*2.5f)*(1-.12f*FMath::Abs(I))),4*U);
 			}
 		}
-		if (F->RiposteTime()>0.f)
+		if (F->GuardBreak>0.f)
+		{
+			Text(TEXT("GUARD BROKEN"),Mid,CY+63*U,Crimson,22,.5f);
+			Bar(Mid-54*U,CY+91*U,108*U,3*U,F->GuardBreak/.48f,Crimson);
+		}
+		else if (F->RiposteTime()>0.f)
 		{
 			Text(TEXT("RIPOSTE"),Mid,CY+63*U,Gold,22,.5f);
 			Bar(Mid-54*U,CY+91*U,108*U,3*U,F->RiposteTime()/.46f,Gold);
@@ -794,6 +800,8 @@ void AStrandHUD::Display(AStrandBattle& B)
 			Diamond(Mid+(I-2.5f)*17*U,CY+66*U,3.5f,Fade(I<Shot.Points ? Gold : Dim,I<Shot.Points ? V : .35f),I<Shot.Points ? 3 : 1);
 		if (Shot.Level()) Text(Shot.Level()>1 ? TEXT("DEADLY AIM") : TEXT("TRUE AIM"),Mid,CY+78*U,Fade(Gold,V),19,.5f);
 	}
+	if (Rider && S.Story && S.Story->Stage<5 && B.Phase==EStrandPhase::Playing) Text(TEXT("HOLD FIRE   /   PHASE V"),Mid,CY+44*U,Fade(Gold,.92f),17,.5f);
+	else if (Rider && !D.bBreathing && D.Fuel<.12f) Text(TEXT("RECOVERING"),Mid,CY+44*U,Fade(Bone,.92f),17,.5f);
 	if (Rider && S.Engines && B.Phase==EStrandPhase::Playing) Scorpions(B);
 	DrawRect(Fade(Ink,.85f),Mid-3*U,CY-3*U,6*U,6*U);
 	DrawRect(Bone,Mid-1.6f*U,CY-1.6f*U,3.2f*U,3.2f*U);
@@ -806,7 +814,8 @@ void AStrandHUD::Display(AStrandBattle& B)
 		if (Rider)
 		{
 			const bool Walking=B.Grounded();
-			Hint(0,TEXT("LMB   Dragonfire     RMB   Orbit"),TEXT("R2   Dragonfire     L2   Orbit"));
+			if (S.Story && S.Story->Stage<5) Hint(0,TEXT("Hold fire until phase V     RMB   Orbit"),TEXT("Hold fire until phase V     L2   Orbit"));
+			else Hint(0,TEXT("LMB   Dragonfire     RMB   Orbit"),TEXT("R2   Dragonfire     L2   Orbit"));
 			Hint(1,Walking ? TEXT("WASD   Walk     Shift   Run") : TEXT("W / S   Speed     Shift   Surge"),
 				Walking ? TEXT("Left stick   Walk     L3   Run") : TEXT("Left stick   Speed     L3   Surge"));
 			if (B.CanBite()) Hint(2,TEXT("E   Bite     Q   Claws     R   Power"),TEXT("R1   Bite     L1   Claws     Triangle   Power"));      // landing has a prompt of its own
@@ -1328,7 +1337,8 @@ void AStrandHUD::PauseMenu(AStrandBattle& B)
 	};
 	Row(0,Air ? TEXT("Steer and throttle") : TEXT("Move"),TEXT("Left stick   /   WASD"));
 	Row(1,TEXT("Look"),TEXT("Right stick   /   Mouse"));
-	Row(2,Air ? TEXT("Dragonfire") : Archer ? TEXT("Hold to draw, release to shoot") : TEXT("Strike"),TEXT("R2   /   Left mouse"));
+	if (Air && B.Sim->Story && B.Sim->Story->Stage<5) Row(2,TEXT("Dragonfire"),TEXT("Unlocks in phase V"));
+	else Row(2,Air ? TEXT("Dragonfire") : Archer ? TEXT("Hold to draw, release to shoot") : TEXT("Strike"),TEXT("R2   /   Left mouse"));
 	Row(3,Air ? TEXT("Orbit") : Archer ? TEXT("Aim") : TEXT("Guard or parry"),TEXT("L2   /   Right mouse"));
 	Row(4,Air ? TEXT("Surge, run on the ground") : TEXT("Run"),TEXT("L3   /   Shift"));
 	Row(5,Air ? TEXT("Bite     Claws     Land or take off") : TEXT("Dodge"),Air ? TEXT("R1     L1     Circle   /   E     Q     F") : TEXT("Circle   /   Space"));

@@ -1,6 +1,8 @@
 ﻿#pragma once
+#include "StrandSiteProps.h"
 
 #include "StrandPlanStreets.h"
+#include "StrandPlanPorches.h"
 #include "StrandPlanGround.h"
 
 namespace Strand::Plan
@@ -21,6 +23,16 @@ struct FSitePlan
 inline const FSitePlan SeptSite(-42,46,0,1,4,4), BadgerSite(-70,-48,180,1,5,5),
     CaltropsSite(80,-35,105,.92f,5,5), StableSite(0,-146,180,1,6,6),
     ForgeSite(147.5f,79,-15,.96f,5,6), ForgeWagon(135,71,17,.8f,1.3f,2.6f);
+// The octagonal sept keeps a square foundation for grading. Cross the two
+// long walls and two diagonals for the solid footprint used in both modes.
+inline const FSitePlan SeptWalls[]={
+    {SeptSite.X,SeptSite.Z,0,1,4.14f,2.17f},
+    // Stop the north/south solid at the door leaf so the stone
+    // threshold remains walkable across the full court approach.
+    {SeptSite.X,SeptSite.Z,90,1,4.f,2.17f},
+    {SeptSite.X,SeptSite.Z,45,1,4.27f,1.62f},
+    {SeptSite.X,SeptSite.Z,-45,1,4.27f,1.62f}
+};
 inline constexpr FPoint BadgerSign{-73,-42}, CaltropsSign{73.4f,-30.2f};
 
 struct FReturn { FPoint A,B; float Size,Lift; bool End; };
@@ -68,21 +80,12 @@ inline bool StreetTree(FPoint P)
 
 // Local x runs west at yaw 180. Keep the tie rails, stalls, tack and
 // ladder distinct so that both the central aisle and the apron stay open.
-struct FBox {float Left,Right,Back,Front;};
-inline constexpr FBox StableSolid[]={
-    {-5.6f,5.6f,-5.75f,-5.1f}, {-5.75f,-5,-5.75f,5.05f}, {5,5.75f,-5.75f,5.05f},
-    {-5.75f,-1.93f,4.35f,5.05f}, {1.93f,5.75f,4.35f,5.05f},
-    {-5.4f,-1.93f,-5.4f,2.95f}, {1.93f,5.4f,-5.4f,2.95f},
-    {-5.4f,-3.3f,2.6f,4.7f}, {3,5.4f,2.6f,4.7f},
-    {-2.3f,-1.93f,2.5f,3}, {1.93f,3.05f,2.6f,3.6f},
-    {-5.55f,-2.45f,5.5f,5.92f}, {2.45f,5.55f,5.1f,5.95f}
-};
 inline bool StableBlocks(float X,float Z)
 {
     const float U=StableSite.X-X,V=Z-StableSite.Z;
     if(std::abs(U)>6.3f || std::abs(V)>6.3f) return false;
     constexpr float Pad=.21f;
-    for(const auto& B:StableSolid)
+    for(auto B:Furnishing::Stable)
         if(U>B.Left-Pad && U<B.Right+Pad && V>B.Back-Pad && V<B.Front+Pad) return true;
     return false;
 }
@@ -97,7 +100,11 @@ inline const FSitePlan Thorns[]={
 
 inline bool SiteBlocks(float X,float Z)
 {
-    for(auto P:{&SeptSite,&BadgerSite,&ForgeSite,&ForgeWagon})
+    if(PorchBlocks(X,Z)) return true;
+    if(SeptSite.Margin(X,Z)<.6f)
+        for(const auto& T:SeptWalls)
+            if(T.Margin(X,Z)<0) return true;
+    for(auto P:{&BadgerSite,&ForgeSite,&ForgeWagon})
         if(P->Margin(X,Z)<-.0001f) return true;
     for(auto P:PlotDetail::Greens)
         if(std::abs(X-P.X)<.48f && std::abs(Z-P.Z)<.48f && StreetTree(P)) return true;

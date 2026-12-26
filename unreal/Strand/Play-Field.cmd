@@ -1,2 +1,2 @@
 @echo off
-call "%~dp0Play-Tumbleton.cmd" -StrandField -StrandMelee=4 %*
+call "%~dp0Play-Tumbleton.cmd" -SiegeHero=4 %*

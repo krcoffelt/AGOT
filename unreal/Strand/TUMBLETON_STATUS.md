@@ -1,12 +1,16 @@
 # First Tumbleton Â· environment status
 
-## Infantry at Stone Bridge
+## Current playtest
 
-[Start as Alys](Play-Melee.cmd) or [watch the four first-person exchanges](../../outputs/Tumbleton/Dragons/Steel-and-impact.mp4). The launcher opens a 1920 by 1080 window and uses seed 948 to start within reach of the shield line. It requests a 3 GiB texture streaming pool. The battle waits for input. Press **Enter** to begin or hold **C** to inspect faces and gear. Use **WASD** to move, left mouse to strike, right mouse to guard and **Space** to dodge. The silent recording uses scripted input at 1600 by 900 and a fixed 30 Hz timestep. Alys, Ellyn, Pate and Wat each enter a fresh 21,000-soldier battle at 95 seconds. This recording predates the final adjustment to attack selection. The live build also excludes swings interrupted before their first visible frame when choosing the next attack.
+[Choose a fighter](Play-Tumbleton.cmd) or start as [Jeyne](Play-Melee.cmd) or [Alys](Play-Field.cmd). All three open First Tumbleton at muster with a roster of 7,350. [Current map and checks](TUMBLETON-MAP.md)
+
+## Earlier Stone Bridge recording
+
+[Watch four first-person exchanges](../../outputs/Tumbleton/Dragons/Steel-and-impact.mp4). This archival recording uses scripted input at 1600 by 900 and a fixed 30 Hz timestep. Alys, Ellyn, Pate and Wat each enter a fresh 21,000-soldier battle at 95 seconds. This recording predates the final adjustment to attack selection. The live build also excludes swings interrupted before their first visible frame when choosing the next attack.
 
 Up to 36 nearby soldiers have independently animated faces, hair and beards. The 18 heads have sculpted eyelids and lips, new stubble and cheek hair. Each can pair with different armor. The close models have quilted helmet liners, cheek straps, fitted gorgets and overlapping shoulder plates. The eyes track an opponent, and the brows, lips and jaw react to effort, pain and breathing. The three closest piers have new stone courses and weathering. Blade and shield impacts use the corrected poses to place sparks and wood fragments.
 
-Fighters choose among six standing attacks, including a feint, a rising cut and a reverse cut. Spearmen use a low scoop and an overarm thrust. Range, the opponent’s guard and lateral movement influence the choice. Consecutive standing attacks use different moves. The 150-second movement test at 30 Hz saw 3,048 standing attacks with no consecutive repeats per soldier. All six moves appeared, with 370 to 676 uses each. A shield catch slows the weapon longer than a clean hit. Heavy hits can trigger a longer stagger in four directions.
+Fighters choose among six standing attacks, including a feint, a rising cut and a reverse cut. Spearmen use a low scoop and an overarm thrust. Range, the opponentï¿½s guard and lateral movement influence the choice. Consecutive standing attacks use different moves. The 150-second movement test at 30 Hz saw 3,048 standing attacks with no consecutive repeats per soldier. All six moves appeared, with 370 to 676 uses each. A shield catch slows the weapon longer than a clean hit. Heavy hits can trigger a longer stagger in four directions.
 
 Soldiers now adjust their stance as their opponents turn and start to swing. A blocked soldier steps to the side, and a spearman lifts his point behind a comrade. The player can no longer cut through a whole file in one swing. A thrust hits at most one opponent. A sword can catch a second exposed opponent at reduced strength. The movement test includes allied screening and attacks across multiple ranks.
 

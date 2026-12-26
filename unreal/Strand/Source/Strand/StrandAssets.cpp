@@ -43,7 +43,17 @@ UStaticMesh* StrandAssets::BuildMesh(UObject* Outer, const TArray<TArray<FStrand
 		for (const FStrandVertex& V : Verts[L])
 		{
 			const FVertexID Id = D.CreateVertex(); Position[Id] = FVector3f(ToUnreal(V.P.X, V.P.Y, V.P.Z)); const FVertexInstanceID I = D.CreateVertexInstance(Id); Corner.Add(I);
-			const FVector3f N = FVector3f(V.N.X, V.N.Z, V.N.Y).GetSafeNormal(); FVector3f T, B; N.FindBestAxisVectors(T, B); Normal[I] = N; Tangent[I] = T; Sign[I] = 1.f; Color[I] = FVector4f(V.Shade, V.Shade, V.Shade, 1.f);
+			const FVector3f N = FVector3f(V.N.X, V.N.Z, V.N.Y).GetSafeNormal(); FVector3f T, B; N.FindBestAxisVectors(T, B); Normal[I] = N; Tangent[I] = T; Sign[I] = 1.f;
+			// Cast clothes pack linear RGB bytes into the otherwise scalar shade.
+			// Decode before mesh building clamps the channels to [0,1].
+			if (V.Shade <= -1.f && V.Shade >= -16777216.f)
+			{
+				const uint32 Packed = uint32(-V.Shade) - 1u;
+				// The fast mesh builder writes sRGB bytes. Preserve the source's linear vertex multiplier.
+                const FLinearColor Linear=FLinearColor::FromSRGBColor(FColor(uint8(Packed>>16),uint8(Packed>>8),uint8(Packed),255));
+                Color[I]=FVector4f(Linear.R,Linear.G,Linear.B,1.f);
+			}
+			else Color[I] = FVector4f(V.Shade, V.Shade, V.Shade, 1.f);
 			// the rest pose, joints and weights ride in the spare UV channels, still in the battle's own axes; the material does the skinning
 			UV.Set(I, 0, V.UV); UV.Set(I, 1, FVector2f(V.P.X, V.P.Y)); UV.Set(I, 2, FVector2f(V.P.Z, V.N.X)); UV.Set(I, 3, FVector2f(V.N.Y, V.N.Z));
 			UV.Set(I, 4, FVector2f(V.Joint.X, V.Joint.Y)); UV.Set(I, 5, FVector2f(V.Joint.Z, V.Joint.W)); UV.Set(I, 6, FVector2f(V.Weight.X, V.Weight.Y)); UV.Set(I, 7, FVector2f(V.Weight.Z, V.Weight.W));

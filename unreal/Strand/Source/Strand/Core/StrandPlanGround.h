@@ -88,6 +88,7 @@ inline float WallGap(float X, float Z)
         }
         if (Front<Oval) return Gap;
     }
+    if (Oval<.05f) return 192.5f;      // at the market the formula below has no direction to measure along
     return (1.f-Oval)*Oval/std::max(1e-6f,Landform::Radius(U/240.f,V/192.5f));
 }
 
@@ -167,6 +168,8 @@ inline float Height(float X, float Z)
     }
     // The curtain beside the north gate stands level: its walk is one long deck.
     H=Blend(H,GateLevel,Ease(27,15,std::abs(192.5f*(Town-1.f)))*Ease(0,60,Z)*Ease(-96,-64,X)*Ease(136,104,X));
+    if(Z>155 && Z<196 && std::abs(X-20)<36)
+        H=Blend(H,GateLevel,Ease(155,164,Z)*Ease(36,31,std::abs(X-20)));
     // Older field banks at the margins of the south road. Keep their crowns
     // away from the cart ruts and taper the ends into the pasture.
     if (Z<-210 && Z>-360)

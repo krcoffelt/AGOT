@@ -116,5 +116,5 @@ constexpr FVec Refuge{-62,11.4f,784};      // before the door of the sept
 constexpr FVec EngineSite{50,19,635};
 constexpr FVec RamDoor{-259.4f,9.1f,839};      // the side gate
 constexpr FVec Barrier{-4,11.9f,688}, Frontage{-14.5f,11.2f,768};      // both in the High Street: the barricade, and what came down of a house. A man can pass on the east side
-constexpr FVec Hearths[]={{-39,16,805},{1,16,804},{-54,16,844},{3,16,844},{-64,16,806},{19,16,844}};      // houses round the market
+constexpr FVec Hearths[]={{-27,11,819},{-5,11,818},{-90,11,873},{10,11,836},{60,12,860},{-46,11,836}};      // along the market, and in the two inns (2 and 4)
 }

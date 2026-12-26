@@ -3,3 +3,7 @@ dist/
 node_modules/
 .shots/
 __pycache__/
+# Outfits made from supplied models whose licence isn't known. They stay on the PC; without them the game shows its own outfits.
+unreal/Strand/Art/Cast/
+unreal/Strand/Content/StrandData/CastH*.smesh
+unreal/Strand/Content/StrandData/CastR*.smesh

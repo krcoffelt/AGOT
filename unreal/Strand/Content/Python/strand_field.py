@@ -84,9 +84,16 @@ def build(context, force=False):
         if ASSETS.get_metadata_tag(E.load_asset(paths[-1]), 'StrandField') == stamp.hexdigest():
             return
     tex = maps(folder, a.FIELD_MAPS)
-    for path in paths:
-        if ASSETS.does_asset_exist(path):
-            ASSETS.delete_asset(path)
+    def field_material(name, **properties):
+        # Preserve package references when updating the procedural graphs.
+        path = a.SURFACES + '/' + name
+        if not ASSETS.does_asset_exist(path):
+            return a.material(name, **properties)
+        graph = E.load_asset(path)
+        a.LIB.delete_all_material_expressions(graph)
+        for key, value in properties.items():
+            graph.set_editor_property(key, value)
+        return graph
 
     def sample(name, y, coords=None):
         kind = S.SAMPLERTYPE_NORMAL if name.endswith('_Normal') else S.SAMPLERTYPE_COLOR
@@ -196,8 +203,10 @@ def build(context, force=False):
         sod *= lerp(float3(1,1,1),float3(1.22,1.0,.74),saturate(1.6*(1-Turf))*rural);      // bruised grass turns yellow before it goes
         float dry = smoothstep(.19,.79,F.Fbm(p*.23)+.2*edge);
         float3 dirt = lerp(Loam*float3(.46,.37,.31),Mud*.55+float3(.093,.058,.027),dry);
-        dirt *= (.81+.45*F.Value(4.7*p)+.24*edge)*(1-.29*Cut.z);
-        dirt=lerp(dirt,dirt*.34+float3(.012,.009,.005),Layer.z);
+        float gravel=smoothstep(.65,.90,F.Value(24.*p)+.23*Cut.y)*(1-smoothstep(.14,.63,length(fwidth(p))*22));
+        dirt *= (.76+.49*F.Value(4.7*p)+.27*edge+.36*Cut.x)*(1-.34*Cut.z);
+        dirt=lerp(dirt,float3(.29,.225,.166)*(.9+Cut.y),gravel*.58);
+        dirt=lerp(dirt,dirt*.29+float3(.018,.012,.007),Layer.z);
         float3 bed=lerp(dirt,dirt*.53+float3(.056,.043,.025),.66+.28*Cut.y);
         bed*=.91+.35*Cut.x+.21*Cut.y;
         float3 albedo = lerp(sod,lerp(dirt,bed,Layer.y),Layer.x);
@@ -211,16 +220,16 @@ def build(context, force=False):
         {'WorldPos':surface_pos,'Turf':turf,'Depth':depth,**ranks,'Path':lanes,'Crop':a.uv(m,5,630),'Layer':cover,'Cut':detail,
          'Mud':(sample('Trail_BaseColor',50,fine),'RGB'),'Loam':(sample('Loam_BaseColor',220,fine),'RGB'),
          'Meadow':(sample('Meadow_BaseColor',390,broad),'RGB')})
-    output('return lerp(.91-.17*Layer.y,.154,smoothstep(.21,.93,Layer.z));',
+    output('return lerp(.91-.17*Layer.y,.115,smoothstep(.12,.91,Layer.z));',
            {'Layer':cover},P.MP_ROUGHNESS,300,a.FLOAT1)
-    soil = a.custom(m,"""float3 dirt=lerp(Turf,Clay,Layer.x);
+    soil = a.custom(m,"""float3 dirt=lerp(Turf,normalize(Clay+.72*Gravel),Layer.x);
         float3 local=normalize(N+float3(dirt.xy*(.79-.32*Layer.y),0));
         return normalize(lerp(local,float3(0,0,1),smoothstep(.57,.94,Layer.z)*.95));""",
         {'N':normal(),'Layer':cover,'Clay':(sample('Trail_Normal',560,fine),'RGB'),
-         'Turf':(sample('Meadow_Normal',740,fine),'RGB')},y=510)
+         'Gravel':(sample('Loam_Normal',650,fine),'RGB'),'Turf':(sample('Meadow_Normal',740,fine),'RGB')},y=510)
     relief = a.custom(m,a.NOISE+"""
         float crown=Layer.y*(.62*Cut.y+.45*Cut.x);
-        float clay=-3.55*Cut.z+1.13*(F.Value(G*6.2)-.5);
+        float clay=-4.1*Cut.z+1.41*(F.Value(G*6.2)-.5)+.35*Cut.x;
         float sod=3.25*F.Value(3.6*G)+.94*F.Value(12*G);
         return lerp(sod,clay+crown,Layer.x)*(1-smoothstep(.65,.91,Layer.z));
         """,{'WorldPos':surface_pos,'Layer':cover,'Cut':detail},a.FLOAT1)
@@ -231,7 +240,7 @@ def build(context, force=False):
         if name == 'M_FieldRiver':
             # Shade the moving surface with the sky and sun. Use actual submerged
             # distance for extinction, and break the foam band with the current.
-            m = a.material(name, tangent_space_normal=False, two_sided=True,
+            m = field_material(name, tangent_space_normal=False, two_sided=True,
                            blend_mode=E.BlendMode.BLEND_TRANSLUCENT, compute_fog_per_pixel=True,
                            translucency_pass=E.MaterialTranslucencyPass.MTP_BEFORE_DOF,      # under the cloud, not over it
                            translucency_lighting_mode=E.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING,
@@ -261,7 +270,7 @@ def build(context, force=False):
             a.finish(m)
             continue
         if name == 'M_FieldTown':
-            m = a.material(name, two_sided=True, tangent_space_normal=False)
+            m = field_material(name, two_sided=True, tangent_space_normal=False)
             style, uv = a.uv(m,4,200),a.uv(m,0,100)
             stone,roof = tiled(.31,-200),tiled(.39,450)
             tint = {'Style':style,'WorldPos':pos(),'Local':a.uv(m,1,400),
@@ -365,7 +374,7 @@ def build(context, force=False):
             # old sward. Negative V identifies grain, ray petals and flower centres.
             growth = PASTURE
             if name == 'M_FieldPlanGrass':
-                growth += "dry = .035 + .29*F.Value(.081*G) + .18*(F.Value(G*.47)-.5);"
+                growth += "dry = .021 + .23*F.Value(.081*G) + .26*(F.Value(G*.47)-.5);"
             blades = a.custom(m,a.NOISE + growth + """
                 // Moist clumps hold their colour below a sun-bleached tip.
                 // Derive the patch once per metre and vary individual stands.

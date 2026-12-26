@@ -7,7 +7,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include "StrandPlace.h"
 using namespace Strand;
+static constexpr float SideX=-259.4f, SideZ=839.f;      // the side gate
 static int Failures = 0;
 #define CHECK(C) do { if (!(C)) { std::printf("FAILED line %d: %s\n", __LINE__, #C); ++Failures; } } while (0)
 
@@ -53,15 +55,32 @@ int main(int ArgC, char** ArgV)
 		const unsigned Shut = 0; float DX = 0, DZ = 0, Enter = 0; Town::FWays Ways;
 		CHECK(Town::Blocks(-40.f, 9.f, 610.f, 0.f, 0.f, 60.f, Shut, Enter) && Enter > .2f && Enter < .8f);
 		CHECK(Town::Blocks(0.f, 12.f, 615.f, 0.f, 0.f, 40.f, Shut, Enter)); CHECK(!Town::Blocks(0.f, 12.f, 615.f, 0.f, 0.f, 20.f, 1u << Town::MainGate, Enter));
-		CHECK(Ways.Find(0.f, 600.f, 0.f, 688.f, Shut, DX, DZ) == Town::FWays::EAnswer::Closed);
-		for (int P : {int(Town::MainGate), int(Town::WestWall), int(Town::EastWall)}) { Ways.Step(); CHECK(Ways.Find(0.f, 600.f, 0.f, 688.f, 1u << P, DX, DZ) == Town::FWays::EAnswer::Go); }
+		// The south and river gates are independent of the three assault portals.
+        CHECK(Town::Blocks(SideX-6,10,SideZ,12,0,0,Shut,Enter));
+        CHECK(!Town::Blocks(SideX-6,10,SideZ,12,0,0,1u<<Town::SideGate,Enter));
+		for (int P : {int(Town::MainGate), int(Town::WestWall), int(Town::EastWall)}) { Ways.Step(); CHECK(Ways.Find(0.f, 600.f, Place::X(0), Place::Z(0), 1u << P, DX, DZ) == Town::FWays::EAnswer::Go); }
 		// a man who walks where he is pointed gets from the ford to the hall door, through the main gate and the castle gate
 		const unsigned All = 1u << Town::MainGate | 1u << Town::CastleGate; float X = 6.f, Z = 600.f; int Steps = 0; float VX = 0, VY = 0, VZ = 0, Y = HeightAt(X, Z); (void)VY;
-		for (; Steps < 4000 && !Town::InBailey(X, Z); ++Steps) { Ways.Step(); if (Ways.Find(X, Z, Town::KeepX + 4.f, Town::KeepZ - 17.f, All, DX, DZ) != Town::FWays::EAnswer::Go) { const float A = Town::KeepX + 4.f - X, C = Town::KeepZ - 17.f - Z, L = std::max(.01f, std::hypot(A, C)); DX = A / L; DZ = C / L; } VX = DX * 3.f; VZ = DZ * 3.f; MoveOnGround(X, Y, Z, VX, VZ, .05f, .35f, HalfW, -HalfD, HalfD, All); CHECK(!Town::Push(X, Z, .33f, All)); }
-		CHECK(Town::InBailey(X, Z)); std::printf("ford to castle yard on foot: %.0f s\n", Steps * .05);
+		for (; Steps < 4000 && !Town::InBailey(X, Z); ++Steps) { Ways.Step(); if (Ways.Find(X, Z, Town::KeepX - 13.f, Town::KeepZ + 2.f, All, DX, DZ) != Town::FWays::EAnswer::Go) { const float A = Town::KeepX - 13.f - X, C = Town::KeepZ + 2.f - Z, L = std::max(.01f, std::hypot(A, C)); DX = A / L; DZ = C / L; } VX = DX * 3.f; VZ = DZ * 3.f; MoveOnGround(X, Y, Z, VX, VZ, .05f, .35f, HalfW, FieldZ0, FieldZ1, All); CHECK(!Town::Push(X, Z, .33f, All)); }
+		std::printf("arrived %.1f %.1f\n",X,Z); CHECK(Town::InBailey(X, Z)); std::printf("ford to castle yard on foot: %.0f s\n", Steps * .05);
 		FBattle B(5, .02f); CHECK(B.Portal[Town::WestWall] == 1.f); B.Batter(Town::Portal[Town::WestWall].X, Town::Portal[Town::WestWall].Z - 2.f, 1.f, Town::Portal[Town::WestWall].Work * 1.01f); CHECK(B.Portal[Town::WestWall] <= 0.f && (B.Open() >> Town::WestWall & 1u) && B.Portal[Town::EastWall] == 1.f);
 	}
-	for (const FHero& H : Heroes)
+	if(std::getenv("STRAND_LIVE_CHECK")) {
+        for(auto Seed:Seeds) {
+            FBattle B(Seed);
+            CHECK(B.Count==21000);
+            int Wet=0;
+            for(int I=0;I<B.Count;++I) Wet+=B.Y[I]<B.Tide-1.55f;
+            CHECK(Wet==0);
+            for(int I=0;I<1800;++I) { B.Step(.05f); B.Events.clear(); }
+            CHECK(Sound(B));
+            std::printf("Seed %u after 90s. West wing %.1f %.1f, standing %d and %d, failures %d\n",Seed,B.Companies[0].X,B.Companies[0].Z,B.Alive[0],B.Alive[1],Failures);
+            CHECK(B.Alive[0]<B.Initial[0] && B.Alive[1]<B.Initial[1]);
+            std::fflush(stdout);
+        }
+        return Failures?1:0;
+    }
+    for (const FHero& H : Heroes)
 	{      // every playable person can fight: two and a half minutes on the field, walking at the nearest enemy and attacking
 		FBattle B(4, 0.6f); FDragon D[2] = {FDragon(0), FDragon(1)}; const float Dt = 1.f / 60; float Lowest = 1e9f;
 		int Heard[32] = {}, Met[5] = {}; std::unique_ptr<FFighter> F; if (H.Kind != EHeroKind::Rider) F = std::make_unique<FFighter>(B, H); else B.PlayerKills = 0;

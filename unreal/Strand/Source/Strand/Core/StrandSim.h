@@ -104,19 +104,20 @@ class FBattle
 	friend struct FStorm;
 public:
     FSiege* Story=nullptr;
+	static constexpr float PlayScale = .35f; // retain northern carriers and the western companies in both battles
 	static constexpr int MaxArrows = 3000;
 	explicit FBattle(uint32_t Seed = 7, float Scale = 1.f);
 	void Step(float Dt);
 
 	// what the player and dragons can do to the field
 	void Telegraph(float Facing, float Range, float HalfAngle, int Combo, float UntilImpact);
-	FHits Arc(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push);
+	FHits Arc(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push, struct FWeaponSweep* Sweep=nullptr);
 	// A dragon landing, a tail or a falling wall: everyone but BySide within Radius is thrown away from the point, less the further off he
 	// stands. Speed is in metres a second at the centre. Way, if it is not zero, sweeps them along instead of outwards.
 	FHits Fling(float AtX, float AtZ, float Radius, float Speed, float Damage, int BySide, bool bByPlayer, float WayX = 0.f, float WayZ = 0.f);
 	// A rider leaves the saddle, dead or alive: he is put where he is now, keeps the speed he had, and falls from there.
 	void Unseat(int I, float AtX, float AtZ, float Facing, float SpeedX, float SpeedZ, float Damage = 0.f);
-	int Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer);
+	int Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer, float ImpactY = -1000.f);
 	int Maul(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push, bool bByPlayer);      // a dragon's jaws, feet or body: strikes everyone it reaches
 	// A man in a dragon's claws. Snatch takes the nearest enemy of BySide off the ground and returns who he is, or -1. Whoever holds him says
 	// every frame where he is; if that stops, or he is let go, he falls, and strikes whoever stands where he comes down.

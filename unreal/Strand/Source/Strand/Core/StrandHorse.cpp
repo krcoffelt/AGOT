@@ -107,7 +107,8 @@ void FCavalry::Muster(int EachSide, uint32_t Seed)
 	for (int S = 0; S < 2; ++S) for (int Q = 0; Q < Per; ++Q)
 	{
 		FSquadron U; U.Side = S; U.First = int(Riders.size()); U.Men = U.Alive = std::min(Squad, EachSide - Q * Squad); if (U.Men <= 0) break;
-		U.HomeX = (Q % 2 ? 1.f : -1.f) * ((S == Attacker ? 322.f : 288.f) - 30.f * (Q / 2 % 2)); U.HomeZ = S == Attacker ? -215.f - 46.f * (Q / 2) : 48.f + 40.f * (Q / 2);      // on the wings, clear of the lines of foot
+		U.HomeX = (Q%2 ? 295.f : -185.f) + 16.f*(Q/2%2);
+        U.HomeZ = S==Attacker ? 414.f-28.f*(Q/2) : 526.f+22.f*(Q/2);      // on the wings, clear of the lines of foot
 		U.X = U.GoalX = U.HomeX; U.Z = U.GoalZ = U.HomeZ; U.Yaw = S == Attacker ? 0.f : Pi; U.Clock = 26.f + 5.f * Q + 4.f * Rand.Next();      // the foot go first
 		 const int Id = int(Squadrons.size()); Squadrons.push_back(U);
 		for (int M = 0; M < U.Men; ++M) { FRider R; R.Squad = Id; R.Slot = M; R.Side = uint8_t(S); R.Seed = Rand.Next(); R.bLeader = M == 0; R.Coat = R.bLeader ? (S == Attacker ? 2 : 4) : int(Rand.Next() * 5.99f); Riders.push_back(R); }

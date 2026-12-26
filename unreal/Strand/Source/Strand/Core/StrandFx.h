@@ -36,6 +36,15 @@ class FFx
 public:
 	static constexpr std::array<int, size_t(ESheet::Count)> Room{1700, 1700, 1200, 1400, 700};      // the most cards alive on each sheet
 	static constexpr int MaxGlows = 8;
+	// Transient, non-colliding fragments. One fixed allowance per door.
+	struct FTimber
+	{
+		FVec Origin, Velocity;
+		float Birth, Life, Length, Width, Yaw, Spin;
+		FVec Position(float Age) const;
+	};
+	static constexpr int MaxTimber = 28;
+	std::vector<FTimber> Timber;
 	void Reset();
 	void Event(const FBattle& B, const FBattleEvent& E, const FVec& Eye);
 	void Step(const FBattle& B, const FDragon* const Dragons[2], const FVec& Eye, const FVec& Look, float Dt);
@@ -64,9 +73,13 @@ private:
 	std::array<std::vector<float>, size_t(ESheet::Count)> Ends; std::array<int, size_t(ESheet::Count)> NextSlot{};      // when each slot is free again. Kept over a reset, because Now goes on.
 	struct FBed { FVec At; float Size, Birth, Life, Tint, NextFlame, NextSmoke, NextCreep = 0; int Creeps = 0; };      // Creeps: how often the fire may still spread from here
 	using FBlaze = std::array<float, 4>;
-	void Blaze(FBlaze& Due, const FVec& At, float HalfX, float HalfZ, float High, float Fierce, float Flames, const FVec& Eye, float Dt);      // At.Y below -500: on the ground
+	void Blaze(FBlaze& Due, const FVec& At, float HalfX, float HalfZ, float High, float Fierce, float Flames, const FVec& Eye, float Dt,
+	           bool Grounded = false, FVec Along = {1,0,0});
+	void Breach(int Portal, const FVec& Eye);
+	int SeenBreaches = -1; // first frame after a restart establishes the baseline
 	void SiegeFires(const FBattle& B, const FVec& Eye, float Dt);
-	std::array<FBlaze, 17> SiegeDue{}; std::vector<FGlow> Hearth;
+	// Nine ditch lanes, six districts, camp, gate and the two opposite eaves.
+	std::array<FBlaze, 19> SiegeDue{}; std::vector<FGlow> Hearth;
 	void Stream(const FBattle& B, const FDragon& D, int S, float Dt);
 	void Breath(const FBattle& B, const FDragon& D, int S, float Dt);
 	void Wind(const FBattle& B, const FDragon& D, int S, float Dt);

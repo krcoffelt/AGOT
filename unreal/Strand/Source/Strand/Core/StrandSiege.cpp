@@ -1,4 +1,6 @@
 #include "StrandSiege.h"
+#include "StrandPlace.h"
+#include "StrandPlanVillage.h"
 #include "StrandClimb.h"
 #include <algorithm>
 #include <cmath>
@@ -53,7 +55,7 @@ const FHero& SiegeHero(int Index)
         H[5].Text="Hold the side gate or brace against the mounted charge.";
         H[6].Text="Fire from the walk or take the engine and ration its bolts.";
         H[7]=H[4]; H[7].Name=Heroes[7].Name; H[7].Role="Grounded rider";
-        H[7].Text="Leave your mount by the sept. Take up a shield and guide the families into stone cover.";
+        H[7].Text="Fight on foot. Take up a shield and guide the families to the sept.";
         return H;
     }();
     return Cast[Index];
@@ -106,7 +108,7 @@ FSiege::FSiege(FBattle& Battle,int Index,FDragon* A,FDragon* R) : B(Battle),Side
     for(int I=0;I<72;++I)
     {
         FEvac P; P.Group=I/12;
-        P.P=Floor(Market.X+(I%2?1:-1)*(4.f+(I%4)*1.4f),817+(I/4)*1.05f);
+        if(P.Group) { const auto Spot=Plan::Meeting(I); P.P=Floor(Place::X(Spot.X),Place::Z(Spot.Z)); }
         if(P.Group==0) P.P=Floor((I%4-1.5f)*1.07f,645+I/4);
         People.push_back(P);
     }
@@ -909,15 +911,21 @@ const char* FSiege::DutyName() const
 const char* FSiege::Objective() const
 {
     constexpr const char* Tasks[2][9]={
-        {"Choose your file and signal the advance","Protect the carriers. Close on the wall","Stop a fire crew or cross before ignition","Raise the ladders. Cross the wall to the beam","Clear the doors. Keep the arch free for horse","Raise the standard in the square or find the family","Warn the reserve before the next pass","Lead families to stone or clear the fallen frontage","Escort survivors outside or hold the gate for 12 seconds"},
-        {"Inspect the depleted posts and send a squad","Fire from the engine or guard the stair","Guard the fire bows. Keep the enemy isolated","Tip ladders or reinforce the side gate","Delay the breach. Move people from the yard","Fortify the market or open the sept","Warn the square. Get away from timber","Bring the wounded to stone. Watch for shadows","Get out through either gate or cover the column"}};
+        {"Choose your file and signal the advance","Protect the carriers. Close on the wall","Stop a fire crew or cross before ignition","Raise the ladders. Cross the wall to the beam","Clear the gate yard for the horse","Raise the standard in the square or find the family","Sound the warning here. Break ranks!","Lead families to stone or clear the fallen frontage","Escort survivors outside or hold the gate for 12 seconds"},
+        {"Inspect the depleted posts and send a squad","Fire from the engine or guard the stair","Guard the fire bows. Keep the enemy isolated","Tip ladders or reinforce the side gate","Move people out of the gate yard","Fortify the market or open the sept","Sound the warning here. Break ranks!","Bring the wounded to stone. Watch for shadows","Get out through either gate or cover the column"}};
     if(Hero==3)
     {
         if(Stage<=2) return "Scout the parapet. Escort the Wolves. Hold your fire.";
         if(Stage<=4) return "Watch the fire bows. Protect the ladder teams.";
-        if(Stage==5) return Timber>0?"Burn the timber above either ladder head":Cleared?"Line up on the doors. Release fire to wave off":"Hold fire. Wait for the passage to clear.";
-        return Stage==9?"Cover the column or fly north beyond the camp":"Protect the column. Intercept the rogue on his next pass.";
+        if(Stage==5) return Broken?"Cover the gate":Timber>0?"Burn the timber above either ladder head":Cleared?"Burn the gate doors below the arch":"Hold fire. Wait for the passage to clear.";
+        if(Stage==6) return "Cover the advance to the market square";
+        if(Stage==7) return "Watch the rider over the camp";
+        return Stage==9?"Cover the column for 10 seconds or fly north beyond the camp":"Protect the column. Intercept the rogue on his next pass.";
     }
+    if(Stage==5 && Duty==EDuty::Ram && RamWork<1) return Side?"Reinforce the side gate":"Push the ram to the side gate";
+    if(Stage==7 && Dispersed) return "Warning sounded. Stay clear of the tents";
+    if(Stage==9 && Rearguard) return "Rearguard complete. Wait for the survivors";
+    if(Stage==9 && Task==ETask::Guard) return "Guard the gate for 12 seconds or head north";
     return Tasks[Side][Stage-1];
 }
 const char* FSiege::Action() const
@@ -938,7 +946,7 @@ void FSiege::Input(FFighter& F,FHeroInput& In,FSiegeKey Keys,float Dt)
     if(Stage==1 && Keys.Next) { Assign(EDuty((int(Duty)+1)%4)); Mounted=Engine=Carrying=false; Spawn(F); Shout(DutyName()); }
     const auto Cart=Ram();
     Goal=Stage==1 ? Standard:Stage<5 ? (Side?FVec{L.X,19,635}:Foot) : Stage==5 ? Floor(0,643) :
-        Stage==6?Market:Stage==7?Floor(32,405):Stage==8?Refuge:Floor(1,589);
+        Stage==6?Market:Stage==7?P:Stage==8?Refuge:Floor(1,589);
     if(Duty==EDuty::Ram && Stage<6 && Stage>1) Goal=Side?RamDoor:Floor(Cart.X,Cart.Z);
     if(Stage==4 && Top) Goal=Side?FVec{L.X,19,634}:FVec{0,19,639};
     if(Stage==9 && P.X<-120 && RamWork>=1) Goal=Floor(-276,RamDoor.Z);
@@ -960,16 +968,22 @@ void FSiege::Input(FFighter& F,FHeroInput& In,FSiegeKey Keys,float Dt)
     if(Stage==6 && Range(P,Market)<8) Next=Side?ETask::Cover:ETask::Banner;
     if(Stage>=6 && !Family && Range(P,Rider)<6) Next=ETask::Family;
     if(Stage>=6 && !ClearedStreet && Range(P,Barrier)<6) Next=Built?ETask::Clear:ETask::Barricade;
-    if(Stage==7 && !Dispersed) Next=ETask::Warn;
     if(Stage>=6 && Range(P,Refuge)<13) Next=ETask::Cover;
     if(Stage==8 && Next==ETask::None) Next=ETask::Escort;
     if(Stage==9 && !Top && std::abs(P.X)<17 && std::abs(P.Z-633)<19) Next=Keys.Alt?ETask::Halt:ETask::Guard;
     if(Stage>=8 && Rubble && Range(P,Frontage)<6) Next=ETask::Clear;
     if(Stage==9 && RamWork<1 && Range(P,RamDoor)<10) Next=ETask::Postern;
     if(Mounted) Next=ETask::Mount;
+    // Keep the warning press from also dismounting the rider or opening the shelter.
+    if(Stage==7 && (!Dispersed || (Task==ETask::Warn && Keys.Use))) Next=ETask::Warn;
     if(Task!=Next) { Task=Next; Hold=0; }
     if(Keys.Cancel) { Engine=Carrying=Lifting=Braced=false; Hold=0; Keys.Use=false; if(Climbing(I)) Feet[I].Descend=true; }
     if(Stage>=6) Engine=false;
+    if(Next==ETask::Warn && Keys.Use && !Dispersed)
+    {
+        Dispersed=true;
+        Shout("Break ranks! Away from the tents!");
+    }
     if(Engine)
     {
         if(Keys.Next) EngineTarget=(EngineTarget+1)%4;
@@ -1017,7 +1031,6 @@ void FSiege::Input(FFighter& F,FHeroInput& In,FSiegeKey Keys,float Dt)
         case ETask::Banner: Flag=Sat(Flag+Dt*.43f);break;
         case ETask::Cover: Evacuating=true;break;
         case ETask::Family: if(!Family){ Family=true;Help+=12;Shout("The family is together. Take them to the sept.");}break;
-        case ETask::Warn: Dispersed=true;Shout("Break ranks! Away from the tents!");break;
         case ETask::Barricade: if(Hold>2 && !ClearedStreet) { Built=true;Hold=0; }break;
         case ETask::Clear: if(Hold>1.6f){ if(Rubble && Range(P,Frontage)<7) Rubble=false; else Built=false;ClearedStreet=true;}break;
         case ETask::Rally: for(auto& E:People) if(E.Group==0 && E.P.Z<658) E.P.Z+=Dt*3; break;
@@ -1052,7 +1065,8 @@ void FSiege::AirInput(FDragon& D,FHeroInput& In,float Dt)
     Goal=Stage<=4?Floor(-38,628):Stage==5?(Timber>0?FVec{38,19,633}:FVec{0,14,633}):Stage<9?Sky[1].At:Floor(0,565);
     if(Stage<5) { In.bAttack=false; if(Range(D.Pos,Goal)<88) Mission=1; }
     if(Stage==8 && In.bAttack && (D.Pos-Sky[1].At).Length()<99 && D.Aim.Dot((Sky[1].At-D.Pos).Unit())>.88f) Passed=true;
-    if(Stage==9 && Range(D.Pos,Goal)<120) CoverTime+=Dt;
+    // The marker lies beyond the exit. Cover is still measured over the column.
+    if(Stage==9 && Dist(D.Pos.X,D.Pos.Z,0,565)<120) CoverTime+=Dt;
 }
 void FSiege::RunTo(int StageWanted)
 {

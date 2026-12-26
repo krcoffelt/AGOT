@@ -86,7 +86,7 @@ void AStrandBattle::BuildRiders()
 		};
 		auto Own = [Who](const TCHAR* Name) { return FString::Printf(TEXT("hero_%d_%s"), Who, Name); };
 		const FStrandRig& Rig = Look.Body.Rig;
-		UMaterialInstanceDynamic* Skin = Skinned(FString::Printf(TEXT("FaceHero%d"), Who), Rig, false); Skin->SetScalarParameterValue(TEXT("Helmet"), 0.f);
+		UMaterialInstanceDynamic* Skin = Skinned(FString::Printf(TEXT("FaceHero%d"), Who), Rig, false); Skin->SetScalarParameterValue(TEXT("Helmet"), 0.f); Skin->SetScalarParameterValue(TEXT("HeroLook"), float(Who+1));
 		UMaterialInstanceDynamic* Steel = Skinned(TEXT("Close"), Rig, false, false, true); UMaterialInstanceDynamic* Cloth = Skinned(TEXT("HeroCloth"), Rig, false);
 		bool bAll = Part(Look.Parts[0], Own(TEXT("coat")), Skinned(S ? TEXT("Levy") : TEXT("Wardens"), Rig, false));
 		bAll = bAll && Part(Look.Parts[1], Army + TEXT("_hands"), Steel) && Part(Look.Parts[2], Own(TEXT("armour")), Steel);

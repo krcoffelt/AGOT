@@ -17,7 +17,8 @@ int main(int argc,char** argv)
     CHECK(Raw.size()>16);
     std::uint32_t Head[4]; std::memcpy(Head,Raw.data(),16);
     const int Joints=int(Head[1]);
-    float Walk[19*12]; std::memcpy(Walk,Raw.data()+16+28*Head[2],std::size_t(Joints)*48);
+    CHECK(Joints>=17 && Joints<=19 && Raw.size()>=16+28*Head[2]+std::size_t(Joints)*48);
+    float Walk[19*12]{}; std::memcpy(Walk,Raw.data()+16+28*Head[2],std::size_t(Joints)*48);
 
     Town::SelectSiege(true);
     FBattle B(948);
@@ -61,7 +62,7 @@ int main(int argc,char** argv)
         {
             const float Rung=S.Feet[Man].Rung;
             float M[19*12]; S.PoseClimber(Man,M,1);
-            for(float V:M) if(&V<M+17*12) CHECK(std::isfinite(V) && std::abs(V)<4);
+            for(int N=0; N<17*12; ++N) CHECK(std::isfinite(M[N]) && std::abs(M[N])<4);
             const FVec Off=S.Stands(Man)-FVec{B.X[Man],B.Y[Man],B.Z[Man]};
             Worst=std::max(Worst,Off.Length());
             if(Rung>.85f || Rung<.03f) continue;
