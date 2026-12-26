@@ -1,4 +1,5 @@
 #include "StrandFx.h"
+#include "StrandDragonfire.h"
 #include "StrandSiege.h"
 #include "StrandScorpion.h"
 #include "StrandClaws.h"
@@ -46,30 +47,35 @@ FVec FFx::Ball(float R) { FVec V; do V = {Roll(-1, 1), Roll(-1, 1), Roll(-1, 1)}
 // on the curve when the graphics card gets it a frame late.
 void FFx::Stream(const FBattle& B, const FDragon& D, int S, float Dt)
 {
-	constexpr float Swell = 0.45f, Fade = 0.4f;      // seconds in which the breath gathers its full strength, and in which it dies down at the jaws
+	constexpr float Swell = 0.14f, Fade = 0.16f;      // seconds in which the breath gathers its full strength, and in which it dies down at the jaws
 	FJet& J = Jets[S]; const FVec M = D.Mouth(), Want = D.Hit - M; const float Wide = S ? 1.2f : 1.f;
 	if (D.bBreathing)
 	{
 		if (!J.bBlowing && (!J.bOn || Now - J.End > Fade)) { J.Start = Now; J.Run = Want; J.Aim = D.Aim; J.Bow = {}; }      // caught again before it has died down, it goes on
 		if (Dt > 0.f) { FVec Swing = (D.Aim - J.Aim) * (1.f / Dt); if (const float L = Swing.Length(); L > 1.5f) Swing = Swing * (1.5f / L); J.Bow = J.Bow + (Swing - J.Bow) * std::min(1.f, Dt * 5.f); J.Aim = D.Aim; }
-		J.Run = J.Run + (Want - J.Run) * std::min(1.f, Dt * 16.f); J.End = 1e9f; J.bOn = true; J.Force = 0.72f + 0.28f * std::clamp(D.Fuel * 4.f, 0.f, 1.f);      // the last of the fire comes out weaker
+		J.Run = Want; J.End = 1e9f; J.bOn = true; J.Force = 0.72f + 0.28f * std::clamp(D.Fuel * 4.f, 0.f, 1.f);      // the last of the fire comes out weaker
 	}
 	else if (J.bBlowing) J.End = Now;
 	J.bBlowing = D.bBreathing; if (J.bOn && Now - J.End > Fade + 1.2f * J.Flight) J.bOn = false;
 	for (FCard& C : J.Cards) { C = {}; C.Look = ELook::Burst; C.Birth = -1e6f; } if (!J.bOn) return;
 	if (Now - J.End < Fade) { J.From = M; J.Vel = D.Vel; } else J.From = J.From + J.Vel * Dt;      // once it has died down, the last of it flies on
-	const float Reach = J.Run.Length(), Full = std::clamp(Reach / 60.f, 0.45f, 1.1f) * Wide; J.Flight = std::clamp(Reach / 125.f, 0.16f, 0.8f); J.Flow = std::fmod(J.Flow + Dt / J.Flight, 4096.f);
+	const float Reach = J.Run.Length(), Full = std::clamp(Reach / 60.f, 0.45f, 1.1f) * Wide; J.Flight = Dragonfire::Travel(Reach); J.Flow = std::fmod(J.Flow + Dt / J.Flight, 4096.f);
 	const auto Hash = [](int K, int N) { const float V = std::sin(float(K) * 12.9898f + float(N % 4096) * 78.233f) * 43758.547f; return V - std::floor(V); };
 	struct FLayer { int Count; float First, Length, Loose, Size0, Size1, Life, Power; };
 	// a bright, close-packed throat at the jaws, the white hot core, and rolling fire around it that opens a little way out
-	const FLayer Layers[] = {{30, 0.f, 0.24f, 0.5f, 1.3f, 5.5f, 2.6f, 1.3f}, {58, 0.f, 1.f, 1.1f, 2.f, 10.f * Full, 1.18f, 1.f}, {30, 0.14f, 0.9f, 3.2f * Full, 3.2f, 18.f * Full, 1.08f, 0.75f}};
+	const FLayer Layers[] = {{30, 0.f, 0.24f, 0.5f, 0.82f, 3.1f, 2.6f, 1.12f}, {58, 0.f, 1.f, 0.42f, 2.05f, 9.4f * Full, 1.18f, 1.f}, {30, 0.14f, 0.86f, 2.4f * Full, 2.2f, 13.f * Full, 1.08f, 0.66f}};
 	int Slot = 0;
 	for (const FLayer& L : Layers) for (int I = 0; I < L.Count; ++I, ++Slot)
 	{
 		const float Phase = float(I) / float(L.Count) + J.Flow / L.Length; const int Round = int(std::floor(Phase)); const float Past = (Phase - float(Round)) * L.Length, Q = L.First + Past;
 		const float Left = Now - Q * J.Flight, Power = J.Force * Ramp(0.f, Swell, Left - J.Start) * (1.f - Ramp(0.f, Fade, Left - J.End)); if (Power < 0.03f) continue;      // as strong as the breath was when this part of it left the jaws
 		const float Lot = Hash(Slot, Round), Lot2 = Hash(Slot + 151, Round), Lot3 = Hash(Slot + 307, Round), Loose = L.Loose * Q; const FVec Off{(Lot * 2.f - 1.f) * Loose, (Lot2 * 2.f - 1.f) * Loose + (L.First > 0.f ? 2.f * Past * Past : 0.f), (Lot3 * 2.f - 1.f) * Loose};
-		const FVec P = J.From + J.Run * Q - J.Bow * (Reach * J.Flight * 0.7f * Q * std::max(0.f, 1.f - Q)) + Off;      // it lags behind a turning head in the middle, but both ends are held
+		const float Arc = Q*(1.f-Q);
+        const float Bend = Dragonfire::Sag*std::min(J.Run.Dot(J.Run),Dragonfire::Range*Dragonfire::Range);
+        const FVec Across{J.Aim.Z,0,-J.Aim.X};
+        const float Roll = std::sin(21.f*Q-Now*16.f) + .45f*std::sin(44.f*Q-Now*23.f);
+        const FVec P = J.From + J.Run*Q + FVec{0,Bend*Arc,0} + Across*(Arc*Full*Roll*2.f)
+            - J.Bow*(Reach*J.Flight*.28f*Arc) + Off;      // it lags behind a turning head in the middle, but both ends are held
 		const float Grown = 0.4f + 0.6f * Power, Age = Past * J.Flight; FCard& C = J.Cards[size_t(Slot)]; C.Life = J.Flight * L.Length * L.Life; C.Birth = Now - Age; C.Vel = J.Run * (1.f / J.Flight) + J.Vel; C.At = P - C.Vel * Age;
 		C.Size0 = L.Size0 * (0.85f + 0.3f * Lot2) * Grown; C.Size1 = L.Size1 * (0.8f + 0.4f * Lot3) * Grown; C.Seed = Lot; C.Tint = float(S); C.Strength = L.Power * (0.88f + 0.24f * Lot2) * std::sqrt(Power); C.Floor = Surface(B, P.X, P.Z);
 	}
@@ -83,7 +89,7 @@ void FFx::Breath(const FBattle& B, const FDragon& D, int S, float Dt)
 	// the fire burns out into dark smoke, which slows down and stays behind in the air
 	for (OwedSmoke[S] += Dt * 22.f; OwedSmoke[S] >= 1.f; OwedSmoke[S] -= 1.f)
 	{
-		const float Q = Roll(0.45f, 1.05f); FCard C; C.Look = ELook::Smoke; C.Birth = Now; C.At = M + D.Aim * (Reach * Q) + Ball(2.f) + FVec{0, 1.5f + 2.f * Q, 0}; C.Vel = D.Vel * 0.8f + D.Aim * 22.f + FVec{0, 3.f, 0} + Ball(2.f); C.Drag = 1.3f; C.Lift = 0.5f; C.Life = Roll(2.6f, 4.6f); C.Size0 = 3.5f + 2.f * Q; C.Size1 = Roll(11.f, 17.f); C.Seed = Rand.Next(); C.Strength = 0.6f; Add(C);
+		const float Q = Roll(.52f, 1.f); if (Now-Jets[S].Start<Q*Jets[S].Flight) continue; FCard C; C.Look = ELook::Smoke; C.Birth = Now; C.At = M + (D.Hit-M)*Q + Ball(1.45f) + FVec{0, 1.5f + 2.f * Q, 0}; C.Vel = D.Vel * 0.24f + D.Aim * 11.f + FVec{0, 3.f, 0} + Ball(2.f); C.Drag = 1.3f; C.Lift = 0.5f; C.Life = Roll(1.6f, 3.2f); C.Size0 = 2.4f + 1.5f * Q; C.Size1 = Roll(7.f, 12.f); C.Seed = Rand.Next(); C.Strength = 0.42f; Add(C);
 	}
 	if (!D.bScorching || Now - Jets[size_t(S)].Start < Jets[size_t(S)].Flight * 0.9f) return;      // the fire is still in the air
 	if (!Town.Houses.empty()) Town.Scorch(D.Hit, 5.f);

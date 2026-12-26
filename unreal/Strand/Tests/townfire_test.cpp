@@ -15,7 +15,7 @@ int main()
 
 	// a dragon in the hardest turn, breathing at the ground: one stream from the jaws to where it lands
 	{
-		FBattle B(7, 0.06f); FDragon D[2]{FDragon(0), FDragon(1)}; const FDragon* P[2] = {&D[0], &D[1]}; FFx F; D[1].Pos = {60, HeightAt(60, -90) + 37.f, -90}; D[1].Speed = 52; float Gap = 0, Start = 0, Land = 0, Tip = 0;
+		FBattle B(7, 0.06f); FDragon D[2]{FDragon(0), FDragon(1)}; const FDragon* P[2] = {&D[0], &D[1]}; FFx F; D[1].Pos = {60, HeightAt(60, 350) + 37.f, 350}; D[1].Speed = 52; float Gap = 0, Start = 0, Land = 0, Tip = 0;
 		for (int I = 0; I < 240; ++I)
 		{
 			D[1].Aim = Heading(D[1].Yaw, -0.4f); D[1].Fly(B, 1 / 60.f, D[1].Yaw + 1.2f, 0, 1.f, I > 20, false); F.Step(B, P, {0, 60, 0}, {0, 0, 1}, 1 / 60.f); for (auto& New : F.New) New.clear(); if (I < 100 || !D[1].bBreathing) continue;

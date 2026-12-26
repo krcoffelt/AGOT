@@ -11,13 +11,12 @@ static constexpr float HalfPi=1.570796327f;
 
 static float Floor(const FBattle& B,float X,float Z)
 {
-	const bool Bridge=std::abs(X)<9.f && Z>BridgeZ0 && Z<BridgeZ1;
-	return std::max({B.Tide,HeightAt(X,Z),Ground::Canopy(X,Z),Bridge ? BridgeDeck : B.Tide});
+	return std::max({B.Tide,HeightAt(X,Z),Ground::Canopy(X,Z)});
 }
 
 struct FStats
 {
-	int Crowns=0,Bridge=0;
+	int Crowns=0,Gate=0;
 	float MinBody=1000.f,MinWing=1000.f,MaxCorrection=0.f;
 	void Check(const FBattle& B,const FDragon& D,float PrevY)
 	{
@@ -25,7 +24,7 @@ struct FStats
 		CHECK(D.Speed>0.f && D.FlapAmount>=0.f && D.FlapAmount<=1.f);
 		MinBody=std::min(MinBody,D.Pos.Y-Floor(B,D.Pos.X,D.Pos.Z));
 		MaxCorrection=std::max(MaxCorrection,D.Pos.Y-PrevY-D.Vel.Y/Rate);
-		if (std::abs(D.Pos.X)<9.f && D.Pos.Z>BridgeZ0 && D.Pos.Z<BridgeZ1) ++Bridge;
+		if (std::abs(D.Pos.X)<9.f && std::abs(D.Pos.Z-633)<15) ++Gate;
 		if (Ground::Canopy(D.Pos.X,D.Pos.Z)>HeightAt(D.Pos.X,D.Pos.Z)+4.f) ++Crowns;
 		const float Travel=(Side ? 14.7f : 12.5f)*std::clamp((D.FlapAmount-.28f)*2.5f,.72f,1.f);
 		const FVec Lateral=Heading(D.Yaw+HalfPi,0.f);
@@ -46,8 +45,8 @@ static void Terrain(FBattle& B)
 	for (int Run=0;Run<4;++Run)
 	{
 		FDragon D(Side);
-		// Bridge, isolated grove, hillside forest, and high tide.
-		const FVec Start[]={{-165,75,-12},{-260,60,-256},{-860,140,-590},{-230,55,504}};
+		// North gate, market roofs, valley edge and high tide.
+		const FVec Start[]={{-165,90,633},{-260,95,825},{-860,140,235},{-230,55,504}};
 		D.Pos=Start[Run]; D.Yaw=HalfPi; D.Speed=51.f;
 		D.Pitch=-.8f;
 		B.Tide=Run==3 ? TideHigh : TideLow;
@@ -66,7 +65,7 @@ static void Terrain(FBattle& B)
 	}
 	std::printf("%3d Hz side %d: keel %.3fm, wing margin %.4fm, largest lift correction %.3fm, %d crown samples\n",
 		Rate,Side,Stats.MinBody,Stats.MinWing,Stats.MaxCorrection,Stats.Crowns);
-	CHECK(Stats.Crowns>Rate && Stats.Bridge>0);
+	CHECK(Stats.Crowns>Rate && Stats.Gate>0);
 	CHECK(Stats.MinBody>=8.999f && Stats.MinWing>-.001f);
 	CHECK(Stats.MaxCorrection<.05f);
 }
@@ -74,7 +73,7 @@ static void Terrain(FBattle& B)
 static void Turn(FBattle& B)
 {
 	FDragon Fast(Side),Slow(Side),Straight(Side);
-	for (FDragon* D:{&Fast,&Slow,&Straight}) { D->Yaw=0.f; D->Pos={0.f,120.f,-100.f}; D->Speed=55.f; }
+	for (FDragon* D:{&Fast,&Slow,&Straight}) { D->Yaw=0.f; D->Pos={0.f,120.f,345.f}; D->Speed=55.f; }
 	Slow.Speed=18.f;
 	for (int N=0;N<Rate;++N)
 	{
@@ -99,7 +98,7 @@ static void Pilot(bool Duel)
 	FDragon D(Side),Other(1-Side);
 	D.Yaw=Side ? -HalfPi : HalfPi;
 	D.Pos={U.X+(Side ? 195.f : -195.f),82.f,U.Z};
-	if (Duel) D.Pos={Side ? 5.f : -5.f,82.f,-15.f};      // over open ground, whatever the armies are doing
+	if (Duel) D.Pos={Side ? 5.f : -5.f,82.f,380.f};      // over open ground, whatever the armies are doing
 	Other.Pos=Duel ? D.Pos+Heading(D.Yaw,0.f)*90.f : FVec{0,200,600};
 	Other.Vel=Duel ? FVec{0,0,5.f} : FVec{};
 	Other.bBreathing=Duel;
@@ -135,7 +134,7 @@ int main()
 				CHECK(Ground::Canopy(P.X+U,P.Z+V)>=Top-.001f);
 	}
 	// Check both sides of every grid boundary for discontinuities.
-	for (int Z=-800;Z<=800;Z+=10)
+	for (int Z=int(MinZWorld);Z<=int(MaxZWorld);Z+=10)
 		for (int X=-1200;X<=1200;X+=10)
 		{
 			CHECK(std::abs(Ground::Canopy(X+.01f,Z)-Ground::Canopy(X-.01f,Z))<.01f);

@@ -237,7 +237,7 @@ void FStrandCavalry::Step(AStrandBattle& Game, float Dt, bool bField)
 	Clock += Dt; if (!Rules) return;
 	if (!bField) { for (FRider& R : Rules->Riders) R.Horse.Step({}, Dt, Game.Sim->Open()); return; }
 	Rules->Step(*Game.Sim, Dt);
-	for (int32 S = 0; S < 2; ++S) { const FDragon& D = *Game.Dragons[S]; if (D.bBreathing && D.bScorching) { const int32 Dead = Rules->Burn(D.Hit.X, D.Hit.Z, 6.f, 2.2f * Dt, S); if (Dead && !Game.Fighter && Game.Hero().Side == S) { Game.Sim->PlayerKills += Dead; Game.MarkKind = 1; Game.MarkLeft = .2f; } } }
+	for (int32 S = 0; S < 2; ++S) { const FDragon& D = *Game.Dragons[S]; if (D.bBreathing && D.bScorching && D.Hit.Y < HeightAt(D.Hit.X,D.Hit.Z)+3.f) { const int32 Dead = Rules->Burn(D.Hit.X, D.Hit.Z, 6.f, 2.2f * Dt, S); if (Dead && !Game.Fighter && Game.Hero().Side == S) { Game.Sim->PlayerKills += Dead; Game.MarkKind = 1; Game.MarkLeft = .2f; } } }
 	for (const FRideEvent& E : Rules->Events)
 	{
 		const FRider& R = Rules->Riders[E.Index]; const FVec At_{E.X, E.Y, E.Z}; const float Far = float(FVector::Dist(At(At_), Game.Eye)) / 100.f; if (Far > 130.f) continue;

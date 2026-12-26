@@ -73,7 +73,7 @@ struct FStage
 
 static void Ground(FBeastRig* Rigs, float Hz)
 {
-	FStage T(Rigs); FClawInput In, Away; In.bOwn = Away.bOwn = true; const FClawInput* Both[2] = {&In, &Away}; T.B.Pos = {-700, 150, 0}; T.A.Pos = {150, HeightAt(150, -250) + 65.f, -250}; T.A.Yaw = 0; const float Dt = 1.f / Hz;
+	FStage T(Rigs); FClawInput In, Away; In.bOwn = Away.bOwn = true; const FClawInput* Both[2] = {&In, &Away}; T.B.Pos = {-700, 150, 180}; T.A.Pos = {150, HeightAt(150, 210) + 65.f, 210}; T.A.Yaw = 0; const float Dt = 1.f / Hz;
 	float WallZ = 1e9f; T.World.Block = [&](float& X, float& Z, float R) { (void)X; if (Z + R < WallZ) return false; Z = WallZ - R; return true; };      // a long wall across its way
 	float Worst = 0, Slide = 0, Speed = 0; FVec Last[4]; bool bWas[4] = {}; float Landed = -1, Rose = 0; const float Long = Rigs[0].Long;
 	for (int F = 0; F < int(26 * Hz); ++F)
@@ -92,7 +92,7 @@ static void Ground(FBeastRig* Rigs, float Hz)
 }
 static void Air(FBeastRig* Rigs, float Hz)
 {
-	FStage T(Rigs); FClawInput In[2]; In[0].bOwn = In[1].bOwn = true; const FClawInput* Both[2] = {&In[0], &In[1]}; T.A.Pos = {150, 150, -150}; T.A.Yaw = 0; T.B.Pos = {155, 154, 80}; T.B.Yaw = 3.1416f; const float Dt = 1.f / Hz; const float Health = T.B.Health; float Grip = 0, Gap = 1e9f; bool bLocked = false;
+	FStage T(Rigs); FClawInput In[2]; In[0].bOwn = In[1].bOwn = true; const FClawInput* Both[2] = {&In[0], &In[1]}; T.A.Pos = {150, 150, 240}; T.A.Yaw = 0; T.B.Pos = {155, 154, 470}; T.B.Yaw = 3.1416f; const float Dt = 1.f / Hz; const float Health = T.B.Health; float Grip = 0, Gap = 1e9f; bool bLocked = false;
 	for (int F = 0; F < int(12 * Hz); ++F)
 	{
 		for (int S = 0; S < 2; ++S) { const FVec To = T.Dragons[1 - S]->Pos - T.Dragons[S]->Pos; In[S].WantYaw = S || T.Count(0, EClawEvent::LetGo) ? T.Dragons[S]->Yaw : std::atan2(To.X, To.Z); In[S].WantPitch = S ? 0.f : std::atan2(To.Y, std::hypot(To.X, To.Z)); }
@@ -113,7 +113,7 @@ static void Streets(FBeastRig* Rigs, int S)
 {
 	int Landed = 0, Tried = 0; float Slowest = 0; for (int K = 0; K < 24; ++K)
 	{
-		FStage T(Rigs); FClawInput In[2]; In[0].bOwn = In[1].bOwn = true; const FClawInput* Both[2] = {&In[0], &In[1]}; FDragon& D = *T.Dragons[S]; T.Dragons[1 - S]->Pos = {-700, 200, -300}; const float X = -120.f + 48.f * float(K % 6), Z = 610.f + 40.f * float(K / 6); D.Pos = {X, HeightAt(X, Z) + 55.f, Z}; D.Yaw = float(K); D.Speed = 25.f; ++Tried; float Up = -1; const float Dt = 1 / 60.f; bool bWas = false;
+		FStage T(Rigs); FClawInput In[2]; In[0].bOwn = In[1].bOwn = true; const FClawInput* Both[2] = {&In[0], &In[1]}; FDragon& D = *T.Dragons[S]; T.Dragons[1 - S]->Pos = {-700, 200, 180}; const float X = -120.f + 48.f * float(K % 6), Z = 610.f + 40.f * float(K / 6); D.Pos = {X, HeightAt(X, Z) + 55.f, Z}; D.Yaw = float(K); D.Speed = 25.f; ++Tried; float Up = -1; const float Dt = 1 / 60.f; bool bWas = false;
 		for (int F = 0; F < 60 * 34; ++F)
 		{
 			const float C = F * Dt; FClawInput& Q = In[S]; const bool bDown = T.Claws[S].Stance == EStance::Ground; Q.WantYaw = bDown ? float(K) + 1.3f * std::floor(C / 3.f) : D.Yaw + 0.8f; Q.WantPitch = -0.3f; Q.Forward = 1.f; Q.bRun = true; Q.bLand = F == 30 || (F == 60 * 24 && bDown); if (F == 60 * 24 && bDown) { bWas = true; ++Landed; } T.Step(Dt, Both);
@@ -128,9 +128,9 @@ static void Men(FBeastRig* Rigs, bool bAir)
 {
 	int Hits = 0, Wrong = 0; float Widest = 0; const int Tries = 8; for (int K = 0; K < Tries; ++K)
 	{
-		FStage T(Rigs); FBattle& B = *T.Battle; FClawInput In, Away; In.bOwn = In.bPlayer = Away.bOwn = true; const FClawInput* Both[2] = {&In, &Away}; T.B.Pos = {-700, 200, 0}; const float L = Rigs[0].Long, Side = 0.12f * float(K - 4), Dt = 1 / 60.f; FVec At, Him; int Man = -1;
+		FStage T(Rigs); FBattle& B = *T.Battle; FClawInput In, Away; In.bOwn = In.bPlayer = Away.bOwn = true; const FClawInput* Both[2] = {&In, &Away}; T.B.Pos = {-700, 200, 180}; const float L = Rigs[0].Long, Side = 0.12f * float(K - 4), Dt = 1 / 60.f; FVec At, Him; int Man = -1;
 		for (int I = 0; I < B.Count; ++I) { B.X[size_t(I)] = -500.f; B.Z[size_t(I)] = -300.f; } for (int I = 0; I < B.Count && Man < 0; ++I) if (B.Side[size_t(I)] == 1) Man = I;
-		const FVec Here{150, 0, -250}; const float Far = bAir ? 90.f : L * (0.40f + 0.02f * K); At = {Here.X + std::sin(Side) * Far, 0, Here.Z + std::cos(Side) * Far}; At.Y = HeightAt(At.X, At.Z); T.A.Pos = Here; T.A.Pos.Y = HeightAt(Here.X, Here.Z) + (bAir ? 30.f : Rigs[0].Stand); T.A.Yaw = bAir ? Side : 0.f; T.A.Speed = 28.f; T.A.Vel = {0, 0, 28.f};
+		const FVec Here{150, 0, 250}; const float Far = bAir ? 90.f : L * (0.40f + 0.02f * K); At = {Here.X + std::sin(Side) * Far, 0, Here.Z + std::cos(Side) * Far}; At.Y = HeightAt(At.X, At.Z); T.A.Pos = Here; T.A.Pos.Y = HeightAt(Here.X, Here.Z) + (bAir ? 30.f : Rigs[0].Stand); T.A.Yaw = bAir ? Side : 0.f; T.A.Speed = 28.f; T.A.Vel = {0, 0, 28.f};
 		if (!bAir) { T.Claws[0].Stance = EStance::Ground; T.Claws[0].Clock = 2.f; } B.X[size_t(Man)] = At.X; B.Z[size_t(Man)] = At.Z; B.Y[size_t(Man)] = At.Y; bool bAsked = false, bDone = false;
 		T.World.Man = [&](const FVec& Spot, float R, int, FVec& Out) { if (B.Dead[size_t(Man)] > 0.f || std::hypot(Spot.X - At.X, Spot.Z - At.Z) > R) return false; Out = At + FVec{0, 1.1f, 0}; return true; };
 		T.World.Strike = [&](float X, float Z, float, float R, float, float D, float, bool, int) { if (D < 2.f) return 0; bDone = true; const FVec M = T.Claws[0].Body.Mouth(); const float Off = std::hypot(X - At.X, Z - At.Z); if (Off > R || std::fabs(M.Y - At.Y) > 4.f) return 0; Widest = std::max(Widest, Off); B.Dead[size_t(Man)] = 0.01f; return 1; };
@@ -147,7 +147,7 @@ static void Pass(FBeastRig* Rigs, bool bLed = false)
 {
 	int Caught = 0, Necks = 0, Early = 0; const int Tries = 9; for (int K = 0; K < Tries * 2; ++K)
 	{
-		FStage T(Rigs); FClawInput In[2]; In[0].bOwn = In[0].bPlayer = In[1].bOwn = true; const FClawInput* Both[2] = {&In[0], &In[1]}; const bool bEarly = K >= Tries; const float Dt = 1 / 60.f, Aside = 4.f * float(K % Tries - 4), Up = 3.f * float(K % 3 - 1); T.A.Pos = {150, 150, -150}; T.A.Yaw = 0; T.B.Pos = {150 + Aside, 150 + Up, 60}; T.B.Yaw = 3.1416f; bool bAsked = false; float Off = 1e9f; T.Claws[1].bLed = bLed;
+		FStage T(Rigs); FClawInput In[2]; In[0].bOwn = In[0].bPlayer = In[1].bOwn = true; const FClawInput* Both[2] = {&In[0], &In[1]}; const bool bEarly = K >= Tries; const float Dt = 1 / 60.f, Aside = 4.f * float(K % Tries - 4), Up = 3.f * float(K % 3 - 1); T.A.Pos = {150, 150, 240}; T.A.Yaw = 0; T.B.Pos = {150 + Aside, 150 + Up, 450}; T.B.Yaw = 3.1416f; bool bAsked = false; float Off = 1e9f; T.Claws[1].bLed = bLed;
 		for (int F = 0; F < 60 * 6; ++F)
 		{
 			const FVec To = T.B.Pos - T.A.Pos; const float Far = To.Length(); In[0].WantYaw = bAsked ? T.A.Yaw : std::atan2(To.X, To.Z); In[0].WantPitch = std::atan2(To.Y, std::hypot(To.X, To.Z)); In[1].WantYaw = 3.1416f; In[0].bBite = !bAsked && Far < (bEarly ? 190.f : 62.f); bAsked |= In[0].bBite; T.Step(Dt, Both); const FClaws& C = T.Claws[0];

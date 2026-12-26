@@ -6,7 +6,7 @@
 
 namespace Strand {
 namespace {
-constexpr float HalfTurn=3.14159265f, RampartZ=633, TowerDeck=23.1f;
+constexpr float HalfTurn=3.14159265f, RampartZ=633;
 // Free ground in the town, in the order in which it is filled: the lane behind the wall and the squares between the houses.
 constexpr float Yards[][2]={{-78,667},{62,664},{-106,664},{92,664},{-135,668},{122,672},{34,672},{-32,728},{-62,728},{0,742},{-90,697},{153,698},{-120,722},{-78,740},{-34,752},{-140,697},{-70,758},{0,765},{-110,758},{142,664}};
 FVec Stood(float X,float Z) { return {X,HeightAt(X,Z),Z}; }
@@ -102,12 +102,12 @@ void FSiege::Array()
             }
         }
     }
-    // Two companies of bowmen stand on the walk and on the roofs of the towers, clear of the ladders and of the engine.
+    // The new towers have pitched roofs. Fit both full companies on the walk, ahead of the guards.
     std::vector<FVec> Spots[2];
-    for(int S:{-1,1}) for(int Row=0;Row<4;++Row) for(float X=16;X<70;X+=1.05f)
+    for(int S:{-1,1}) for(int Row=0;Row<5;++Row) for(float X=16;X<70;X+=.91f)
     {
-        const float A=S*(X+Dice.Around(.25f)+(Row&1)*.5f), Z=634.1f+Row*1.25f+Dice.Around(.3f);
-        if(std::abs(X-38)<4.5f || (S>0 && std::abs(X-50)<5) || (S<0 && X<22) || (Row==2 && std::abs(X-27)<4)) continue;
+        const float A=S*(X+Dice.Around(.075f)+(Row&1)*.42f), Z=633.56f+Row*.88f+Dice.Around(.045f);
+        if(std::abs(X-38)<4.5f || (S>0 && std::abs(X-50)<5) || (S<0 && X<22) || (Row==4 && std::abs(X-27)<3)) continue;
         Spots[S>0].push_back({A,Town::WalkY,Z});
     }
     for(int Id=0;Id<int(Corps.size());++Id) if(Corps[Id].Kind==ECorps::OnWall)
@@ -116,7 +116,7 @@ void FSiege::Array()
         for(int M=0;M<U.Men && M<int(P.size());++M)
         {
             const int I=U.First+M; Homes[I]=P[M]; B.X[I]=P[M].X; B.Y[I]=P[M].Y; B.Z[I]=P[M].Z;
-            Feet[I].Deck=P[M].Y>20 ? EDeck::Post : EDeck::Walk;
+            Feet[I].Deck=EDeck::Walk;
         }
     }
 }

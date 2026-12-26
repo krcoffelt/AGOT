@@ -792,7 +792,11 @@ void AStrandHUD::Display(AStrandBattle& B)
 			Diamond(Mid+(I-2.5f)*17*U,CY+66*U,3.5f,Fade(I<Shot.Points ? Gold : Dim,I<Shot.Points ? V : .35f),I<Shot.Points ? 3 : 1);
 		if (Shot.Level()) Text(Shot.Level()>1 ? TEXT("DEADLY AIM") : TEXT("TRUE AIM"),Mid,CY+78*U,Fade(Gold,V),19,.5f);
 	}
-	if (Rider && S.Engines && B.Phase==EStrandPhase::Playing) Scorpions(B);
+	if (Rider && S.Story && S.Story->Stage<5 && B.Phase==EStrandPhase::Playing)
+        Text(TEXT("HOLD FIRE   /   PHASE V"),Mid,CY+44*U,Fade(Gold,.92f),17,.5f);
+    else if (Rider && !D.bBreathing && D.Fuel<.12f)
+        Text(TEXT("RECOVERING"),Mid,CY+44*U,Fade(Bone,.92f),17,.5f);
+    if (Rider && S.Engines && B.Phase==EStrandPhase::Playing) Scorpions(B);
 	DrawRect(Fade(Ink,.85f),Mid-3*U,CY-3*U,6*U,6*U);
 	DrawRect(Bone,Mid-1.6f*U,CY-1.6f*U,3.2f*U,3.2f*U);
 	if (B.Phase!=EStrandPhase::Playing) return;
@@ -804,7 +808,8 @@ void AStrandHUD::Display(AStrandBattle& B)
 		if (Rider)
 		{
 			const bool Walking=B.Grounded();
-			Hint(0,TEXT("LMB   Dragonfire     RMB   Orbit"),TEXT("R2   Dragonfire     L2   Orbit"));
+			if (S.Story && S.Story->Stage<5) Hint(0,TEXT("Hold fire until phase V     RMB   Orbit"),TEXT("Hold fire until phase V     L2   Orbit"));
+            else Hint(0,TEXT("LMB   Dragonfire     RMB   Orbit"),TEXT("R2   Dragonfire     L2   Orbit"));
 			Hint(1,Walking ? TEXT("WASD   Walk     Shift   Run") : TEXT("W / S   Speed     Shift   Surge"),
 				Walking ? TEXT("Left stick   Walk     L3   Run") : TEXT("Left stick   Speed     L3   Surge"));
 			if (B.CanBite()) Hint(2,Walking ? TEXT("E   Bite     F   Take off     R   Power") : B.LandingOffer()==1 ? TEXT("E   Bite     F   Land     R   Power") : TEXT("E   Bite     R   Power"),

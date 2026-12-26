@@ -13,15 +13,46 @@ struct FSurveyCell { std::vector<int> IDs; float Top=-1000; };
 std::vector<FSurveyCell> Survey(Columns*Rows);
 std::vector<FPlant> Trunks;
 std::vector<FCampItem> Fires;
+// A conservative, continuous flight envelope. The walker still uses exact solids.
+// Pad the crowns for a wing tip between samples and taper the approach on all sides.
+constexpr int Pitch=5, NX=int(FieldW)/Pitch+1, NZ=int(FieldD)/Pitch+1;
+std::vector<float> Skyline;
+void Stamp(float X,float Z,float R,float H)
+{
+    const int I=int((X+HalfW)/Pitch), J=int((Z-MinZWorld)/Pitch), N=int(R/Pitch)+1;
+    for(int B=std::max(0,J-N);B<=std::min(NZ-1,J+N);++B)
+        for(int A=std::max(0,I-N);A<=std::min(NX-1,I+N);++A)
+            Skyline[B*NX+A]=std::max(Skyline[B*NX+A],H);
+}
+void BuildSkyline()
+{
+    Skyline.resize(NX*NZ);
+    for(int J=0;J<NZ;++J) for(int I=0;I<NX;++I)
+        Skyline[J*NX+I]=HeightAt(I*Pitch-HalfW,MinZWorld+J*Pitch);
+    for(int Z=590;Z<1050;Z+=2) for(int X=-286;X<=286;X+=2) {
+        const float Top=Town::RoofAt(float(X),float(Z));
+        if(Top>-500) Stamp(float(X),float(Z),5.f,Top);
+    }
+    for(int J=0;J<Rows;++J) for(int I=0;I<Columns;++I) {
+        float Top=Survey[J*Columns+I].Top;
+        if(Top>-500) Stamp((I+.5f)*Cell-HalfW,MinZWorld+(J+.5f)*Cell,5.f,Top);
+    }
+    for(int Dir:{1,-1}) for(int J=0;J<NZ;++J) for(int I=0;I<NX;++I) {
+        const int K=Dir>0 ? J*NX+I : NX*NZ-1-J*NX-I;
+        if(I) Skyline[K]=std::max(Skyline[K],Skyline[K-Dir]-Pitch*.46f);
+        if(J) Skyline[K]=std::max(Skyline[K],Skyline[K-Dir*NX]-Pitch*.46f);
+    }
+}
 }
 void BeginSurvey()
 {
-    Trunks.clear(); Fires.clear();
+    Trunks.clear(); Fires.clear(); Skyline.clear();
     for(auto& C:Survey) { C.IDs.clear(); C.Top=-1000; }
 }
 void SurveyProp(float X,float Z,float Radius,float Top,bool Fire)
 {
     if(Fire) { Fires.push_back({ECamp::Fire,X,Z,0,1,.73f}); return; }
+    Skyline.clear();
     const int Id=int(Trunks.size());
     Trunks.push_back({EKind::Pine,X,Z,1,0,Radius});
     const float Pad=Radius+3;
@@ -34,9 +65,12 @@ const std::vector<FPlant>& Landmarks() { return Trunks; }
 const std::vector<FCampItem>& Camp() { return Fires; }
 float Canopy(float X,float Z)
 {
-    float H=std::max(Town::RoofAt(X,Z),Survey[Row(Z)*Columns+Column(X)].Top);
-    if(Town::Near(X,Z)) for(float A:{-6.f,6.f}) for(float B:{-6.f,6.f}) H=std::max(H,Town::RoofAt(X+A,Z+B));
-    return H;
+    if(Skyline.empty()) BuildSkyline();
+    const float U=std::clamp((X+HalfW)/Pitch,0.f,float(NX-1)), V=std::clamp((Z-MinZWorld)/Pitch,0.f,float(NZ-1));
+    const int I=std::min(int(U),NX-2), J=std::min(int(V),NZ-2);
+    const float* P=Skyline.data()+J*NX+I;
+    const float A=P[0]+(P[1]-P[0])*(U-I), B=P[NX]+(P[NX+1]-P[NX])*(U-I);
+    return A+(B-A)*(V-J);
 }
 bool Clear(float& X,float& Z,float Radius)
 {

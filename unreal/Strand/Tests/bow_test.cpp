@@ -20,7 +20,7 @@ struct FRange
 	}
 	void Stand()
 	{
-		Put(Man,-120.f); Put(Behind,-117.f);
+		Put(Man,360.f); Put(Behind,363.f);
 	}
 	void Put(int I,float Z)
 	{
@@ -105,7 +105,7 @@ int main()
 			FRange R(Mine); FBattle& B=R.B; int With=-1;
 			for (int I=0; I<B.Count && With<0; ++I) if (B.Side[size_t(I)]!=Mine && !B.Bare(I) && B.Arm[size_t(I)]!=Bow) With=I;
 			if (With<0) { std::printf("nobody with a shield\n"); return 1; }
-			B.Out[size_t(R.Man)]=1; B.Out[size_t(R.Behind)]=1; R.Man=With; R.Put(With,-120.f); CHECK(!B.Bare(With));
+			B.Out[size_t(R.Man)]=1; B.Out[size_t(R.Behind)]=1; R.Man=With; R.Put(With,360.f); CHECK(!B.Bare(With));
 			B.Act[size_t(With)]=EAct::Parry; B.Archery.Points=2;
 			const int Which=R.Shoot(1.1f,1.5f,Keen);
 			for (int I=0; I<120 && B.Arrows.On[size_t(Which)]; ++I) { B.Act[size_t(With)]=EAct::Parry; B.ActT[size_t(With)]=.3f; B.Yaw[size_t(With)]=3.14159f; B.Step(1.f/240); }
@@ -126,19 +126,19 @@ int main()
 	CHECK(Q.Brands==6);
 	{
 		FRange R(Mine); FBattle& B=R.B; FFx Fx; const FDragon D0(0), D1(1); const FDragon* const Both[2]={&D0,&D1};
-		const FVec Eye{R.At,HeightAt(R.At,-140)+1.7f,-140};
+		const FVec Eye{R.At,HeightAt(R.At,340)+1.7f,340};
 		// into the ground at the feet of the man: it burns there, hurts him while he stays, and goes out
-		const int I=B.Shoot(R.At+.9f,B.Y[size_t(R.Man)]+6.f,-120.f,0,-60.f,0,Mine,1.f,true,0,true);
+		const int I=B.Shoot(R.At+.9f,B.Y[size_t(R.Man)]+6.f,360.f,0,-60.f,0,Mine,1.f,true,0,true);
 		int Beads=0, Kindled=0; bool bBed=false;
 		B.Arrows.On[size_t(I)]=1;
 		for (int F=0; F<240*9; ++F)
 		{
-			B.Out[size_t(R.Behind)]=1; if (B.Dead[size_t(R.Man)]==0.f) { B.X[size_t(R.Man)]=R.At+.2f; B.Z[size_t(R.Man)]=-120.f; }
+			B.Out[size_t(R.Behind)]=1; if (B.Dead[size_t(R.Man)]==0.f) { B.X[size_t(R.Man)]=R.At+.2f; B.Z[size_t(R.Man)]=360.f; }
 			B.Step(1.f/240);
 			for (const FBattleEvent& E : B.Events) { Kindled+=E.Type==EEvent::Kindled; Fx.Event(B,E,Eye); }
 			B.Events.clear(); Fx.Step(B,Both,Eye,{0,0,1},1.f/240);
 			if (B.Arrows.On[size_t(I)]) Beads+=int(Fx.New[size_t(ESheet::Fire)].size());
-			for (const FCard& C : Fx.New[size_t(ESheet::Fire)]) bBed|=C.Look==ELook::Flame && std::hypot(C.At.X-R.At-.9f,C.At.Z+120.f)<2.f;
+			for (const FCard& C : Fx.New[size_t(ESheet::Fire)]) bBed|=C.Look==ELook::Flame && std::hypot(C.At.X-R.At-.9f,C.At.Z-360.f)<2.f;
 			for (auto& N : Fx.New) N.clear();
 			Fx.Marks.clear();
 			CHECK(Fx.Glows.size()<=size_t(FFx::MaxGlows));
@@ -150,9 +150,9 @@ int main()
 	}
 	{
 		// It lights a house it strikes, and the river puts it out.
-		FFx Fx; Fx.Town.Build({FHouse{{0,HeightAt(0,-120),-120}}}); FBattle B(5,.02f);
-		FBattleEvent E{EEvent::Kindled,0,HeightAt(0,-120)+3.f,-124.f,0,0,0,Mine,false,-1}; E.Strength=7; Fx.Event(B,E,{0,0,-140}); CHECK(Fx.Town.Alight==1);
-		float Wet=1e9f, WX=0, WZ=0; for (float Z=-600; Z<600; Z+=4) for (float X=60; X<200; X+=20) if (HeightAt(X,Z)<Wet) { Wet=HeightAt(X,Z); WX=X; WZ=Z; }
+		FFx Fx; Fx.Town.Build({FHouse{{0,HeightAt(0,360),360}}}); FBattle B(5,.02f);
+		FBattleEvent E{EEvent::Kindled,0,HeightAt(0,360)+3.f,356.f,0,0,0,Mine,false,-1}; E.Strength=7; Fx.Event(B,E,{0,0,340}); CHECK(Fx.Town.Alight==1);
+		float Wet=1e9f, WX=0, WZ=0; for (float Z=100; Z<950; Z+=4) for (float X=-850; X<-300; X+=20) if (HeightAt(X,Z)<Wet) { Wet=HeightAt(X,Z); WX=X; WZ=Z; }
 		CHECK(Wet<B.Tide-.3f);
 		B.Shoot(WX,B.Tide+8.f,WZ,0,-60.f,0,Mine,1.f,true,0,true); B.Events.clear(); int Kindled=0;
 		for (int I=0; I<240; ++I) { B.Step(1.f/240); for (const FBattleEvent& V : B.Events) Kindled+=V.Type==EEvent::Kindled; B.Events.clear(); }

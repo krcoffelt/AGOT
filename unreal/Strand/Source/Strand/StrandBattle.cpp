@@ -1,4 +1,6 @@
 #include "StrandBattle.h"
+#include "Core/StrandDragonfire.h"
+
 #include "StrandPlan.h"
 #include "StrandCavalry.h"
 #include "StrandField.h"
@@ -806,7 +808,12 @@ void AStrandBattle::BuildArmies()
 		}
 	}
 	BuildRiders();
-	Effects.Open(this, Keep);
+    for (int32 S=0; S<2; ++S) {
+        UE_LOG(LogTemp, Display, TEXT("Mount %s joints=%d livePose=%d seatedRider=%d"),DragonFiles[S],DragonRigs[S].Joints,int(bBeasts),int(RiderLooks[S].bReady));
+        if (DragonRigs[S].Joints != FStrandSeat::First + FStrandSeat::Riders)
+            UE_LOG(LogTemp, Warning, TEXT("Stand-in dragon %s. Restore the local full rig, clips, hide and wings before playtesting."), DragonFiles[S]);
+    }
+    Effects.Open(this, Keep);
 	Scorpions = MakeShared<FStrandScorpions>(); Scorpions->Open(*this);
 	Cavalry = MakeShared<FStrandCavalry>(); Cavalry->Open(*this);
 	BuildSiege();
@@ -891,7 +898,7 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 		|| PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)>.18f;
 	const bool bAim=Hero().Kind==EHeroKind::Bow && Guard;
 	const bool Focus=Fighter && bFirstPerson && (Down(EKeys::C) || Down(EKeys::Gamepad_LeftShoulder));
-	const float Fine=(bAim || Focus) ? .5f : 1.f;
+	const float Fine=(bAim || Focus) ? .5f : (!Fighter && !Guard && (Down(EKeys::LeftMouseButton) || PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)>.18f)) ? .78f : 1.f;
 	// Mouse deltas are per frame, stick positions are angular rates.
 	const auto Stick=[](float V) { return FMath::Sign(V)*FMath::Square(FMath::Max(0.f,(FMath::Abs(V)-.14f)/.86f)); };
 	In.LookYaw = -Fine*(DX*.04f*Options.MouseScale() + Stick(PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX))*2.7f*Dt*Options.StickScale());
@@ -915,7 +922,7 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 		OrbitDistance=FMath::Clamp(OrbitDistance*FMath::Pow(.84f,Zoom),4.1f,67.f);
 		In.LookYaw = In.LookPitch = 0;
 	}
-	auto Dead = [](float V) { return FMath::Abs(V) < 0.2f ? 0.f : V; };
+	auto Dead = [](float V) { return FMath::Sign(V)*FMath::Clamp((FMath::Abs(V)-.14f)/.86f,0.f,1.f); };
 	In.Forward = float(Down(EKeys::W)) - float(Down(EKeys::S)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY)); In.Right = float(Down(EKeys::D)) - float(Down(EKeys::A)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX));
 	In.bAttack=Down(EKeys::LeftMouseButton) || Down(EKeys::Gamepad_RightTrigger)
 		|| PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)>.18f;
@@ -975,24 +982,17 @@ void AStrandBattle::PlayRider(float Dt, const FHeroInput& In)
 	// the breath goes where the centre of the view meets the ground
 	const FVec Look = Heading(Yaw, Pitch);
 	const FVec From = (bFirstPerson || InspectingMount()) ? RiderEye(D.Side) : FVec{float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f};
-	// Aim the falling stream through the reticle. Stop at the first
-	// visible terrain crossing and compensate the same sag used by Fly.
-	float Reach=140.f;
-	for (float Q=bFirstPerson ? 8.f : 39.f; Q<160.f; Q+=2.f)
-	{
-		const FVec P=From+Look*Q;
-		if (P.Y<=FMath::Max(Sim->Tide,HeightAt(P.X,P.Z))) { Reach=Q; break; }
-	}
-	if(Story){float Hit=1;if(Story->Block(From,From+Look*Reach,Hit)) Reach*=Hit;}
-	Ask.bAt=true; Ask.At=From+Look*Reach;      // where a bite goes
-	FVec Jet=From+Look*Reach-D.Mouth();
-	if (Jet.Dot(Heading(D.Yaw,D.Pitch))<1.f) Jet=Look*70.f;
-	Jet.Y+=.0016f*FMath::Min(95.f*95.f,Jet.Dot(Jet));
-	D.Aim=Jet.Unit();
+    // Use the reticle's ray in both views. A near wall takes precedence over the ground behind it.
+    FVec Target;
+    Dragonfire::Trace(*Sim,From,Look,175.f,0.f,Target);
+    Ask.bAt=true; Ask.At=Target;
+    const FVec Mouth=D.Mouth();
+    if ((Target-Mouth).Dot(Heading(D.Yaw,D.Pitch)) < 1.f) Target=Mouth+Look*70.f;
+    D.Aim=Dragonfire::Direction(Mouth,Target);
 	const int32 Before = Sim->PlayerKills; const float Health = D.Health; const float Throttle = In.bRun ? 1.35f : .5f+FMath::Clamp(In.Forward,-1.f,1.f)*(In.bSlow ? .45f : .4f);
 	if (bBeasts) { Ask.WantYaw = Yaw; Ask.WantPitch = Pitch + 0.1f; Ask.Throttle = Throttle; Ask.Forward = In.Forward; Ask.Right = In.Right; Ask.bRun = In.bRun; Ask.bFire = In.bAttack; StepBeast(D.Side, Dt, true); }
 	else D.Fly(*Sim, Dt, Yaw, Pitch + 0.1f, Throttle, In.bAttack, true);
-	if (D.bBreathing) Shake = FMath::Max(Shake, 0.07f);
+	if (D.bBreathing) Shake = FMath::Max(Shake, 0.032f);
 	if (!Story && D.Scald(*Dragons[1 - D.Side], Dt)) { MarkKind = 0; MarkLeft = 0.2f; } if (Sim->PlayerKills > Before) { MarkKind = 1; MarkLeft = 0.2f; } DragonHurt = FMath::Clamp(DragonHurt + (D.Health < Health ? 1.5f : -1.f) * Dt, 0.f, 0.6f);
 	if (D.Down > 0.f && !bWasDown) { ++DragonFalls; Sim->Drain(D.Side, 3.f); Say(FString::Printf(TEXT("%s is hurt and pulls out of the fight. Hold on."), ANSI_TO_TCHAR(DragonNames[D.Side])), 4.f); } bWasDown = D.Down > 0.f;
 }
@@ -2143,8 +2143,8 @@ void AStrandBattle::BlurFrame(float Dt)
 	}
 	FPostProcessSettings& Post=Camera->PostProcessSettings;
 	Post.bOverride_MotionBlurAmount=Post.bOverride_MotionBlurMax=true;
-	Post.MotionBlurMax=Fighter ? 4.f : 5.f;      // no smear longer than this share of the picture's width, in percent
-	Post.MotionBlurAmount=FMath::Clamp(Blur.Amount*FStrandSettings::Get().BlurScale()*CVarBlur.GetValueOnGameThread(),0.f,1.f);
+	Post.MotionBlurMax=Fighter ? 1.45f : 1.75f;      // no smear longer than this share of the picture's width, in percent
+	Post.MotionBlurAmount=FMath::Clamp(Blur.Amount*(Fighter ? .68f : .48f)*FStrandSettings::Get().BlurScale()*CVarBlur.GetValueOnGameThread(),0.f,1.f);
 }
 void AStrandBattle::MoveCamera(float Dt)
 {
@@ -2212,8 +2212,11 @@ void AStrandBattle::MoveCamera(float Dt)
 		// the view's up axis so a steep dive cannot bury the camera.
 		const FVec Up=Heading(Yaw,Pitch+UE_HALF_PI);
 		const float Walk=GroundView=FMath::Lerp(GroundView,D.bGrounded ? 1.f : 0.f,1.f-FMath::Exp(-1.8f*Dt));
-		const float Boom=((D.Side ? 39.f : 34.f)+D.Speed*.105f)*(1.f-.3f*Walk);
-		Want=D.Pos-Look*Boom+Up*(Boom*(.24f-.04f*Walk));      // high enough to see the rider over the spine
+		const float Boom=((D.Side ? 45.f : 39.f)+D.Speed*.105f)*(1.f-.34f*Walk);
+		// Swing outside the raised wing so it doesn't mask the reticle in a bank.
+		const FVec Right{-FMath::Cos(Yaw),0.f,FMath::Sin(Yaw)};
+		const float Offset=-.19f*FMath::Sin(D.Roll)*FMath::SmoothStep(.12f,.95f,FMath::Abs(D.Roll));
+		Want=D.Pos-Look*Boom+Up*(Boom*(.225f-.025f*Walk))+Right*(Boom*Offset);
 		Fov=61.f+D.Speed*.14f;
 		Follow=12.f;
 	}
@@ -2276,7 +2279,18 @@ void AStrandBattle::MoveCamera(float Dt)
 		LastJolt=Jolt;
 		Lens.Reset(Fov+10.f);
 	}
-	Eye=(bSnap || bAtEyes) ? Goal : FMath::Lerp(Eye,Goal,1.f-FMath::Exp(-Follow*Dt));
+	// Follow translation without letting the camera lag several metres in a dive.
+    const FVector Advect = !Fighter && !bAtEyes && !InspectingMount() && Phase==EStrandPhase::Playing
+        ? At(Dragons[Hero().Side]->Vel)*Dt : FVector::ZeroVector;
+    Eye=(bSnap || bAtEyes) ? Goal : FMath::Lerp(Eye+Advect,Goal,1.f-FMath::Exp(-Follow*Dt));
+    if (!bAtEyes && Phase==EStrandPhase::Playing && !bDemo && !(Story && Story->Engine))
+    {
+        const FVec Pivot=Fighter ? Fighter->Pos+FVec{0,Story && Story->Mounted ? 2.8f : 1.64f,0} : Dragons[Hero().Side]->Pos;
+        const FVec To{float(Eye.X*.01),float(Eye.Z*.01),float(Eye.Y*.01)};
+        float T;
+        if (Dragonfire::Obstructed(*Sim,Pivot,To,T))
+            Eye=At(Pivot+(To-Pivot)*FMath::Max(.02f,T-.22f/FMath::Max(.25f,(To-Pivot).Length())));
+    }
 	bSnap=false;
 	// One bounded displacement per impact. The same origin drives the
 	// hands and the lens, with no random per-frame displacement.

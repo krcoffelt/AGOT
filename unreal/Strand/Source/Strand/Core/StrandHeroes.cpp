@@ -1,4 +1,5 @@
 #include "StrandHeroes.h"
+#include "StrandDragonfire.h"
 #include "StrandSiege.h"
 #include "StrandCloud.h"
 #include "StrandGround.h"
@@ -112,34 +113,28 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 void FDragon::Breathe(FBattle& Battle, float Dt, bool bBreathe, bool bByPlayer)
 {
 	const FHero& Spec = Heroes[Side * 4 + 3];
-	bBreathing = bBreathe && Fuel > (bBreathing ? 0.f : 0.12f); Fuel = std::clamp(Fuel + (bBreathing ? -0.21f / Spec.Breath : 0.095f) * Dt, 0.f, 1.f); Glow += ((bBreathing ? 1.f : 0.f) - Glow) * std::min(1.f, Dt * 7.f); bScorching = false;
-	if (bBreathing)
-	{
-		const FVec M = Mouth(); float Reach = 95.f;
-		for (float S = 4.f; S <= 95.f; S += 3.f) if (M.Y + Aim.Y * S - 0.0016f * S * S < std::max(Battle.Tide, HeightAt(M.X + Aim.X * S, M.Z + Aim.Z * S)) + 0.4f) { Reach = S; bScorching = true; break; }
-		Hit = M + Aim * Reach; Hit.Y -= .0016f*Reach*Reach; if (bScorching) Hit.Y = std::max(Battle.Tide, HeightAt(Hit.X, Hit.Z));
-        if(Battle.Story)
-        {
-            FVec Last=M;
-            for(float V=1;V<=Reach+1;V+=1)
-            {
-                float T=std::min(Reach,V),Enter;
-                FVec End=M+Aim*T-FVec{0,.0016f*T*T,0};
-                if(Battle.Story->Block(Last,End,Enter)) { Hit=Last+(End-Last)*Enter; bScorching=true;break; }
-                Last=End;
-            }
-            if(bScorching && FireTick<=Dt) Battle.Story->Ignite(Hit,Side);
-        }
-		// Carry sub-frame time through successive pulses without banking
-		// damage while the flame is in open air.
-		FireTick = std::max(-Dt, FireTick-Dt);
-		if (bScorching && FireTick <= 0.f) { FireTick += .09f; FireKills += Battle.Burn(Hit.X + Aim.X * 2.f, Hit.Z + Aim.Z * 2.f, 4.6f, bByPlayer ? .45f : .3f, Side, bByPlayer); }
-	}
+    const bool WasBreathing = bBreathing;
+    bBreathing = bBreathe && Down <= 0 && Fuel > (WasBreathing ? 0.f : .12f);
+    Fuel = std::clamp(Fuel + (bBreathing ? -.21f / Spec.Breath : .095f) * Dt, 0.f, 1.f);
+    Glow = Toward(Glow, bBreathing ? 1.f : 0.f, 10.f, Dt);
+    bScorching = false;
+    if (!bBreathing) { FireTick=0; return; }
+
+    const FVec M = Mouth();
+    bScorching = Dragonfire::Trace(Battle,M,Aim,Dragonfire::Range,Dragonfire::Sag,Hit);
+    if (!WasBreathing) FireTick = Dragonfire::Travel((Hit-M).Length())*.9f;
+    FireTick = std::max(-Dt, FireTick-Dt);
+    if (!bScorching || FireTick>0) return;
+    FireTick += .09f;
+    if (Battle.Story) Battle.Story->Ignite(Hit,Side);
+    // Start the blast just outside the struck surface, on the exposed side.
+    const FVec Source = Hit - Aim*.32f;
+    FireKills += Battle.Burn(Source.X,Source.Z,4.6f,bByPlayer?.45f:.3f,Side,bByPlayer,Source.Y);
 }
 bool FDragon::Scald(FDragon& Foe, float Dt) const
 {
 	if (!bBreathing) return false;
-	const FVec To = Foe.Pos - Mouth(); const float D = To.Length(); if (D > 85.f || To.Dot(Aim) < D * 0.965f) return false; Foe.Harm(21.f * Dt); return true;
+	const FVec To = Foe.Pos - Mouth(); const float D = To.Length(); if ((bScorching && D > (Hit-Mouth()).Length()+2.f) || D > 85.f || To.Dot(Aim) < D * 0.965f) return false; Foe.Harm(21.f * Dt); return true;
 }
 // circles, picks a company, makes one burning pass and climbs away. Badly hurt, it hides in the cloud; what it cannot see it looks for where it saw it last
 void FDragon::Pilot(FBattle& Battle, float Dt, FDragon& Foe, bool bFoeIsPlayer)
@@ -278,8 +273,8 @@ void FFighter::Spawn()
 	const FCompany* Best = nullptr; float Score = 1e9f;
 	for (const FCompany& U : Battle.Companies) if (U.Side == Hero.Side && U.State < EState::Rout && U.Alive > 40 && !U.bFalling) { const float S = std::min(U.Distance, 400.f) + std::fabs(U.X) * .5f - U.Z * Armies[U.Side].Dir * .4f + (U.State == EState::Melee ? 25.f : 0.f); if (S < Score) { Score = S; Best = &U; } }
 	const float Way = Best ? Best->Yaw : Armies[Hero.Side].Dir > 0.f ? 0.f : 2.f * HalfPi, Ahead = Best && Best->State == EState::Melee ? -9.f : 9.5f;
-	Pos.X = (Best ? Best->X : 0.f) + std::sin(Way) * Ahead; Pos.Z = (Best ? Best->Z : -200.f * Armies[Hero.Side].Dir) + std::cos(Way) * Ahead; LookYaw = Yaw = Way; LookPitch = -.1f;
-	if (std::fabs(Pos.X) < 8.f && Pos.Z < Town::NearZ) Pos.X = Pos.X < 0.f ? -8.f : 8.f;      // not with a pier of the bridge in their face
+	Pos.X = (Best ? Best->X : 0.f) + std::sin(Way) * Ahead; Pos.Z = (Best ? Best->Z : (Hero.Side ? 555.f : 350.f)) + std::cos(Way) * Ahead; LookYaw = Yaw = Way; LookPitch = -.1f;
+	Pos.Z = std::clamp(Pos.Z, MinZWorld+12.f, MaxZWorld-12.f);
 	for (int I = 0; I < 6 && Town::Push(Pos.X, Pos.Z, .5f, Battle.Open()); ++I) {}
 	PierPush(Pos.X, Pos.Z, .4f);
 	PendingGuard=false; StrikeBrake=GuardRecoil=0.f; Health = Hero.Health; Stamina = 1.f; Dead = Attack = Draw = Dodge = VX = VZ = 0;
@@ -351,15 +346,18 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 	BufferedCut=In.bAttack && !HeldAttack && !bBow ? .125f : std::max(0.f,BufferedCut-Dt);
 	HeldAttack=In.bAttack;
 	BufferedDodge=In.bDodge && Draw<=0.f ? .14f : std::max(0.f,BufferedDodge-Dt);
-	const bool bRun = In.bRun && bMoving && Stamina > .02f && !bBlock && Draw == 0.f && Attack == 0.f && Dodge <= 0.f;
-	GuardFor = bBlock ? GuardFor + Dt : 0.f; SinceHit += Dt; if (SinceHit > 6.f) Health = std::min(Hero.Health, Health + Dt * 7.f); Guard = Toward(Guard, bBlock || (bBow && Draw > 0.f) ? 1.f : 0.f, 14.f, Dt); Stamina = std::clamp(Stamina + Dt * (bRun ? -0.13f : bBlock ? 0.05f : 0.24f), 0.f, 1.f);
+	const bool bRun = In.bRun && bMoving && !bBlock && Draw == 0.f && Attack == 0.f && Dodge <= 0.f;
+	// Ease out of a sprint as stamina runs low, without toggling gait every frame.
+    const float Reserve=std::clamp((Stamina-.03f)/.19f,0.f,1.f);
+    const float Sprint=bRun ? Reserve*Reserve*(3.f-2.f*Reserve) : 0.f;
+    GuardFor = bBlock ? GuardFor + Dt : 0.f; SinceHit += Dt; if (SinceHit > 6.f) Health = std::min(Hero.Health, Health + Dt * 7.f); Guard = Toward(Guard, bBlock || (bBow && Draw > 0.f) ? 1.f : 0.f, 14.f, Dt); Stamina = std::clamp(Stamina + Dt * (bRun ? .055f-.185f*Sprint : bBlock ? 0.05f : 0.24f), 0.f, 1.f);
 	const float S = std::sin(LookYaw), C = std::cos(LookYaw); float WX = S * In.Forward - C * In.Right, WZ = C * In.Forward + S * In.Right; const float L = std::max(1e-3f, std::hypot(WX, WZ)); WX /= L; WZ /= L;
 	if (BufferedDodge>0.f && Dodge <= 0.f && Stamina > 0.2f && Attack == 0.f && Draw == 0.f)
 	{
 		BufferedDodge=BufferedCut=Riposte=GuardFor=0.f;
 		Dodge = 0.5f; Stamina -= 0.2f; DodgeX = bMoving ? WX : -S; DodgeZ = bMoving ? WZ : -C;
 	}
-	float Speed = bMoving ? Hero.Speed * (bRun ? 1.45f : bBlock || Draw > 0.f ? 0.45f : Attack > 0.f ? 0.5f : 0.85f) : 0.f; const float Wade = Battle.Tide - Pos.Y; if (Wade > 0.3f) Speed *= std::max(0.35f, 1.f - (Wade - 0.3f) * 0.5f); if (Wade > 1.6f) Struck(Dt * 0.15f); if (Dead > 0.f) return;
+	float Speed = bMoving ? Hero.Speed * (bRun ? .85f+.60f*Sprint : bBlock || Draw > 0.f ? 0.45f : Attack > 0.f ? 0.5f : 0.85f) : 0.f; const float Wade = Battle.Tide - Pos.Y; if (Wade > 0.3f) Speed *= std::max(0.35f, 1.f - (Wade - 0.3f) * 0.5f); if (Wade > 1.6f) Struck(Dt * 0.15f); if (Dead > 0.f) return;
 	// Preserve analogue stick magnitude while capping diagonal keyboard travel.
 	Speed *= Strength;
 	const bool bDodging = Dodge > 0.f;
@@ -373,7 +371,10 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 	}
 	if(Battle.Story && Battle.Story->Mounted) Speed*=2.05f;
     if(!Battle.Story || Battle.Story->Feet[Battle.Player].Deck==EDeck::Ground) Speed *= SlopeSpeed(HeightAt(Pos.X + WX * 1.5f, Pos.Z + WZ * 1.5f) - Pos.Y);
-	const float Drive = bDodging ? 27.f : 11.f;
+	const float AlongInput=WX*VX+WZ*VZ;
+    const float Drive = bDodging ? 27.f : !bMoving ? 16.f : AlongInput<0.f ? 13.f : 10.f;
+    // Plant before a sharp change of direction, instead of sliding sideways at full pace.
+    if (bMoving && !bDodging && AlongInput<0.f) Speed*=std::clamp(1.f+.11f*AlongInput,.38f,1.f);
 	VX = Toward(VX, WX * Speed, Drive, Dt); VZ = Toward(VZ, WZ * Speed, Drive, Dt);
 	const FVec Old = Pos;
 	// Contact impulses are per second, independent of display refresh rate.
@@ -419,7 +420,7 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 	VX += OutX * Contact; VZ += OutZ * Contact;
 	if(Battle.Story) Battle.Story->Move(Battle.Player,Pos.X,Pos.Y,Pos.Z,VX,VZ,Dt);
 	else if (Battle.Storm.Player(Battle, In.Forward, LookYaw, Dt, Pos.X, Pos.Y, Pos.Z)) { VX = VZ = Attack = Draw = 0.f; }
-    else MoveOnGround(Pos.X, Pos.Y, Pos.Z, VX, VZ, Dt, .4f, HalfW - 90.f, MinZWorld + 150.f, MaxZWorld - 8.f, Battle.Open());
+    else MoveOnGround(Pos.X, Pos.Y, Pos.Z, VX, VZ, Dt, .4f, HalfW - 90.f, MinZWorld + 12.f, MaxZWorld - 8.f, Battle.Open());
 	Battle.PlacePlayer(Pos.X, Pos.Z, Hero.Side);
     if(Battle.Story || Battle.Climbing(Battle.Player)) Battle.Y[Battle.Player]=Pos.Y;
 	Battle.Presence(Pos.X, Pos.Z, 1.f - Health / Hero.Health, true);
@@ -428,7 +429,8 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 	AdvanceGait(Phase,Amp,bDodging ? 0.f : (Pos-Old).Length(),Dt,1.f-std::exp(-Dt*12.f),GuardStride);
 	const float Face = Attack > 0.f || bDodging || bBlock || Draw > 0.f || (bBow && In.bGuard) ? LookYaw :
 		bMoving && VX*VX + VZ*VZ > .25f ? std::atan2(VX, VZ) : Yaw;
-	Yaw += WrapAngle(Face - Yaw) * (1.f - std::exp(-13.f * Dt));
+	const float TurnLimit=(Attack>0.f || bBlock || bDodging || Draw>0.f ? 15.f : 8.2f)*Dt;
+    Yaw += std::clamp(WrapAngle(Face-Yaw)*(1.f-std::exp(-13.f*Dt)),-TurnLimit,TurnLimit);
 	Battle.Yaw[Battle.Player]=LookYaw;
 	Battle.VX[Battle.Player]=VX;
 	Battle.VZ[Battle.Player]=VZ;

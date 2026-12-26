@@ -1,4 +1,5 @@
 #include "StrandSim.h"
+#include "StrandDragonfire.h"
 #include "StrandClimb.h"
 #include "StrandSiege.h"
 #include "StrandFigure.h"
@@ -433,13 +434,16 @@ void FBattle::Smoulder()
 		Near(Q.At.X, Q.At.Z, 1.1f, [&](int K, float) { if (Side[K] == Q.Side || Y[K] > Q.At.Y + 1.f || Y[K] < Q.At.Y - 2.f) return; if (Hurt(K, K == Player ? .03f : .12f, Q.bMine)) Inflame(K, std::atan2(X[K] - Q.At.X, Z[K] - Q.At.Z)); });
 	}
 }
-int FBattle::Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer)
+int FBattle::Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer, float ImpactY)
 {
+    const float Base = HeightAt(AtX,AtZ);
+    const FVec Source{AtX,std::max(Base+.55f,ImpactY),AtZ};
 	int Kills = 0; std::vector<int> Shaken;
 	Near(AtX, AtZ, Radius, [&](int K, float)
 	{
 		if (Side[K] == BySide) return;
-        if(Story) { float Entry; if(std::abs(Y[K]-HeightAt(AtX,AtZ))>3 || Story->Block({AtX,HeightAt(AtX,AtZ)+1,AtZ},{X[K],Y[K]+1,Z[K]},Entry)) return; }
+        float Entry;
+        if (std::abs(Y[K]+1.f-Source.Y)>3.f || Dragonfire::Obstructed(*this,Source,{X[K],Y[K]+1.f,Z[K]},Entry)) return;
 		if (K != Player && std::find(Shaken.begin(), Shaken.end(), Company[K]) == Shaken.end()) Shaken.push_back(Company[K]);
 		if (Hurt(K, K == Player ? Damage * 0.5f : Damage, bByPlayer))
 		{
@@ -447,7 +451,7 @@ int FBattle::Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, 
 		}
 		else if (K != Player && Act[K] != EAct::Down && Rand.Next() < 0.2f) { const float A = X[K] - AtX, C = Z[K] - AtZ, L = std::max(0.3f, std::hypot(A, C)); Mark(K, A / L, .2f, C / L, 1.f, 1.2f, -1, EMet::Armour); Throw(K, A / L, C / L, 3.f, 0.7f); }
 	});
-	if (!Story && BySide == Attacker) Batter(AtX, AtZ, Radius + 1.f, 210.f * Damage);
+	if (!Story && BySide == Attacker && Source.Y < Base+7.f) Batter(AtX, AtZ, Radius + 1.f, 210.f * Damage);
 	for (int U : Shaken) Companies[U].Morale -= 0.006f / Companies[U].Grit;
 	return Kills;
 }

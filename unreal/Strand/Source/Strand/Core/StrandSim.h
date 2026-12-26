@@ -120,7 +120,7 @@ public:
 	FHits Fling(float AtX, float AtZ, float Radius, float Speed, float Damage, int BySide, bool bByPlayer, float WayX = 0.f, float WayZ = 0.f);
 	// A rider leaves the saddle, dead or alive: he is put where he is now, keeps the speed he had, and falls from there.
 	void Unseat(int I, float AtX, float AtZ, float Facing, float SpeedX, float SpeedZ, float Damage = 0.f);
-	int Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer);
+	int Burn(float AtX, float AtZ, float Radius, float Damage, int BySide, bool bByPlayer, float ImpactY = -1000.f);
 	int Maul(float AtX, float AtZ, float Facing, float Range, float HalfAngle, float Damage, int BySide, float Push, bool bByPlayer);      // a dragon's jaws, feet or body: strikes everyone it reaches
 	float Sweep(FVec From, FVec Way, int BySide, float Thick, int& Hit) const;
 	float Sight(FVec From, FVec Way, float Far, int BySide) const;      // how far one sees along Way before something stands there
