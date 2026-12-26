@@ -2,23 +2,23 @@
 const FScene Scenes[] = {
 	{"The Dance of the Dragons", "In 130 AC, a stranger at the gates of Tumbleton can tell which claimant a man serves by the colour of a ribbon. Green for Aegon the Second. Black for his half-sister Rhaenyra, who sits the Iron Throne in King’s Landing. The ribbons cost a copper each. This week only the green ones are for sale."},
 	{"House Footly", "Lord Footly’s town guards the Mander, with smiths, a sept and a castle on the hill above the market. The iron caltrop of his house is still carved into the gate. A Hightower banner hangs over it. The smiths have been told to make bolts for the engines on the castle, and nothing else."},
-	{"The host of Oldtown", "Lord Ormund Hightower has brought the might of Oldtown up through the Reach. He has walled up the lanes, set spearmen at the ford and hauled great scorpions to the castle towers. Every refugee who reached Tumbleton from Bitterbridge has a different account of that town’s last night."},
-	{"The Winter Wolves", "North of the river, the men of Longtable share their fires with the Winter Wolves. One of the northmen has taken off his boots. When a boy asks why, he gives them to him. “A long walk home for you,” he says."},
-	{"Two lengths of wall", "Long ago the river took the wall on either side of the gate, and the town rebuilt it in a hurry. Every mason in Tumbleton knows the stones there were laid without lime. One of them slipped out by the postern last night. He is sitting at a black fire now, drawing in the mud with a stick."},
-	{"The black standard", "At first light the black banners go down toward the broken bridge. In the first ranks a man of House Caswell carries a splintered green spear. He brought it all the way from Bitterbridge. He says he knows where the other half belongs."},
-	{"At the ford", "Below the gate the Mander spreads over a bed of shingle, and a man can wade it with his shield held high. A boy on the wall calls out how many have reached the near bank. When he stops counting, the gate will shut, and whoever is still outside will stay there."},
+	{"The host of Oldtown", "Lord Ormund Hightower has brought the might of Oldtown up through the Reach. He has walled up the lanes, set spearmen across the gate road and hauled great scorpions to the castle towers. Every refugee who reached Tumbleton from Bitterbridge has a different account of that town’s last night."},
+	{"The Winter Wolves", "On the rise north of the town, the men of Longtable share their fires with the Winter Wolves. One of the northmen has taken off his boots. When a boy asks why, he gives them to him. “A long walk home for you,” he says."},
+	{"Two lengths of wall", "Long ago a fire brought down the wall on either side of the gate, and the town rebuilt it in a hurry. Every mason in Tumbleton knows the stones there were laid without lime. One of them slipped out by the postern last night. He is sitting at a black fire now, drawing in the mud with a stick."},
+	{"The black standard", "At first light the black banners go down across the north field. In the first ranks a man of House Caswell carries a splintered green spear. He brought it all the way from Bitterbridge. He says he knows where the other half belongs."},
+	{"On the gate road", "Before the north gate the road runs straight between the fields, and nothing on it gives a man cover but his own shield. A boy on the wall calls out how many have reached the ditch. When he stops counting, the gate will shut, and whoever is still outside will stay there."},
 	{"Before the betrayal", "Here the maesters set down their quills. This telling puts two dragonseeds above the field, one sworn to either side. Will you break the gate and carry the black banners up to the castle, or hold Tumbleton for the Greens until night falls?"},
 	{"The Blacks retake Tumbleton", "The Hightower banner comes down from the keep a corner at a time, because the rope has burned. On the steps of the sept a woman begins to read the names of the missing. By the time she reaches the men of Longtable, the market square has filled again."},
-	{"The Greens hold the castle", "When the last light goes, the black fires are on the far bank again. Inside the gate, men who shared a shield all day ask each other’s names. Someone has hung a green ribbon on the scorpion that never missed. The road to King’s Landing is still open to the king."},
+	{"The Greens hold the castle", "When the last light goes, the black fires burn in the northern camp again. Inside the gate, men who shared a shield all day ask each other’s names. Someone has hung a green ribbon on the scorpion that never missed. The road to King’s Landing is still open to the king."},
 	{"The account of the maesters", "The histories do not agree on who stood inside the walls that day, but they agree on what came after. A dragon turned on its own side, and the sack that followed made the name Tumbleton a byword for treachery. What happened on your field is another telling of the Dance."},
 };
 const char* const Backstories[] = {
 	"A bastard of the Reach, Jeyne learned the sword in Lord Footly’s yard. She knows which gate will jam if the iron gets hot. Her brothers are still behind it.",
 	"Pate brought a hundred spears down from Longtable for House Merryweather. He has tied a strip of white linen to each shaft so his men can find one another in the smoke.",
-	"Ellyn came south with the riverlords’ scouts and stayed to shoot for the queen. From the shingle below the walls she can put an arrow through the green cloth on a Hightower lance.",
+	"Ellyn came south with the riverlords’ scouts and stayed to shoot for the queen. From the ditch below the walls she can put an arrow through the green cloth on a Hightower lance.",
 	"A shipwright’s son from Hull, Gaemon claimed Ashwing in a cave below Dragonmont. The dragon hates the smell of horses. Today it is the scorpions on the castle that he should fear.",
 	"Alys guarded the quays at Oldtown before Lord Ormund called the banners. She carried the Hightower colours through the market gate herself, and she means to keep them there.",
-	"Wat once poled a barge up the Honeywine. Now he teaches the king’s levies to set their spear butts in the shingle and wait for the Winter Wolves to come within reach.",
+	"Wat once poled a barge up the Honeywine. Now he teaches the king’s levies to set their spear butts in the turf and wait for the Winter Wolves to come within reach.",
 	"Meg won a yew bow at the Ashford fair. A knight of House Peake offered a silver stag for every black pennon she could bring down. She has been counting them from the wall since dawn.",
 	"Aethan first saw Cindermaw feeding on a whale off the coast of the Reach. He swore to Aegon at Oldtown. The chain around his waist was forged from the anchors of two cogs.",
 };
@@ -803,12 +803,6 @@ const FSpeech Script[] = {
 	{"Back from the ford!", "vo_tb_8_fighting_03"},
 	{"We’re losing the riverbank!", "vo_tb_8_fighting_04"},
 	{"The Greens have the high ground!", "vo_tb_8_fighting_05"},
-	// Footly man - Rising tide
-	{"The Mander’s up!", "vo_tb_8_rising_01"},
-	{"The ford’s going under!", "vo_tb_8_rising_02"},
-	{"Keep the strings dry!", "vo_tb_8_rising_03"},
-	{"Get up to the bridge!", "vo_tb_8_rising_04"},
-	{"The current’s taking our dead!", "vo_tb_8_rising_05"},
 	// Footly man - Dragon attack
 	{"A shadow from Oldtown!", "vo_tb_8_dragon_01"},
 	{"Cindermaw’s coming round!", "vo_tb_8_dragon_02"},
@@ -839,12 +833,6 @@ const FSpeech Script[] = {
 	{"Black banners on the bridge!", "vo_tb_9_fighting_03"},
 	{"They’re at the castle gate!", "vo_tb_9_fighting_04"},
 	{"They’ve cut us off at the water!", "vo_tb_9_fighting_05"},
-	// Hightower man - Rising tide
-	{"Back from the Mander!", "vo_tb_9_rising_01"},
-	{"The river’s rising fast!", "vo_tb_9_rising_02"},
-	{"The horses can’t cross!", "vo_tb_9_rising_03"},
-	{"Get to firm ground!", "vo_tb_9_rising_04"},
-	{"The ford’s too deep!", "vo_tb_9_rising_05"},
 	// Hightower man - Dragon attack
 	{"Black wings above us!", "vo_tb_9_dragon_01"},
 	{"Ashwing’s diving!", "vo_tb_9_dragon_02"},

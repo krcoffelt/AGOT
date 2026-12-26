@@ -34,8 +34,8 @@ const FLinearColor Bone(0.97f, 0.90f, 0.77f), Dim(0.62f, 0.56f, 0.46f), Ink(0.00
 FLinearColor Colours(int32 S) { return S ? Emerald : Crimson; }
 FLinearColor Fade(FLinearColor C, float A) { C.A = A; return C; }
 const TCHAR* Stories[2] = {
-	TEXT("Lord Ormund Hightower has taken Tumbleton for the Greens. Cross the Mander, break the gate and win back the castle for Queen Rhaenyra."),
-	TEXT("Hold Tumbleton for King Aegon II. Fight them at the bridge, the ford and the walls, and keep the castle until nightfall.")
+	TEXT("Lord Ormund Hightower has taken Tumbleton for the Greens. Cross the north field, break the gate and win back the castle for Queen Rhaenyra."),
+	TEXT("Hold Tumbleton for King Aegon II. Fight them in the north field, on the gate road and at the walls, and keep the castle until nightfall.")
 };
 // What the page keeps while the level is loaded again for the other battle. The HUD itself is made anew.
 struct FCrossing { bool bOn=false, bPad=false; int32 Pick=0; };
@@ -631,7 +631,7 @@ void AStrandHUD::Entry(const AStrandBattle& B)
 	Gradient(0,0,W,310*U,Fade(Ink,.88f),Fade(Ink,0),true);
 	Gradient(0,H-370*U,W,370*U,Fade(Ink,0),Fade(Ink,.99f),true);
 	Text(TEXT("T U M B L E T O N      /      1 3 0   A C"),Mid,45*U,Gold,21,.5f);
-	Text(B.Sim->Story ? TEXT("THE SIEGE") : TEXT("STONE BRIDGE"),Mid,74*U,Bone,71,.5f);
+	Text(B.Sim->Story ? TEXT("THE SIEGE") : TEXT("THE NORTH FIELD"),Mid,74*U,Bone,71,.5f);
 	Rule(Mid-300*U,161*U,600*U);
 	Text(TEXT("The battle waits for you"),Mid,182*U,Bone,26,.5f);
 
@@ -854,7 +854,7 @@ void AStrandHUD::Opening(const AStrandBattle& B)
 	Text(bBegun ? TEXT("T H E   B A T T L E   H A S   B E G U N") : TEXT("T H E   S I E G E   O F   T U M B L E T O N"),Mid,Y,Fade(Gold,V),19,.5f);
 	Text(A ? ANSI_TO_TCHAR(A->Title()) : ANSI_TO_TCHAR(Armies[Q.Side].Name),Mid,Y+27*U,Fade(Bone,V),50,.5f);
 	const TCHAR* Orders=Rider ? (Greens ? TEXT("Guard the skies above Tumbleton") : TEXT("Clear the walls. Beware the engines on the castle")) :
-		Greens ? TEXT("Hold Tumbleton until nightfall") : TEXT("Cross the Mander and take the castle");
+		Greens ? TEXT("Hold Tumbleton until nightfall") : TEXT("Break the north gate and take the castle");
 	Text(A ? ANSI_TO_TCHAR(A->Objective()) : Orders,Mid,Y+94*U,Fade(Bone,V),25,.5f);
 }
 void AStrandHUD::Bands(const AStrandBattle& B)

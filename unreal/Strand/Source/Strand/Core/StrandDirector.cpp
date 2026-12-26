@@ -14,17 +14,17 @@ FVec OnGround(float X, float Z, float Up) { return {X, HeightAt(X, Z) + Up, Z}; 
 float Apart(const FVec& A, const FVec& B) { return std::hypot(A.X - B.X, A.Z - B.Z); }
 bool Standing(const FBattle& B, int I) { return !B.Out[size_t(I)] && B.Dead[size_t(I)] <= 0.f; }
 
-// Out of the ground, the water, the old bridge and the houses.
+// Out of the ground, the water, the tents and the trees.
 void Settle(FView& V, float Tide)
 {
 	if (V.Eye.Y < HeightAt(V.Eye.X, V.Eye.Z) + 9.f) Ground::Clear(V.Eye.X, V.Eye.Z, .5f);
 	V.Eye.Y = std::max({V.Eye.Y, HeightAt(V.Eye.X, V.Eye.Z) + .35f, Tide + .35f});
 }
-// Over both hosts, low and fast, toward the town.
+// From the northern camp over the Blacks, low and fast, toward the north gate.
 FView OverField(float T)
 {
-	if (Town::IsSiege()) return Aimed(Mix(FVec{-92.f, 46.f, 262.f}, FVec{-66.f, 32.f, 404.f}, T), {14.f, 15.f, 662.f}, Mix(54.f, 60.f, T));
-	return Aimed(Mix(FVec{-84.f, 44.f, -352.f}, FVec{-58.f, 30.f, -96.f}, T), {24.f, 16.f, 670.f}, Mix(56.f, 48.f, T));
+	if (Town::IsSiege()) return Aimed(Mix(FVec{-95.f, 46.f, 250.f}, FVec{-65.f, 32.f, 393.f}, T), {14.f, 15.f, 662.f}, Mix(54.f, 60.f, T));
+	return Aimed(Mix(FVec{-110.f, 50.f, 135.f}, FVec{-70.f, 34.f, 285.f}, T), {24.f, 16.f, 662.f}, Mix(56.f, 50.f, T));
 }
 // The last picture draws back from the town, where the fighting ended.
 FView Leaving(float T)
@@ -62,7 +62,7 @@ FView Shifted(FView V, float S) { V.Eye = V.Eye + FVec{-V.Look.Z * S, 0.f, V.Loo
 float FrontOf(const FBattle& B, float X, float Wide)
 {
 	std::vector<float> Z; for (int I = 0; I < B.Count; ++I) if (B.Side[size_t(I)] == Attacker && Standing(B, I) && std::fabs(B.X[size_t(I)] - X) < Wide) Z.push_back(B.Z[size_t(I)]);
-	if (Z.empty()) return Town::IsSiege() ? 480.f : -165.f;
+	if (Z.empty()) return 385.f;      // where their first rank is drawn up
 	const size_t K = Z.size() - 1 - Z.size() / 200; std::nth_element(Z.begin(), Z.begin() + std::ptrdiff_t(K), Z.end()); return Z[K];
 }
 // Round the player, from before him to behind his shoulder
@@ -113,7 +113,7 @@ void FDirector::Fly(FDragon& D, bool bRidden, float When)
 	else
 	{
 		Rate = -.24f; R = 122.f; const bool bHome = D.Side == Holder;
-		X = bSiege ? 77.f : bHome ? -12.f : 24.f; Z = bSiege ? 430.f : bHome ? 668.f : -236.f; Up = bSiege ? 58.f : bHome ? 132.f : 52.f;
+		X = bSiege ? 77.f : bHome ? -12.f : 80.f; Z = bSiege ? 430.f : bHome ? 668.f : 345.f; Up = bSiege ? 58.f : bHome ? 112.f : 66.f;
 		A = (bHome ? -.5f : .5f) * HalfTurn - Rate * Left;
 	}
 	const float Turn = Rate < 0.f ? -1.f : 1.f;
@@ -175,15 +175,15 @@ void FDirector::Opening(const FBattle& B, const FDragon& Pale, const FDragon& Ru
 	{      // over the heads of the men on the wall, at what is coming
 		const float T = (Clock - 12.f) / 5.f, X = Mix(-56.f, -51.f, T); if (Shot != 2) Cut(2, EWords::Defence);
 		float Up = Town::WalkY; for (float A = -56.f; A <= -51.f; A += .5f) Up = std::max(Up, std::max(HeightAt(A, 646.f), Town::RoofAt(A, 646.f)));      // clear of every roof on the way, at one height
-		Up += 3.1f;
-		View = Aimed({X, Up, 646.f}, bSiege ? FVec{-44.f, 5.f, 520.f} : FVec{-38.f, 2.f, 470.f}, bSiege ? 62.f : 54.f);
+		Up += 5.f;      // and over the battlements
+		View = Aimed({X, Up, 646.f}, bSiege ? FVec{-44.f, 5.f, 520.f} : FVec{-38.f, 9.f, 470.f}, bSiege ? 62.f : 54.f);
 	}
 	else if (Clock < HeroAt)
 	{      // the dragon over its own side, from among the men below. In the siege there is only the one
 		const float T = Ease((Clock - 17.f) / 4.f); const bool bHome = !bSiege && Me.Side == Holder, bWall = bSiege && !Me.bRider; const FDragon& D = bHome ? Rust : Pale;
-		const FVec Eye = bHome ? OnGround(-26.f, 540.f, 1.7f) : bSiege && Me.bRider ? OnGround(22.f, 492.f, 1.7f) : bWall ? FVec{-15.f, Town::WalkY + 2.3f, 643.f} : OnGround(-52.f, -158.f, 1.7f);
+		const FVec Eye = bHome ? OnGround(-26.f, 540.f, 1.7f) : bSiege && Me.bRider ? OnGround(22.f, 492.f, 1.7f) : bWall ? FVec{-15.f, Town::WalkY + 2.3f, 643.f} : OnGround(-52.f, FrontOf(B, -40.f, 40.f) + 9.f, 1.7f);
 		const bool bNew = Shot != 3; if (bNew) Cut(3, EWords::Dragon);
-		const float Low = Apart(D.Pos, Eye) * (bWall ? .28f : bHome ? .22f : bSiege ? .11f : .07f); View = Aimed(Eye + FVec{0.f, .5f * T, 0.f}, D.Pos + D.Vel * .35f - FVec{0.f, Low, 0.f}, bWall ? 72.f : bHome ? 62.f : Mix(44.f, 40.f, T));      // low enough to keep the men in the picture
+		const float Low = Apart(D.Pos, Eye) * (bWall ? .28f : bHome ? .24f : bSiege ? .11f : .125f); View = Aimed(Eye + FVec{0.f, .5f * T, 0.f}, D.Pos + D.Vel * .35f - FVec{0.f, Low, 0.f}, bWall ? 72.f : bHome ? 66.f : Mix(46.f, 42.f, T));      // low enough to keep the men in the picture
 		if (bNew) Aside = bWall ? 0.f : StepAside(B, View.Eye, View.Eye + View.Look * 9.f, 3.f);
 		View = Shifted(View, Aside);
 	}
@@ -208,7 +208,11 @@ void FDirector::Closing(const FBattle& B, const FPlayerView& Me)
 	{      // the castle, or in the siege the gate through which the living came out
 		const float T = (Clock - 4.f) / 5.f; Slow = 1.f; if (Shot != 1) Cut(1, EWords::None);
 		if (bSiege) View = Aimed(OnGround(Mix(-15.f, -12.f, T), Mix(588.f, 583.f, T), Mix(3.2f, 4.2f, T)), {1.f, 17.f, 634.f}, 60.f);
-		else View = Aimed(Mix(FVec{-6.f, 62.f, 636.f}, FVec{4.f, 66.f, 642.f}, Ease(T)), {Town::KeepX, Town::KeepY + 15.f, Town::KeepZ}, 56.f);
+		else
+		{      // over the roofs of Castle Street, from the side of the market
+			const FVec Hall{Town::KeepX, Town::KeepY + 11.f, Town::KeepZ}, Way = FVec{B.Points[3].X - Hall.X, 0.f, B.Points[3].Z - Hall.Z}.Unit();
+			View = Aimed(Hall + Way * Mix(126.f, 112.f, Ease(T)) + FVec{0.f, Mix(14.f, 18.f, Ease(T)), 0.f}, Hall, 56.f);
+		}
 	}
 	else { Slow = 1.f; if (Shot != 2) Cut(2, bWon ? EWords::Won : EWords::Lost); View = Leaving(Ease((Clock - 9.f) / 7.f)); }
 	Dark = std::max({0.f, 1.f - std::fabs(Clock - 9.f) / .45f, std::min(.6f, Clock - (ClosingEnds - .6f))});

@@ -1253,8 +1253,8 @@ void AStrandBattle::ReadEvents()
 			}
 		{
 			const TCHAR* const Orders[2][5] = {
-				{TEXT(""), TEXT("The bridge is ours. On to the ford"), TEXT("The ford is ours. Break down the gate"), TEXT("Into the town. Take the market square"), TEXT("The square is ours. Take the castle")},
-				{TEXT(""), TEXT("The bridge is lost. Fall back to the ford"), TEXT("The ford is lost. Man the walls"), TEXT("They are through. Hold the market square"), TEXT("The square is lost. Back to the castle")}};
+				{TEXT(""), TEXT("The north field is ours. On to the gate road"), TEXT("The gate road is ours. Break down the gate"), TEXT("Into the town. Take the market square"), TEXT("The square is ours. Take the castle")},
+				{TEXT(""), TEXT("The north field is lost. Fall back to the gate road"), TEXT("The gate road is lost. Man the walls"), TEXT("They are through. Hold the market square"), TEXT("The square is lost. Back to the castle")}};
 			Say(Orders[Mine == Holder][FMath::Clamp(E.Index, 0, 4)], 4.f);
 			break;
 		}

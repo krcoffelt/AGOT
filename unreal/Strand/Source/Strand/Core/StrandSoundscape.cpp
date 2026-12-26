@@ -10,7 +10,19 @@ namespace
 {
 constexpr float SoundSpeed = 343.f, Near = 45.f;      // beyond Near, single soldiers are part of the crowd's own sound
 constexpr float Pi = 3.1415927f, Level = 0.4f, OwnLevel = 0.42f;      // single sounds are recorded at full scale; this leaves room for dozens at once
-const FVec Belfry{0.f, 30.f, 700.f};      // the cross in the market, in the middle of the town
+const FVec Belfry{Place::X(-42.f), 30.f, Place::Z(46.f)};      // the sept, north-west of the market
+// The Mander runs past the west of the town. The nearest of it to a listener, and the nearest of its two fords.
+FVec Riverside(const FVec& Ear, float Tide)
+{
+	FVec Best{0.f, Tide, 0.f}; float Least = 1e9f;
+	for (int K = -20; K <= 20; ++K)
+	{
+		const float Z = Ear.Z + K * 25.f, X = Place::X(Plan::RiverX(Place::PlanZ(Z))), D = std::hypot(X - Ear.X, Z - Ear.Z);
+		if (D < Least) { Least = D; Best.X = X; Best.Z = Z; }
+	}
+	return Best;
+}
+constexpr float Fords[2][2]{{Place::X(-205.f), Place::Z(520.f)}, {Place::X(-560.f), Place::Z(-25.f)}};
 float Dist(const FVec& A, const FVec& B) { return (A - B).Length(); }
 }
 
@@ -219,23 +231,23 @@ void FSoundscape::Crowds(const FBattle& B, float Dt)
 	if (Best != Marching && Bed(EBed::March).Loud < 0.03f) { Marching = Best; if (Best >= 0) Bed(EBed::March).At = {B.Companies[Best].X, HeightAt(B.Companies[Best].X, B.Companies[Best].Z), B.Companies[Best].Z}; }
 	if (Marching >= 0) { const FCompany& U = B.Companies[Marching]; Bed(EBed::March).At = {U.X, HeightAt(U.X, U.Z), U.Z}; } Ease(EBed::March, Best >= 0 && Best == Marching ? 0.6f * Give : 0.f, 2.f, Dt);
 }
-// wind, the morning, the Mander and its ford
+// wind, the morning, the Mander and its fords
 void FSoundscape::Land(const FBattle& B, const FDragon* const Both[2], float Dt)
 {
 	const float EX = Ears.Pos.X, EZ = Ears.Pos.Z, Earth = HeightAt(EX, EZ), Up = std::max(0.f, Ears.Pos.Y - std::max(B.Tide, Earth)); float Rush = 0; if (Ears.Riding >= 0) Rush = std::clamp((Both[Ears.Riding]->Speed - 15.f) / 40.f, 0.f, 1.f);
 	Ease(EBed::Wind, std::min(1.f, 0.14f + Up / 260.f + 0.6f * Rush) * (1.f - 0.3f * Heat), 1.5f, Dt);
 	const float Quiet = Ears.bField ? std::clamp(1.f - 1.6f * Heat - 1.6f * Bed(EBed::CrowdFar).Loud - 2.f * Alight, 0.f, 1.f) : 1.f; Ease(EBed::Meadow, 0.45f * Quiet * std::clamp(1.f - Up / 60.f, 0.f, 1.f) * (Town::Within(EX, EZ) ? 0.3f : 1.f), 0.5f, Dt);      // the birds stop when the armies meet
-	// The river runs past the west of the town: it is heard from its nearest bend, and the west ford from its shallows.
-	const float North = Place::PlanZ(EZ), WZ = std::clamp(North, -250.f, 780.f), WX = Plan::RiverX(WZ);
-	FVec& River = Bed(EBed::River).At; const FVec To{Place::X(WX), B.Tide, Place::Z(WZ)}; River = Bed(EBed::River).Loud < 0.01f ? To : River + (To - River) * std::min(1.f, Dt * 0.8f); Ease(EBed::River, 0.45f * (1.f - 0.4f * Heat), 1.f, Dt);
-	Bed(EBed::Ford).At = {Place::X(-560.f), B.Tide, Place::Z(-25.f)}; Ease(EBed::Ford, 0.4f * (1.f - 0.3f * Heat), 1.f, Dt);
+	// The river runs past the west of the town. It is heard from its nearest bend, and one of its two fords from the shallows.
+	const FVec To = Riverside(Ears.Pos, B.Tide); FVec& River = Bed(EBed::River).At; River = Bed(EBed::River).Loud < 0.01f ? To : River + (To - River) * std::min(1.f, Dt * 0.8f); Ease(EBed::River, 0.45f * (1.f - 0.4f * Heat), 1.f, Dt);
+	const float* const Ford = std::hypot(EX - Fords[0][0], EZ - Fords[0][1]) < std::hypot(EX - Fords[1][0], EZ - Fords[1][1]) ? Fords[0] : Fords[1];
+	Bed(EBed::Ford).At = {Ford[0], B.Tide, Ford[1]}; Ease(EBed::Ford, 0.4f * (1.f - 0.3f * Heat), 1.f, Dt);
 	const float Deep = B.Tide - Earth; Ease(EBed::Wading, Up < 6.f && Deep > 0.02f ? std::min(0.6f, 0.25f + Deep * 0.4f) : 0.f, 2.f, Dt);
 }
 // behind the wall: the bell that calls the garrison out, the alarm, and the fire
 void FSoundscape::Town(const FBattle& B, float Dt)
 {
 	if (!Ears.bField) { Alight = 0; Ease(EBed::TownFire, 0.f, 1.f, Dt); Ease(EBed::Bells, 0.f, 1.f, Dt); return; }
-	float Fire = Ears.TownFire; FVec Blaze{0, 16.f, 676.f};
+	float Fire = Ears.TownFire; FVec Blaze{-12.f, 18.f, 725.f};
 	if (B.Story) { float Sum = 0; FVec At; for (size_t K = 0; K < B.Story->District.size(); ++K) { const float H = B.Story->District[K]; Sum += H; At = At + Hearths[K] * H; } if (Sum > 0.05f) { Fire = std::max(Fire, std::min(1.f, Sum / 3.f)); Blaze = At * (1.f / Sum); } }
 	if (Alight < 0.05f && Fire >= 0.05f) AlarmUntil = std::max(AlarmUntil, Clock + 50.f); Alight = Fire;
 	if (B.Time < 42.f && Clock >= Toll && Clock > AlarmUntil) { Toll = Clock + 3.4f; Add(ESound::Bell, Belfry); }

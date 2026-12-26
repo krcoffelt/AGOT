@@ -1,4 +1,5 @@
 #include "StrandDialogue.h"
+#include <cstring>
 
 namespace Strand
 {
@@ -11,17 +12,24 @@ constexpr float Command = 65.f;     // an order called to a whole company, measu
 constexpr float Saddle = 90.f;      // from one dragon rider to another
 
 float Apart(const FVec& A, const FVec& B) { return (A - B).Length(); }
+// Recorded for the first field, with its ford and its bridge. Nobody says these any more: the armies now meet on dry land north of the town.
+bool Elsewhere(const char* Line)
+{
+	for (const char* Place : {" ford", " bridge", " crossing", "cross the river", "far bank", "riverbank", "shallows", "the water!"}) if (std::strstr(Line, Place)) return true;
+	return false;
+}
 }
 
 FUtterance FScriptDeck::Draw(int Speaker, ECall Call, int Allowed)
 {
 	const bool Soldier = Speaker >= 8;
 	const int Group = Soldier && Call != ECall::Charge ? int(Call) - int(ECall::Ground) + 1 : int(Call);
-	if (Speaker < 0 || Speaker >= 10 || (Soldier && Call > ECall::Charge && Call < ECall::Ground) || Group < 0 || Group >= 6) return {};
+	if (Speaker < 0 || Speaker >= 10 || (Soldier && Call > ECall::Charge && Call < ECall::Ground) || Group < 0 || Group >= (Soldier ? 5 : 6)) return {};
 	const int Size = Soldier ? 5 : 15;
-	const int Base = Soldier ? 720 + (Speaker - 8) * 30 : Speaker * 90;
+	const int Base = Soldier ? 720 + (Speaker - 8) * 25 : Speaker * 90;
 	FBag& Bag = Bags[Speaker][Group];
 	Allowed &= (1 << Size) - 1;
+	for (int I = 0; I < Size; ++I) if (Elsewhere(Script[Base + Group * Size + I].Text)) Allowed &= ~(1 << I);
 	if (!Allowed) return {};
 	if (!(Allowed & ~Bag.Used)) Bag.Used &= ~Allowed;
 	int Options = Allowed & ~Bag.Used;
@@ -111,9 +119,9 @@ void FDialogue::Events(const FBattle& B)
 	{
 		if (E.Type == EEvent::PointTaken)
 		{
-			// Sept Hill, Stone Bridge, Mander Ford, Market Square, The Castle. Each mask addresses variants 1..5.
-			static constexpr int AtPoint[2][5] = {{0b10001, 0b01010, 0b01100, 0b10000, 0b10000}, {0b10000, 0b00100, 0b10010, 0b00001, 0b01000}};
-			if (E.Index >= 0 && E.Index < 5 && E.Side >= 0 && E.Side < 2 && HearsMan(B, 1 - E.Side))
+			// Northern Camp, North Field, Gate Road, Market Square, The Castle. Each mask addresses variants 1..5. The Greens have no recorded words for the first three.
+			static constexpr int AtPoint[2][5] = {{0b10001, 0b10001, 0b10000, 0b10000, 0b10000}, {0, 0, 0, 0b00001, 0b01000}};
+			if (E.Index >= 0 && E.Index < 5 && E.Side >= 0 && E.Side < 2 && AtPoint[1 - E.Side][E.Index] && HearsMan(B, 1 - E.Side))
 				Offer(8 + (1 - E.Side), ECall::Ground, 5, AtPoint[1 - E.Side][E.Index]);
 		}
 		else if (E.Type == EEvent::Charge && Hears({E.X, E.Y, E.Z}, Command))
