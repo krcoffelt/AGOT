@@ -209,7 +209,7 @@ void FBattle::Muster(uint32_t InSeed)
 			{
 				PlaceRight[I] = Place[size_t(M)].Right; PlaceAhead[I] = Place[size_t(M)].Ahead;
 				Side[I] = uint8_t(S); Arm[I] = U.Arm == Bow || Dice.Next() > 0.16f ? U.Arm : EArm(1 - U.Arm); Company[I] = Id; Slot[I] = M; Health[I] = 1.f; Seed[I] = Rand.Next(); Phase[I] = Rand.Next() * 6.28f; Cooldown[I] = Rand.Next() * 3.f; Yaw[I] = U.Yaw;
-				float PX, PZ; SlotOf(U, I, PX, PZ); X[I] = PX + (Rand.Next() - 0.5f) * 0.4f; Z[I] = PZ + (Rand.Next() - 0.5f) * 0.4f; for (int T = 0; T < 4 && Town::Push(X[I], Z[I], .4f, 0); ++T) {} Y[I] = HeightAt(X[I], Z[I]);
+				float PX, PZ; SlotOf(U, I, PX, PZ); X[I] = PX + (Rand.Next() - 0.5f) * 0.4f; Z[I] = PZ + (Rand.Next() - 0.5f) * 0.4f; for (int T = 0; T < 4 && Town::Push(X[I], Z[I], .4f, 0); ++T) {} for (int T = 0; T < 4 && Ground::Clear(X[I], Z[I], .4f); ++T) {} Y[I] = HeightAt(X[I], Z[I]);
 			}
 		}
 	}

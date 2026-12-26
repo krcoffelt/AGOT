@@ -358,8 +358,8 @@ FVec FSiege::Lead(FVec P,FVec T,FVec Rally) const
     }
     // The barricade and the fallen house block all but the east side of the High Street.
     for(const FBox* Box:{Built?&Barricade:nullptr,Rubble?&Heap:nullptr})
-        if(Box && std::abs(P.X-Box->X)<Box->W+3 && std::abs(P.Z-Box->Z)<Box->D+6 && (P.Z-Box->Z)*(T.Z-P.Z)<0 && std::abs(P.X-Box->X-Box->W-1)>.7f && P.X<Box->X+Box->W+1)
-            T={Box->X+Box->W+1.2f,0,P.Z+std::copysign(.4f,T.Z-P.Z)};
+        if(Box && std::abs(P.X-Box->X)<Box->W+3 && std::abs(P.Z-Box->Z)<Box->D+2.4f && (P.Z-Box->Z)*(T.Z-P.Z)<0 && std::abs(P.X-Box->X-Box->W-1)>.7f && P.X<Box->X+Box->W+1)
+            T={Box->X+Box->W+1.2f,0,P.Z+std::copysign(1.2f,T.Z-P.Z)};
     return T;
 }
 void FSiege::TellOrder(EOrder Which,float X,float Z)
@@ -886,10 +886,22 @@ void FSiege::PeopleStep(float Dt)
         FVec V=(T-P.P).Unit()*Speed;
         if(Stage==9 && Halt<=0 && Age<12 && P.P.Z<653) V=V*.44f;
         float X=P.P.X+V.X*Dt,Z=P.P.Z+V.Z*Dt;
-        Town::Push(X,Z,.26f,B.Open());
-        for(auto& Box:CoverBoxes) if(Box.Low<=11) PushBox(X,Z,Box);
-        if(Built) PushBox(X,Z,Barricade);
-        if(Rubble) PushBox(X,Z,Heap);
+        auto Keep=[&]{
+            Town::Push(X,Z,.26f,B.Open());
+            for(auto& Box:CoverBoxes) if(Box.Low<=11) PushBox(X,Z,Box);
+            if(Built) PushBox(X,Z,Barricade);
+            if(Rubble) PushBox(X,Z,Heap);
+        };
+        Keep();
+        // Someone who walks into a wall goes along it at a walk, and does not creep.
+        const float Wish=std::hypot(V.X,V.Z)*Dt,DX=X-P.P.X,DZ=Z-P.P.Z,Went=std::hypot(DX,DZ);
+        if(Went<.6f*Wish)
+        {
+            float U=DX,W=DZ;
+            if(Went<.05f*Wish) { const float Turn=(Id+int(Age/5))&1?1.f:-1.f; U=V.Z*Turn; W=-V.X*Turn; }
+            const float More=(Wish-Went)/std::max(.0001f,std::hypot(U,W));
+            X+=U*More; Z+=W*More; Keep();
+        }
         P.P=Floor(X,Z);
         if(Safe(X,Z)) { ++Saved;P.Status=2; Rescued[Id]=true; }
         else if(Stage==8 && !P.Helped && Range(P.P,Refuge)>5 &&
@@ -1085,7 +1097,7 @@ void FSiege::Input(FFighter& F,FHeroInput& In,FSiegeKey Keys,float Dt)
 void FSiege::AirInput(FDragon& D,FHeroInput& In,float Dt)
 {
     InControl=true;
-    Goal=Stage<=4?Floor(-38,628):Stage==5?(Timber>0?FVec{38,19,633}:FVec{0,14,633}):Stage<9?Sky[1].At:Floor(0,565);
+    Goal=Stage<=4?Floor(-38,628):Stage==5?(Timber>0?FVec{38,19,633}:FVec{0,14,633}):Stage==6?Market:Stage<9?Sky[1].At:Floor(0,545);
     if(Stage<5) { In.bAttack=false; if(Range(D.Pos,Goal)<88) Mission=1; }
     if(Stage==8 && In.bAttack && (D.Pos-Sky[1].At).Length()<99 && D.Aim.Dot((Sky[1].At-D.Pos).Unit())>.88f) Passed=true;
     // The marker lies beyond the exit. Cover is still measured over the column.

@@ -104,7 +104,7 @@ class FBattle
 	friend struct FStorm;
 public:
     FSiege* Story=nullptr;
-	static constexpr float PlayScale = .35f; // retain northern carriers and the western companies in both battles
+	static constexpr float PlayScale = 1.f;      // of the 12,000 and 9,000 men, what the game puts on the field
 	static constexpr int MaxArrows = 3000;
 	explicit FBattle(uint32_t Seed = 7, float Scale = 1.f);
 	void Step(float Dt);

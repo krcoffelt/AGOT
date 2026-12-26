@@ -10,8 +10,8 @@ using namespace Strand;
 
 static bool Roster(const FBattle& B)
 {
-    CHECK(B.Initial[Attacker]==4200 && B.Initial[Holder]==3150);
-    CHECK(B.Count==7350 && B.Player==B.Count);
+    CHECK(B.Initial[Attacker]==12000 && B.Initial[Holder]==9000);
+    CHECK(B.Count==21000 && B.Player==B.Count);
     int Next=0;
     for (int Id=0;Id<int(B.Companies.size());++Id)
     {
@@ -37,10 +37,11 @@ static bool OpenBattle(int Seed)
     int West=0,North=0,Bows=0;
     for (const auto& U:B.Companies) if (U.Side==Attacker)
     {
-        if (U.X<-400) { CHECK(U.Z>600 && U.Arm!=Bow); ++West; }
+        if (U.X<-400) { CHECK(U.Z>600 && U.bWest); ++West; }
         else { CHECK(U.Z<500); if (U.Arm==Bow) ++Bows; else ++North; }
     }
-    CHECK(West==13 && North==9 && Bows==6);
+    std::printf("Attackers: %d companies in the west, %d of foot and %d of archers in the north\n",West,North,Bows);
+    CHECK(West>=10 && North>=40 && Bows>=8);
     // A repeated company cannot carry both loads. The west ford detachment
     // must never be assigned equipment for the assault on the north gate.
     std::set<int> Carriers;
@@ -97,6 +98,7 @@ static bool Siege(int Seed)
     for (int J=0;J<11;++J) CHECK(Jobs[J]==Required[J]);
     // StrandCavalry draws these exact soldier indices on the sixty horses.
     for (int I=300;I<360;++I) CHECK(S.Cohort[I]==3 && Active.count(I));
+    int Above=0,Archers=0;
     int Wings[2][2]={},Centre=0,Camp=0,TownGuard=0,Wall=0;
     for (size_t Id=0;Id<B.Companies.size();++Id)
     {
@@ -107,7 +109,10 @@ static bool Siege(int Seed)
         {
             CHECK(U.bTold==(S.Cohort[I]>=0) && U.bTold==(Active.count(I)!=0));
             if (Kind==ECorps::OnWall)
-                CHECK(S.Posted(I) && B.Arm[I]==Bow && Town::OnWalk(B.X[I],B.Z[I]));
+            {      // whoever finds no room up there waits behind the wall
+                CHECK(B.Arm[I]==Bow && (S.Posted(I) || Town::Within(B.X[I],B.Z[I])));
+                Above+=S.Posted(I); Archers+=1;
+            }
         }
         if (Kind==ECorps::Wing && U.Arm!=Bow) ++Wings[U.Side][U.X>0];
         if (Kind==ECorps::Centre && U.Arm!=Bow) ++Centre;

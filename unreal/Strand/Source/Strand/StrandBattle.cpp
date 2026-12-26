@@ -303,7 +303,7 @@ void AStrandBattle::Muster()
 	bWallSaid=false; Fighter.Reset(); Story.Reset(); Troupe.Release();      // the fighter holds a reference to the old battle, so it goes first
 	int32 Seed=0;
 	if (bMelee) FParse::Value(FCommandLine::Get(),TEXT("StrandSeed="),Seed);
-	Sim = MakeUnique<FBattle>(Seed>0 ? uint32(Seed) : uint32(FMath::Rand())+1u); for (int32 S = 0; S < 2; ++S) Dragons[S] = MakeUnique<FDragon>(S);
+	Sim = MakeUnique<FBattle>(Seed>0 ? uint32(Seed) : uint32(FMath::Rand())+1u,FBattle::PlayScale); for (int32 S = 0; S < 2; ++S) Dragons[S] = MakeUnique<FDragon>(S);
 	CrowdOf.Reset(); Effects.Reset(); bSnap = true; DragonFalls = 0; bWasDown = false; Shake = DragonHurt = 0; Sound.Reset();
 	Caption = {}; CaptionLeft = 0; SpokenOrder = EOrder::None;
 	bOrbit = false;

@@ -166,7 +166,11 @@ void FStorm::Carry(FBattle& B, float Dt)
 			// It keeps to the King's Road, level with its company, and goes on to the gate once the fight is at the wall.
 			const bool bNear = bWall && RamZ > 470.f && std::hypot(U.X - RamX, U.Z - RamZ) < 34.f; float Z = bNear ? Town::Portal[Town::MainGate].Z - 6.6f : std::min(U.Z, 596.f), X = bNear && RamZ > 600.f ? 0.f : RoadX(std::clamp(Z, RamZ - 8.f, RamZ + 8.f));
 			if (bWall && !bNear) Z = RamZ;
-			const float A = X - RamX, C = Z - RamZ, D = std::hypot(A, C), Go = std::min(D, 3.4f * Dt * std::min(1.f, .3f + D * .3f)); if (D > .05f) { RamX += A / D * Go; RamZ += C / D * Go; Ground::Clear(RamX, RamZ, 1.7f); }
+			const float A = X - RamX, C = Z - RamZ, D = std::hypot(A, C), Go = std::min(D, 3.4f * Dt * std::min(1.f, .3f + D * .3f)); if (D > .05f)
+			{
+				RamX += A / D * Go; RamZ += C / D * Go; float RX = RamX, RZ = RamZ;
+				if (Ground::Clear(RX, RZ, 1.7f)) { const float Off = std::hypot(RX - RamX, RZ - RamZ), Part = std::min(1.f, 5.f * Dt / std::max(.001f, Off)); RamX += (RX - RamX) * Part; RamZ += (RZ - RamZ) * Part; }      // aside, and not in one jump
+			}
 			const float Way = D > 2.f ? std::atan2(A, C) : 0.f; RamYaw += std::clamp(std::remainder(Way - RamYaw, 6.2831853f), -.7f * Dt, .7f * Dt);
 		}
 	}

@@ -160,7 +160,7 @@ inline float WalkHeight(float X,float Z)
 
 inline bool Walkable(float X,float Z)
 {
-    if (CampBlocks(X,Z) || Furnishing::Blocks(X,Z) || WalkHeight(X,Z)<-.65f || WalkDetail::WallBlocks(X,Z)) return false;
+    if (CampBlocks(X,Z) || Furnishing::Blocks(X,Z) || WalkHeight(X,Z)<-.8f || WalkDetail::WallBlocks(X,Z)) return false;
     if (std::abs(X+272)<5.5f && std::abs(Z-190)<5.5f) return false;
     if (std::abs(X)>240 || std::abs(Z)>193.f) return true;
     if (MarketObstacle(X,Z) || SiteBlocks(X,Z)) return false;

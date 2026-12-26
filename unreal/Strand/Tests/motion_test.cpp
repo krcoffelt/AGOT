@@ -1,5 +1,6 @@
 // Compile with StrandSim.cpp, StrandGround.cpp and StrandHeroes.cpp, same flags as sim_test.cpp.
 #include "StrandHeroes.h"
+#include "StrandGround.h"
 #include "StrandFootwork.h"
 #include "StrandResponse.h"
 #include <cmath>
@@ -222,13 +223,23 @@ int main()
 	FBattle B(31, .01f);
 	FDragon D(1);
 	FFighter F(B, Heroes[0]);
-	F.Pos = {-8.f, HeightAt(-8.f, 420.f), 420.f};
+	// a wagon or a fire of the camp with open ground to the west of it
+	Ground::FCampItem Thing{};
+	for (const auto& T : Ground::Camp())
+	{
+		bool bClear = T.Radius > .6f;
+		for (float Off = T.Radius + .6f; Off < T.Radius + 2.8f; Off += .1f) { float X = T.X - Off, Z = T.Z; bClear = bClear && !Ground::Clear(X, Z, .35f); }
+		if (bClear) { Thing = T; break; }
+	}
+	CHECK(Thing.Radius > .6f);
+	F.Pos = {Thing.X - Thing.Radius - 2.4f, HeightAt(Thing.X - Thing.Radius - 2.4f, Thing.Z), Thing.Z};
 	F.LookYaw = F.Yaw = 1.5707963f;
 	FHeroInput In; In.Forward = 1.f;
 	for (int I = 0; I < 80; ++I) F.Update(.02f, In, D);
 	const float Stopped = F.Phase;
 	for (int I = 0; I < 30; ++I) F.Update(.02f, In, D);
-	CHECK(std::abs(F.Pos.X + 5.8f) < .001f && F.Phase == Stopped && F.Amp < .01f);
+	CHECK(std::abs(Thing.X - F.Pos.X - Thing.Radius - .4f) < .06f && std::abs(F.Pos.Z - Thing.Z) < .06f && F.Phase == Stopped && F.Amp < .01f);
+	const float Stood = F.Pos.X;
 	In.Forward = 0.f; In.bGuard = true;
 	F.Update(.02f, In, D);
 	CHECK(B.OnPlayerHit(.12f, -1.f, 0.f) == EBlow::Turned);
@@ -242,7 +253,7 @@ int main()
 	for (int I = 2; I < 30; ++I) F.Update(.02f, In, D);
 	CHECK(B.OnPlayerHit(.12f, -1.f, 0.f) == EBlow::Landed);
 	F.Update(.02f, In, D);
-	CHECK(F.Pos.X < -5.81f);
+	CHECK(F.Pos.X < Stood - .01f);
 	// Two soldiers spawn on exactly the same point. Keep their separation finite.
 	B.X[0] = B.X[1]; B.Z[0] = B.Z[1]; B.Y[0] = B.Y[1];
 	for (int I = 0; I < 35; ++I) B.Step(.02f);
