@@ -40,7 +40,7 @@ int main(int argc,char** argv)
         if(argc>2 && (argv[2][0]=='b' || argv[2][0]=='c') && S.Stage==6) S.Built=true;
         if(argc>2 && argv[2][0]=='c' && S.Stage==8 && S.Age>12) S.Built=false;
         if(argc>2 && argv[2][0]=='d') S.Watch=1;
-        if(argc>2 && argv[2][0]=='k' && i==16*Hz) B.Fling(179,S.RamZ,35,1,15,1,false);
+        if(argc>2 && argv[2][0]=='k' && i==16*Hz) B.Fling(S.Ram().X,S.Ram().Z,35,1,15,1,false);
         if(argc>2 && argv[2][0]=='k' && S.Stage==4 && !S.Drops && S.Ladders[0].Climbers>0) S.Drop(0);
         if(argc>2 && argv[2][0]=='g') S.Trench[1].Safe=true;
         if(argc>2 && argv[2][0]=='f' && S.Stage==4 && !S.Drops && S.Ladders[0].Climbers>0 && S.Ladders[1].Climbers>0)

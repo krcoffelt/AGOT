@@ -1,5 +1,6 @@
 #pragma once
 #include "StrandHeroes.h"
+#include "StrandGround.h"
 #include <array>
 #include <vector>
 
@@ -14,14 +15,15 @@ struct FAccess { EDeck Deck=EDeck::Ground; int File=-1; float Rung=0; bool Desce
 struct FFireLane { float Heat=0; bool Safe=false; };
 struct FEvac {
     FVec P{}; int Group=0, Status=0; // waiting, moving, saved, lost
-    bool Helped=false; int Leg=0;
+    bool Helped=false, Within=false;      // Within: behind the sept's stone walls
 };
 struct FSiegeKey { bool Use=false,Cancel=false,Next=false,Alt=false,Fire=false; };
 struct FSiege {
     FBattle& B;
     int Stage=1,Side=0,Hero=0;
-    float Age=0, Signal=0, RamZ=465, RamWork=0, Lift=0, BurnDoor=0, ClearTime=0, Timber=1, Flag=0;
+    float Age=0, Signal=0, RamAt=0, RamWork=0, Lift=0, BurnDoor=0, ClearTime=0, Timber=1, Flag=0;
     float LastVolley=-8, LastEngine=-8, Drum=-1, LastHit=-99, LastWarn=-99, Hold=0, Counter=0, Smoke=0;
+    // RamAt: metres that the ram has come along its road, Ground::RamRoad
     float Pass=0, FireClock=0, Regroup=0, Halt=0, Alarm=0, CoverTime=0, LastPush=0;
     float Flank=0, EvacClock=0, PromptTime=0, Rear=0, Ready=0, Mission=0, SafeTime=0;
     int Stones=8, Oil=3, Bolts=14, RamCrew=0, Attempts=0, Passes=0, Scattered=0;
@@ -94,6 +96,8 @@ struct FSiege {
     void Assign(EDuty Which);
     void RunTo(int StageWanted);
     bool Safe(float X,float Z) const;
+    Ground::FOnRoad Ram(float Ahead=0) const;      // where the ram is, or a place so many metres before it on its road
+    FVec Lead(FVec P,FVec T,FVec Rally) const;      // the next few steps to T by the streets. Everybody bound for one Rally shares one map of the way
     const char* Objective() const;
     const char* Action() const;
     const char* Title() const;
@@ -106,9 +110,10 @@ struct FSiege {
 };
 const FHero& SiegeHero(int Index);
 constexpr float Ditch=571.f;
-constexpr FVec Refuge{-40,11,688};
-constexpr FVec Market{0,11,688};
+constexpr FVec Market{-20,11,825};
+constexpr FVec Refuge{-62,11.4f,784};      // before the door of the sept
 constexpr FVec EngineSite{50,19,635};
-constexpr FVec RamDoor{166,11,735};
-constexpr FVec Hearths[]={{-11,11,670},{11,11,677},{-25,11,701},{11,11,697},{27,11,680},{-11,11,704}};
+constexpr FVec RamDoor{-259.4f,9.1f,839};      // the side gate
+constexpr FVec Barrier{-4,11.9f,688}, Frontage{-14.5f,11.2f,768};      // both in the High Street: the barricade, and what came down of a house. A man can pass on the east side
+constexpr FVec Hearths[]={{-39,16,805},{1,16,804},{-54,16,844},{3,16,844},{-64,16,806},{19,16,844}};      // houses round the market
 }
