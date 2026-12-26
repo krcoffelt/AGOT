@@ -149,9 +149,16 @@ def build(context, force=False):
         if ASSETS.get_metadata_tag(E.load_asset(paths[-1]), 'StrandField') == stamp.hexdigest():
             return
     tex = maps(folder, a.FIELD_MAPS)
-    for path in paths:
-        if ASSETS.does_asset_exist(path):
-            ASSETS.delete_asset(path)
+    def field_material(name, **properties):
+        # Preserve package references when updating the procedural graphs.
+        path = a.SURFACES + '/' + name
+        if not ASSETS.does_asset_exist(path):
+            return a.material(name, **properties)
+        graph = E.load_asset(path)
+        a.LIB.delete_all_material_expressions(graph)
+        for key, value in properties.items():
+            graph.set_editor_property(key, value)
+        return graph
 
     def sample(name, y, coords=None):
         kind = S.SAMPLERTYPE_NORMAL if name.endswith('_Normal') else S.SAMPLERTYPE_COLOR
@@ -185,7 +192,7 @@ def build(context, force=False):
 
     # A narrow footpath through the mound and a wider worn apron at the gate.
     # The same mask drives all three surface responses.
-    m = a.material(NAMES[0], tangent_space_normal=False)
+    m = field_material(NAMES[0], tangent_space_normal=False)
     wet = {'WorldPos': pos(), 'Tide': a.node(m, E.MaterialExpressionScalarParameter, -900, 750,
                                            parameter_name='Tide', default_value=-1.5)}
     feed = {**wet, 'Depth': a.node(m, E.MaterialExpressionPixelDepth, -950, 620)}
@@ -396,7 +403,7 @@ def build(context, force=False):
 
     # The layout survey supplies distances in metres from real mapped roads on UV4.
     # It shares the scanned surfaces, without projecting the siege's old road mask.
-    m = a.material('M_FieldPlanGround', tangent_space_normal=False)
+    m = field_material('M_FieldPlanGround', tangent_space_normal=False)
     def spread(repeats, y):
         return a.custom(m, f'return WorldPos.xy*.001*{repeats};', {'WorldPos':pos()}, E.CustomMaterialOutputType.CMOT_FLOAT2, x=-1350, y=y)
     fine, broad = spread(3.1,0), spread(.26,310)
@@ -419,6 +426,12 @@ def build(context, force=False):
         float churn = .48*F.Value(.58*G)+.32*F.Value(G*2.3)+.20*F.Value(G*7.7);
         float damp = smoothstep(.48,.84,churn+.13*rut)*(1-smoothstep(1.5,2.52,dist));
         damp=max(damp,.57*smoothstep(.54,.74,churn)*(1-smoothstep(.48,1.4,Walk.x))*Path.y);
+        // Signed wheel offset is in U. V is foot traffic sampled from the
+        // same encampment footprints as the tents, wagons and fire rings.
+        float boot=smoothstep(.17,.80,Side.y+.51*edge)*smoothstep(.0,.24,Side.y);
+        lane=max(lane,boot);
+        float pools=smoothstep(.50,.76,churn+.18*rut+.10*edge);
+        damp=max(damp,pools*max(boot*.93,rut));
         return float3(lane,paving,damp*(1-paving)*lane);
         """,{'WorldPos':surface_pos,'Path':lanes,'Ways':a.uv(m,6,720),'Walk':a.uv(m,7,810),'Side':side},x=-790,y=-380)
     detail = a.custom(m,a.NOISE + """
@@ -439,7 +452,7 @@ def build(context, force=False):
         float grain = Crop.y;
         float rural = smoothstep(1.,1.17,length(p/float2(240,192.5)));
         float crop = smoothstep(.03,.83,Crop.x+ragged*.16)*smoothstep(4.3,7.,Path.x)*smoothstep(1.,3.,H);
-        float3 sod = lerp(float3(.025,.050,.015),float3(.102,.123,.034),smoothstep(.31,.75,seed));
+        float3 sod = lerp(float3(.031,.068,.014),float3(.115,.158,.039),smoothstep(.31,.75,seed));
         float3 harvest=lerp(float3(.046,.105,.025),float3(.286,.185,.057),smoothstep(.1,.69,grain));
         harvest=lerp(harvest,float3(.097,.058,.027),smoothstep(.80,.94,grain));
         float across=dot(p,compass)+4*sin(.043*p.x+.012*p.y);
@@ -453,24 +466,26 @@ def build(context, force=False):
         sod=lerp(sod,Loam*.46,1-smoothstep(.28,3.3,H));
         float dry = smoothstep(.19,.79,F.Fbm(p*.23)+.2*edge);
         float3 dirt = lerp(Loam*float3(.46,.37,.31),Mud*.55+float3(.093,.058,.027),dry);
-        dirt *= (.81+.45*F.Value(4.7*p)+.24*edge)*(1-.29*Cut.z);
-        dirt=lerp(dirt,dirt*.34+float3(.012,.009,.005),Layer.z);
+        float gravel=smoothstep(.65,.90,F.Value(24.*p)+.23*Cut.y)*(1-smoothstep(.14,.63,length(fwidth(p))*22));
+        dirt *= (.76+.49*F.Value(4.7*p)+.27*edge+.36*Cut.x)*(1-.34*Cut.z);
+        dirt=lerp(dirt,float3(.29,.225,.166)*(.9+Cut.y),gravel*.58);
+        dirt=lerp(dirt,dirt*.29+float3(.018,.012,.007),Layer.z);
         float3 bed=lerp(dirt,dirt*.53+float3(.056,.043,.025),.66+.28*Cut.y);
         bed*=.91+.35*Cut.x+.21*Cut.y;
         return lerp(sod,lerp(dirt,bed,Layer.y),Layer.x);""",
         {'WorldPos':surface_pos,'Path':lanes,'Crop':a.uv(m,5,630),'Layer':cover,'Cut':detail,
          'Mud':(sample('Trail_BaseColor',50,fine),'RGB'),'Loam':(sample('Loam_BaseColor',220,fine),'RGB'),
          'Meadow':(sample('Meadow_BaseColor',390,broad),'RGB')})
-    output('return lerp(.91-.17*Layer.y,.154,smoothstep(.21,.93,Layer.z));',
+    output('return lerp(.91-.17*Layer.y,.115,smoothstep(.12,.91,Layer.z));',
            {'Layer':cover},P.MP_ROUGHNESS,300,a.FLOAT1)
-    soil = a.custom(m,"""float3 dirt=lerp(Turf,Clay,Layer.x);
+    soil = a.custom(m,"""float3 dirt=lerp(Turf,normalize(Clay+.72*Gravel),Layer.x);
         float3 local=normalize(N+float3(dirt.xy*(.79-.32*Layer.y),0));
         return normalize(lerp(local,float3(0,0,1),smoothstep(.57,.94,Layer.z)*.95));""",
         {'N':normal(),'Layer':cover,'Clay':(sample('Trail_Normal',560,fine),'RGB'),
-         'Turf':(sample('Meadow_Normal',740,fine),'RGB')},y=510)
+         'Gravel':(sample('Loam_Normal',650,fine),'RGB'),'Turf':(sample('Meadow_Normal',740,fine),'RGB')},y=510)
     relief = a.custom(m,a.NOISE+"""
         float crown=Layer.y*(.62*Cut.y+.45*Cut.x);
-        float clay=-3.55*Cut.z+1.13*(F.Value(G*6.2)-.5);
+        float clay=-4.1*Cut.z+1.41*(F.Value(G*6.2)-.5)+.35*Cut.x;
         float sod=3.25*F.Value(3.6*G)+.94*F.Value(12*G);
         return lerp(sod,clay+crown,Layer.x)*(1-smoothstep(.65,.91,Layer.z));
         """,{'WorldPos':surface_pos,'Layer':cover,'Cut':detail},a.FLOAT1)
@@ -481,7 +496,7 @@ def build(context, force=False):
         if name == 'M_FieldRiver':
             # Shade the moving surface with the sky and sun. Use actual submerged
             # distance for extinction, and break the foam band with the current.
-            m = a.material(name, tangent_space_normal=False, two_sided=True,
+            m = field_material(name, tangent_space_normal=False, two_sided=True,
                            blend_mode=E.BlendMode.BLEND_TRANSLUCENT, compute_fog_per_pixel=True,
                            translucency_pass=E.MaterialTranslucencyPass.MTP_BEFORE_DOF,      # under the cloud, not over it
                            translucency_lighting_mode=E.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING,
@@ -512,7 +527,7 @@ def build(context, force=False):
             continue
         if name in ('M_FieldFern','M_FieldBramble'):
             label = name[7:]
-            m = a.material(name,two_sided=True,tangent_space_normal=False,
+            m = field_material(name,two_sided=True,tangent_space_normal=False,
                            shading_model=E.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE,
                            blend_mode=E.BlendMode.BLEND_MASKED,opacity_mask_clip_value=.37)
             output('return Mask;',{'Mask':(sample(label+'_Alpha',250),'R')},P.MP_OPACITY_MASK,260,a.FLOAT1)
@@ -527,7 +542,7 @@ def build(context, force=False):
             a.finish(m,ISM)
             continue
         if name == 'M_FieldTown':
-            m = a.material(name, two_sided=True, tangent_space_normal=False)
+            m = field_material(name, two_sided=True, tangent_space_normal=False)
             style, uv = a.uv(m,4,200),a.uv(m,0,100)
             stone,roof = tiled(.31,-200),tiled(.39,450)
             tint = {'Style':style,'WorldPos':pos(),'Local':a.uv(m,1,400),
@@ -564,7 +579,7 @@ def build(context, force=False):
             a.finish(m, ISM)
             continue
         if name == 'M_FieldHighland':
-            m = a.material(name, shading_model=E.MaterialShadingModel.MSM_UNLIT, two_sided=True)
+            m = field_material(name, shading_model=E.MaterialShadingModel.MSM_UNLIT, two_sided=True)
             # Ridge terrain uses .003 UV units per metre.
             ridge_uv = tiled(3.75,980)
             output(a.NOISE + """
@@ -609,7 +624,7 @@ def build(context, force=False):
             continue
         tree, bush, grass = name == NAMES[2], name in (NAMES[3], 'M_FieldHeather'), name in (NAMES[4], 'M_FieldPlanGrass')
         masked = tree or bush
-        m = a.material(name, two_sided=masked or grass, tangent_space_normal=False,
+        m = field_material(name, two_sided=masked or grass, tangent_space_normal=False,
                        blend_mode=E.BlendMode.BLEND_MASKED if masked else E.BlendMode.BLEND_OPAQUE)
         common = {'Shade': (a.node(m, E.MaterialExpressionVertexColor, -1150, -270), 'R'),
                   'Seed': a.node(m, E.MaterialExpressionPerInstanceRandom, -1150, -120)}
@@ -639,7 +654,7 @@ def build(context, force=False):
             # old sward. Negative V identifies grain, ray petals and flower centres.
             growth = PASTURE
             if name == 'M_FieldPlanGrass':
-                growth += "dry = .035 + .29*F.Value(.081*G) + .18*(F.Value(G*.47)-.5);"
+                growth += "dry = .021 + .23*F.Value(.081*G) + .26*(F.Value(G*.47)-.5);"
             blades = a.custom(m,a.NOISE + growth + """
                 // Moist clumps hold their colour below a sun-bleached tip.
                 // Derive the patch once per metre and vary individual stands.

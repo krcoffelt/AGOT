@@ -1,5 +1,6 @@
 #include "StrandPlanVerges.h"
 #include "StrandPlanStreets.h"
+#include "StrandPlanVillage.h"
 #include <cstdio>
 
 using namespace Strand::Plan;
@@ -24,7 +25,44 @@ int main()
 {
     const auto Lots=Plots();
     std::printf("Lots %zu\n",Lots.size());
-    CHECK(Lots.size()==474 && Roads().size()==21 && CourtWays().size()==9);
+    CHECK(Lots.size()==353 && Roads().size()==21 && CourtWays().size()==9);
+    int Neighbours=0,Walkers=0;
+    for(const auto& R:Errands())
+    {
+        Walkers+=R.Count;
+        for(float D=0;D<R.Distance.back();D+=.18f)
+        {
+            auto P=R.Sample(D);
+            for(auto Q:{FPoint{.28f,0},FPoint{-.28f,0},FPoint{0,.28f},FPoint{0,-.28f}})
+                if(!Walkable(P.X+Q.X,P.Z+Q.Z))
+                { std::printf("Obstructed errand %.2f %.2f\n",P.X,P.Z); return 1; }
+        }
+    }
+    CHECK(Walkers==60);
+    int Trades[3]={};
+    for(auto P:Porches())
+    {
+        CHECK(P.House>=0 && P.House<int(Lots.size()) && P.Kind>=0 && P.Kind<3);
+        ++Trades[P.Kind];
+        auto B=PorchDetail::Body(P,PlotDetail::FBounds(Lots[P.House]));
+        CHECK(!Walkable(B.X,B.Z));
+        for(int I=0;I<int(Lots.size());++I) if(I!=P.House)
+            CHECK(PlotDetail::Gap(B,PlotDetail::FBounds(Lots[I]))>=.43f);
+    }
+    for(int N:Trades) CHECK(N>=6);
+    for(int I=12;I<72;++I)
+    {
+        auto P=Meeting(I);
+        CHECK(Walkable(P.X,P.Z) && std::abs(P.Z)>1.4f);
+        for(int J=12;J<I;++J)
+        {
+            auto Q=Meeting(J);
+            CHECK(std::hypot(P.X-Q.X,P.Z-Q.Z)>.8f);
+        }
+    }
+    for(auto P:Workers)
+        if(!Walkable(P.X,P.Z)) {std::printf("Worker blocked %.2f %.2f\n",P.X,P.Z);return 1;}
+    std::printf("Errands %d, workers %zu, shops %zu\n",Walkers,std::size(Workers),Porches().size());
     float Gap=999.f;
     int Counts[6][2]={};
     for (const auto& P:Lots)
@@ -35,13 +73,18 @@ int main()
         CHECK(!Walkable(P.X,P.Z));
         CHECK(!Walkable(P.X+.97f*(B.C*B.W+B.S*B.D),P.Z+.97f*(B.C*B.D-B.S*B.W)));
         CHECK(!PlotDetail::Reserved(B));
+        CHECK(std::hypot((P.X+5)/171.f,(P.Z+3)/137.f)<=1.f);
+        float Near=1.e6f;
         for (const auto& Q:Lots) if (&Q!=&P)
         {
             const float D=PlotDetail::Gap(B,PlotDetail::FBounds(Q));
             if (D<Gap) Gap=D;
+            Near=std::min(Near,D);
         }
+        if(Near<1.35f) ++Neighbours;
     }
-    CHECK(Gap>=1.f);
+    std::printf("Homes within 1.35 m of neighbour %d\n",Neighbours);
+    CHECK(Gap>=.55f && Neighbours>200);
     for (const auto& Pair:Counts) CHECK(Pair[0] && Pair[1]);
     for (int I=0;I<5;++I)
     {
@@ -209,6 +252,12 @@ int main()
     const auto Smith=CourtWays()[7].back();
     CHECK(ForgeSite.Margin(Smith.X,Smith.Z)>.25f && ForgeSite.Margin(Smith.X,Smith.Z)<.65f);
     CHECK(std::abs(Surface(Smith.X,Smith.Z)-Surface(ForgeSite.X,ForgeSite.Z))<.02f);
+    for(int E:{-1,1}) for(int N:{-1,1})
+    {
+        CHECK(SiteBlocks(SeptSite.X+E*2.94f,SeptSite.Z+N*2.94f));
+        CHECK(!SiteBlocks(SeptSite.X+E*3.78f,SeptSite.Z+N*3.78f));
+        CHECK(SiteBlocks(SeptSite.X+E*4.02f,SeptSite.Z+N*1.9f));
+    }
     int Court=0;
     for(auto P:{&SeptSite,&BadgerSite,&CaltropsSite,&StableSite})
     {
@@ -217,7 +266,8 @@ int main()
     }
     std::printf("All streets and courts clear on centre and both sides. Stable aisle, walls, steps and thresholds passed.\n");
     for (int X=-46;X<=46;++X) for (int Z=-12;Z<=12;++Z)
-        CHECK(Street(float(X),float(Z))==0 && Walkable(float(X),float(Z))!=MarketObstacle(float(X),float(Z)));
+        CHECK(Street(float(X),float(Z))==0 && Walkable(float(X),float(Z))!=(MarketObstacle(float(X),float(Z)) || Strand::Furnishing::Blocks(float(X),float(Z))));
+    for(const auto& P:Strand::Furnishing::Survey) CHECK(!Walkable(P.X,P.Z));
     CHECK(!Walkable(6,-7) && !Walkable(-40,6.7f) && Walkable(0,0));
     CHECK(!Walkable(-272,190) && Walkable(-272,181));
     CHECK(RiverX(131)==-318 && RiverX(190)==-326);

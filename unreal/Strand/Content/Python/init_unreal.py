@@ -281,6 +281,7 @@ def near_surface(m, name, extra, where, normal, channels):
     if name == 'M_StrandPortrait':
         # The playable people have no helmet, so no shade of one falls on their faces.
         inputs['Helmet'] = node(m, unreal.MaterialExpressionScalarParameter, -900, 1240, parameter_name='Helmet', default_value=1.0)
+        inputs['HeroLook'] = node(m, unreal.MaterialExpressionScalarParameter, -900, 1320, parameter_name='HeroLook', default_value=0.0)
         # The red channel of light travels furthest through skin, so the edge of a shadow on it turns warm.
         out(custom(m,detail.PORTRAIT,inputs),P.MP_BASE_COLOR)
         out(custom(m,detail.PORTRAIT_ROUGH,inputs,FLOAT1,y=730),P.MP_ROUGHNESS)
@@ -584,6 +585,7 @@ try:
         import strand_town; strand_town.build(globals())
     elif unreal.is_editor():      # the running game loads this file too, and has nothing to make
         build()
+        import strand_cast_parts; strand_cast_parts.build()
         import strand_field; strand_field.build(globals())
         import strand_crossing; strand_crossing.build(globals())
         import strand_clouds; strand_clouds.build(globals())

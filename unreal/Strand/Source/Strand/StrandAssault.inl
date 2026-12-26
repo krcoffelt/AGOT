@@ -262,7 +262,7 @@ void AStrandBattle::DrawSiege()
     Put(PropRam,S.RamX,HeightAt(S.RamX,S.RamZ),S.RamZ,S.RamYaw);
     Put(S.Flag>=1?PropBlack:PropGreen,Market.X+2,Market.Y,Market.Z,Windward);
     if(S.BoltLife>0) Put(PropBolt,S.Bolt.X,S.Bolt.Y,S.Bolt.Z,-FMath::Atan2(S.BoltV.X,S.BoltV.Z),FMath::Asin(S.BoltV.Unit().Y));
-    for(auto& E:S.People) if(E.Status<2) Put(PropCivil,E.P.X,E.P.Y,E.P.Z,E.Group*.19f);
+    if(!VillageReady) for(auto& E:S.People) if(E.Status<2) Put(PropCivil,E.P.X,E.P.Y,E.P.Z,E.Group*.19f);
     if(S.Stage>=6 && !S.Family) { Put(PropCivil,S.Rider.X,S.Rider.Y,S.Rider.Z); Put(PropGreen,S.Rider.X+.5f,S.Rider.Y,S.Rider.Z,Windward); }
     auto Horse=[&](FVec P,float H,float Rate){
         Put(PropHorse,P.X,P.Y,P.Z,-H);

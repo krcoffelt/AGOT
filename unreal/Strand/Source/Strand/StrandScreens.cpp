@@ -35,9 +35,6 @@ const TCHAR* Stories[2] = {
 	TEXT("Lord Ormund Hightower has taken Tumbleton for the Greens. Advance from the north, break the gate and win back the castle for Queen Rhaenyra."),
 	TEXT("Hold Tumbleton for King Aegon II. Fight them in the north field and at the walls, and keep the castle until nightfall.")
 };
-// What the page keeps while the level is loaded again for the other battle. The HUD itself is made anew.
-struct FCrossing { bool bOn=false, bPad=false; int32 Pick=0; };
-FCrossing Crossing;
 
 // Canvas quads with independent edge colours keep broad fades smooth at any resolution.
 void TintedQuad(UCanvas& Target, const FTexture* Texture, float X,float Y,float W,float H,
@@ -238,29 +235,13 @@ void AStrandHUD::CaptureInterface(AStrandBattle& B)
 void AStrandHUD::DrawHUD()
 {
 	Super::DrawHUD();
-	if (FParse::Param(FCommandLine::Get(),TEXT("SiegeScenery")) || FParse::Param(FCommandLine::Get(),TEXT("TumbletonPlan"))) return;
+	if (FParse::Param(FCommandLine::Get(),TEXT("SiegeScenery")) || FParse::Param(FCommandLine::Get(),TEXT("CastPhotos")) || FParse::Param(FCommandLine::Get(),TEXT("TumbletonPlan"))) return;
 	auto* Mode=GetWorld()->GetAuthGameMode<AStrandGameMode>();
 	auto* PC=GetOwningPlayerController();
 	if (!Mode || !Mode->Battle || !Mode->Battle->Sim || !PC || !Canvas) return;
 	auto& B=*Mode->Battle;
 	LoadArt();
 	U=FMath::Min(Canvas->ClipY/1080.f,Canvas->ClipX/1440.f);
-	if (LeaveIn>=0)
-	{
-		// Loading holds the last picture on the screen, so make sure that it is this one.
-		Loading(!Town::IsSiege(),1.f);
-		if (LeaveIn>0) --LeaveIn;
-		else B.ChangeBattle();
-		return;
-	}
-	if (Crossing.bOn)
-	{
-		bUsingPad=Crossing.bPad;
-		Pick=Crossing.Pick;
-		Side=Pick/4;
-		Crossing.bOn=false;
-		Curtain=1.6f;
-	}
 	static const bool InspectUI=FParse::Param(FCommandLine::Get(),TEXT("StrandUITest")) &&
 		!FParse::Param(FCommandLine::Get(),TEXT("StrandPadTest"));
 	if (InspectUI && !B.IsDemo())
@@ -319,7 +300,6 @@ void AStrandHUD::DrawHUD()
 		else if (Accept) { bChoosing=false; B.Begin(Pick); }
 		else if (Press(EKeys::Gamepad_FaceButton_Top) || Press(EKeys::G)) Settings.Open();
 		else if (Press(EKeys::Gamepad_FaceButton_Left) || Press(EKeys::C)) StoryPage=0;
-		else if (!bChoosing && (Press(EKeys::Gamepad_RightTrigger) || Press(EKeys::B))) Cross();
 		else if (!bChoosing && (Press(EKeys::Gamepad_Special_Left) || Press(EKeys::T))) B.Sound.SetDialogueEnabled(!B.Sound.DialogueEnabled());
 		else
 		{
@@ -380,32 +360,10 @@ void AStrandHUD::DrawHUD()
 	}
 	else if (B.Phase==EStrandPhase::Paused) PauseMenu(B);
 	else Results(B,B.Sim->Winner);
-	if (Curtain>0.f)
-	{
-		Loading(Town::IsSiege(),FMath::Min(1.f,Curtain));
-		Curtain-=FMath::Min(.05f,GetWorld()->GetDeltaSeconds());
-	}
 	if (!Question) return;
 	bClicked=Click;
 	Mouse=At;
 	LeaveQuestion(B.Phase==EStrandPhase::Paused);
-}
-
-void AStrandHUD::Cross()
-{
-	Crossing={true,bUsingPad,Pick};
-	LeaveIn=4;
-}
-void AStrandHUD::Loading(bool bSiege,float Alpha)
-{
-	const float W=Canvas->ClipX,H=Canvas->ClipY,Mid=W*.5f,Y=H*.5f-190*U;
-	DrawRect(Fade(FLinearColor(.006f,.008f,.012f),Alpha),0,0,W,H);
-	Gradient(0,H*.62f,W,H*.38f,Fade(Colours(0)*.04f,0),Fade(Colours(0)*.04f,Alpha),true);
-	Text(TEXT("T U M B L E T O N      /      1 3 0   A C"),Mid,Y,Fade(Gold,Alpha),21,.5f);
-	Text(bSiege ? TEXT("The siege of the town") : TEXT("The open battle"),Mid,Y+38*U,Fade(Bone,Alpha),66,.5f);
-	if (Alpha>.99f) Rule(Mid-300*U,Y+140*U,600*U);
-	Text(bSiege ? TEXT("Nine phases, from the muster below the wall to the road out of the fire.") : TEXT("Two whole armies, from the camp to the castle. Five places to hold."),Mid,Y+178*U,Fade(Bone,Alpha),26,.5f);
-	Text(TEXT("The field is being laid out. This can take a while."),Mid,Y+290*U,Fade(Dim,Alpha),22,.5f);
 }
 
 void AStrandHUD::AskToLeave() { bLeaving=true; LeaveFocus=0; }
@@ -478,18 +436,7 @@ void AStrandHUD::Menu(AStrandBattle& B)
 
 	Text(bChoosing ? TEXT("R E S T A R T    T H E    B A T T L E    O F") : TEXT("T H E    F I R S T    B A T T L E    O F"),X,Y+68*U,Gold,21);
 	Text(TEXT("TUMBLETON"),X-5*U,Y+90*U,Bone,98);
-	Text(bChoosing ? TEXT("THE REACH     /     130 AC") : bUsingPad ? TEXT("R2     Change battle") : TEXT("B     Change battle"),X+Col,Y+69*U,Dim,20,1);
-	// Which battle: two tabs over the title. The other one loads the level again.
-	for (int I=0; I<2 && !bChoosing; ++I)
-	{
-		const float TX=X+424*I*U, TY=Y+10*U;
-		const bool Chosen=Town::IsSiege()==(I==0), Hover=!Chosen && Over(TX,TY,Half,44*U);
-		Gradient(TX,TY,Half,44*U,Chosen ? Fade(Gold*.24f,.97f) : Wash,Chosen ? Fade(Gold*.09f,.97f) : Fade(Wash,.4f));
-		DrawRect(Chosen ? Gold : Fade(Dim,Hover ? .8f : .3f),TX,TY+42*U,Half,2*U);
-		Text(I ? TEXT("The open battle") : TEXT("The siege"),TX+18*U,TY+10*U,Chosen ? Gold : Hover ? Bone : Dim,24);
-		Text(I ? TEXT("Two armies, five places") : TEXT("Nine phases"),TX+Half-16*U,TY+13*U,Dim,18,1);
-		if (Hover && bClicked) Cross();
-	}
+	Text(TEXT("THE REACH     /     130 AC"),X+Col,Y+69*U,Dim,20,1);
 	Rule(X,Y+201*U,Col);
 	Text(TEXT("A L L E G I A N C E"),X,Y+222*U,Gold,22);
 	Text(bUsingPad ? TEXT("L1  /  R1     Switch sides") : TEXT("TAB     Switch sides"),X+Col,Y+223*U,Dim,20,1);
@@ -523,7 +470,7 @@ void AStrandHUD::Menu(AStrandBattle& B)
 		}
 		if (I) Diamond(CX,BY+21*U,6,Gold,3);
 		Text(ANSI_TO_TCHAR(Armies[I].Name),BX+85*U,BY+14*U,Bone,33);
-		Text(FString::FormatAsNumber(Armies[I].Men),BX+Half-19*U,BY+22*U,Dim,21,1);
+		Text(FString::FormatAsNumber(B.Sim->Initial[I]),BX+Half-19*U,BY+22*U,Dim,21,1);
 		Text(I ? TEXT("Aegon II   /   House Hightower") : TEXT("Rhaenyra   /   House Footly"),BX+86*U,BY+59*U,Chosen ? Bone : Dim,21);
 	}
 	Wrapped(Town::IsSiege() ? (Side?TEXT("Hold the walls for Hightower. Keep a road open for the families in the market."):TEXT("Take Tumbleton for the Blacks. Scale the wall with the Wolves and bring the mounted centre through.")) : Stories[Side],X,Y+395*U,Col,Bone,24);
@@ -648,7 +595,8 @@ void AStrandHUD::Entry(const AStrandBattle& B)
 	Text(bUsingPad ? TEXT("Cross") : TEXT("Enter    /    Cross"),Mid,Y+85*U,Gold,23,.5f);
 
 	const float Right=W-X;
-	Text(Rider ? TEXT("LMB  /  R2     Dragonfire") : Bow ? TEXT("LMB  /  R2     Hold to draw, release to fire") :
+	const bool HoldFire=Rider && B.Sim->Story && B.Sim->Story->Stage<5;
+    Text(HoldFire ? TEXT("Dragonfire unlocks in phase V") : Rider ? TEXT("LMB  /  R2     Dragonfire") : Bow ? TEXT("LMB  /  R2     Hold to draw, release to fire") :
 		TEXT("LMB  /  R2     Strike"),Right,Y+1*U,Bone,22,1);
 	Text(Rider ? TEXT("RMB  /  L2     Orbit") : Bow ? TEXT("RMB  /  L2     Aim") :
 		TEXT("RMB  /  L2     Guard or parry"),Right,Y+36*U,Bone,22,1);
@@ -1248,7 +1196,7 @@ void AStrandHUD::Chronicle()
 	{
 		const auto& Chapter=Strand::Scenes[StoryPage*2+I];
         const TCHAR* Head[]={TEXT("A town intact"),TEXT("The missing guard"),TEXT("The Winter Wolves"),TEXT("The concealed ditch"),TEXT("A side road"),TEXT("The mounted centre"),TEXT("False relief"),TEXT("The road out")};
-        const TCHAR* Note[]={TEXT("Hightower holds the market and the keep. The Blacks have orders to spare the streets. Their dragon circles while the Wolves prepare to scale the curtain."),TEXT("The defending rider is searching the town on foot. The wall watch has sent men to help. From the west stair you can see the gap in the ranks."),TEXT("Two files carry long ladders. The last man on a ladder can look down on the same ground he crossed with his shield raised."),TEXT("Flame moves along the ditch behind the first wave. A single wet break can carry a file of replacements to the foot of the wall."),TEXT("The eastern wing draws out the garrison. To the west the ram has a quieter target, the little postern on the long street."),TEXT("Even with the beam raised, horse must wait for the main doors to burn. Listen for the horn when the arch is clear."),TEXT("Look back towards the camp. The standards still stand where the reserves waited at muster. A rider approaches from the west."),TEXT("Remember the turns beside the inn. The stone shelter opens south. Both armies may yet need that road.")};
+        const TCHAR* Note[]={TEXT("Hightower holds the market and the keep. The Blacks have orders to spare the streets. Their dragon circles while the Wolves prepare to scale the curtain."),TEXT("The defending rider is searching the town on foot. The wall watch has sent men to help. From the west stair you can see the gap in the ranks."),TEXT("Two files carry long ladders. The last man on a ladder can look down on the same ground he crossed with his shield raised."),TEXT("Flame moves along the ditch behind the first wave. A single wet break can carry a file of replacements to the foot of the wall."),TEXT("The eastern wing draws out the garrison. To the west the ram has a quieter target, the little postern on the long street."),TEXT("Even with the beam raised, horse must wait for the main doors to burn. Listen for the horn when the arch is clear."),TEXT("Look back towards the camp. The standards still stand where the reserves waited at muster. A rider approaches from the west."),TEXT("Remember the turns beside the inn. Gather south of the sept. Both armies may yet need that road.")};
         const int Leaf=StoryPage*2+I;
 		const float Left=X+I*662*U;
 		Text(Town::IsSiege()?Head[Leaf]:UTF8_TO_TCHAR(Chapter.Title),Left,Y+310*U,Gold,37);
@@ -1332,7 +1280,10 @@ void AStrandHUD::PauseMenu(AStrandBattle& B)
 	};
 	Row(0,Air ? TEXT("Steer and throttle") : TEXT("Move"),TEXT("Left stick   /   WASD"));
 	Row(1,TEXT("Look"),TEXT("Right stick   /   Mouse"));
-	Row(2,Air ? TEXT("Dragonfire") : Archer ? TEXT("Hold to draw, release to shoot") : TEXT("Strike"),TEXT("R2   /   Left mouse"));
+	if(Air && B.Sim->Story && B.Sim->Story->Stage<5)
+        Row(2,TEXT("Dragonfire"),TEXT("Unlocks in phase V"));
+    else
+        Row(2,Air ? TEXT("Dragonfire") : Archer ? TEXT("Hold to draw, release to shoot") : TEXT("Strike"),TEXT("R2   /   Left mouse"));
 	Row(3,Air ? TEXT("Orbit") : Archer ? TEXT("Aim") : TEXT("Guard or parry"),TEXT("L2   /   Right mouse"));
 	Row(4,Air ? TEXT("Surge, run on the ground") : TEXT("Run"),TEXT("L3   /   Shift"));
 	Row(5,Air ? TEXT("Bite     Land or take off") : TEXT("Dodge"),Air ? TEXT("R1     Circle   /   E     F") : TEXT("Circle   /   Space"));
@@ -1384,7 +1335,7 @@ void AStrandHUD::Results(AStrandBattle& B,int Winner)
         Text(FString::Printf(TEXT("%d companies recovered      %d routes open      %d of 6 districts saved"),A.Recovered,A.Exits,A.SavedBlocks()),X,Y+484*U,Bone,29);
         Rule(X,Y+570*U,Width);
         Text(A.Gap?TEXT("The wicket opened before the breach."):TEXT("The wicket stayed barred."),X,Y+619*U,Gold,27);
-        Text(A.RamWork>=1?TEXT("The ram opened the west road."):TEXT("The ram failed at the postern."),X,Y+668*U,Bone,25);
+        Text(A.RamWork>=1?TEXT("The west postern opened."):TEXT("The west postern held."),X,Y+668*U,Bone,25);
         Text(A.Dispersed?TEXT("The warning scattered the reserve."):TEXT("The reserve took the full weight of the first pass."),X,Y+713*U,Bone,25);
         Text(A.Family?TEXT("The rider found the family."):TEXT("The rider is still searching."),X,Y+758*U,Bone,25);
     }

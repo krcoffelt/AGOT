@@ -231,6 +231,12 @@ float oil = skin*exp2(-dot(mid,mid))*front;
 float2 orbit = (face-float2(31,0))*float2(.052,.089);
 float socket = exp2(-dot(orbit,orbit))*front;
 float roots = hair*smoothstep(.62,1.,ST.y);
+// Portrait hair only. HeroLook is 1-based, default zero for troops.
+float3 fibre = Base;
+if (HeroLook == 3.) fibre *= float3(.38,.44,.52);
+if (HeroLook == 6.) fibre = lerp(fibre, dot(fibre,float3(.2126,.7152,.0722))*float3(1.04,1.03,1.02),.85);
+if (HeroLook == 7.) fibre *= float3(.72,.76,.83);
+Base = lerp(Base,fibre,hair);
 float variation = frac(Extra.y*43.9);
 // Everyone wears a helmet: its shade falls over the brow and the eyes and thins out down the cheeks.
 float shade = Helmet*skin*(.42*brim+.26*(1-smoothstep(-38,34,face.y)));

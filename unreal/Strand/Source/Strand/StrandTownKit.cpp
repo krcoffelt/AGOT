@@ -6,6 +6,7 @@
 #include "StrandAssets.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "GameFramework/Actor.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogStrandTown, Log, All);
@@ -68,6 +69,7 @@ void FKit::Stand(const TCHAR* Name, float X, float Z, float Yaw, float Scale, fl
 void FKit::Build(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bShadow)
 {
 	int32 Count = 0;
+	UMaterialInterface* Paving=nullptr;
 	for (const auto& [Name, List] : Where)
 	{
 		UStaticMesh* const M = Mesh(*Name.ToString());
@@ -77,6 +79,11 @@ void FKit::Build(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bShadow)
 		C->SetupAttachment(Owner->GetRootComponent());
 		C->SetMobility(EComponentMobility::Movable);
 		C->SetStaticMesh(M);
+        if(Name.ToString().StartsWith(TEXT("sett_")))
+        {
+            if(!Paving) Paving=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Strand/Town/M_KitSett.M_KitSett"));
+            if(Paving) C->SetMaterial(0,Paving);
+        }
 		C->SetCanEverAffectNavigation(false);
 		C->SetGenerateOverlapEvents(false);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);

@@ -53,15 +53,25 @@ struct FTown
             H.Look=P.Look;
             Box(H,0,0,PlotDetail::Width[P.Kind]/2,PlotDetail::Depth[P.Kind]/2,P.Kind==3?12:10);
         }
+        for(const auto& P:Porches())
+            Box({Cart,P.X+MarketX,WaterY+Surface(P.X,P.Z),North(P.Z),P.Yaw,P.Scale},0,
+                PorchDetail::HalfDepth,PorchDetail::HalfWidth,PorchDetail::HalfDepth,3);
         auto Site=[&](float X,float Z,float Turn,float W,float D,float H){
             Box({Cart,X+MarketX,WaterY+Surface(X,Z),North(Z),Turn,1},0,0,W,D,H);
         };
-        for(auto P:{SeptSite,BadgerSite,CaltropsSite,ForgeSite,ForgeWagon}) Site(P.X,P.Z,P.Yaw,P.W,P.D,12);
+        for(const auto& P:SeptWalls) Site(P.X,P.Z,P.Yaw,P.W,P.D,11.22f);
+        for(auto P:{BadgerSite,CaltropsSite,ForgeSite,ForgeWagon}) Site(P.X,P.Z,P.Yaw,P.W,P.D,12);
         for(auto P:Booths) Site(P.X,P.Z,0,2,1.4f,3);
         for(auto P:Stalls) Site(P.X,P.Z,0,1.7f,1.1f,3);
         for(auto P:MarketTrees) Site(P.X,P.Z,0,.4f,.4f,7);
         Site(-7,6,0,1,1,5);
-        for(int S:{-1,1}) Site(S*3.8f,-146,0,1.85f,5.6f,6);
+        Site(6,-7,0,1.42f,1.42f,3);
+        for(const auto& P:Furnishing::Survey)
+            if(Near(P.X+MarketX,North(P.Z)))
+                Site(P.X,P.Z,P.Yaw,P.HalfWidth*P.Scale,P.HalfDepth*P.Scale,P.Top*P.Scale+P.Lift);
+        for(auto B:Furnishing::Stable)
+            Site(StableSite.X-(B.Left+B.Right)*.5f,StableSite.Z+(B.Back+B.Front)*.5f,0,
+                 (B.Right-B.Left)*.5f,(B.Front-B.Back)*.5f,6);
         // The straight fighting platform joins the oval beyond the two ladder heads.
         for(int I=0;I<480;++I) {
             auto Edge=[](int K){

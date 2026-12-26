@@ -132,9 +132,17 @@ void FSiege::Order(int Id)
     if(U.Side)
     {
         if(C.Kind==ECorps::Town)
-        {      // once the doors are down they close in on the square
-            U.Leash=Stage<6 ? 20 : Stage<8 ? 48 : 75;
-            if(Stage>=6) { U.PostX=Id%4==0?138.f:Market.X+(Id%7-3)*9.f; U.PostZ=Id%4==0?783.f:Market.Z; }
+        {
+            // A company fills the narrow High Street by itself. Hold the
+            // approaches as well as the cross, leaving a route to the sept.
+            U.Leash=Stage<6 ? 20 : Stage<8 ? 28 : 52;
+            if(Stage>=6)
+            {
+                constexpr float Posts[][2]={{138,783},{-40,825},{-108,841},{-9,728},
+                    {69,817},{-20,825},{-47,890},{-112,795}};
+                const auto& Post=Posts[Id%std::size(Posts)];
+                U.PostX=Post[0]; U.PostZ=Post[1];
+            }
             return;
         }
         // the wings keep the attackers off the walls, and press after them when they turn for home
