@@ -23,6 +23,7 @@ UStaticMesh* TownPiece(const TCHAR* Name);
 // The old bridge, stone by stone. False when its pieces have not been made yet.
 bool StoneBridge(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep);
 // Tents, wagons and fires behind the attackers, stakes under the walls and hedges round the fields beyond.
+void PlanKeep(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep);
 void WarCamp(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep);
 // False when the pieces have not been made yet; the simpler town in StrandField.cpp stands in for them.
 bool StoneTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates, std::vector<Strand::FHouse>& Houses);

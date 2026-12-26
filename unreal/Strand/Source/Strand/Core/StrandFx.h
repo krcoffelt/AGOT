@@ -36,6 +36,15 @@ class FFx
 public:
 	static constexpr std::array<int, size_t(ESheet::Count)> Room{1700, 1700, 1200, 1400, 700};      // the most cards alive on each sheet
 	static constexpr int MaxGlows = 8;
+	// Transient, non-colliding fragments. One fixed allowance per door.
+	struct FTimber
+	{
+		FVec Origin, Velocity;
+		float Birth, Life, Length, Width, Yaw, Spin;
+		FVec Position(float Age) const;
+	};
+	static constexpr int MaxTimber = 28;
+	std::vector<FTimber> Timber;
 	void Reset();
 	void Event(const FBattle& B, const FBattleEvent& E, const FVec& Eye);
 	void Step(const FBattle& B, const FDragon* const Dragons[2], const FVec& Eye, const FVec& Look, float Dt);
@@ -45,6 +54,7 @@ public:
 	void Smoulder(const FVec& At, float Vigour);           // one puff over something burnt
 	void Hoof(const FBattle& B, const FVec& At, const FVec& Ahead, float Speed);      // a horse's hoof comes down
 	void Scuff(const FBattle& B, const FVec& At, const FVec& Way, float Far);
+	void Torch(const FVec& Tip, float Vigour, float Dt);      // the pitch burning on an arrow that is still on the string, 0 to 1
 	void Guard(const FVec& At, const FVec& Facing);      // the player's own guard takes a blow
 
 	struct FJet { static constexpr size_t Size = 118; std::array<FCard, Size> Cards; FVec From, Run, Vel, Aim, Bow; float Start = 0, End = 0, Force = 1, Flow = 0, Flight = 0.5f; bool bOn = false, bBlowing = false; };
@@ -63,14 +73,19 @@ private:
 	std::array<std::vector<float>, size_t(ESheet::Count)> Ends; std::array<int, size_t(ESheet::Count)> NextSlot{};      // when each slot is free again. Kept over a reset, because Now goes on.
 	struct FBed { FVec At; float Size, Birth, Life, Tint, NextFlame, NextSmoke, NextCreep = 0; int Creeps = 0; };      // Creeps: how often the fire may still spread from here
 	using FBlaze = std::array<float, 4>;
-	void Blaze(FBlaze& Due, const FVec& At, float HalfX, float HalfZ, float High, float Fierce, float Flames, const FVec& Eye, float Dt);      // At.Y below -500: on the ground
+	void Blaze(FBlaze& Due, const FVec& At, float HalfX, float HalfZ, float High, float Fierce, float Flames, const FVec& Eye, float Dt,
+	           bool Grounded = false, FVec Along = {1,0,0});
+	void Breach(int Portal, const FVec& Eye);
+	int SeenBreaches = -1; // first frame after a restart establishes the baseline
 	void SiegeFires(const FBattle& B, const FVec& Eye, float Dt);
-	std::array<FBlaze, 17> SiegeDue{}; std::vector<FGlow> Hearth;
+	// Nine ditch lanes, six districts, camp, gate and the two opposite eaves.
+	std::array<FBlaze, 19> SiegeDue{}; std::vector<FGlow> Hearth;
 	void Stream(const FBattle& B, const FDragon& D, int S, float Dt);
 	void Breath(const FBattle& B, const FDragon& D, int S, float Dt);
 	void Wind(const FBattle& B, const FDragon& D, int S, float Dt);
 	void Feet(const FBattle& B, const FVec& Eye, const FVec& Look);
 	void Haze(const FBattle& B, const FVec& Eye, float Dt);
+	void Brands(const FBattle& B, const FVec& Eye, float Dt);      // burning arrows in the air
 	void Columns(const FBattle& B, float Dt);
 	void CampFires(const FVec& Eye, float Dt);
 	void Pall(const FBattle& B, const FVec& Eye, float Dt);
@@ -88,7 +103,7 @@ private:
 	FRandom Rand{4021};
 	struct FColumn { FVec At; float Birth, Life, Power, Owed, NextFlame; };      // something that burns on the field for minutes
 	void Kindle(const FBattle& B, const FVec& At, float Life, float Power);
-	std::vector<FColumn> Fires; float NextFire = 0, OwedDust = 0, OwedVeil = 0; std::vector<std::array<float, 2>> OwedCamp;
+	std::vector<FColumn> Fires; float NextFire = 0, OwedDust = 0, OwedVeil = 0, OwedTorch = 0; FGlow Tongue; FVec WasTip; std::vector<std::array<float, 2>> OwedCamp;
 	std::vector<FBed> Burning; std::vector<float> WasPhase; std::vector<uint8_t> WasDead;
 	float OwedHaze = 0, OwedMist = 0; bool bFirstMist = true; float OwedPall = 0; std::vector<std::array<float, 3>> OwedTown; std::array<float, 2> OwedSmoke{}, OwedWind{}, Heat{}, WasFlap{}, NextBed{};
 };

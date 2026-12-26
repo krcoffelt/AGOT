@@ -1,6 +1,7 @@
 // The people you can play and the two dragons, as plain C++17 rules on top of StrandSim. No engine types.
 #pragma once
 #include "StrandSim.h"
+#include "StrandWeapon.h"
 #include <cmath>
 
 namespace Strand
@@ -18,7 +19,8 @@ extern const std::array<FHero, 8> Heroes;
 extern const std::array<const char*, 2> DragonNames;
 
 // what the player is asking for this frame
-struct FHeroInput { float Forward = 0, Right = 0, LookYaw = 0, LookPitch = 0; bool bAttack = false, bGuard = false, bRun = false, bDodge = false, bSlow = false;
+struct FHeroInput { float Forward = 0, Right = 0, LookYaw = 0, LookPitch = 0; bool bAttack = false, bGuard = false, bRun = false, bDodge = false, bSlow = false, bFlame = false;      // bFlame: light the next arrow, or put it out
+	float Sway = 1;      // how much a long draw may tire his arms, 0 to 1. A setting
 	FVec Eye, View; bool bEye = false; };      // where the player looks from, and at. Without it he looks out of the fighter's own eyes
 
 class FDragon
@@ -58,8 +60,13 @@ public:
 	bool bLanded = false, bBlocked = false, bLoosed = false;      // things that happened this update, for sound and effects
 	FVec Velocity() const { return {VX,0,VZ}; }
 	FHits LastHits;
+	float GuardBreak=0.f;
+	// The bow, on foot and in the saddle alike
+	void HoldBow(const FHeroInput& In, float Dt, bool bCan = true);
+	void LooseBow(const FVec& From, const FVec& Way, const FVec& Look, float Pull, FDragon& EnemyDragon);
 private:
 	bool PendingGuard=false;
+	FWeaponSweep Sweep;
 	void Spawn(); EBlow Struck(float Damage, float Facing=-1.f); void Sync();
 	float Riposte=0.f, ParryRest=0.f, BufferedCut=0.f, BufferedDodge=0.f;
 	bool FreshGuard=false, Counter=false, HeldAttack=false;

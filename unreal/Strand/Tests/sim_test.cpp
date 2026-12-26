@@ -16,7 +16,7 @@ static bool Sound(const FBattle& B)
 	int Left[2] = {0, 0};
 	for (int I = 0; I < B.Count; ++I)
 	{
-		if (!std::isfinite(B.X[I]) || !std::isfinite(B.Z[I]) || !std::isfinite(B.Yaw[I]) || std::fabs(B.X[I]) > HalfW || std::fabs(B.Z[I]) > HalfD) return false;
+		if (!std::isfinite(B.X[I]) || !std::isfinite(B.Z[I]) || !std::isfinite(B.Yaw[I]) || std::fabs(B.X[I]) > HalfW || B.Z[I]<MinZWorld || B.Z[I]>MaxZWorld) return false;
 		if (B.Dead[I] == 0.f) ++Left[B.Side[I]];
 	}
 	for (const FCompany& U : B.Companies) if (U.Claims < 0) return false;
@@ -25,16 +25,14 @@ static bool Sound(const FBattle& B)
 int main(int ArgC, char** ArgV)
 {
 	std::vector<uint32_t> Seeds; for (int I = 1; I < ArgC; ++I) Seeds.push_back(uint32_t(std::atoi(ArgV[I]))); if (Seeds.empty()) Seeds = {1};
-	{ float X = 0, Z = 0; CHECK(PierPush(X, Z, 0.35f)); CHECK(!PierPush(X, Z, 0.34f)); CHECK(TideAt(0) == TideLow && std::fabs(TideAt(9999) - TideHigh) < 1e-4f); }
-	CHECK(!Ground::Landmarks().empty());
-	for (const auto& P : Ground::Landmarks())
-	{
-		CHECK(std::abs(P.X) > 300 || P.Z < -370 || (P.X > -100 && P.X < -65 && P.Z < -240));
-		float X = P.X, Z = P.Z;
-		CHECK(PierPush(X, Z, 0.4f));
-		CHECK(std::hypot(X - P.X, Z - P.Z) >= P.Radius + 0.4f);
-		CHECK(!PierPush(X, Z, 0.4f));
-	}
+    // Both armies share the survey. Check the old pier line is clear, the two
+    // surviving spans stand above water and the missing arch is still deep.
+    float X0=0,Z0=480;
+    CHECK(!PierPush(X0,Z0,.35f));
+    CHECK(HeightAt(-360,694)==9 && HeightAt(-305,694)==9);
+    CHECK(HeightAt(-338,694)<TideLow-1.55f);
+    CHECK(HeightAt(-580,850)>TideLow-1);
+    CHECK(HeightAt(-225,305)>TideLow-1);
 	{
 		FBattle B(1, 0.1f); const int S = 0; int V = -1; for (int I = 0; I < B.Count; ++I) if (B.Side[I] == 1) { V = I; break; }
 		B.PlacePlayer(B.X[V] - 1.5f, B.Z[V], S); const FHits H = B.Arc(B.X[B.Player], B.Z[B.Player], 1.5708f, 2.8f, 1.f, 2.f, S, 2.f); CHECK(H.Struck > 0 && H.Killed == H.Struck && B.PlayerKills == H.Killed); CHECK(Sound(B));
@@ -54,15 +52,32 @@ int main(int ArgC, char** ArgV)
 		const unsigned Shut = 0; float DX = 0, DZ = 0, Enter = 0; Town::FWays Ways;
 		CHECK(Town::Blocks(-40.f, 9.f, 610.f, 0.f, 0.f, 60.f, Shut, Enter) && Enter > .2f && Enter < .8f);
 		CHECK(Town::Blocks(0.f, 12.f, 615.f, 0.f, 0.f, 40.f, Shut, Enter)); CHECK(!Town::Blocks(0.f, 12.f, 615.f, 0.f, 0.f, 20.f, 1u << Town::MainGate, Enter));
-		CHECK(Ways.Find(0.f, 600.f, 0.f, 688.f, Shut, DX, DZ) == Town::FWays::EAnswer::Closed);
-		for (int P : {int(Town::MainGate), int(Town::WestWall), int(Town::EastWall)}) { Ways.Step(); CHECK(Ways.Find(0.f, 600.f, 0.f, 688.f, 1u << P, DX, DZ) == Town::FWays::EAnswer::Go); }
+		// The south and river gates are independent of the three assault portals.
+        CHECK(Town::Blocks(Town::PostX-6,10,Town::PostZ,12,0,0,Shut,Enter));
+        CHECK(!Town::Blocks(Town::PostX-6,10,Town::PostZ,12,0,0,4,Enter));
+		for (int P : {int(Town::MainGate), int(Town::WestWall), int(Town::EastWall)}) { Ways.Step(); CHECK(Ways.Find(0.f, 600.f, Town::MarketX, Town::MarketZ, 1u << P, DX, DZ) == Town::FWays::EAnswer::Go); }
 		// a man who walks where he is pointed gets from the ford to the hall door, through the main gate and the castle gate
 		const unsigned All = 1u << Town::MainGate | 1u << Town::CastleGate; float X = 6.f, Z = 600.f; int Steps = 0; float VX = 0, VY = 0, VZ = 0, Y = HeightAt(X, Z); (void)VY;
-		for (; Steps < 4000 && !Town::InBailey(X, Z); ++Steps) { Ways.Step(); if (Ways.Find(X, Z, Town::KeepX + 4.f, Town::KeepZ - 17.f, All, DX, DZ) != Town::FWays::EAnswer::Go) { const float A = Town::KeepX + 4.f - X, C = Town::KeepZ - 17.f - Z, L = std::max(.01f, std::hypot(A, C)); DX = A / L; DZ = C / L; } VX = DX * 3.f; VZ = DZ * 3.f; MoveOnGround(X, Y, Z, VX, VZ, .05f, .35f, HalfW, -HalfD, HalfD, All); CHECK(!Town::Push(X, Z, .33f, All)); }
-		CHECK(Town::InBailey(X, Z)); std::printf("ford to castle yard on foot: %.0f s\n", Steps * .05);
+		for (; Steps < 4000 && !Town::InBailey(X, Z); ++Steps) { Ways.Step(); if (Ways.Find(X, Z, Town::KeepX - 13.f, Town::KeepZ + 2.f, All, DX, DZ) != Town::FWays::EAnswer::Go) { const float A = Town::KeepX - 13.f - X, C = Town::KeepZ + 2.f - Z, L = std::max(.01f, std::hypot(A, C)); DX = A / L; DZ = C / L; } VX = DX * 3.f; VZ = DZ * 3.f; MoveOnGround(X, Y, Z, VX, VZ, .05f, .35f, HalfW, MinZWorld, MaxZWorld, All); CHECK(!Town::Push(X, Z, .33f, All)); }
+		std::printf("arrived %.1f %.1f\n",X,Z); CHECK(Town::InBailey(X, Z)); std::printf("ford to castle yard on foot: %.0f s\n", Steps * .05);
 		FBattle B(5, .02f); CHECK(B.Portal[Town::WestWall] == 1.f); B.Batter(Town::Portal[Town::WestWall].X, Town::Portal[Town::WestWall].Z - 2.f, 1.f, Town::Portal[Town::WestWall].Work * 1.01f); CHECK(B.Portal[Town::WestWall] <= 0.f && (B.Open() >> Town::WestWall & 1u) && B.Portal[Town::EastWall] == 1.f);
 	}
-	for (const FHero& H : Heroes)
+	if(std::getenv("STRAND_LIVE_CHECK")) {
+        for(auto Seed:Seeds) {
+            FBattle B(Seed);
+            CHECK(B.Count==21000);
+            int Wet=0;
+            for(int I=0;I<B.Count;++I) Wet+=B.Y[I]<B.Tide-1.55f;
+            CHECK(Wet==0);
+            for(int I=0;I<1800;++I) { B.Step(.05f); B.Events.clear(); }
+            CHECK(Sound(B));
+            std::printf("Seed %u after 90s. West wing %.1f %.1f, standing %d and %d, failures %d\n",Seed,B.Companies[0].X,B.Companies[0].Z,B.Alive[0],B.Alive[1],Failures);
+            CHECK(B.Alive[0]<B.Initial[0] && B.Alive[1]<B.Initial[1]);
+            std::fflush(stdout);
+        }
+        return Failures?1:0;
+    }
+    for (const FHero& H : Heroes)
 	{      // every playable person can fight: two and a half minutes on the field, walking at the nearest enemy and attacking
 		FBattle B(4, 0.6f); FDragon D[2] = {FDragon(0), FDragon(1)}; const float Dt = 1.f / 60; float Lowest = 1e9f;
 		int Heard[32] = {}, Met[5] = {}; std::unique_ptr<FFighter> F; if (H.Kind != EHeroKind::Rider) F = std::make_unique<FFighter>(B, H); else B.PlayerKills = 0;

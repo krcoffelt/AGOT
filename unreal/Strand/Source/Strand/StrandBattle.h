@@ -18,6 +18,8 @@
 #include "StrandTroupe.h"
 #include "StrandMounts.h"
 #include "Core/StrandSiege.h"
+#include "StrandFlock.h"
+#include "StrandWardrobe.h"
 #include "StrandBattle.generated.h"
 
 class UCameraComponent;
@@ -74,6 +76,7 @@ struct FStrandCrowd
 struct FStrandHeroLook
 {
 	FStrandPool Head, Armour, Dress;
+	TStrandWardrobe<FStrandPool> Outfit;
 	FStrandPool CoatShade, KitShade, BoardShade;      // the shared parts, for the shadow only
 	bool Ready=false, HasDress=false;
 	static bool Helmeted(int32 Hero) { return Hero==1; }      // Pate has kept his kettle hat; the others fight bareheaded
@@ -95,7 +98,6 @@ public:
 	void Begin(int32 HeroIndex);
 	void ToMenu();
 	bool PowerElsewhere() const { return Story && Fighter; }      // on foot in the siege R and Triangle have other work: T and Create call the power
-	void ChangeBattle();      // between the siege and the open battle
 	void SetPaused(bool bPause);
 	void Say(const FString& Text, float Seconds = 2.6f) { Message = Text; MessageLeft = Seconds; }
 
@@ -130,6 +132,10 @@ private:
 	Strand::EOrder SpokenOrder = Strand::EOrder::None;
 	void Muster();
 	void BuildField();
+    FStrandFlock Flock;
+    int32 CastFrame=0;
+    bool bMapPreview=false, bPlanWalk=false;
+    int32 PlanFrame=0;
 	void BuildArmies();
     TUniquePtr<Strand::FSiege> Story;
     FStrandPool Props[11], ExtraMount[2][3];
@@ -151,6 +157,7 @@ private:
 	Strand::FHeroInput ReadInput(float Dt);
 	void PlayRider(float Dt, const Strand::FHeroInput& In);
 	void ReadEvents();
+	void LightArrow(float Dt);
 	void GatherClips();
 	TArray<FStrandClipSet> ClipSets;      // two for each of Crowds: with a shield, and without
 	void DrawArmies(float Dt);
@@ -182,12 +189,21 @@ private:
 	int32 EntryFrames=0;
 	bool AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share);
 	void BuildHeads();
+    void OpenVillage();
+    void DrawVillage(float Seconds);
+    bool VillageReady=false;
+    float VillageTime=0;
+    TArray<Strand::FVec> LastEvac;
+    TArray<float> EvacYaw;
+    FStrandRig VillageRig;
+    FStrandPool Neighbours[4], FacesInTown[8], WorkersInTown[4];
 	void BuildHeroLooks();
 	void BuildRiders();
-	bool ShowRider(int32 S, const FVector& Spot, const FQuat& Turn, bool bHidden);
+	bool ShowRider(int32 S, const FVector& Spot, const FQuat& Turn, bool bUnseen);
 	void HideRider(int32 S);      // ends the frame for his parts: what was not added since the last time is not drawn
 	int32 HouseOf(int32 Who, float Seed) const;
 	void ShowSoldier(int32 Crowd, int32 Lod, const FVector& At, float Yaw, float RowA, float RowB, float Blend, float Seed, float Hurt, int32 Who);
+	void TestView(Strand::FVec& Want, Strand::FVec& Look, float& Fov);      // unattended runs only
 
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Water;
@@ -205,6 +221,7 @@ private:
 	FStrandPool Heads[Strand::FaceCount], MiddleHeads[Strand::FaceCount];
 	bool HasHeads=false;
 	FStrandHeroLook HeroLooks[8];
+	TStrandWardrobe<FStrandPool> DutyLooks[2];
 	FStrandRiderLook RiderLooks[2]; FStrandSeat RiderSeat;
 	float MiddleEdge=0.f;      // metres; how far out the middle distance reaches just now
 	float BowRecovery = 0.f, BowZoom = 0.f, LastDraw = 0.f;
@@ -215,7 +232,7 @@ private:
 	FVector Eye = FVector::ZeroVector;
 	Strand::FResponse Stroke[2], Tempo[2], MouthOpen[2], Lens, CameraKick, CameraBob, CameraSide;
 	float LastJolt=0.f, GroundView=0.f;
-	void Demo(float Dt); void FlyDemo(Strand::FHeroInput& In, float Dt); int32 DemoPrey = -1; float DemoAway = 0; bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames; double DemoCost[8] = {};
+	void Demo(float Dt); void FlyDemo(Strand::FHeroInput& In, float Dt); void ShowRider(Strand::FHeroInput& In, float Dt, const FString& Show); void WatchView(Strand::FVec& Want, Strand::FVec& Look, float& Fov, const FString& What); int32 DemoPrey = -1; float DemoAway = 0; bool bDemo = false; int32 DemoHero = -1; float DemoClock = 0, DemoShot = 0; TArray<float> DemoFrames; double DemoCost[8] = {};
 	double ResolutionSum=0;
 	float MinResolution=100, MaxResolution=0; bool bDemoProfiled = false;      // unattended runs, see Demo()
 };

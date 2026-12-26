@@ -9,12 +9,12 @@ $source=(Resolve-Path "$PSScriptRoot/../Source/Strand/Core").Path
 New-Item -ItemType Directory -Path $OutputFolder -Force | Out-Null
 Push-Location $OutputFolder
 try {
-    $opts=@('/nologo','/std:c++17','/permissive-','/O2','/EHsc','/utf-8',"/I$source",'/D_CRT_SECURE_NO_WARNINGS')
+    $opts=@('/nologo','/std:c++20','/permissive-','/O2','/EHsc','/utf-8',"/I$source",'/D_CRT_SECURE_NO_WARNINGS')
     $cpp=(Get-ChildItem "$source/Strand*.cpp").FullName
     & $compiler @opts /MP4 /c @cpp
     if($LASTEXITCODE) { throw "Core compilation failed" }
     $obj=$cpp|ForEach-Object { [IO.Path]::GetFileNameWithoutExtension($_)+'.obj' }
-    foreach($name in @('siege','siege_roles','siege_flight','siege_columns','siege_armies','storm','pad')) {
+    foreach($name in @('weapon','duel','live_scale','siege_guidance','siege_effects','siege_evac','siege','siege_roles','siege_flight','siege_columns','siege_armies','storm','pad','scenery','plan')) {
         & $compiler @opts "$PSScriptRoot/${name}_test.cpp" @obj "/Fe:$name.exe"
         if($LASTEXITCODE) { throw "Compilation failed for $name" }
         $runs=switch($name) {

@@ -24,6 +24,34 @@ inline float LadderWay(float X, float Z)
 	return std::fmin(std::fabs(X + 38.f + Bend), std::fabs(X - 38.f + .8f * Bend));
 }
 inline float PosternWay(float X, float Z) { return std::fabs(X - 179.f - 1.2f * std::sin(.03f * Z)); }
+// Cart lanes across the muster ground and along the ram route. Keep in sync
+// with FWear.Lane so placement, plant cover and wheel ruts share their bends.
+inline float Lane(float X, float Z)
+{
+	const float Cross = std::fabs(Z - 414.f - 1.8f*std::sin(.062f*X) - .7f*std::sin(.19f*X))
+	                  + std::fmax(std::fabs(X)-178.f,0.f);
+	const float East = std::fabs(X - 179.f - 2.6f*std::sin(.034f*Z)) + std::fmax(0.f,std::fmax(410.f-Z,Z-733.f));
+	return std::fmin(std::fmin(Cross,East),GateRoad(X,Z)+std::fmax(0.f,Z-620.f));
+}
+inline float ChannelX(float Z)
+{
+	const float T=std::fmin(1.f,std::fmax(0.f,(Z-340.f)/95.f));
+	return -304.f + T*T*(3.f-2.f*T)*(8.f + 34.f*std::sin(.021f*Z+.3f) + 12.f*std::sin(.037f*Z));
+}
+// The headwater turns southwest below the farms. Join with a quarter
+// circle so that neither bank forms a right angle at the bend.
+inline float DownstreamZ(float X)
+{
+	const float W=std::fmin(0.f,X+364.f);
+	return 280.f+(.235f*W+19.f*std::sin(.018f*W)+9.f*std::sin(.045f*W))*std::fmin(1.f,-W/104.f);
+}
+inline float ChannelDistance(float X,float Z)
+{
+	if (Z>=340.f) return std::fabs(X-ChannelX(Z));
+	if (X<-364.f) return std::fabs(Z-DownstreamZ(X));
+	return std::fabs(std::hypot(X+364.f,Z-340.f)-60.f);
+}
+inline float ChannelWidth(float Z) { return 13.f + 2.f*std::sin(.047f*Z) + 3.f*std::sin(.019f*Z); }
 // How far feet, hooves and wheels have worn the meadow to mud: 0 to 1. Word for word in TRODDEN of strand_field.py, so that the grass thins where the paint does.
 inline float Trodden(float X, float Z)
 {
@@ -35,9 +63,10 @@ inline float Trodden(float X, float Z)
 	const float Cut = (1.f - Ease(6.f, 11.f, std::fabs(Z - 574.f) + .5f * Fray)) * (1.f - Ease(62.f, 70.f, std::fabs(X)));      // the ditch and its spoil
 	const float Tuft = std::sin(.061f * X + 1.3f * std::sin(.047f * Z)) * std::sin(.067f * Z + 1.1f * std::sin(.053f * X + 2.f)) + .3f * std::sin(.19f * X + .13f * Z);
 	const float Gate = (1.f - .85f * Ease(.02f, .5f, Tuft)) * (1.f - Ease(34.f, 98.f, std::hypot(X, (Z - 600.f) * .9f) + 9.f * std::sin(.09f * X + .05f * Z) + 5.f * std::sin(.21f * Z - .13f * X)));
+	const float Spur = (1.f-Ease(1.55f,4.9f,Lane(X,Z)+Fray*.48f))*Ease(332.f,362.f,Z);
 	const float Patch = std::sin(.043f * X + 1.7f * std::sin(.031f * Z)) * std::sin(.05f * Z + 1.3f * std::sin(.037f * X)) + .25f * std::sin(.29f * X - .17f * Z) + .12f * std::sin(.71f * X + .63f * Z);
 	const float Field = .6f * Ease(.12f, .62f, Patch) * (1.f - Ease(220.f, 340.f, std::fabs(X))) * Ease(-470.f, -330.f, Z) * (1.f - Ease(560.f, 600.f, Z));
-	return std::fmax(std::fmax(std::fmax(Road, Gate), Field), std::fmax(Ways, std::fmax(Brink, Cut)));
+	return std::fmax(std::fmax(std::fmax(Road, Gate), std::fmax(Field, Spur)), std::fmax(Ways, std::fmax(Brink, Cut)));
 }
 
 // Low ground along the old bridge that the river still fills: 0 to 1, and where water stands on it. Also in TRODDEN.
@@ -74,6 +103,9 @@ struct FPlant
 };
 
 // The scene and the movement grid use exactly the same trunk and outcrop positions.
+// The renderer deposits the survey props here once when the level opens.
+void BeginSurvey();
+void SurveyProp(float X,float Z,float Radius,float Top,bool Fire=false);
 const std::vector<FPlant>& Landmarks();
 float Canopy(float X, float Z);
 bool Clear(float& X, float& Z, float Radius);

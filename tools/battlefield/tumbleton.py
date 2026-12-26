@@ -201,17 +201,169 @@ def sept():
     s.bar([(0, -.5, 0), (0, H - .1, 0)], 11.2, 11.2, STONE, up=(0, 0, 1), square=2, sides=7, seg=3., tone=.16); cone(s, R + .5, H, 11.); return s
 
 # ---------------------------------------------------------------- the camp
+def _canvas(s, p, u, v, tone, reverse=False):
+    """Cut each gore separately so the dye stops at the raised seams."""
+    f = grid(*p.shape[:2])
+    if reverse:
+        f = f[:, ::-1]
+    p = p.reshape(-1, 3)
+    uv = np.stack([u, v], -1).reshape(-1, 2)
+    n = normals(p, f)
+    stain = fbm3(p * 2.7, 3)
+    dirt = step(.48 + .22 * stain, .01, p[:, 1])
+    c = np.broadcast_to(tone, (*u.shape, 3)).reshape(-1, 3)
+    c = c * (1 + .24 * stain)[:, None] * (1 - dirt[:, None] * A(.48, .55, .63))
+    s.add(p, uv, f, CLOTH, c, N=n)
+    s.add(p - n * .003, uv, f[:, ::-1], CLOTH, c * .43, N=-n)
+
+
+def _guy(s, start, offset):
+    foot = start * A(1, 0, 1) + offset
+    lean = unit(offset) * .065
+    knot = foot + A(0, .125, 0)
+    s.bar([foot - lean - A(0, .1, 0), knot + lean * .5 + A(0, .09, 0)],
+          .053, .053, up=(1, 0, 0), sides=6, square=2, rough=.005, tone=.78)
+    cord = A(.61, .46, .27)
+    mid = (start + knot) * .5 - A(0, .035, 0)
+    s.bar([start, mid, knot], .018, .018, CLOTH, sides=5, square=2, rough=.001, tone=cord)
+    s.bar([knot - A(0, .021, 0), knot + A(0, .021, 0)], .068, .068, CLOTH,
+          up=(1, 0, 0), sides=7, square=2, rough=.002, tone=cord)
+
+
+def _streamer(s, x, green):
+    u, v = np.meshgrid(np.linspace(0, 1, 41), np.linspace(0, 1, 9))
+    t = u * (1 - .21 * (1 - abs(v * 2 - 1)) * u)
+    wave = np.sin(9 * t + .5 * v + x)
+    p = np.stack([x + 1.75 * t, 4.81 - .36 * v * (1 - .57 * t) - .22 * t + .09 * wave * t,
+                  t * (.18 * wave + .27)], -1)
+    _canvas(s, p, 1.75 * t, v * .36, np.where((abs(v - .5) < .17)[..., None],
+                                              A(1.12, .74, .23), green), True)
+
+
 def pavilion(seed, a, b):
-    """A round tent in striped canvas, stained at the hem and pegged with ropes."""
-    s = Piece(seed); r = s.r; n = 97; k = 12; t = np.linspace(0, 6.2832, n); prof = [(.05, 4.3), (.5, 3.75), (1.2, 3.05), (2.0, 2.48), (2.6, 2.12), (2.66, 1.7), (2.7, 1.1), (2.76, .5), (2.84, .02)]; rr, yy = (np.interp(np.linspace(0, 8, 41), range(9), [p[i] for p in prof]) for i in (0, 1)); T, Q = np.meshgrid(t, rr); Y = np.broadcast_to(yy[:, None], T.shape); sag = np.abs(np.sin(T * k / 2)) ** .7; q = Q * (1 - .055 * (1 - sag) * 0 - .05 * sag * (Y > 2.1) - .03 * np.sin(T * k) * (Y < 2.1)) + .02 * noise3(np.stack([T * 5, Y * 2, T * 0 + seed], 2)); P = np.stack([np.sin(T) * q, Y - .1 * sag * step(2., 3., Y) * step(4.2, 3.4, Y), np.cos(T) * q], 2).reshape(-1, 3); F = grid(41, n); door = (np.abs((T + np.pi) % 6.2832 - np.pi) < .2) & (Y < 1.95); F = F[~door.ravel()[F].any(1)]; F = F if np.cross(P[F[0, 1]] - P[F[0, 0]], P[F[0, 2]] - P[F[0, 0]])[1] > 0 else F[:, ::-1]
-    C = np.where(((T * k / 6.2832) % 2 < 1)[..., None], A(*a), A(*b)) * (1 - .5 * step(.55, 0, Y))[..., None] * (.8 + .3 * sag)[..., None]; C = C.reshape(-1, 3); N = normals(P, F); uv = np.stack([T * 2.6, Y], 2).reshape(-1, 2); s.add(P, uv, F, CLOTH, C, N=N); s.add(P - N * .01, uv, F[:, ::-1], CLOTH, C * .5, N=-N); s.bar([(0, 0, 0), (0, 4.9, 0)], .11, .11, up=(0, 0, 1), square=2, sides=8, tone=.9); m = 40; e = t[:: (n - 1) // 48]; val = [strap(s, [(np.sin(g) * 2.62, 2.14, np.cos(g) * 2.62), (np.sin(g) * 2.68, 1.98, np.cos(g) * 2.68), (np.sin(g) * 2.68, 1.8, np.cos(g) * 2.68)], .16, A(*b) * .7, CLOTH, up=np.tile(A(np.sin(g), 0, np.cos(g)), (3, 1))) for g in e]
-    for i in range(k): g = 6.2832 * (i + .5) / k; u = A(np.sin(g), 0, np.cos(g)); s.bar([u * 2.6 + A(0, 2.1, 0), u * 4.1 + A(0, .1, 0)], .022, .022, CLOTH, square=2, sides=5, seg=.6, tone=A(.55, .45, .3)); s.bar([u * 4.05 + A(0, -.1, 0), u * 4.2 + A(0, .28, 0)], .05, .05, square=2, sides=6, tone=.8)
-    return s
+    """A two-mast striped marquee, or a shorter single-mast bell tent."""
+    s = Piece(seed)
+    command = seed not in (253, 363)
+    green, linen = A(*a), A(*b)
+    span, radius, eave, peak = (.88, 1.94, 2.15, 4.24) if command else (0., 1.45, 1.34, 2.17)
+    gold = A(.96, .61, .19)
+    # Two semicircular ends joined by straight bays. Each bay runs from
+    # the ridge to the eaves, with a separate skirt and pointed valance.
+    bays = []
+    for sign in (1, -1):
+        if span:
+            bays.append((sign, None))
+        for j in range(5):
+            bays.append((sign, j))
+    for i, (sign, j) in enumerate(bays):
+        def section(u):
+            if j is None:
+                return sign * span * (2 * u - 1), u * 0, sign + u * 0
+            angle = (j + u) * np.pi / 5
+            return sign * span, sign * np.sin(angle), sign * np.cos(angle)
+
+        def surface(u, v, layer):
+            center, dx, dz = section(u)
+            sag = np.sin(np.pi * u) ** .85
+            ripple = np.sin(17 * u + 2 * v + i) + .45 * np.sin(33 * u - 3 * v)
+            if layer == 'roof':
+                r = .034 + (radius - .034) * v - .063 * sag * v
+                y = eave + (peak - eave) * (1 - v) ** 1.55
+                y -= sag * (.045 * v + .084 * np.sin(np.pi * v))
+                if j is None:
+                    y -= .64 * sag * (1 - v) ** 2
+                y += .024 * sag * ripple * np.sin(np.pi * v)
+            elif layer == 'wall':
+                r = radius - .095 + .32 * v ** 1.8 + sag * (.044 * ripple - .095)
+                y = eave + .04 - (eave + .065) * v - .05 * sag * (1 - v)
+            else:
+                r = radius - .063 * sag + .025 * v
+                tooth = 1 - abs((u * 4 % 1) * 2 - 1)
+                y = eave - .045 * sag - v * (.092 + tooth * (.21 if command else .155))
+            return np.stack([center + r * dx, y, r * dz], -1)
+
+        width = 2 * span if j is None else radius * np.pi / 5
+        dye = (green if command and i % 2 else linen) * s.r.uniform(.94, 1.04)
+        u, v = np.meshgrid(np.linspace(0, 1, 17), np.linspace(0, 1, 19))
+        roof = surface(u, v, 'roof')
+        _canvas(s, roof, u * width, v * 2.8, dye, True)
+        s.bar(roof[:, 0], .023, .023, CLOTH, rough=.001, tone=dye * .68,
+              square=2, sides=5, seg=.12, up=(1, 0, 1))
+        if i != 0:
+            wall = surface(u, v, 'wall')
+            _canvas(s, wall, u * width, v * eave, dye * (.73 + .16 * step(0, .22, v))[..., None], True)
+        else:
+            # Draw both door leaves aside, gathering the fabric at waist height.
+            for side in (0, 1):
+                extent = .42 - .27 * step(0, .61, v) + .09 * v ** 4
+                w = side + (1 - 2 * side) * u * extent
+                flap = surface(w, v, 'wall')
+                flap[..., 2] += .045 * np.sin(u * 16) * u
+                _canvas(s, flap, u * width * .42, v * eave, linen * .82, not side)
+                s.bar(flap[:, -1], .034, .034, CLOTH, up=(1, 0, 0), tone=gold,
+                      rough=.001, sides=5, square=2, seg=.08)
+        u, v = np.meshgrid(np.linspace(0, 1, 17), [0, .16, .31, .9, 1])
+        border = np.where(((v == .16) | (v == 1))[..., None], gold, green)
+        _canvas(s, surface(u, v, 'trim'), u * width, v * .28, border, True)
+        _, dx, dz = section(0.)
+        _guy(s, roof[-1, 0], A(dx, 0, dz) * (1.28 if command else .66))
+
+    for x in sorted({-span, span}):
+        top = 4.89 if command else 2.24
+        s.bar([(x, -.05, 0), (x, top, 0)], .093, .093, up=(1, 0, 0), square=2, sides=9, tone=.76)
+        s.lathe([(.125, -.115), (.077, -.01), (.049, .036)], CLOTH, green, 18, (x, peak, 0))
+        s.lathe([(.045, -.04), (.062, .005), (.006, .088)], IRON, gold, 12, (x, top, 0))
+        if command:
+            _streamer(s, x, green)
+    if command:
+        u, v = np.meshgrid(np.linspace(0, 1, 17), [-1, 0, 1])
+        ridge = np.stack([span * (2 * u - 1), peak - .64 * np.sin(np.pi * u) ** .85
+                          + .018 * (1 - abs(v)), .034 * v], -1)
+        _canvas(s, ridge, 2 * span * u, .034 * v, green, True)
+        return s
+    return Piece(seed).join(s, heading(-np.pi / 10))
+
+
 def ridge_tent(seed, tone):
-    """A plain soldier's tent over a pole."""
-    s = Piece(seed); r = s.r; L, W, H = 2.3, 1.5, 1.95; z, t = np.meshgrid(np.linspace(-1, 1, 46), np.linspace(-1, 1, 41), indexing='ij'); sag = (1 - z * z) * .14; X = t * W * (1 - .1 * np.sin(np.abs(t) * np.pi) * 1.); Y = H * (1 - np.abs(t) ** 1.08) - sag * (1 - np.abs(t)) + .02 * noise3(np.stack([z * 9, t * 6, t * 0 + seed], 2)); P = np.stack([X, np.maximum(Y, .01), z * L], 2).reshape(-1, 3); F = grid(46, 41); F = F if np.cross(P[F[0, 1]] - P[F[0, 0]], P[F[0, 2]] - P[F[0, 0]])[1] > 0 else F[:, ::-1]; N = normals(P, F); C = np.multiply(tone, 1) * (1 - .5 * step(.4, 0, P[:, 1]))[:, None] * (1 + .15 * fbm3(P * 1.4 + seed, 3))[:, None]; uv = P[:, [2, 1]]; s.add(P, uv, F, CLOTH, C, N=N); s.add(P - N * .01, uv, F[:, ::-1], CLOTH, C * .5, N=-N)
-    for sg in (-1, 1): s.bar([(0, 0, sg * L * .98), (0, H + .15, sg * L * .98)], .07, .07, up=(1, 0, 0), square=2, sides=7, tone=.9); s.bar([(0, H + .02, sg * L), (0, .03, sg * (L + 1.5))], .02, .02, CLOTH, square=2, sides=5, tone=A(.55, .45, .3)); [strap(s, [(0, H - .02, sg * L), (q * W * .45, H * .5, sg * (L + .05)), (q * W * .9, .02, sg * (L + .12))], .42, np.multiply(tone, .8), CLOTH, up=np.tile(A(0, 0, sg), (3, 1))) for q in (-1, 1)]
-    [s.bar([(sg * W, .05, q), (sg * (W + .6), .02, q)], .018, .018, CLOTH, square=2, sides=5, tone=A(.55, .45, .3)) for sg in (-1, 1) for q in (-1.8, 0, 1.8)]; return s
+    """Pale field canvas stretched over a ridge line and two poles."""
+    if seed in (253, 363):
+        return pavilion(seed, (.76, .47, .14), tone * 1.54)
+    s = Piece(seed)
+    L, W, H = 2.3, 1.5, 1.95
+    linen = np.multiply(tone, 1.21)
+    binding = A(.67, .41, .17)
+    for side in (-1, 1):
+        z, t = np.meshgrid(np.linspace(-1, 1, 65), np.linspace(0, 1, 25))
+        # Fan wrinkles out from each peg. The ridge sags between the poles.
+        fan = (z + 1) * 2 + .14 * (1 - t) * np.sin(8 * z + side)
+        slack = np.sin(np.pi * fan) ** 2
+        fold = .039 * np.sin(6 * np.pi * fan + t) + .022 * np.sin(10 * np.pi * fan - t)
+        pull = (fold - .075 * slack) * t * (1 - z ** 8)
+        x = side * (W * t - .075 * np.sin(t * np.pi) + pull)
+        y = (H - .19 * (1 - z * z)) * (1 - t) + .12 * t + .04 * slack * t
+        roof = np.stack([x, y, L * z], -1)
+        _canvas(s, roof, L * z, t * 2.4, linen, side < 0)
+        for k in range(0, 65, 16):
+            s.bar(roof[:, k], .024, .024, CLOTH, rough=.001, tone=binding if k in (0, 64) else linen * .76,
+                  sides=5, square=2, seg=.11)
+            _guy(s, roof[-1, k], A(side * .56, 0, 0))
+        skirt = np.stack([roof[-1], roof[-1] + A(side * .06, -.2, 0)])
+        _canvas(s, skirt, z[:2] * L, t[:2] * 4, linen * .72, side < 0)
+
+        # Closed rear panel, parted leaves under the front overhang.
+        u, v = np.meshgrid(np.linspace(0, 1, 21), np.linspace(.004, 1, 25))
+        for end in (-1, 1):
+            gap = 0 if end < 0 else .51 * step(.04, .69, v)
+            outer = W * v - .075 * np.sin(v * np.pi)
+            x = side * outer * (gap + u * (1 - gap))
+            y = H * (1 - v) - .03 * v + .15 * v * u
+            z = end * (L + .054 * np.sin(15 * u + 2 * v) * (1 - u) * v)
+            _canvas(s, np.stack([x, y, z], -1), u * W, v * H, linen * .81, side == end)
+        s.bar([(0, -.04, side * (L - .04)), (0, H + .12, side * L)],
+              .079, .079, up=(1, 0, 0), square=2, sides=8, tone=.78)
+        _guy(s, A(0, H + .045, side * L), A(0, 0, side * 1.46))
+    return s
+
 def great_standard(seed, paint):
     s = Piece(seed); s.bar([(0, -.8, 0), (0, 3.6, .02), (0, 7.8, 0)], .13, .13, up=(1, 0, 0), square=2, sides=12, tone=.6); s.bar([(0, 7.3, -1.25), (0, 7.3, 1.25)], .07, .07, square=2, sides=8, tone=.6); s.lathe([(.001, .55), (.05, .3), (.13, .12), (.06, 0)], IRON, A(1., .8, .4), 12, (0, 7.8, 0)); painted(s, (0, 7.28, 0), 2.4, 3.6, paint, seed=seed, tear=.16); [s.block((np.cos(a) * .4, .05, np.sin(a) * .4), (.25, .2, .22), heading(a), .05) for a in np.arange(0, 6.2, .9)]; return s
 

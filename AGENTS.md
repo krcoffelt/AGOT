@@ -34,6 +34,7 @@ The rules for units, events, ground, models and frame time are in [TEAM.md](unre
 | Playable people and dragons | `Core/StrandHeroes`, `Core/StrandDeeds` |
 | Dragon bodies, landing, biting | `Core/StrandBeast`, `Core/StrandClaws` |
 | Whose arms a company bears, on banner and shields | `Core/StrandHouses.h`, `tools/armoury/houses.py` |
+| The player's bow: sway, hit streak, fire arrows | `Core/StrandArchery.h`, `HoldBow` and `LooseBow` in `Core/StrandHeroes` |
 | Horses and riders | `Core/StrandHorse`, `Core/StrandSaddle`, `StrandCavalry` |
 | Dragonfire, smoke, dust, sparks, fires | `Core/StrandFx`, `StrandEffects` |
 | Clouds | `Core/StrandCloud`, `StrandClouds` |
@@ -51,7 +52,7 @@ Paths are under `unreal/Strand/Source/Strand`, except `Art/Town`, which is under
 ## What the game is
 
 - The First Battle of Tumbleton, at true scale. The Greens (side 1) defend the town and castle. The Blacks (side 0) attack.
-- Two ways to play it, chosen in the menu: the siege, in nine phases, and the open battle, in which both armies fight freely from the camp to the castle. They share one town, one set of models, one set of effects. `Town::IsSiege()` and `Sim->Story` tell them apart.
+- The public game uses the continuous nine-phase siege on the shared Tumbleton plan. The older five-objective field simulation remains for development tests only. See unreal/Strand/FIRST-TUMBLETON.md for starts.
 - Unreal Engine only. The older browser game in `src` is not developed further.
 - 60 frames per second at 3840 × 2160 on a Radeon RX 9070 XT.
 - Keyboard and mouse, and a DualSense, for everything the player can do.

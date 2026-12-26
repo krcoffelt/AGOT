@@ -20,6 +20,7 @@ struct FSiegeKey { bool Use=false,Cancel=false,Next=false,Alt=false,Fire=false; 
 struct FSiege {
     FBattle& B;
     int Stage=1,Side=0,Hero=0;
+    float RamX=-163, RamYaw=0;
     float Age=0, Signal=0, RamZ=465, RamWork=0, Lift=0, BurnDoor=0, ClearTime=0, Timber=1, Flag=0;
     float LastVolley=-8, LastEngine=-8, Drum=-1, LastHit=-99, LastWarn=-99, Hold=0, Counter=0, Smoke=0;
     float Pass=0, FireClock=0, Regroup=0, Halt=0, Alarm=0, CoverTime=0, LastPush=0;
@@ -86,7 +87,7 @@ struct FSiege {
     bool CanHit(int I,int K) const;
     bool NearFire(float X,float Z) const;
     void Shout(const char* What);
-    void Ignite(FVec Hit,int By);
+    void Ignite(FVec Hit,int By,float Heat=1);      // Heat: 1 for a breath of dragonfire, less for a burning arrow
     void Guide(int I,float Dt);
     void Front(float Dt);
     void PeopleStep(float Dt);
@@ -106,9 +107,9 @@ struct FSiege {
 };
 const FHero& SiegeHero(int Index);
 constexpr float Ditch=571.f;
-constexpr FVec Refuge{-40,11,688};
-constexpr FVec Market{0,11,688};
+constexpr FVec Refuge{-62,12,786};
+constexpr FVec Market{Town::MarketX,11,Town::MarketZ};
 constexpr FVec EngineSite{50,19,635};
-constexpr FVec RamDoor{166,11,735};
-constexpr FVec Hearths[]={{-11,11,670},{11,11,677},{-25,11,701},{11,11,697},{27,11,680},{-11,11,704}};
+constexpr FVec RamDoor{Town::PostX,9,Town::PostZ};
+constexpr FVec Hearths[]={{-27,11,819},{-5,11,818},{-90,11,873},{10,11,836},{60,12,860},{-46,11,836}};
 }

@@ -3,5 +3,5 @@
 
 namespace StrandField
 {
-	void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep);
+	void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bLayout=false);
 }

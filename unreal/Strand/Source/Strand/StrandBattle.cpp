@@ -1,4 +1,8 @@
 #include "StrandBattle.h"
+#include "Core/StrandDragonfire.h"
+
+#include "StrandPlan.h"
+#include "StrandKitReview.h"
 #include "StrandCavalry.h"
 #include "StrandField.h"
 #include "StrandScorpions.h"
@@ -75,6 +79,14 @@ uint32 StyleOf(int32 I)
 	uint32 Style=uint32(I+1)*0x9e3779b9u;
 	Style=(Style^(Style>>16))*0x85ebca6bu;
 	return Style^(Style>>13);
+}
+// The first suit carries each role's reference silhouette (e.g. the
+// broad kettle brim on northern spearmen). Use a 3:1:1 split at every
+// infantry LOD. Heroes retain their separately fitted armour and shadows.
+int32 InfantrySuit(uint32 Style)
+{
+    constexpr int32 Suits[]={0,0,0,1,2};
+    return Suits[Style%UE_ARRAY_COUNT(Suits)];
 }
 const TCHAR* DragonFiles[2] = {TEXT("dragon_pale"), TEXT("dragon_rust")};
 const int32 LodCap[4] = {60, 600, 3000, 7000};      // for each of the six kinds, shared between their looks
@@ -194,7 +206,7 @@ UStaticMeshComponent* AStrandBattle::Place(UStaticMesh* Mesh, const FTransform& 
 }
 UMaterialInstanceDynamic* AStrandBattle::Skinned(const FString& Set, const FStrandRig& Rig, bool bTwoSided, bool bMount, bool bClose, bool bFade)
 {
-	const TCHAR* Surface = bClose ? (bFade ? TEXT("M_FirstPersonSteelFade") : TEXT("M_FirstPersonSteel")) : bMount ? TEXT("M_SaddleScales") :
+	const TCHAR* Surface = Set==TEXT("Village") ? TEXT("M_CastFabric") : bClose ? (bFade ? TEXT("M_FirstPersonSteelFade") : TEXT("M_FirstPersonSteel")) : bMount ? TEXT("M_SaddleScales") :
 		bTwoSided ? TEXT("M_StrandWing") : Set.StartsWith(TEXT("Face")) ? TEXT("M_StrandPortrait") :
 		&Rig == &CloseCombat.Palette || &Rig == &CloseCombat.MiddlePalette || &Rig == &RiderLooks[0].Body.Rig || &Rig == &RiderLooks[1].Body.Rig ? (bFade ? TEXT("M_StrandClothFade") : TEXT("M_StrandCloth")) : TEXT("M_StrandSkinned");
 	auto* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(Surface), this);
@@ -205,7 +217,8 @@ UMaterialInstanceDynamic* AStrandBattle::Skinned(const FString& Set, const FStra
 	// So do the living dragons. The dragons that fly by their clips have no such row.
 	for (const FStrandLiveRig& L : Live) if (&Rig == &L.Rig) M->SetScalarParameterValue(TEXT("TrailRows"), 1.f);
 	for (const FStrandRiderLook& L : RiderLooks) if (&Rig == &L.Body.Rig) M->SetScalarParameterValue(TEXT("TrailRows"), 1.f);
-	const TCHAR* Kinds[3] = {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}; for (const TCHAR* Kind : Kinds) if (!(bTwoSided && Kind == Kinds[2])) if (UTexture2D* T = StrandAssets::Texture(FString::Printf(TEXT("T_%s_%s"), *Set, Kind))) M->SetTextureParameterValue(Kind, T);
+	const FString Atlas = Set==TEXT("Village") ? TEXT("HeroCloth") : Set;
+	const TCHAR* Kinds[3] = {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}; for (const TCHAR* Kind : Kinds) if (!(bTwoSided && Kind == Kinds[2])) if (UTexture2D* T = StrandAssets::Texture(FString::Printf(TEXT("T_%s_%s"), *Atlas, Kind))) M->SetTextureParameterValue(Kind, T);
 	return M;
 }
 FTransform AStrandBattle::SeatOf(int32 S) const { return bBeasts && !Live[S].Rig.Saddle.IsEmpty() ? Live[S].Rig.SeatAt(0.f) : SaddlePose(DragonRigs[S], DragonClip[S], DragonBlend[S]); }
@@ -220,20 +233,29 @@ FVec AStrandBattle::RiderEye(int32 S) const
 	const FVector Offset = MountRotation(D).RotateVector(Local*.01);
 	return D.Pos + FVec{float(Offset.X), float(Offset.Z), float(Offset.Y)};
 }
-static int32 ChosenBattle=-1;      // -1 as the command line says, 0 the open battle, 1 the siege. Outlives a change of level.
-void AStrandBattle::ChangeBattle()
-{
-	ChosenBattle=Town::IsSiege() ? 0 : 1;      // the ground, the town and the armies differ, so everything is built again
-	UGameplayStatics::OpenLevel(this,FName(*GetWorld()->GetOutermost()->GetName()));
-}
 void AStrandBattle::BeginPlay()
 {
 	Super::BeginPlay(); const TCHAR* Args=FCommandLine::Get();
 	int32 Ignored=0;
 	const bool Legacy=FParse::Param(Args,TEXT("StrandField")) || FParse::Value(Args,TEXT("StrandDemo="),Ignored) || FParse::Value(Args,TEXT("StrandMelee="),Ignored);
-	const bool Changed=ChosenBattle>=0;      // picked in the menu, which loads the level again
-	Town::SelectSiege(Changed ? ChosenBattle==1 : !Legacy);
-    BuildField(); BuildArmies(); Sound.Open(this, Keep); Telling.Open(); Dialogue = MakeUnique<FDialogue>(FPlatformTime::Cycles()); Muster();
+	// Field simulation remains available for development captures and automated tests.
+	Town::SelectSiege(!Legacy);
+    bMapPreview = FParse::Param(Args,TEXT("TumbletonPlan"));
+    BuildField();
+    Flock.Open(this);
+    OpenVillage();
+    if (bMapPreview)
+    {
+        bDemo=FParse::Param(Args,TEXT("PlanPhotos"));
+        if (auto* PC=UGameplayStatics::GetPlayerController(this,0))
+        {
+            PC->SetViewTargetWithBlend(this);
+            PC->SetInputMode(FInputModeGameOnly());
+            PC->bShowMouseCursor=false;
+        }
+        return;
+    }
+    BuildArmies(); Sound.Open(this, Keep); Telling.Open(); Dialogue = MakeUnique<FDialogue>(FPlatformTime::Cycles()); Muster();
 	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0)) PC->SetViewTargetWithBlend(this);
 	bDemo = FParse::Value(FCommandLine::Get(), TEXT("StrandDemo="), DemoHero);
 	if (bDemo && FParse::Param(FCommandLine::Get(),TEXT("StrandMotionFrames")))
@@ -250,8 +272,10 @@ void AStrandBattle::BeginPlay()
         if(FParse::Value(FCommandLine::Get(),TEXT("SiegeHero="),Start)) bMelee=true;
         if(FParse::Value(FCommandLine::Get(),TEXT("SiegeTour="),Start)) {bDemo=bMelee=true; DemoHero=Start;}
         bFilm=FParse::Param(FCommandLine::Get(),TEXT("SiegeFilm"));
+        // Initialise once. Begin() also runs after the player changes view
+        // in the roster, or chooses another role during this siege.
+        bFirstPerson=!bDemo && FParse::Param(Args,TEXT("StrandFirstPerson"));
     }
-	if (Changed) bMelee=bDemo=false;
 	if (bMelee) Begin(Start);
 	else if (FParse::Param(FCommandLine::Get(),TEXT("StrandMenuShot"))) bMenuShot=true;
 #if WITH_EDITOR
@@ -268,7 +292,7 @@ void AStrandBattle::Muster()
 	bWallSaid=false; Fighter.Reset(); Story.Reset(); Troupe.Release();      // the fighter holds a reference to the old battle, so it goes first
 	int32 Seed=0;
 	if (bMelee) FParse::Value(FCommandLine::Get(),TEXT("StrandSeed="),Seed);
-	Sim = MakeUnique<FBattle>(Seed>0 ? uint32(Seed) : uint32(FMath::Rand())+1u); for (int32 S = 0; S < 2; ++S) Dragons[S] = MakeUnique<FDragon>(S);
+	Sim = MakeUnique<FBattle>(Seed>0 ? uint32(Seed) : uint32(FMath::Rand())+1u, FBattle::PlayScale); for (int32 S = 0; S < 2; ++S) Dragons[S] = MakeUnique<FDragon>(S);
 	CrowdOf.Reset(); Effects.Reset(); bSnap = true; DragonFalls = 0; bWasDown = false; Shake = DragonHurt = 0; Sound.Reset();
 	Caption = {}; CaptionLeft = 0; SpokenOrder = EOrder::None;
 	bOrbit = false;
@@ -298,9 +322,9 @@ void AStrandBattle::Begin(int32 InHero)
         if(FParse::Value(FCommandLine::Get(),TEXT("SiegeDuty="),Job)) Story->Assign(EDuty(FMath::Clamp(Job,0,3)));
         if(bDemo) Story->Sky[0].Player=false;
         Story->RunTo(FMath::Clamp(StartAt,1,9));
-        // A launcher that goes straight into the siege holds it until the player is there. The input tests play from the first frame.
-        bAwaitControl=bMelee && !bDemo && !FParse::Param(FCommandLine::Get(),TEXT("SiegePadTest")) && !FParse::Param(FCommandLine::Get(),TEXT("SiegeKeysTest"));
-        EntryFrames=0; bFirstPerson=!bDemo && FParse::Param(FCommandLine::Get(),TEXT("StrandFirstPerson")); LastStage=TourTicks=SiegeShot=Film=0; EndAge=LastTime=0;
+        // A launcher that goes straight into the siege holds it until the player is there. The input tests and the survey play from the first frame.
+        bAwaitControl=bMelee && !bDemo && !FParse::Param(FCommandLine::Get(),TEXT("SiegePadTest")) && !FParse::Param(FCommandLine::Get(),TEXT("SiegeKeysTest")) && !FParse::Param(FCommandLine::Get(),TEXT("SiegeScenery")) && !FParse::Param(FCommandLine::Get(),TEXT("CastPhotos"));
+        EntryFrames=0; LastStage=TourTicks=SiegeShot=Film=0; EndAge=LastTime=0;
     }
     Yaw = Armies[Hero().Side].Dir > 0.f ? 0.f : UE_PI; Pitch = -0.1f; if (Hero().Kind != EHeroKind::Rider) Fighter = MakeUnique<FFighter>(*Sim, Hero()); else Sim->PlayerKills = 0;
 	if (bMelee && !Story)
@@ -336,7 +360,7 @@ void AStrandBattle::BuildField()
 	Sun->SetWorldRotation(FRotator(-SunAltitude, SunYaw, 0.f));
 	Sun->SetIntensity(12.7f);
 	Sun->bUseTemperature = true;
-	Sun->SetTemperature(5050.f);
+	Sun->SetTemperature(Town::IsSiege() ? 4700.f : 5050.f);
 	Sun->SetLightSourceAngle(1.2f);
 	Sun->SetVolumetricScatteringIntensity(1.08f);
 	Sun->SetForwardShadingPriority(1);
@@ -392,7 +416,7 @@ void AStrandBattle::BuildField()
 	auto* Bounce = Add(NewObject<UDirectionalLightComponent>(this));
 	Bounce->SetMobility(EComponentMobility::Movable);
 	Bounce->SetWorldRotation(FRotator(-12.f, SunYaw - 180.f, 0.f));
-	Bounce->SetIntensity(.88f);
+	Bounce->SetIntensity(1.08f);
 	Bounce->SetLightColor(FLinearColor(.75f,.86f,1.f));
 	Bounce->SetCastShadows(false);
 	Bounce->SetVolumetricScatteringIntensity(0.f);
@@ -432,13 +456,13 @@ void AStrandBattle::BuildField()
 	P.AutoExposureMinBrightness = -.9f;
 	P.AutoExposureMaxBrightness = 2.6f;
 	P.bOverride_AutoExposureBias = true;
-	P.AutoExposureBias = -.45f;
+	P.AutoExposureBias = Town::IsSiege() ? -.18f : -.45f;
 	// Preserve the sunlit sky over a shaded shield, and keep the detail of
 	// the armour in a tight formation when the horizon leaves the frame.
 	P.bOverride_LocalExposureHighlightContrastScale = true;
-	P.LocalExposureHighlightContrastScale = .88f;
+	P.LocalExposureHighlightContrastScale = .81f;
 	P.bOverride_LocalExposureShadowContrastScale = true;
-	P.LocalExposureShadowContrastScale = .92f;
+	P.LocalExposureShadowContrastScale = .82f;
 	P.bOverride_LocalExposureDetailStrength = true;
 	P.LocalExposureDetailStrength = 1.025f;
 	P.bOverride_FilmToe = true;
@@ -448,79 +472,28 @@ void AStrandBattle::BuildField()
 	P.bOverride_ColorSaturation = true;
 	P.ColorSaturation = FVector4(.97,1,1,.92);
 	P.bOverride_ColorGainShadows = true;
-	P.ColorGainShadows = FVector4(.84,1.008,1.125,1);
+	P.ColorGainShadows = Town::IsSiege() ? FVector4(.94,1.012,1.045,1) : FVector4(.84,1.008,1.125,1);
 	P.bOverride_ColorContrast = true;
 	P.ColorContrast = FVector4(1.,1.,1.,1.045);
 	P.bOverride_ColorGainHighlights = true;
-	P.ColorGainHighlights = FVector4(1.022,1.01,.985,1);
+	P.ColorGainHighlights = Town::IsSiege() ? FVector4(1.055,1.018,.966,1) : FVector4(1.022,1.01,.985,1);
 	Post->RegisterComponent();
+    if (bMapPreview)
+    {
+        StrandField::BuildPlan(this,Keep);
+        return;
+    }
 
-	// Fixed spacing across neighbouring tiles avoids LOD cracks and keeps the feet on the drawn surface.
-	UMaterialInterface* FieldMaterial = Sand = UMaterialInstanceDynamic::Create(StrandAssets::Material(TEXT("M_FieldSand")), this);
-	RankShadow = UTexture2D::CreateTransient(ShadowSize,ShadowSize,PF_G8);
-	RankShadow->SRGB = false;
-	RankShadow->NeverStream = true;
-	RankShadow->Filter = TF_Bilinear;
-	RankShadow->AddressX = RankShadow->AddressY = TA_Clamp;
-	RankShadow->UpdateResource();
-	Sand->SetTextureParameterValue(TEXT("RankShadow"),RankShadow);
-	Sand->SetScalarParameterValue(TEXT("RankSpan"),ShadowSpan);
-	Sand->SetScalarParameterValue(TEXT("Siege"),Town::IsSiege() ? 1.f : 0.f);
-	Sand->SetScalarParameterValue(TEXT("ShadowStart"),LodRange[1]);
-	constexpr int32 Tile = Ground::TileSize;
-	for (int32 TZ = -int32(HalfD); TZ < HalfD; TZ += Tile) for (int32 TX = -int32(HalfW); TX < HalfW; TX += Tile)
-	{
-		const int32 Step = Ground::CellSize * (Ground::InnerField(TX + Tile / 2, TZ + Tile / 2) ? 1 : 2);
-		const int32 N = Tile / Step, Row = N + 1;
-		TArray<TArray<FStrandVertex>> V; TArray<FStrandVertex>& Out = V.AddDefaulted_GetRef(); Out.Reserve(Row * Row);
-		TArray<TArray<uint32>> I; TArray<uint32>& Idx = I.AddDefaulted_GetRef(); Idx.Reserve(N * N * 6);
-		for (int32 J = 0; J <= N; ++J) for (int32 K = 0; K <= N; ++K)
-		{
-			const float X = TX + K * Step, Z = TZ + J * Step, E = Ground::CellSize;
-			FStrandVertex Q{}; Q.P = FVector3f(X, EarthAt(X, Z), Z);
-			Q.N = FVector3f(EarthAt(X - E, Z) - EarthAt(X + E, Z), 2.f * E, EarthAt(X, Z - E) - EarthAt(X, Z + E));
-			Q.N.Normalize(); Q.UV = FVector2f(X, Z) * 0.1f; Q.Shade = 1.f; Out.Add(Q);
-			if (K == N || J == N) continue;
-			const uint32 A = J * Row + K, B = A + 1, C = A + Row, D = C + 1;
-			Idx.Append({A, C, B, B, C, D});
-		}
-		UStaticMesh* M = StrandAssets::BuildMesh(this, V, I, FieldMaterial); Keep.Add(M); Place(M, FTransform::Identity)->bUseAsOccluder = false;
-	}
-	if (UStaticMesh* Plane = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Plane.Plane"))) { Water = Place(Plane, FTransform(FQuat::Identity, ToUnreal(0, TideLow, 0), FVector(9000.f, 9000.f, 1.f))); Water->SetMaterial(0, StrandAssets::Material(TEXT("M_FieldRiver"))); Water->SetCastShadow(false); }
-
-	StrandField::Open(this, Keep, Gates);
-
-	// the sea-bridge: a pier every 24 m, with a span between two whole piers unless it has fallen
-	auto Prop = [this](const TCHAR* Name, const TCHAR* Set, int32 Lods)
-	{
-		TArray<FString> Files;
-		for (int32 L = 0; L < Lods; ++L)
-			Files.Add(FString::Printf(TEXT("%s_lod%d.smesh"), Name, L));
-		const TCHAR* Surface = FCString::Strcmp(Set,TEXT("Masonry"))==0 ? TEXT("M_FieldArch") : TEXT("M_StrandProp");
-		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(Surface), this);
-		Keep.Add(M);
-		for (const TCHAR* Kind : {TEXT("BaseColor"), TEXT("Normal"), TEXT("ORM")}) if (UTexture2D* T = StrandAssets::Texture(FString::Printf(TEXT("T_%s_%s"), Set, Kind))) M->SetTextureParameterValue(Kind, T);
-		UStaticMesh* Mesh = StrandAssets::LoadMesh(this, Files, M); Keep.Add(Mesh); return Mesh;
-	};
-	UStaticMesh* Pier = Prop(TEXT("bridge_pier"), TEXT("Masonry"), 3); UStaticMesh* PierBroken = Prop(TEXT("bridge_pier_broken"), TEXT("Masonry"), 3); UStaticMesh* Span = Prop(TEXT("bridge_span"), TEXT("Masonry"), 3); UStaticMesh* SpanBroken = Prop(TEXT("bridge_span_broken"), TEXT("Masonry"), 3);
-	UStaticMesh* Rubble[2] = {Prop(TEXT("rubble_a"), TEXT("Masonry"), 3), Prop(TEXT("rubble_b"), TEXT("Masonry"), 3)}; UStaticMesh* Wreck[2] = {Prop(TEXT("wreck_long"), TEXT("Timber"), 1), Prop(TEXT("wreck_ribs"), TEXT("Timber"), 1)};
-	const TSet<int32> Fallen = {-8, -7, -1, 0, 8, 9, 10, 15, 19, 20, 22}; FRandomStream R(5); const int32 K0 = FMath::CeilToInt(BridgeZ0 / BridgeStep), K1 = FMath::FloorToInt((Town::IsSiege()?264.f:BridgeZ1) / BridgeStep);
-	auto Turned = [](float X, float Y, float Z, float Heading) { return FTransform(FRotator(0.f, Turns(Heading), 0.f), ToUnreal(X, Y, Z)); };
-	const bool bStone = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/Strand/Town/SM_pier.SM_pier"), nullptr, LOAD_NoWarn | LOAD_Quiet) != nullptr;      // StrandTownKit.cpp lays the better one
-	for (int32 K = K0; K <= K1 && !bStone; ++K)
-	{
-		const float Z = K * BridgeStep; const bool bNext = K < K1 && !Fallen.Contains(K), bLast = K > K0 && !Fallen.Contains(K - 1);
-		if (UStaticMesh* M = bNext || bLast ? Pier : PierBroken) Place(M, Turned(0, 0, Z, 0)); if (K == K1) continue;
-		if (bNext) { if (Span) Place(Span, Turned(0, 0, Z + 12.f, 0)); }
-		else { if (SpanBroken && R.FRand() < 0.4f) Place(SpanBroken, Turned(0, 0, Z + 12.f, 0)); for (int32 Q = 0; Q < 2; ++Q) if (Rubble[Q]) { const float X = R.FRandRange(-5.f, 5.f), RZ = Z + 8.f + Q * 8.f; FTransform Stone=Turned(X,HeightAt(X,RZ),RZ,R.FRand()*6.28f);
-			// Both playable bridge gaps are walkable. Keep scattered debris
-			// below knee height in the path taken by infantry.
-			if (FMath::Abs(RZ)<22.f) Stone.SetScale3D(FVector(.51,.51,.24));
-			Place(Rubble[Q],Stone); } }
-	}
-	const float Wrecks[7][3] = {{52, 218, 0.5f}, {-48, 262, 2.2f}, {118, 300, 1.2f}, {-150, 330, 0.1f}, {330, 240, 2.6f}, {-420, 290, 1.f}, {560, 330, 0.7f}};
-	for (int32 I = 0; I < 7; ++I) if (UStaticMesh* M = Wreck[I % 2]) Place(M, Turned(Wrecks[I][0], HeightAt(Wrecks[I][0], Wrecks[I][1]), Wrecks[I][1], Wrecks[I][2]));
+    // Shift the survey's static scenery once. Dynamic doors and soldiers already
+    // use the battlefield frame. Do not move the camera or the sky with the town.
+    TInlineComponentArray<UStaticMeshComponent*> Previous(this);
+    StrandField::BuildPlan(this,Keep);
+    TInlineComponentArray<UStaticMeshComponent*> Built(this);
+    for(auto* Part:Built) if(!Previous.Contains(Part))
+        Part->AddWorldOffset(ToUnreal(Town::MarketX,Town::WaterY,Town::MarketZ));
+    StrandField::Open(this, Keep, Gates);
 }
+
 bool AStrandBattle::AddCrowd(const FString& Files, UMaterialInstanceDynamic* Material, const FStrandRig& Rig, float Share)
 {
 	FStrandCrowd C; C.Rig = Rig; Keep.Add(Rig.Bones);
@@ -722,6 +695,16 @@ void AStrandBattle::BuildHeroLooks()
 {
 	const FString Data=FPaths::ProjectContentDir()/TEXT("StrandData");
 	const FStrandRig& Rig=CloseCombat.Palette;
+    if(HasHeads && Town::IsSiege())
+    {
+        for(int32 K=0; K<2; ++K)
+            DutyLooks[K].Open(this,K==0?0:7,Rig,[this,K](FStrandPool& Pool,UStaticMesh* Mesh,UMaterialInstanceDynamic* Mat)
+            {
+                Keep.Add(Mesh);
+                Keep.Add(Mat);
+                MakePool(Pool,Mesh,Mat,K==0?2:1,true,7);
+            },true);
+    }
 	const bool bSiege=Town::IsSiege();      // where Aethan Flowers fights on foot
 	for (int32 I=0; I<8 && HasHeads; ++I)
 	{
@@ -745,6 +728,7 @@ void AStrandBattle::BuildHeroLooks()
 		};
 		auto* Skin=Skinned(FString::Printf(TEXT("FaceHero%d"),I),Rig,false);
 		Skin->SetScalarParameterValue(TEXT("Helmet"),FStrandHeroLook::Helmeted(I) ? 1.f : 0.f);
+		Skin->SetScalarParameterValue(TEXT("HeroLook"),float(I+1));
 		Look.Ready=Part(Look.Head,TEXT("head"),Skin) && Part(Look.Armour,TEXT("armour"),Skinned(TEXT("Close"),Rig,false,false,true));
 		Look.HasDress=Look.Ready && FPaths::FileExists(Data/File(TEXT("dress"))) && Part(Look.Dress,TEXT("dress"),Skinned(TEXT("HeroCloth"),Rig,false));
 		if (!Look.Ready) continue;
@@ -758,6 +742,12 @@ void AStrandBattle::BuildHeroLooks()
 			Cast->SetCastHiddenShadow(true);
 			Cast->SetHiddenInGame(true);
 		};
+		Look.Outfit.Open(this,I,Rig,[this](FStrandPool& Pool, UStaticMesh* Mesh, UMaterialInstanceDynamic* Mat)
+		{
+			Keep.Add(Mesh);
+			Keep.Add(Mat);
+			MakePool(Pool,Mesh,Mat,1,true,7);
+		});
 		Shade(Look.CoatShade,Crowd.Coat);
 		Shade(Look.KitShade,Crowd.Kit);
 		if (Crowd.HasBoards) Shade(Look.BoardShade,Crowd.Boards[(StyleOf(I)>>16)&3u]);
@@ -843,7 +833,12 @@ void AStrandBattle::BuildArmies()
 		}
 	}
 	BuildRiders();
-	Effects.Open(this, Keep);
+    for (int32 S=0; S<2; ++S) {
+        UE_LOG(LogTemp, Display, TEXT("Mount %s joints=%d livePose=%d seatedRider=%d"),DragonFiles[S],DragonRigs[S].Joints,int(bBeasts),int(RiderLooks[S].bReady));
+        if (DragonRigs[S].Joints != FStrandSeat::First + FStrandSeat::Riders)
+            UE_LOG(LogTemp, Warning, TEXT("Stand-in dragon %s. Restore the local full rig, clips, hide and wings before playtesting."), DragonFiles[S]);
+    }
+    Effects.Open(this, Keep);
 	Scorpions = MakeShared<FStrandScorpions>(); Scorpions->Open(*this);
 	Cavalry = MakeShared<FStrandCavalry>(); Cavalry->Open(*this);
 	BuildSiege();
@@ -887,6 +882,39 @@ void AStrandBattle::FlyDemo(FHeroInput& In, float Dt)
 	if (Range < 30.f) { DemoPrey = -1; DemoAway = 5.f; }
 }
 
+// -StrandShow=turn: a hard turn at 52 m/s with one long breath before each picture. low: passes at 14 m. land: comes down and walks.
+void AStrandBattle::ShowRider(FHeroInput& In, float Dt, const FString& Show)
+{
+	FDragon& D=*Dragons[Hero().Side];
+	const float Over=D.Pos.Y-HeightAt(D.Pos.X,D.Pos.Z);
+	auto Level=[&](float Want){ return FMath::Clamp((Want-Over)*.022f,-.35f,.35f)-.1f; };
+	static float Told=0.f, Asked=-9.f;
+	if (DemoClock-Told>1.f)
+	{
+		Told=DemoClock;
+		UE_LOG(LogTemp,Display,TEXT("StrandShow: %.1f s, %.1f m/s, %.1f m up, roll %.2f, stance %d, fire %d, kills %d"),DemoClock,D.Speed,Over,D.Roll,int32(Claws[D.Side].Stance),int32(D.bBreathing),D.FireKills);
+	}
+	if (Show==TEXT("turn"))
+	{
+		float Every=20.f; FParse::Value(FCommandLine::Get(),TEXT("StrandSample="),Every);
+		In.bRun=D.Speed<52.f;
+		In.LookYaw=FMath::UnwindRadians(D.Yaw+.75f-Yaw)*FMath::Min(1.f,Dt*4.f);
+		In.LookPitch=(Level(34.f)-.06f-Pitch)*FMath::Min(1.f,Dt*2.5f);
+		In.bAttack=FMath::Max(10.f,Every)-DemoShot<2.2f;
+		return;
+	}
+	FlyDemo(In,Dt);
+	In.bAttack=false;
+	In.LookPitch=(Level(14.f)-Pitch)*FMath::Min(1.f,Dt*2.5f);
+	if (Show!=TEXT("land")) return;
+	if (D.bGrounded) { In.Forward=FMath::Fmod(DemoClock,8.f)<4.f ? .7f : 0.f; In.LookPitch=(-.12f-Pitch)*FMath::Min(1.f,Dt*2.f); In.bRun=false; }
+	else
+	{
+		In.Forward=0.f;
+		if (Claws[D.Side].Flies() && DemoClock>6.f && Over<30.f && DemoClock-Asked>1.2f) { Asked=DemoClock; Ask.bLand=true; }
+	}
+}
+
 FHeroInput AStrandBattle::ReadInput(float Dt)
 {
 	FHeroInput In; APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0); if (!PC) return In; auto Down = [PC](const FKey& K) { return PC->IsInputKeyDown(K); }; float DX = 0, DY = 0; PC->GetInputMouseDelta(DX, DY);
@@ -895,7 +923,7 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 		|| PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis)>.18f;
 	const bool bAim=Hero().Kind==EHeroKind::Bow && Guard;
 	const bool Focus=Fighter && bFirstPerson && (Down(EKeys::C) || Down(EKeys::Gamepad_LeftShoulder));
-	const float Fine=(bAim || Focus) ? .5f : 1.f;
+	const float Fine=(bAim || Focus) ? .5f : (!Fighter && !Guard && (Down(EKeys::LeftMouseButton) || PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)>.18f)) ? .78f : 1.f;
 	// Mouse deltas are per frame, stick positions are angular rates.
 	const auto Stick=[](float V) { return FMath::Sign(V)*FMath::Square(FMath::Max(0.f,(FMath::Abs(V)-.14f)/.86f)); };
 	In.LookYaw = -Fine*(DX*.04f*Options.MouseScale() + Stick(PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX))*2.7f*Dt*Options.StickScale());
@@ -919,7 +947,7 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 		OrbitDistance=FMath::Clamp(OrbitDistance*FMath::Pow(.84f,Zoom),4.1f,67.f);
 		In.LookYaw = In.LookPitch = 0;
 	}
-	auto Dead = [](float V) { return FMath::Abs(V) < 0.2f ? 0.f : V; };
+	auto Dead = [](float V) { return FMath::Sign(V)*FMath::Clamp((FMath::Abs(V)-.14f)/.86f,0.f,1.f); };
 	In.Forward = float(Down(EKeys::W)) - float(Down(EKeys::S)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY)); In.Right = float(Down(EKeys::D)) - float(Down(EKeys::A)) + Dead(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX));
 	In.bAttack=Down(EKeys::LeftMouseButton) || Down(EKeys::Gamepad_RightTrigger)
 		|| PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis)>.18f;
@@ -927,9 +955,40 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 	In.bRun=Down(EKeys::LeftShift) || Down(EKeys::Gamepad_LeftThumbstick);
 	In.bDodge=PC->WasInputKeyJustPressed(EKeys::SpaceBar) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Right);
 	In.bSlow=In.Forward<-.18f;
+	In.Sway=Options.SwayScale();
+	// R1 already chooses between two tasks in the siege, so there it lights an arrow only while the archer aims or draws.
+	if (Fighter && Hero().Kind==EHeroKind::Bow)
+		In.bFlame=PC->WasInputKeyJustPressed(EKeys::G) || (PC->WasInputKeyJustPressed(EKeys::Gamepad_RightShoulder) && (!Story || Guard || In.bAttack));
 	auto Order = [&](const FKey& Key, EOrder O, const TCHAR* Text) { if (Fighter && !Fighter->IsDown() && PC->WasInputKeyJustPressed(Key)) { const int32 N = Fighter->Command(O); if (N > 0) SpokenOrder = O; Say(N ? FString::Printf(TEXT("%s: %d %s"), Text, N, N == 1 ? TEXT("company answers") : TEXT("companies answer")) : FString(TEXT("No company close enough to hear you"))); } };
 	if (ShowWings)
 	{
+		// -StrandDemo=3 (or 7) -StrandOrbit -StrandWingTest. Repeatable
+		// ground inspection with the normal locomotion and orbit camera.
+		if (bBeasts && FParse::Param(FCommandLine::Get(),TEXT("StrandWingTest")))
+		{
+			FClaws& C=Claws[Hero().Side];
+			FDragon& D=*Dragons[Hero().Side];
+			static float Start=DemoClock;
+			const float T=DemoClock-Start;
+			if (T==0.f)
+			{
+				D.Pos={-30.f,HeightAt(-30.f,354.f)+C.Body.Rig->Stand*C.Body.Size,354.f};
+				D.Speed=D.Yaw=D.Pitch=D.Roll=D.YawRate=Yaw=Pitch=0.f;
+				D.Vel={};
+				C.Stance=EStance::Ground;
+				C.Clock=1.f;
+				C.GroundAmount=1.f;
+			}
+			OrbitAzimuth=1.58f+.57f*(T-2.f);
+			OrbitElevation=.16f+.075f*FMath::Sin(T);
+			OrbitDistance=1.29f*C.Length;
+			In=FHeroInput();
+			In.Forward=T>2.5f && T<8.f ? .85f : 0.f;
+			In.LookYaw=T>5.f && T<7.f ? Dt*.45f : 0.f;
+			In.bRun=T>6.5f && T<8.f;
+			Ask.bLand=T>=10.f && T<10.f+Dt;
+			return In;
+		}
 		OrbitAzimuth=1.21f+.29f*DemoClock;
 		OrbitElevation=.26f+.11f*FMath::Sin(.88f*DemoClock);
 		OrbitDistance=Hero().Side ? 50.f : 43.f;
@@ -941,9 +1000,19 @@ FHeroInput AStrandBattle::ReadInput(float Dt)
 		return In;
 	}
 	if (bDemo && Story) return FHeroInput();
-	if (bDemo) { In = FHeroInput(); In.Forward = 1.f; if (Hero().Kind == EHeroKind::Rider) { FlyDemo(In, Dt); return In; }
+	static const bool bStand=FParse::Param(FCommandLine::Get(),TEXT("StrandStand"));
+	if (bDemo && bStand && Fighter) { In=FHeroInput(); In.LookPitch=(-.08f-Fighter->LookPitch)*Dt*3.f; In.bGuard=FMath::Fmod(DemoClock,10.f)<5.f; return In; }      // -StrandStand: keeps his place, guards for five seconds of every ten
+	if (bDemo) { In = FHeroInput(); In.Forward = 1.f; if (Hero().Kind == EHeroKind::Rider) { static const FString Show=[]{ FString T; FParse::Value(FCommandLine::Get(),TEXT("StrandShow="),T); return T; }(); if (Show.IsEmpty()) FlyDemo(In, Dt); else ShowRider(In, Dt, Show); return In; }
 		else if (Fighter) { const int32 Foe = Sim->NearestFoe(Fighter->Pos.X, Fighter->Pos.Z, Hero().Side, 45.f); const bool bShoot = Hero().Kind == EHeroKind::Bow; if (Foe >= 0) { const float A = Sim->X[Foe] - Fighter->Pos.X, C = Sim->Z[Foe] - Fighter->Pos.Z; In.LookYaw = FMath::UnwindRadians(FMath::Atan2(A, C) - Fighter->LookYaw) * FMath::Min(1.f, Dt * 5.f); In.Forward = FMath::Sqrt(A * A + C * C) > (bShoot ? 20.f : 2.f) ? 1.f : 0.f; } In.LookPitch = (-0.08f - Fighter->LookPitch) * Dt * 3.f; if (Sim->Time < 90.f && Foe < 0) In.Right = 0.35f; }
-		 In.bRun = FMath::Frac(Clock * 0.1f) < 0.5f; In.bAttack = FMath::Frac(Clock * 0.7f) < 0.75f; return In; }
+		 In.bRun = FMath::Frac(Clock * 0.1f) < 0.5f; In.bAttack = FMath::Frac(Clock * 0.7f) < 0.75f;
+		// -StrandFire: one long breath just before each picture, aimed a little down.
+		static const bool bFire=FParse::Param(FCommandLine::Get(),TEXT("StrandFire"));
+		if (bFire && !Fighter)
+		{
+			float Every=20.f; FParse::Value(FCommandLine::Get(),TEXT("StrandSample="),Every);
+			In.bRun=false; In.bAttack=FMath::Max(10.f,Every)-DemoShot<2.2f; In.LookPitch=(-.16f-Pitch)*Dt*2.f;
+		}
+		return In; }
 	if ((PC->WasInputKeyJustPressed(PowerElsewhere() ? EKeys::T : EKeys::R) || PC->WasInputKeyJustPressed(PowerElsewhere() ? EKeys::Gamepad_Special_Left : EKeys::Gamepad_FaceButton_Top)) && Sim->Deeds.Hero >= 0)
 	{
 		// What he can do for his own side, at the place he is looking at
@@ -965,24 +1034,17 @@ void AStrandBattle::PlayRider(float Dt, const FHeroInput& In)
 	// the breath goes where the centre of the view meets the ground
 	const FVec Look = Heading(Yaw, Pitch);
 	const FVec From = (bFirstPerson || InspectingMount()) ? RiderEye(D.Side) : FVec{float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f};
-	// Aim the falling stream through the reticle. Stop at the first
-	// visible terrain crossing and compensate the same sag used by Fly.
-	float Reach=140.f;
-	for (float Q=bFirstPerson ? 8.f : 39.f; Q<160.f; Q+=2.f)
-	{
-		const FVec P=From+Look*Q;
-		if (P.Y<=FMath::Max(Sim->Tide,HeightAt(P.X,P.Z))) { Reach=Q; break; }
-	}
-	if(Story){float Hit=1;if(Story->Block(From,From+Look*Reach,Hit)) Reach*=Hit;}
-	Ask.bAt=true; Ask.At=From+Look*Reach;      // where a bite goes
-	FVec Jet=From+Look*Reach-D.Mouth();
-	if (Jet.Dot(Heading(D.Yaw,D.Pitch))<1.f) Jet=Look*70.f;
-	Jet.Y+=.0016f*FMath::Min(95.f*95.f,Jet.Dot(Jet));
-	D.Aim=Jet.Unit();
+    // Use the reticle's ray in both views. A near wall takes precedence over the ground behind it.
+    FVec Target;
+    Dragonfire::Trace(*Sim,From,Look,175.f,0.f,Target);
+    Ask.bAt=true; Ask.At=Target;
+    const FVec Mouth=D.Mouth();
+    if ((Target-Mouth).Dot(Heading(D.Yaw,D.Pitch)) < 1.f) Target=Mouth+Look*70.f;
+    D.Aim=Dragonfire::Direction(Mouth,Target);
 	const int32 Before = Sim->PlayerKills; const float Health = D.Health; const float Throttle = In.bRun ? 1.35f : .5f+FMath::Clamp(In.Forward,-1.f,1.f)*(In.bSlow ? .45f : .4f);
 	if (bBeasts) { Ask.WantYaw = Yaw; Ask.WantPitch = Pitch + 0.1f; Ask.Throttle = Throttle; Ask.Forward = In.Forward; Ask.Right = In.Right; Ask.bRun = In.bRun; Ask.bFire = In.bAttack; StepBeast(D.Side, Dt, true); }
 	else D.Fly(*Sim, Dt, Yaw, Pitch + 0.1f, Throttle, In.bAttack, true);
-	if (D.bBreathing) Shake = FMath::Max(Shake, 0.07f);
+	if (D.bBreathing) Shake = FMath::Max(Shake, 0.032f);
 	if (!Story && D.Scald(*Dragons[1 - D.Side], Dt)) { MarkKind = 0; MarkLeft = 0.2f; } if (Sim->PlayerKills > Before) { MarkKind = 1; MarkLeft = 0.2f; } DragonHurt = FMath::Clamp(DragonHurt + (D.Health < Health ? 1.5f : -1.f) * Dt, 0.f, 0.6f);
 	if (D.Down > 0.f && !bWasDown) { ++DragonFalls; Sim->Drain(D.Side, 3.f); Say(FString::Printf(TEXT("%s is hurt and pulls out of the fight. Hold on."), ANSI_TO_TCHAR(DragonNames[D.Side])), 4.f); } bWasDown = D.Down > 0.f;
 }
@@ -996,6 +1058,29 @@ void AStrandBattle::Demo(float Dt)
 	const bool Warm=DemoClock>=8.f;
 	DemoClock+=Dt;
 	DemoShot+=Dt;
+	// -StrandDo="20:command;40:command" gives console commands at those seconds. -StrandBurst="at,count,gap;..." takes pictures in a row.
+	struct FTimed { float At; FString What; bool bDone=false; };
+	static TArray<FTimed> Orders=[]
+	{
+		TArray<FTimed> Out; FString Text; TArray<FString> Parts;
+		if (FParse::Value(FCommandLine::Get(),TEXT("StrandDo="),Text,false)) Text.ParseIntoArray(Parts,TEXT(";"));
+		for (const FString& Part : Parts) { FString L,R; if (Part.Split(TEXT(":"),&L,&R)) Out.Add({FCString::Atof(*L),R}); }
+		return Out;
+	}();
+	for (FTimed& O : Orders) if (!O.bDone && DemoClock>=O.At) { O.bDone=true; UE_LOG(LogTemp,Display,TEXT("StrandDo: %.1f s, %s"),DemoClock,*O.What); GEngine->Exec(GetWorld(),*O.What); }
+	static TArray<float> Bursts=[]
+	{
+		TArray<float> Out; FString Text; TArray<FString> Sets,N;
+		if (FParse::Value(FCommandLine::Get(),TEXT("StrandBurst="),Text,false)) Text.ParseIntoArray(Sets,TEXT(";"));
+		for (const FString& Set : Sets) { Set.ParseIntoArray(N,TEXT(",")); if (N.Num()==3) for (int32 I=0; I<FCString::Atoi(*N[1]); ++I) Out.Add(FCString::Atof(*N[0])+I*FCString::Atof(*N[2])); }
+		Out.Sort(); return Out;
+	}();
+	static int32 BurstAt=0;
+	if (Bursts.IsValidIndex(BurstAt) && DemoClock>=Bursts[BurstAt])
+	{
+		UE_LOG(LogTemp,Display,TEXT("StrandBurst: picture %d at %.2f s"),BurstAt,DemoClock);
+		FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Burst_%02d_%05.1fs.png"),BurstAt,DemoClock),true,false); ++BurstAt;
+	}
 	if (!Warm) { for (double& Cost : DemoCost) Cost=0; return; }
 	DemoFrames.Add(Dt*1000.f);
 	const double Now[4]={FPlatformTime::ToMilliseconds(GGameThreadTime),FPlatformTime::ToMilliseconds(GRenderThreadTime),
@@ -1026,6 +1111,22 @@ void AStrandBattle::Demo(float Dt)
 void AStrandBattle::Tick(float Dt)
 {
 	Super::Tick(Dt);
+    static const bool CastReview=FParse::Param(FCommandLine::Get(),TEXT("CastPhotos"));
+    if(CastReview && Story && CastFrame%96==0)
+    {
+        const int32 Index=CastFrame/96;
+        if(Index>=8) { FPlatformMisc::RequestExit(false); return; }
+        // Mounted rider uses the live saddle rig, outside the standing comparison.
+        if(Index==3) { CastFrame+=96; return; }
+        Begin(Index);
+        Fighter->Pos={-15,HeightAt(-15,465),465};
+        Fighter->Yaw=Fighter->LookYaw=Yaw=2.74f;
+        Story->Feet[Sim->Player]={};
+        Sim->PlacePlayer(-15,465,Hero().Side);
+        Sim->Y[Sim->Player]=Fighter->Pos.Y;
+    }
+    if(Phase!=EStrandPhase::Paused) Flock.Fly(Dt,bMapPreview);
+    if (bMapPreview) { DrawVillage(VillageTime+=Dt); StrandField::SurveyPlan(this, Camera, Dt, PlanFrame, bPlanWalk); return; }
 	if (bMenuShot && Clock>=1.7f)
 	{
 		bMenuShot=false;
@@ -1075,6 +1176,7 @@ void AStrandBattle::Tick(float Dt)
 		const bool bScene=Telling.Holds(UGameplayStatics::GetPlayerController(this,0),bDemo);
 		FHeroInput In = bAwaitControl || bScene ? FHeroInput() : ReadInput(Real); if(Story && !bScene) SiegeInput(In,Dt);
 		if (Fighter && Telling.Director.Scene>=EScene::Won && !Fighter->IsDown()) Fighter->Health=Hero().Health;      // nobody dies after the end
+		if (bDemo) In.bFlame=Hero().Kind==EHeroKind::Bow && !Sim->Archery.Lit && FMath::Frac(Clock*.1f)<.3f;      // some of the archer's shots burn, so that the pictures show them
 		if (Fighter && !bDemo)
 		{
 			// What he sees is what he aims at: the lens of the picture that is on the screen.
@@ -1130,7 +1232,7 @@ void AStrandBattle::Tick(float Dt)
 	}
 	Tell(Real,bField,bRider);
 	{ FEars Ears; Ears.Pos = {float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}; Ears.bField = bField; Ears.Fighter = bField ? Fighter.Get() : nullptr; Ears.Riding = bRider ? Hero().Side : -1; Ears.Mine = Hero().Side; Ears.TownFire = float(Effects.Cardmaker().Town.Alight) / FTownFire::Later; Sound.Tick(Dt, *Sim, *Dragons[0], *Dragons[1], Ears); }      // hears the events before they are cleared
-	DemoCost[7] += (FPlatformTime::Seconds() - S0) * 1000.0; ReadEvents(); MoveCamera(Dt); const double T1 = FPlatformTime::Seconds(); DrawArmies(Dt); Cavalry->Draw(*this, Dt); const double T2 = FPlatformTime::Seconds(); DrawDragons(Dt); Gates.Show(*Sim, Dt); if(Story) DrawSiege(); else if(!Town::IsSiege()) { DrawStorm(); Scorpions->Draw(*this); } CloudLayer.Frame(*Sim, Dragons, 2, Eye); Effects.bBowView = bFirstPerson && Fighter && Hero().Kind == EHeroKind::Bow; Effects.Frame(*Sim, *Dragons[0], *Dragons[1], Eye, Camera->GetForwardVector(), Dt); DemoCost[5] += (T2 - T1) * 1000.0; DemoCost[6] += (FPlatformTime::Seconds() - T2) * 1000.0; if (Water) Water->SetWorldLocation(ToUnreal(0, Sim->Tide, 0)); if (Sand) Sand->SetScalarParameterValue(TEXT("Tide"), Sim->Tide);
+	DemoCost[7] += (FPlatformTime::Seconds() - S0) * 1000.0; ReadEvents(); MoveCamera(Dt); const double T1 = FPlatformTime::Seconds(); DrawArmies(Dt); Cavalry->Draw(*this, Dt); const double T2 = FPlatformTime::Seconds(); DrawDragons(Dt); Gates.Show(*Sim, Dt); DrawVillage(Clock); if(Story) DrawSiege(); else if(!Town::IsSiege()) { DrawStorm(); Scorpions->Draw(*this); } CloudLayer.Frame(*Sim, Dragons, 2, Eye); Effects.bBowView = bFirstPerson && Fighter && Hero().Kind == EHeroKind::Bow; LightArrow(Dt); Effects.Frame(*Sim, *Dragons[0], *Dragons[1], Eye, Camera->GetForwardVector(), Dt); DemoCost[5] += (T2 - T1) * 1000.0; DemoCost[6] += (FPlatformTime::Seconds() - T2) * 1000.0; if (Water) Water->SetWorldLocation(ToUnreal(0, Sim->Tide, 0)); if (Sand) Sand->SetScalarParameterValue(TEXT("Tide"), Sim->Tide);
 	if (bPlaying && Sim->Winner >= 0 && Telling.Director.bOver) Phase = EStrandPhase::Over;
 	if(bDemo && bField) Measure((T2-T1)*1000);
 }
@@ -1172,7 +1274,7 @@ void AStrandBattle::ReadEvents()
 		case EEvent::PlayerArrow: MarkKind = E.bKilled; MarkLeft = 0.2f; break;
 		case EEvent::PointTaken: Say(FString::Printf(TEXT("%s: %s"), ANSI_TO_TCHAR(Sim->Points[E.Index].Name), E.Side ? TEXT("held by the Greens") : TEXT("held by the Blacks"))); break;
 		case EEvent::Rout: if (Far < 90.f) Say(E.Side == Mine ? TEXT("One of your companies is breaking") : TEXT("They are breaking")); break;
-		case EEvent::Blow: case EEvent::ArrowStuck: case EEvent::Fall: case EEvent::Loose: case EEvent::ArrowHit: break;      // for the effects and the sound
+		case EEvent::Blow: case EEvent::ArrowStuck: case EEvent::Fall: case EEvent::Loose: case EEvent::ArrowHit: case EEvent::Kindled: break;      // for the effects and the sound
 		case EEvent::GateShut: Say(FString::Printf(TEXT("%s is shut"), *Capital(Town::Portal[E.Index].Name))); break;
 		case EEvent::GateFalls: if (E.Index < Town::CastleGate) Effects.TownBurns(FVec{Town::Portal[E.Index].X, E.Y, Town::Portal[E.Index].Z + 20.f}, 14); Say(FString::Printf(TEXT("%s has fallen"), *Capital(Town::Portal[E.Index].Name)), 4.f); Shake = FMath::Max(Shake, .35f * FMath::Clamp(1.f - Far / 120.f, 0.f, 1.f)); break;
 		case EEvent::LineFalls:
@@ -1184,8 +1286,8 @@ void AStrandBattle::ReadEvents()
 			}
 		{
 			const TCHAR* const Orders[2][5] = {
-				{TEXT(""), TEXT("The bridge is ours. On to the ford"), TEXT("The ford is ours. Break down the gate"), TEXT("Into the town. Take the market square"), TEXT("The square is ours. Take the castle")},
-				{TEXT(""), TEXT("The bridge is lost. Fall back to the ford"), TEXT("The ford is lost. Man the walls"), TEXT("They are through. Hold the market square"), TEXT("The square is lost. Back to the castle")}};
+				{TEXT(""), TEXT("North Field is ours. On to the gate road"), TEXT("The road is ours. Break down the gate"), TEXT("Into the town. Take the market square"), TEXT("The square is ours. Take the castle")},
+				{TEXT(""), TEXT("North Field is lost. Fall back to the gate road"), TEXT("The road is lost. Man the walls"), TEXT("They are through. Hold the market square"), TEXT("The square is lost. Back to the castle")}};
 			Say(Orders[Mine == Holder][FMath::Clamp(E.Index, 0, 4)], 4.f);
 			break;
 		}
@@ -1197,6 +1299,21 @@ void AStrandBattle::ReadEvents()
 }
 
 // ---------------------------------------------------------------- drawing
+// The flame on the arrow that the player is drawing. On a horse the body is posed elsewhere, so the place is worked out from his aim.
+void AStrandBattle::LightArrow(float Dt)
+{
+	if (!Fighter || Fighter->IsDown() || Hero().Kind!=EHeroKind::Bow || Phase!=EStrandPhase::Playing) return;
+	const float Vigour=Sim->Archery.Lit ? Sim->Archery.Flame : 0.f;
+	if (Vigour<=0.f) return;
+	const FFighter& F=*Fighter;
+	if (Cavalry->Riding())
+	{
+		if (F.Draw<.22f) return;
+		const FHorse& H=Cavalry->Player().Horse;
+		Effects.Cardmaker().Torch(FVec{H.X,H.Y+2.45f,H.Z}+Heading(F.LookYaw,F.LookPitch)*.95f,Vigour,Dt);
+	}
+	else if (CloseCombat.Nocked) Effects.Cardmaker().Torch(CloseCombat.ArrowTip,Vigour,Dt);
+}
 // The player comes with the seed 2 and the hero's number, which is some soldier's number as well.
 int32 AStrandBattle::HouseOf(int32 Who, float Seed) const
 {
@@ -1207,7 +1324,7 @@ int32 AStrandBattle::HouseOf(int32 Who, float Seed) const
 void AStrandBattle::ShowSoldier(int32 Crowd, int32 Lod, const FVector& Spot, float Heading, float RowA, float RowB, float Blend, float Seed, float Hurt, int32 Who)
 {
 	auto& C=Crowds[Crowd];
-	const int32 Suit=C.HasSuits ? int32(StyleOf(Who)%3u) : 0;
+	const int32 Suit=C.HasSuits ? InfantrySuit(StyleOf(Who)) : 0;
 	// The sixth number holds which face and whose arms he has as well: twice the face, 64 for each house, plus how badly he was just hurt.
 	const FVector3f Moved=CloseCombat.Back(*Sim,Who);
 	const float D[9]={RowA,RowB,Blend,Heading,Seed,C.HasSuits ? 64.f*HouseOf(Who,Seed)+2.f*FaceOf(Who)+FMath::Clamp(Hurt,0.f,1.f) : Hurt,Moved.X,Moved.Y,Moved.Z};
@@ -1257,6 +1374,12 @@ void AStrandBattle::UpdateRankShadow(float Dt)
 		[](uint8* Data, const FUpdateTextureRegion2D*) { FMemory::Free(Data); });
 }
 
+// -StrandHide=soldiers,plants leaves them out of the picture, to see what each costs.
+static bool bHeld=false;      // a test camera is on, so the player's own hands are left out
+static bool Hides(const TCHAR* What)
+{
+	FString List; return FParse::Value(FCommandLine::Get(),TEXT("StrandHide="),List,false) && List.Contains(What);
+}
 // The clips of every kind of soldier, first with his shield and then without. A set without a clip uses the nearest it has.
 void AStrandBattle::GatherClips()
 {
@@ -1305,7 +1428,16 @@ void AStrandBattle::GatherClips()
 
 void AStrandBattle::DrawArmies(float Dt)
 {
-	UpdateRankShadow(Dt);
+	static const bool bNoSoldiers=bDemo && Hides(TEXT("soldiers")), bNoPlants=bDemo && Hides(TEXT("plants"));
+	if ((bNoSoldiers || bNoPlants) && EntryFrames==0)
+	{
+		EntryFrames=1;
+		TInlineComponentArray<UInstancedStaticMeshComponent*> All(this); int32 Hid=0;
+		for (auto* C : All) if (C->ComponentHasTag(TEXT("Plant")) ? bNoPlants : bNoSoldiers) { C->SetVisibility(false); ++Hid; }
+		UE_LOG(LogTemp,Display,TEXT("StrandHide: %d of %d instanced meshes"),Hid,All.Num());
+	}
+	if (bNoSoldiers) return;
+	if(RankShadow) UpdateRankShadow(Dt);
 	const FBattle& B = *Sim; using FClip = const FStrandClip*; using FSet = FStrandClipSet;
 	if (ClipSets.Num()!=2*Crowds.Num()) GatherClips();
 	auto SetOf=[&](int32 I)->const FSet& { const int32 Id=CrowdOf[I]; return ClipSets[2*Id+int32(Crowds[Id].HasLone && B.Bare(I))]; };
@@ -1399,13 +1531,21 @@ void AStrandBattle::DrawArmies(float Dt)
 	};
 	// each soldier's look is theirs for the whole battle, whether drawn as crowd or in full
 	if (CrowdOf.Num() != B.Count) { CrowdOf.Init(255, B.Count); LookOf.Init(-1, B.Count); for (int32 I = 0; I < B.Count; ++I) { const int32 K = B.Side[I] * 3 + B.Arm[I], N = KindLooks[K].Num(), Q = N ? FMath::Min(N - 1, int32(B.Seed[I] * N)) : 0; if (KindCrowds[K].Num()) CrowdOf[I] = uint8(KindCrowds[K][FMath::Min(Q, KindCrowds[K].Num() - 1)]); if (N) LookOf[I] = int8(KindLooks[K][Q]); } }
+    auto DutyOf=[&](int32 I)->int32
+    {
+        if(!Story) return INDEX_NONE;
+        // Two lead Wolves in the front ranks. The watch captain starts beside the wall engine.
+        if((I==4 || I==124) && Story->Cohort[I]<2 && Story->Cohort[I]>=0 && DutyLooks[0].Count) return 0;
+        if(I==B.Initial[0]+39 && Story->Cohort[I]==7 && DutyLooks[1].Count) return 1;
+        return INDEX_NONE;
+    };
 	const UStrandCast& Settings = *GetDefault<UStrandCast>(); const bool bFull = Troupe.HasAny();
 	if (bFull)
 	{
 		Near.Reset(); const float Edge = Settings.CloseRange * 100.f;
 		for (int32 I = 0; I < B.Count; ++I)
 		{
-			if (B.Out[I] || LookOf[I] < 0 || B.Climbing(I) || (Story && Cavalry->Horsemen() && Story->Cohort[I]==3 && !B.Dead[I])) continue; const FVector To = ToUnreal(B.X[I], B.Y[I]+(Story && Story->Cohort[I]==3 && !B.Dead[I]?1.18f:0.f), B.Z[I]) - Eye; const float Far = float(To.Size()); if (Far > Edge * 1.15f || (Far > Edge && (!Troupe.BodyOf.IsValidIndex(I) || Troupe.BodyOf[I] == INDEX_NONE))) continue;
+			if (B.Out[I] || DutyOf(I)!=INDEX_NONE || LookOf[I] < 0 || B.Climbing(I) || (Story && Cavalry->Horsemen() && Story->Cohort[I]==3 && !B.Dead[I])) continue; const FVector To = ToUnreal(B.X[I], B.Y[I]+(Story && Story->Cohort[I]==3 && !B.Dead[I]?1.18f:0.f), B.Z[I]) - Eye; const float Far = float(To.Size()); if (Far > Edge * 1.15f || (Far > Edge && (!Troupe.BodyOf.IsValidIndex(I) || Troupe.BodyOf[I] == INDEX_NONE))) continue;
 			const bool bBehind = Far > 300.f && FVector::DotProduct(To, Forward) < Far * CosHalf; Near.Add({I, LookOf[I], Far * (bBehind ? 2.5f : 1.f) * (B.Dead[I] >= 1.f ? 1.6f : 1.f)});      // those in view and still fighting come first
 		}
 		Troupe.Embody(Near, B.Count);
@@ -1426,9 +1566,11 @@ void AStrandBattle::DrawArmies(float Dt)
 	auto Assemble=[&](FStrandCrowd& Crowd,int32 I,const FVector& Spot,float Row,float HeadingAngle,float Seed,float Hurt,bool Stowed,bool Lone=false)
 	{
 		const uint32 Style=StyleOf(I);
-		const int32 V=int32(Style%3u);
+		const int32 V=Seed>1.5f ? int32(Style%3u) : InfantrySuit(Style);
 		const float D[]={Row,Row,-float(HouseOf(I,Seed)),HeadingAngle,Seed,Hurt,1.f};      // one pose needs no blend, so a house below zero stands in its place
-		Crowd.Coat.Add(Spot,D);
+		const bool bOwnLook = Seed>1.5f && I>=0 && I<8 && HeroLooks[I].Ready;
+		const int32 Duty=Seed>1.5f?INDEX_NONE:DutyOf(I);
+		if (Duty==INDEX_NONE && (!bOwnLook || !HeroLooks[I].Outfit.Count)) Crowd.Coat.Add(Spot,D);
 		Stowed=Stowed && Crowd.HasStow;
 		if (Crowd.HasBoards && !Lone)
 		{
@@ -1438,13 +1580,17 @@ void AStrandBattle::DrawArmies(float Dt)
 		(Stowed || Lone ? Crowd.Hands : Crowd.Kit).Add(Spot,D);
 		if (Stowed) Crowd.Stow.Add(Spot,D);
 		else if (Lone) Crowd.Held.Add(Spot,D);
-		if (Seed>1.5f && I<8 && HeroLooks[I].Ready)      // the player
+		if (bOwnLook)      // the player
 		{
 			auto& Own=HeroLooks[I];
 			Own.Head.Add(Spot,D);
-			Own.Armour.Add(Spot,D);
-			if (Own.HasDress) Own.Dress.Add(Spot,D);
-			Own.CoatShade.Add(Spot,D);
+			if (Own.Outfit.Count) Own.Outfit.Add(Spot,D);
+			else
+			{
+				Own.Armour.Add(Spot,D);
+				if (Own.HasDress) Own.Dress.Add(Spot,D);
+				Own.CoatShade.Add(Spot,D);
+			}
 			if (!Stowed)
 			{
 				Own.KitShade.Add(Spot,D);
@@ -1452,6 +1598,12 @@ void AStrandBattle::DrawArmies(float Dt)
 			}
 			return;
 		}
+        if(Duty!=INDEX_NONE)
+        {
+            Heads[Duty==0?13:10].Add(Spot,D);
+            DutyLooks[Duty].Add(Spot,D);
+            return;
+        }
 		(Lone ? Crowd.LoneShadow : Crowd.Shadow).Add(Spot,D);
 		Heads[FaceOf(I)].Add(Spot,D);
 		Crowd.Armour[V].Add(Spot,D);
@@ -1504,7 +1656,7 @@ void AStrandBattle::DrawArmies(float Dt)
 		(Stowed || Lone ? Parts.Hands : Parts.Kit).Add(Spot,D);
 		if (Stowed) Parts.Stow.Add(Spot,D);
 		else if (Lone) Parts.Held.Add(Spot,D);
-		Parts.Armour[Style%3u].Add(Spot,D);
+		Parts.Armour[InfantrySuit(Style)].Add(Spot,D);
 		MiddleHeads[FaceOf(I)].Add(Spot,D);
 		if (Solid && !B.Climbing(I))      // the shadow only knows the clips
 		{
@@ -1704,8 +1856,8 @@ void AStrandBattle::DrawArmies(float Dt)
 				auto& Grip=Crowds[Crowd].Grip;
 				if (!Grip.Bank.Poses.IsEmpty())
 					CloseCombat.Player(B,F,Grip,PoseData,Dt,Left,Right,Origin,Camera->GetForwardVector());
-				Crowds[Crowd].Arms.Add(Origin, PoseData, View);
-				Crowds[Crowd].Weapon.Add(Origin, PoseData, View);
+				if (!bHeld) Crowds[Crowd].Arms.Add(Origin, PoseData, View);
+				if (!bHeld) Crowds[Crowd].Weapon.Add(Origin, PoseData, View);
 			}
 		}
 		else if (Crowds[Crowd].Detailed)
@@ -1721,6 +1873,8 @@ void AStrandBattle::DrawArmies(float Dt)
 		Heads[I].Flush();
 		MiddleHeads[I].Flush();
 	}
+	for (auto& Look : HeroLooks) Look.Outfit.Flush();
+	for (auto& Clothes : DutyLooks) Clothes.Flush();
 	for (auto& Look : HeroLooks) for (FStrandPool* P : {&Look.Head,&Look.Armour,&Look.Dress,&Look.CoatShade,&Look.KitShade,&Look.BoardShade}) P->Flush();
 	for (FStrandCrowd& Crowd : Crowds)
 	{
@@ -1913,6 +2067,128 @@ void AStrandBattle::DrawDragons(float Dt)
 		Sand->SetVectorParameterValue(Under[S],FLinearColor(D.Pos.X,D.Pos.Z,Span*.62f+High*.42f,.78f/(1.f+FMath::Square(High/26.f))));
 	}
 }
+// -StrandWatch=rest, march, volley, burnt, horse or riders finds one of them every five seconds and photographs it.
+void AStrandBattle::WatchView(FVec& Want, FVec& Look, float& Fov, const FString& What)
+{
+	constexpr float Hold=5.f;
+	static int32 Set=-1, Taken=-1, Last=-1; static FVec At{0,0,0}, To{0,0,0}; static bool bFound=false;
+	static float BurntAt=-1.f; static int32 Kills=0; static FVec Burnt{0,0,0};
+	const FBattle& B=*Sim;
+	for (const auto& D : Dragons) if (What==TEXT("burnt") && D->bScorching && D->FireKills>=Kills+4 && (BurntAt<0.f || DemoClock-BurntAt>9.f)) { Kills=D->FireKills; BurntAt=DemoClock; Burnt=D->Hit; }
+	auto Frame=[&](const FVec& Eye_, const FVec& Mark) { At=Eye_; At.Y=FMath::Max(At.Y,HeightAt(At.X,At.Z)+1.f); To=Mark; bFound=true; };
+	auto Done=[&](int32 Who, float Side, float Extra) { UE_LOG(LogTemp,Display,TEXT("StrandWatch: %s %d, side %.0f, %.1f, at %.0f %.0f"),*What,Who,Side,Extra,To.X,To.Z); };
+	if (DemoClock<10.f) return;
+	const int32 Now=int32((DemoClock-10.f)/Hold);
+	if (What==TEXT("burnt"))
+	{
+		if (BurntAt<0.f) return;
+		Frame(Burnt+FVec{13.f,5.f,-13.f},Burnt+FVec{0,.8f,0});
+		const int32 Shot=int32(BurntAt*10.f)*4+FMath::Min(3,int32((DemoClock-BurntAt)/1.5f));
+		if (Shot!=Taken && DemoClock-BurntAt>.4f) { Taken=Shot; Done(Kills,0,DemoClock-BurntAt); FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Watch_burnt_%05.1f_after%.1f.png"),BurntAt,DemoClock-BurntAt),false,false); }
+	}
+	else if (Now!=Set)
+	{
+		Set=Now; bFound=false;
+		if (What==TEXT("horse") || What==TEXT("riders"))
+		{
+			const FCavalry* Horse=Cavalry->Horsemen(); if (!Horse || Horse->Riders.empty()) return;
+			if (What==TEXT("horse"))
+			{
+				const int32 N=int32(Horse->Riders.size()); int32 Who=-1;
+				for (int32 I=1; I<=N && Who<0; ++I) { const FRider& R=Horse->Riders[(Last+I*17)%N]; if (R.Fights() && !R.bAway) Who=(Last+I*17)%N; }
+				if (Who<0) return; Last=Who;
+				const FHorse& H=Horse->Riders[Who].Horse; const FVec Mid{H.X,H.Y+1.5f,H.Z};
+				Frame(Mid+Heading(H.Yaw+.75f,0)*(4.6f+H.Speed*.9f)+FVec{0,.3f,0},Mid); Done(Who,Horse->Riders[Who].Side,H.Speed);
+			}
+			else
+			{
+				const int32 Mine=Set%3; FVec Mid{0,0,0}; int32 N=0;
+				for (const FRider& R : Horse->Riders) if (R.Fights() && (Mine==2 || R.Side==Mine)) { Mid=Mid+FVec{R.Horse.X,R.Horse.Y,R.Horse.Z}; ++N; }
+				if (!N) return; Mid=Mid*(1.f/N); const float Off=Mine==2 ? 150.f : 48.f;
+				Frame(Mid+FVec{-Off*.8f,Off*.35f,-Off*.6f},Mid); Done(N,Mine,Off);
+			}
+		}
+		else
+		{
+			const int32 N=int32(B.Companies.size()); int32 Who=-1;
+			for (int32 I=1; I<=N && Who<0; ++I)
+			{
+				const int32 K=(Last+I*13+N)%N; const FCompany& U=B.Companies[K]; const float V=FMath::Sqrt(U.VX*U.VX+U.VZ*U.VZ);
+				if (U.State!=EState::Form || U.Alive<70 || U.bPost || U.Zone || FMath::Abs(U.X)<30.f) continue;
+				if (What==TEXT("rest") ? V<.15f && U.NearFoe>70.f && U.Side==Set%2 : What==TEXT("march") ? V>.8f && U.Arm==Spear : U.Arm==Bow && U.NearFoe<140.f) Who=K;
+			}
+			if (Who<0) return; Last=Who;
+			const FCompany& U=B.Companies[Who]; const FVec Mid{U.X,HeightAt(U.X,U.Z)+1.3f,U.Z}, Ahead=Heading(U.Yaw,0), Across=Heading(U.Yaw+UE_HALF_PI,0);
+			if (What==TEXT("volley")) Frame(Mid+Ahead*-26.f+Across*16.f+FVec{0,5.f,0},Mid+Ahead*30.f+FVec{0,7.f,0});
+			else { const FVec Eye_=Mid+Ahead*(U.Front+(What==TEXT("march") ? 9.f : 4.f))+Across*(U.HalfWide*.55f); Frame(FVec{Eye_.X,HeightAt(Eye_.X,Eye_.Z)+1.75f,Eye_.Z},Mid+Ahead*(U.Front*.6f)); }
+			Done(Who,U.Side,U.VX*U.VX+U.VZ*U.VZ);
+		}
+	}
+	if (!bFound) return;
+	Want=At; Look=(To-At).Unit(); Fov=62.f; bSnap=bHeld=true;
+	if (What==TEXT("burnt")) return;
+	const float In=FMath::Fmod(DemoClock-10.f,Hold); const int32 Shot=Set*2+(In>3.4f ? 1 : 0);
+	if (In>2.2f && Shot!=Taken) { Taken=Shot; FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Watch_%s_%02d_%d.png"),*What,Set,Shot&1),false,false); }
+}
+// Unattended runs can hold the camera in one place, or photograph soldiers.
+// -StrandView=x,height above ground,z,yaw,pitch (metres and degrees)
+// -StrandFaces photographs two soldiers of each army from 3, 8, 25 and 100 metres.
+void AStrandBattle::TestView(FVec& Want, FVec& Look, float& Fov)
+{
+	static const TArray<float> Place=[]
+	{
+		TArray<float> Out; FString Text; TArray<FString> Parts;
+		if (FParse::Value(FCommandLine::Get(),TEXT("StrandView="),Text,false)) Text.ParseIntoArray(Parts,TEXT(","));
+		for (const FString& Part : Parts) Out.Add(FCString::Atof(*Part));
+		return Out;
+	}();
+	static const bool bFaces=FParse::Param(FCommandLine::Get(),TEXT("StrandFaces"));
+	if (Place.Num()==5)
+	{
+		Want={Place[0],HeightAt(Place[0],Place[2])+Place[1],Place[2]};
+		Look=Heading(FMath::DegreesToRadians(Place[3]),FMath::DegreesToRadians(Place[4]));
+		Fov=62.f; bSnap=bHeld=true;
+		return;
+	}
+	static const FString Watch=[]{ FString T; FParse::Value(FCommandLine::Get(),TEXT("StrandWatch="),T); return T; }();
+	if (!Watch.IsEmpty()) { WatchView(Want,Look,Fov,Watch); return; }
+	if (!bFaces || DemoClock<10.f) return;
+	constexpr float Metres[]={3.f,8.f,25.f,100.f}, Hold=2.5f;
+	static int32 Who=-1, Group=-1, Taken=-1; static float Way=0.f;
+	const FBattle& B=*Sim;
+	const int32 Shot=int32((DemoClock-10.f)/Hold), Set=Shot/4;
+	if (Set>3) return;
+	if (Set!=Group || Who<0 || B.Dead[Who]>0.f || B.Out[Who])
+	{
+		// Someone on his feet with nobody in the way of the longest view.
+		Who=-1; Group=Set;
+		for (int32 Try=0; Try<B.Count && Who<0; ++Try)
+		{
+			const int32 I=int32((int64(Try)*7919+Set*5003)%B.Count);
+			if (B.Out[I] || B.Dead[I]>0.f || B.Act[I]==EAct::Down || B.Act[I]==EAct::Rise || B.Side[I]!=Set%2 || B.Arm[I]!=Set/2 || FMath::Abs(B.X[I])<35.f) continue;      // clear of the bridge
+			const float S=FMath::Sin(B.Yaw[I]), C=FMath::Cos(B.Yaw[I]);
+			bool Open=true;
+			B.Near(B.X[I]+S*13.f,B.Z[I]+C*13.f,14.f,[&](int K,float)
+			{
+				if (K==I || !Open) return;
+				const float U=B.X[K]-B.X[I], V=B.Z[K]-B.Z[I], Along=U*S+V*C;
+				if (Along>.2f && FMath::Abs(U*C-V*S)<.5f+.03f*Along) Open=false;
+			});
+			if (Open) { Who=I; Way=B.Yaw[I]; }
+		}
+		if (Who<0) return;
+	}
+	const float D=Metres[Shot%4];
+	const FVec Face{B.X[Who],B.Y[Who]+1.6f,B.Z[Who]};
+	Want=Face+FVec{FMath::Sin(Way),0.f,FMath::Cos(Way)}*D; Want.Y=FMath::Max(Face.Y,HeightAt(Want.X,Want.Z)+1.6f)+(D>50.f ? 6.f : 0.f);
+	Look=(Face-Want).Unit(); Fov=62.f; bSnap=bHeld=true;
+	if (Shot!=Taken && FMath::Fmod(DemoClock-10.f,Hold)>1.8f)
+	{
+		Taken=Shot;
+		UE_LOG(LogTemp,Display,TEXT("StrandFaces: soldier %d side %d arm %d at %.0f m"),Who,int32(B.Side[Who]),int32(B.Arm[Who]),D);
+		FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Face_%d_%02dm.png"),Set,int32(D)),false,false);
+	}
+}
 // The ground fog thins away as the eye climbs out of the top of the cloud.
 void AStrandBattle::ClearFog()
 {
@@ -1956,8 +2232,8 @@ void AStrandBattle::BlurFrame(float Dt)
 	}
 	FPostProcessSettings& Post=Camera->PostProcessSettings;
 	Post.bOverride_MotionBlurAmount=Post.bOverride_MotionBlurMax=true;
-	Post.MotionBlurMax=Fighter ? 4.f : 5.f;      // no smear longer than this share of the picture's width, in percent
-	Post.MotionBlurAmount=FMath::Clamp(Blur.Amount*FStrandSettings::Get().BlurScale()*CVarBlur.GetValueOnGameThread(),0.f,1.f);
+	Post.MotionBlurMax=Fighter ? 1.45f : 1.75f;      // no smear longer than this share of the picture's width, in percent
+	Post.MotionBlurAmount=FMath::Clamp(Blur.Amount*(Fighter ? .68f : .48f)*FStrandSettings::Get().BlurScale()*CVarBlur.GetValueOnGameThread(),0.f,1.f);
 }
 void AStrandBattle::MoveCamera(float Dt)
 {
@@ -1967,7 +2243,7 @@ void AStrandBattle::MoveCamera(float Dt)
 	Post.bOverride_DepthOfFieldFocalDistance = bAtEyes;
 	Post.DepthOfFieldFocalDistance = 0.f;
 	FVec Want, Look; float Fov = 62.f, Follow = 22.f; const auto& Show=Telling.Director; const float Jolt = (Fighter ? FMath::Max(Fighter->Shake,Show.Jolt) * 0.32f : FMath::Max(Shake,.5f*Show.Jolt) * 1.4f);
-	if (Phase == EStrandPhase::Menu) { const float A = Clock * 0.035f; Want = {-262.f + FMath::Sin(A) * 26.f, HeightAt(-262.f, 30.f) + 6.2f, -78.f + FMath::Cos(A) * 20.f}; Look = (FVec{-120.f, 13.f, 62.f} - Want).Unit(); Fov = 46.f; Follow = 60.f; }
+	if (Phase == EStrandPhase::Menu) { const float A = Clock * 0.035f; Want = {-145.f + FMath::Sin(A)*35.f, 99.f, 491.f + FMath::Cos(A)*22.f}; Look = (FVec{22.f, 14.f, 735.f} - Want).Unit(); Fov = 56.f; Follow = 60.f; }
 	else if (InspectingMount())
 	{
 		const FDragon& D = *Dragons[Hero().Side];
@@ -2025,8 +2301,11 @@ void AStrandBattle::MoveCamera(float Dt)
 		// the view's up axis so a steep dive cannot bury the camera.
 		const FVec Up=Heading(Yaw,Pitch+UE_HALF_PI);
 		const float Walk=GroundView=FMath::Lerp(GroundView,D.bGrounded ? 1.f : 0.f,1.f-FMath::Exp(-1.8f*Dt));
-		const float Boom=((D.Side ? 39.f : 34.f)+D.Speed*.105f)*(1.f-.3f*Walk);
-		Want=D.Pos-Look*Boom+Up*(Boom*(.24f-.04f*Walk));      // high enough to see the rider over the spine
+		const float Boom=((D.Side ? 45.f : 39.f)+D.Speed*.105f)*(1.f-.34f*Walk);
+		// Swing outside the raised wing so it doesn't mask the reticle in a bank.
+		const FVec Right{-FMath::Cos(Yaw),0.f,FMath::Sin(Yaw)};
+		const float Offset=-.19f*FMath::Sin(D.Roll)*FMath::SmoothStep(.12f,.95f,FMath::Abs(D.Roll));
+		Want=D.Pos-Look*Boom+Up*(Boom*(.225f-.025f*Walk))+Right*(Boom*Offset);
 		Fov=61.f+D.Speed*.14f;
 		Follow=12.f;
 	}
@@ -2036,9 +2315,96 @@ void AStrandBattle::MoveCamera(float Dt)
 		const FVec Seen=Sim->Stands(Sim->Player)+FClimb::Eye(On.Rung,1.05f,On.Long)-FClimb::Origin(On.Rung,On.Long);
 		Want=FClimb::Mix(Want,{On.X,Seen.Y,Seen.Z},FClimb::Ease(0,.04f,On.Rung)*(1-FClimb::Ease(.95f,1,On.Rung)));
 	}
-	if (Story) SiegeView(Want,Look,Fov);
+	if(Story) SiegeView(Want,Look,Fov); else if (bDemo && Phase==EStrandPhase::Playing) TestView(Want,Look,Fov);
+	// Fixed siege survey for comparing the same viewpoints across environment builds.
+	static const bool bSurvey = FParse::Param(FCommandLine::Get(), TEXT("SiegeScenery"));
+	if (bSurvey && Story)
+	{
+        static int32 Frame=0;
+        constexpr int32 Hold=48;
+        const int32 Index=Frame/Hold;
+        // Retain three established battle angles for comparisons. Every other shot
+        // comes directly from the site's survey, transformed by the site origin.
+        const TCHAR* Title=nullptr;
+        FVec Target{};
+        static const bool Kit=FParse::Param(FCommandLine::Get(),TEXT("KitReview"));
+        if(Kit)
+        {
+            // Follow the first real shot after the uniform pass. Wait for
+            // engine fire rather than manufacturing a projectile for the photo.
+            if(Index>=14)
+            {
+                static int32 FiredAt=-1;
+                Want={53.6f,22.4f,637.1f}; Target={50,20.15f,635}; Fov=62;
+                if(Story->BoltLife>0.f)
+                {
+                    const auto V=Story->BoltV.Unit();
+                    Target=Story->Bolt+V*.21f;
+                    Want=Target+FVec{V.Z*4.4f,1.24f,-V.X*4.4f};
+                    Fov=59;
+                    if(FiredAt<0) FiredAt=Frame;
+                    if(Frame==FiredAt+8)
+                    {
+                        UE_LOG(LogTemp,Display,TEXT("KIT_PROJECTILE phase=%d life=%.3f"),Story->Stage,Story->BoltLife);
+                        Title=TEXT("P14");
+                    }
+                }
+                if((FiredAt>=0 && Frame>FiredAt+12) || Index>=21)
+                { FPlatformMisc::RequestExit(false); return; }
+            }
+            else if(!KitReview::Shot(*Story,Flock,Index,Frame%Hold==0,Want,Target,Fov,Title))
+            { FPlatformMisc::RequestExit(false); return; }
+        }
+        else if(Index==0) { Want={-43,22,410}; Target={21,5,418}; Fov=66; Title=TEXT("Muster"); }
+        else if(Index==1) { Want={18,17,566}; Target={0,20,634}; Fov=46; Title=TEXT("Gate"); }
+        else if(Index==2) { Want={-9,40,618}; Target={-4,25,723}; Fov=58; Title=TEXT("Avenue"); }
+        else if(Index==3 || Index==4)
+        {
+            const int32 Who=Index==3 ? 4 : Sim->Initial[0]+39;
+            Target={Sim->X[Who],Sim->Y[Who]+1.16f,Sim->Z[Who]};
+            Want=Index==3 ? Target+Heading(Sim->Yaw[Who]+.33f,0)*3.3f+FVec{0,.28f,0}
+                : Target+FVec{1.52f,.48f,-1.82f};
+            Fov=Index==3 ? 50 : 64; Title=Index==3 ? TEXT("Wolf") : TEXT("Captain");
+        }
+        else if(const auto* P=StrandField::Lookout(Index-5))
+        {
+            const float X=P->X+Town::MarketX,Z=Town::North(P->Z);
+            Want={X,P->Y==0 ? HeightAt(X,Z)+1.72f : P->Y+Town::WaterY,Z};
+            Target={P->TX+Town::MarketX,P->TY+Town::WaterY,Town::North(P->TZ)};
+            Fov=P->Fov; Title=P->Title;
+        }
+        else { FPlatformMisc::RequestExit(false); return; }
+        Look=(Target-Want).Unit(); bSnap=bHeld=true;
+        if(Title && ((Kit && Index>=14) || Frame%Hold==Hold-4))
+            FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Scenery_%s.png"),Title),false,false);
+        ++Frame;
+    }
+	if(Story && Fighter && FParse::Param(FCommandLine::Get(),TEXT("CastPhotos")))
+    {
+        const int32 Photo=CastFrame%96;
+        const bool Rear=Photo>=48;
+        const FVec Centre=Fighter->Pos+FVec{0,1.05f,0};
+        Want=Centre+Heading(Fighter->Yaw+(Rear?3.78f:-.36f),0)*4.15f+FVec{0,.27f,0};
+        Look=(Centre-Want).Unit();
+        Fov=56;
+        bSnap=bHeld=true;
+        if(Photo%48==46)
+            FScreenshotRequest::RequestScreenshot(FString::Printf(TEXT("Scenery_H%02d%s"),1+CastFrame/96,Rear?TEXT("Back"):TEXT("Front")),false,false);
+        ++CastFrame;
+    }
 	Want.Y = FMath::Max3(Want.Y, HeightAt(Want.X, Want.Z) + 0.35f, Sim->Tide + 0.35f);
 	PlayView={Want,Look,Fov+10.f};
+	// A fixed survey is independent of the player and can be hundreds of
+    // metres away. Only a gameplay camera should collide along the player boom.
+    if(bSurvey && Story)
+    {
+        Eye=At(Want);
+        Camera->SetWorldLocationAndRotation(Eye,FVector(Look.X,Look.Z,Look.Y).Rotation());
+        Camera->SetFieldOfView(Fov);
+        bSnap=false;
+        ClearFog();
+        return;
+    }
 	if (bInScene)
 	{
 		Telling.Look(Camera,Eye);
@@ -2057,7 +2423,18 @@ void AStrandBattle::MoveCamera(float Dt)
 		LastJolt=Jolt;
 		Lens.Reset(Fov+10.f);
 	}
-	Eye=(bSnap || bAtEyes) ? Goal : FMath::Lerp(Eye,Goal,1.f-FMath::Exp(-Follow*Dt));
+	// Follow translation without letting the camera lag several metres in a dive.
+    const FVector Advect = !Fighter && !bAtEyes && !InspectingMount() && Phase==EStrandPhase::Playing
+        ? At(Dragons[Hero().Side]->Vel)*Dt : FVector::ZeroVector;
+    Eye=(bSnap || bAtEyes) ? Goal : FMath::Lerp(Eye+Advect,Goal,1.f-FMath::Exp(-Follow*Dt));
+    if (!bAtEyes && Phase==EStrandPhase::Playing && !bDemo && !(Story && Story->Engine))
+    {
+        const FVec Pivot=Fighter ? Fighter->Pos+FVec{0,Story && Story->Mounted ? 2.8f : 1.64f,0} : Dragons[Hero().Side]->Pos;
+        const FVec To{float(Eye.X*.01),float(Eye.Z*.01),float(Eye.Y*.01)};
+        float T;
+        if (Dragonfire::Obstructed(*Sim,Pivot,To,T))
+            Eye=At(Pivot+(To-Pivot)*FMath::Max(.02f,T-.22f/FMath::Max(.25f,(To-Pivot).Length())));
+    }
 	bSnap=false;
 	// One bounded displacement per impact. The same origin drives the
 	// hands and the lens, with no random per-frame displacement.

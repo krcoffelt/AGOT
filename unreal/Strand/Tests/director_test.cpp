@@ -2,6 +2,7 @@
 //   c++ -std=c++17 -O2 -I../Source/Strand/Core director_test.cpp ../Source/Strand/Core/*.cpp -o director_test && ./director_test && ./director_test siege
 // The layout of the town is chosen once in a run, so each battle needs a run of its own.
 #include "StrandDirector.h"
+#include "StrandGround.h"
 #include <cstdio>
 #include <cstring>
 #include <memory>
@@ -34,6 +35,7 @@ struct FStage
 		const FView& V = D.View; float Hit; bool bGood = std::isfinite(V.Eye.X + V.Eye.Y + V.Eye.Z + V.Look.X + V.Look.Y + V.Look.Z) && std::fabs(V.Look.Length() - 1.f) < .01f && V.Fov > 20.f && V.Fov < 110.f;
 		bGood = bGood && V.Eye.Y >= HeightAt(V.Eye.X, V.Eye.Z) + .3f && V.Eye.Y >= B.Tide + .3f;
 		if (bGood && Town::Near(V.Eye.X, V.Eye.Z) && Town::Blocks(V.Eye.X, V.Eye.Y, V.Eye.Z, V.Look.X * .6f, V.Look.Y * .6f, V.Look.Z * .6f, B.Open(), Hit) && Hit <= 1.f) bGood = false;
+		for (const auto& C : Ground::Camp()) if (V.Eye.Y < HeightAt(C.X, C.Z) + 4.5f && std::hypot(C.X - V.Eye.X, C.Z - V.Eye.Z) < C.Radius + .4f) bGood = false;      // inside a tent
 		if (!bGood) std::printf("%s, %.2f s: eye %.1f %.1f %.1f, look %.2f %.2f %.2f, fov %.0f\n", When, D.Clock, V.Eye.X, V.Eye.Y, V.Eye.Z, V.Look.X, V.Look.Y, V.Look.Z, V.Fov);
 		return bGood;
 	}

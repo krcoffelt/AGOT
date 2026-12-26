@@ -23,7 +23,17 @@ int main(int Argc,char** Argv)
         const EDeck Deck=S.Feet[I].Deck; Roofs+=Deck==EDeck::Post; Walk+=Deck==EDeck::Walk;
         CHECK(std::isfinite(B.X[I]) && std::abs(B.Y[I]-(Deck==EDeck::Post?23.1f:Deck==EDeck::Walk?Town::WalkY:HeightAt(B.X[I],B.Z[I])))<.01f);
     }
-    CHECK(Roofs>50 && Walk>170);
+    // Pitched tower roofs leave both entire bow companies on the wall walk.
+    int Posted=0;
+    for(int I=0; I<B.Count; ++I) if(S.Posted(I)) {
+        ++Posted;
+        CHECK(Town::OnWalk(B.X[I],B.Z[I]) && B.Arm[I]==Bow);
+    }
+    CHECK(Roofs==0 && Walk>=330 && Posted>=240);
+    for(size_t Id=0; Id<S.Corps.size(); ++Id) if(S.Corps[Id].Kind==ECorps::OnWall) {
+        const auto& U=B.Companies[Id];
+        for(int I=U.First; I<U.First+U.Men; ++I) CHECK(S.Posted(I));
+    }
     constexpr int Hz=30; int Peak=0; double Sum=0; int Steps=0, Wall=0;
     for(int K=0;K<400*Hz && !S.Done;++K)
     {
@@ -33,7 +43,7 @@ int main(int Argc,char** Argv)
         int Now=0; for(int I=0;I<B.Count;++I)
         {
             if(B.Out[I] || B.Dead[I]>0) continue;
-            Now+=B.Target[I]>=0 && S.Cohort[I]<0; CHECK(std::isfinite(B.X[I]) && std::abs(B.X[I])<237 && B.Z[I]>288);
+            Now+=B.Target[I]>=0 && S.Cohort[I]<0; CHECK(std::isfinite(B.X[I]) && std::abs(B.X[I])<HalfW && B.Z[I]>=MinZWorld && B.Z[I]<=MaxZWorld);
             if(!S.Broken && !S.Gap && S.RamWork<1 && S.Cohort[I]<0 && !B.Side[I]) CHECK(!(Town::Within(B.X[I],B.Z[I]-3)));      // nobody walks through a shut gate
         }
         Peak=std::max(Peak,Now);

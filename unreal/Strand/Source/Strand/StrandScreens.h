@@ -29,7 +29,6 @@ private:
 	void Entry(const AStrandBattle& B);
 	void Opening(const AStrandBattle& B);       // what has begun and what to do, for the first seconds of a battle and of each phase of the siege
 	void SiegePage(const AStrandBattle& B);     // phase, goal, calls and the task at hand
-	void Loading(bool bSiege,float Alpha);
 	void Scene(const AStrandBattle& B);         // the dark bands and the words of the opening and of the last scene
 	void Bands(const AStrandBattle& B);
 	void Results(AStrandBattle& B,int Winner);
@@ -44,7 +43,6 @@ private:
 	bool bLeaving=false;      // "Leave the game?" is on the screen, over the menu or the pause page
 	int32 LeaveFocus=0;
 	void AskToLeave();
-	void Cross();      // to the other battle
 	void Leave(bool bQuit);
 	void LeaveQuestion(bool bInBattle);
 	void Menu(AStrandBattle& B);
@@ -55,8 +53,7 @@ private:
 	int32 PlaceSeen[Places]={}, LastPlace=-1, SeenHero=-1;
 	float PlaceNews[Places]={}, KeysLeft=0, SeenTime=0;      // seconds left to show a changed place's name, and the list of keys
 	float OpeningLeft=0, DetailLeft=0, TaskLeft=0;      // the opening words, the siege's details, the brighter task prompt
-	int32 SeenStage=0, SeenTask=0, LeaveIn=-1;      // LeaveIn: frames the loading screen still has before the level is loaded again
-	float Curtain=0;      // the same screen, lifting from the new field
+	int32 SeenStage=0, SeenTask=0;
 	bool bBegun=false, bAsking=false, bSeenWalking=false, bSeenPad=false;      // bAsking: the player holds the button for names and keys
 	void Chronicle();
 	void Subtitle(const AStrandBattle& B, float Y);

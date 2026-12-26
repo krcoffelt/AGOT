@@ -49,11 +49,14 @@ struct FStrandCloseCombat
 	TMap<int32,FFallen> Fallen;
 	static constexpr int32 MostFallen=1200;
 	TArray<Strand::FCombatant> Actors;
+	Strand::FVec ArrowTip;
+	bool Nocked=false;
 	Strand::FContact Contact;
 	int32 Count=0;
 	bool HasViewHands=false;
 	float Aim=0.f;      // how far the player has raised his bow
 	Strand::FFootwork PlayerFeet;
+	Strand::FRecoil PlayerRecoil;
 	int32 FighterIds[Capacity+1]={};
 	// Below the poses of this frame each palette holds the same men's poses of the frame before, for the motion vectors.
 	struct FStood { FVector4f At=FVector4f(0,0,0,0); bool Known=false; };
@@ -149,6 +152,7 @@ struct FStrandCloseCombat
 		Contact=Strand::FContact{};
 		HasViewHands=false;
 		PlayerFeet={};
+		PlayerRecoil={};
 		Trail.Reset();
 		MiddleTrail.Reset();
 		Stood.Reset();
@@ -338,10 +342,11 @@ struct FStrandCloseCombat
 		if (!F.IsDown() && !Carries)
 		{
 			Strand::FCombatant Actor{B.Player,int(F.Hero.Kind),F.Hero.Side,F.Pos,F.Yaw,1.05f,M};
+			PlayerRecoil.Step(B,B.Player,M,Dt);
 			PlayerFeet.Step(Actor,Dt,F.Dodging()<=0.f,F.Velocity(),F.Amp,F.Phase);
 			Actors.Add(Actor);
 		}
-		else PlayerFeet={};
+		else { PlayerFeet={}; PlayerRecoil={}; }
 		return Row;
 	}
 	void Player(const Strand::FBattle& B, const Strand::FFighter& F, FStrandGrip& Grip, float* Pose,
@@ -351,6 +356,7 @@ struct FStrandCloseCombat
 		check(Row<=Capacity);
 		HasViewHands=true;
 		PlayerFeet={};
+		PlayerRecoil={};
 		float* M=Matrices.GetData()+Row*Stride;
 		const Strand::FVec At{float(Origin.X*.01),float(Origin.Z*.01),float(Origin.Y*.01)};
 		const float Heading=float(FMath::Atan2(Forward.X,Forward.Y));
@@ -386,6 +392,20 @@ struct FStrandCloseCombat
 		for (auto& Actor : Actors)
 			if (Actor.Bare) Reactions.FindChecked(Actor.Id).Grasp.Keep(Actor.Mat,Actor.Role);
 		Effects.Touches(Actors.GetData(),Actors.Num());
+		// Where the point of the player's nocked arrow is on the screen. While there is none its joint is shrunk to nothing.
+		Nocked=false;
+		for (const auto& Actor : Actors)
+		{
+			if (Actor.Id!=B.Player || Actor.Role!=int(Strand::Bow)) continue;
+			const int32 Joint=Actor.Player ? 19 : 18;      // the hands of the first person carry two more joints before it
+			const float* M=Actor.Mat+Joint*12;
+			if (M[2]*M[2]+M[6]*M[6]+M[10]*M[10]<.5f) break;
+			Strand::FCombatant Drawn=Actor;
+			if (Actor.Player) Drawn.Scale=1.f;
+			ArrowTip=Strand::FContact::FBasis(Drawn).World(Strand::FContact::Joint(Actor.Mat,Joint,{0,0,.8f}));
+			Nocked=true;
+			break;
+		}
 		// Remember the finished pose, so that a fall can start from what was on the screen.
 		for (const auto& Actor : Actors)
 		{

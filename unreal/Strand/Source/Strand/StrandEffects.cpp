@@ -38,6 +38,42 @@ UStaticMesh* CardMesh(UObject* Outer, UMaterialInterface* Material)
 	// the material carries each card anywhere on the field from here, so the mesh has to count as being everywhere
 	const FVector Field(HalfW * 110.f, HalfD * 130.f, 45000.f); M->SetPositiveBoundsExtension(Field); M->SetNegativeBoundsExtension(Field); M->CalculateExtendedBounds(); return M;
 }
+
+// An oak shard, one metre long before scaling. Hard edges and two uneven
+// points catch light as it spins. All the broken boards share one mesh.
+UStaticMesh* SplinterMesh(UObject* Outer, UMaterialInterface* Wood)
+{
+	TArray<TArray<FStrandVertex>> V;
+	TArray<TArray<uint32>> I;
+	auto& Vertices = V.AddDefaulted_GetRef();
+	auto& Indices = I.AddDefaulted_GetRef();
+	auto Face = [&](FVector3f A, FVector3f B, FVector3f C, float Shade)
+	{
+		const FVector3f Normal = FVector3f::CrossProduct(B-A, C-A).GetSafeNormal();
+		for (const FVector3f& P : {A,B,C})
+		{
+			FStrandVertex Q{};
+			Q.P = P;
+			Q.N = Normal;
+			Q.UV = FVector2f(P.X+.5f, (P.Y+P.Z)*.16f);
+			Q.Shade = Shade;
+			Indices.Add(Vertices.Add(Q));
+		}
+	};
+	const FVector3f End[] = {{-.46f,-.5f,-.3f},{-.37f,.5f,-.3f},{-.48f,.5f,.3f},{-.43f,-.5f,.3f}};
+	const FVector3f Tip[] = {{.5f,-.36f,-.17f},{.18f,.28f,-.22f},{.41f,.34f,.21f},{.32f,-.41f,.18f}};
+	for (int32 A = 0; A < 4; ++A)
+	{
+		const int32 B = (A+1)%4;
+		Face(End[A],End[B],Tip[B],.62f);
+		Face(End[A],Tip[B],Tip[A],.62f);
+	}
+	Face(End[0],End[2],End[1],.36f);
+	Face(End[0],End[3],End[2],.36f);
+	Face(Tip[0],Tip[1],Tip[2],1.f);
+	Face(Tip[0],Tip[2],Tip[3],.87f);
+	return StrandAssets::BuildMesh(Outer, V, I, Wood);
+}
 // 0.8 m, pointing along the battle's y: a shaft, a head and three feathers. The whole number in UV.x tells the material which.
 // Bare is only the shaft, a stroke for arrows so far away that head and feathers are smaller than a pixel.
 UStaticMesh* ArrowMesh(UObject* Outer, UMaterialInterface* Material, bool bBare = false)
@@ -61,6 +97,14 @@ void FStrandEffects::Open(AActor* InOwner, TArray<TObjectPtr<UObject>>& Keep)
 {
 	Fx.Town.Build(StrandField::Homes());
 	Owner = InOwner; FVector Sun(-0.63, 0.74, 0.22); if (const UDirectionalLightComponent* L = Owner->FindComponentByClass<UDirectionalLightComponent>()) Sun = -L->GetForwardVector();
+	if (auto* Wood = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Strand/Town/M_KitWood.M_KitWood")))
+	{
+		UStaticMesh* Mesh = SplinterMesh(Owner, Wood);
+		Keep.Add(Mesh);
+		Splinters = Pool(Mesh, Wood, FFx::MaxTimber, 0);
+		Splinters->SetVisibility(false);
+		TimberPoses.Reserve(FFx::MaxTimber);
+	}
 	for (int32 S = 0; S < Sheets; ++S)
 	{
 		UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(StrandAssets::Material(SheetMaterials[S]), Owner); M->SetVectorParameterValue(TEXT("Sun"), FLinearColor(Sun)); UStaticMesh* Mesh = CardMesh(Owner, M); Keep.Add(M); Keep.Add(Mesh); Skins[S] = M;
@@ -78,8 +122,30 @@ void FStrandEffects::Reset()
 {
 	Impacts.Reset(); bGuarded = false; Scatter = Strand::FRandom{51731};
 	Fx.Reset(); Fx.Now += 60.f;      // everything still in the air is long over in the new battle
+	if (Splinters) Splinters->SetVisibility(false);
 	if (!Owner) return; for (TArray<FMark>& Kind : Marks) for (FMark& M : Kind) { M.Until = 0; M.Decal->SetVisibility(false); }
 	NextStuck = 0; TArray<FTransform> None; None.Init(Parked, MaxStuck); Stuck->BatchUpdateInstancesTransforms(0, None, true, true, true);
+}
+void FStrandEffects::DrawTimber()
+{
+	if (!Splinters) return;
+	if (Fx.Timber.empty())
+	{
+		if (Splinters->IsVisible()) Splinters->SetVisibility(false);
+		return;
+	}
+	TimberPoses.Reset();
+	for (const auto& T : Fx.Timber)
+	{
+		const float Age = Fx.Now - T.Birth;
+		const float Turn = Age * T.Spin;
+		const float Fade = FMath::Min(1.f, (T.Life - Age) * 8.f);
+		TimberPoses.Emplace(FRotator(85.f + Turn, T.Yaw + Turn*.28f, Turn*.76f),
+			At(T.Position(Age)), FVector(T.Length, T.Width, T.Width)*Fade);
+	}
+	while (TimberPoses.Num() < FFx::MaxTimber) TimberPoses.Add(Parked);
+	Splinters->BatchUpdateInstancesTransforms(0, TimberPoses, true, true, true);
+	if (!Splinters->IsVisible()) Splinters->SetVisibility(true);
 }
 void FStrandEffects::Guard(const FFighter& F)
 {
@@ -288,7 +354,15 @@ void FStrandEffects::Arrows(const FBattle& Battle, const FVector& Look)
 		// The nocked first-person arrow owns the first few milliseconds of flight.
 		// Avoid a second full-size fletching appearing directly in front of the eye.
 		if (bBowView && A.Mine[I] && Far < 460.0 && FVector::DotProduct(To, Look) > 0.) continue;
-		const FQuat Turn = FRotationMatrix::MakeFromZ(Way({A.VX[I], A.VY[I], A.VZ[I]})).ToQuat(); if (Far <= TrueSize) { Shafts[Used++] = FTransform(Turn, Spot); continue; }
+		const FQuat Turn = FRotationMatrix::MakeFromZ(Way({A.VX[I], A.VY[I], A.VZ[I]})).ToQuat();
+		// The player's own is drawn bolder and longer the farther it is, two pixels wide at least at 4K, so that he can follow it. What it hits stays the same.
+		if (A.Mine[I])
+		{
+			const float Bold = FMath::Clamp(float(Far) * 0.01f * 0.00045f / ArrowHalf, 1.f, 9.f), Long = 1.f + FMath::Clamp((float(Far) - 800.f) / 5000.f, 0.f, 1.6f);
+			if (Far <= TrueSize) Shafts[Used++] = FTransform(Turn, Spot, FVector(FMath::Min(Bold, 4.f), FMath::Min(Bold, 4.f), Long)); else Strokes[Drawn++] = FTransform(Turn, Spot, FVector(Bold, Bold, Long));
+			continue;
+		}
+		if (Far <= TrueSize) { Shafts[Used++] = FTransform(Turn, Spot); continue; }
 		// Farther off it becomes a stroke along its path, about one pixel wide at 4K, or a volley would shimmer away between the pixels.
 		const float Pixel = float(Far) * 0.01f * 0.0002f / ArrowHalf, Thick = FMath::Max(1.f, FMath::Lerp(1.f, Pixel, FMath::SmoothStep(6000.f, 11000.f, float(Far)))), Long = 1.f + FMath::Clamp((float(Far) - 6000.f) / 16000.f, 0.f, 2.6f);
 		Strokes[Drawn++] = FTransform(Turn, Spot, FVector(Thick, Thick, Long));
@@ -301,6 +375,7 @@ void FStrandEffects::Frame(const FBattle& Battle, const FDragon& Pale, const FDr
 {
 	if (!Owner) return; Eye = InEye; const FDragon* Both[2] = {&Pale, &Rust}; Fx.Thick = FMath::Clamp(CVarHaze.GetValueOnGameThread(), 0.f, 3.f); Fx.Step(Battle, Both, FVec{float(Eye.X) / 100.f, float(Eye.Z) / 100.f, float(Eye.Y) / 100.f}, FVec{float(Look.X), float(Look.Z), float(Look.Y)}, Dt);
 	WindTime += Dt;
+	DrawTimber();
 	GroundDetail({float(Eye.X)*.01f,float(Eye.Z)*.01f,float(Eye.Y)*.01f});
 	// see-through things are drawn after the cloud, so each one high up is faded by the cloud that lies in front of it
 	const FVec Seen{float(Eye.X) * .01f, float(Eye.Z) * .01f, float(Eye.Y) * .01f}; constexpr float CloudFloor = 200.f;

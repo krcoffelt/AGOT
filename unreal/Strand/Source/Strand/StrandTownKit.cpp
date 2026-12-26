@@ -1,10 +1,13 @@
 #include "StrandTownKit.h"
 #include "Core/StrandGround.h"
+#include "Core/StrandPlanGround.h"
+#include "Core/StrandPlanPlots.h"
 #include "Core/StrandSim.h"
 #include "Core/StrandTown.h"
 #include "StrandAssets.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInterface.h"
 #include "GameFramework/Actor.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogStrandTown, Log, All);
@@ -67,6 +70,7 @@ void FKit::Stand(const TCHAR* Name, float X, float Z, float Yaw, float Scale, fl
 void FKit::Build(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bShadow)
 {
 	int32 Count = 0;
+	UMaterialInterface* Paving=nullptr;
 	for (const auto& [Name, List] : Where)
 	{
 		UStaticMesh* const M = Mesh(*Name.ToString());
@@ -76,12 +80,23 @@ void FKit::Build(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bShadow)
 		C->SetupAttachment(Owner->GetRootComponent());
 		C->SetMobility(EComponentMobility::Movable);
 		C->SetStaticMesh(M);
+        if(Name.ToString().StartsWith(TEXT("sett_")))
+        {
+            if(!Paving) Paving=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Strand/Town/M_KitSett.M_KitSett"));
+            if(Paving) C->SetMaterial(0,Paving);
+        }
 		C->SetCanEverAffectNavigation(false);
 		C->SetGenerateOverlapEvents(false);
 		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		C->SetAffectDynamicIndirectLighting(false);
-		C->SetWorldPositionOffsetDisableDistance(40000);
-		C->SetCastShadow(bShadow);
+		C->SetWorldPositionOffsetDisableDistance(17000);
+        const FString Key=Name.ToString();
+        if(Key.Contains(TEXT("sett")) || Key.Contains(TEXT("grit")) || Key.Contains(TEXT("weed")) ||
+           Key.Contains(TEXT("tuft")) || Key.Contains(TEXT("collar"))) {
+            C->SetCullDistances(6000,9500);
+            C->SetCastShadow(false);
+        }
+		if(!bShadow) C->SetCastShadow(false);
 		C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;      // a flag's shadow holds still
 		C->AddInstances(List, false, true);
 		C->RegisterComponent();
@@ -94,7 +109,7 @@ void FKit::Build(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, bool bShadow)
 bool StoneTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates, std::vector<FHouse>& Houses)
 {
 	if (!Mesh(TEXT("gate")) || !Mesh(TEXT("wall_a")) || !Mesh(TEXT("castle_gate"))) return false;
-	FKit Kit; FRandomStream Rand(6142);
+	FKit Kit;
 	auto Single = [&](const TCHAR* Name, const FTransform& At, bool bShow) -> USceneComponent*
 	{
 		UStaticMesh* const M = Mesh(Name);
@@ -112,55 +127,28 @@ bool StoneTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates, 
 		C->SetVisibility(bShow);
 		return C;
 	};
-	auto Set = [&](const FPart& Part, const FTransform& At) { Kit.Add(Part.Mesh, FTransform(FRotator(0, Part.Yaw, 0), ToUnreal(Part.X, Part.Y, Part.Z)) * At); };
 	Gates.Doors.Reset(); Gates.Doors.SetNum(Town::Portals);
 	Houses.clear();
-	int32 Walls = 0, Towers = 0;
+
 	for (const Town::FPiece& P : Town::Pieces())
 	{
 		const FTransform At(FRotator(0, P.Yaw, 0), ToUnreal(P.X, P.Y, P.Z), FVector(P.Scale));
-		auto Near = [&](const TCHAR* Name, float X, float Y, float Z, float Yaw) { Set({Name, X, Y, Z, Yaw}, At); };
 		if (P.Kind <= Town::Home5)
 		{
-			const FLook& Look = Looks[P.Kind][P.Look];
-			Kit.Add(Look.Mesh, At);
+			FLook Look = Looks[P.Kind][P.Look];
+            if(const auto* Form=Plan::DistrictHouse(P.Kind,P.Look,Town::East(P.X),Town::North(P.Z)))
+            {
+                if(Form->Crosswise!=Look.bAlong) Swap(Look.Half,Look.Side);
+                Look.bAlong=Form->Crosswise;
+                Look.Eaves=Form->Eaves;
+                Look.Ridge=Form->Ridge;
+            }
 			const float A = FMath::DegreesToRadians(P.Yaw), S = FMath::Sin(A), C = FMath::Cos(A);
 			Houses.push_back({FVec{P.X, P.Y, P.Z}, Look.Half * P.Scale, Look.Side * P.Scale, Look.bAlong ? FMath::Atan2(-S, C) : FMath::Atan2(-C, -S), Look.Eaves * P.Scale, Look.Ridge * P.Scale});
-			// stores and firewood against the side walls, close enough that nobody has to walk through them
-			const float Pick = Rand.FRand(), Side = Rand.FRand() < .5f ? -1.f : 1.f, Back = Rand.FRandRange(-2.2f, 1.4f);
-			if (Pick < .55f)
-			{
-				const float LX = Side * (HalfWide[P.Kind] + .62f), X = P.X + P.Scale * (LX * C - Back * S), Z = P.Z + P.Scale * (LX * S + Back * C);
-				Kit.Stand(Pick < .2f ? TEXT("heap_a") : Pick < .38f ? TEXT("heap_b") : TEXT("logs"), X, Z, P.Yaw - Side * 90.f, Rand.FRandRange(.9f, 1.05f), .03f, true);
-			}
 			continue;
 		}
 		switch (P.Kind)
 		{
-		case Town::Keep: for (const FPart& Part : Castle) Set(Part, At); break;
-		case Town::Gate: for (const FPart& Part : TownGate) Set(Part, At); break;
-		case Town::Tower: Near(Towers % 3 ? TEXT("tower_a") : TEXT("tower_b"), 0, 0, 0, 47.f * (Towers + 1)); ++Towers; break;
-		case Town::RedStall: Near(TEXT("stall_a"), 0, 0, 0, 0); break;
-		case Town::BlueStall: Near(TEXT("stall_b"), 0, 0, 0, 0); break;
-		case Town::Cart: Near(TEXT("cart"), 0, 0, 0, 0); break;
-		case Town::Cross: Near(TEXT("cross"), 0, 0, 0, 0); break;
-		case Town::Wall:
-		{
-			if (P.Portal >= 0)
-			{
-				auto& Door = Gates.Doors[P.Portal];
-				Door.Whole.Add(Single(TEXT("wall_a"), At, true));
-				Door.Broken.Add(Single(TEXT("breach"), At, false));
-				break;
-			}
-			++Walls;
-			Near(Walls % 2 ? TEXT("wall_a") : TEXT("wall_b"), 0, 0, 0, 0);
-			// timber galleries over the stretches that face the ford, as a town makes ready for a siege. The staged siege has screens of its own
-			const float Out = FMath::Abs(P.X);
-			if (!Town::IsSiege() && P.Z < 646.f && (Out < 46.f || (Out > 88.f && Out < 128.f)) && Walls % 5 != 0)
-				for (float X : {-3.03f, 3.03f}) Near(TEXT("hoarding"), X, 6.95f, -1.05f, 0);
-			break;
-		}
 		case Town::GateDoors: case Town::KeepDoors:
 		{
 			// Two leaves hung on the sides of the passage. They swing inward, toward the piece's own -Z.
@@ -183,6 +171,19 @@ bool StoneTown(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep, FGates& Gates, 
 	}
 	Kit.Build(Owner, Keep);
 	return true;
+}
+
+void PlanKeep(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
+{
+    FKit Kit;
+    const FTransform Origin(FRotator(0,79,0),ToUnreal(192,Strand::Plan::KeepLevel,-48),FVector(.79));
+    Kit.Add(TEXT("footly_hall"),Origin);
+    for(const auto& Part:Castle)
+    {
+        if (!FCString::Strncmp(Part.Mesh,TEXT("hall_"),5) || Part.Y==27.f) continue;
+        Kit.Add(Part.Mesh,FTransform(FRotator(0,Part.Yaw,0),ToUnreal(Part.X,Part.Y,Part.Z))*Origin);
+    }
+    Kit.Build(Owner,Keep);
 }
 
 bool StoneBridge(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
@@ -226,6 +227,70 @@ void WarCamp(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	{
 		const float X = Side * (94.f + 17.f * K), Z = Town::WallZ(X) - 13.f - 2.f * FMath::Sin(K * 2.1f);
 		if (EarthAt(X, Z) > -.9f) Kit.Stand(TEXT("stakes"), X, Z, 90.f + R.FRandRange(-6.f, 6.f), 1.f, 0.f, true);
+	}
+	if (Town::IsSiege())
+	{
+		// Break the long canvas rows into occupied messes. Place gear beside
+		// the walls of the larger tents, avoiding entrances and wheel tracks.
+		FRandomStream Gear(3873);
+		for (const Ground::FCampItem& C : Ground::Camp())
+		{
+			if (C.Kind>Ground::ECamp::TentB) continue;
+			const float Turn=FMath::DegreesToRadians(C.Yaw);
+			for (float Side : {-1.f,1.f})
+			{
+				if (C.Kind!=Ground::ECamp::Pavilion && Gear.FRand()<.56f) continue;
+				const float Across=Side*(C.Kind==Ground::ECamp::Pavilion?3.85f:2.32f)*C.Scale;
+				const float Along=Gear.FRandRange(1.f,2.14f);
+				const float X=C.X+Across*FMath::Cos(Turn)-Along*FMath::Sin(Turn);
+				const float Z=C.Z+Across*FMath::Sin(Turn)+Along*FMath::Cos(Turn);
+				if (Ground::Lane(X,Z)<2.8f || (X>26 && X<61 && Z<415)) continue;
+				bool Clear=true;
+				for (const auto& Item : Ground::Camp())
+					if (&C!=&Item && FMath::Square(Item.X-X)+FMath::Square(Item.Z-Z)<FMath::Square(Item.Radius+1.2f)) Clear=false;
+				if (Clear) Kit.Stand(Side>0 ? TEXT("heap_b"):TEXT("logs"),X,Z,C.Yaw+Gear.FRandRange(-17.f,17.f),Gear.FRandRange(.72f,.96f),.02f,true);
+			}
+		}
+		// Anchor planted groves and working farms to the far side of the
+		// combat boundary. Leave both the channel bed and bank path open.
+		FRandomStream Orchard(9120);
+		for (int Side : {-1,1}) for (int Farm=0;Farm<10;++Farm)
+		{
+			const float CX=Side*Orchard.FRandRange(244.f,488.f);
+			const float CZ=328.f+Farm*45.f+Orchard.FRandRange(-12.f,12.f);
+			if (FMath::Abs(CX-Ground::ChannelX(CZ))<Ground::ChannelWidth(CZ)+43.f) continue;
+			if (Farm%3!=2) Kit.Stand(Farm%2 ? TEXT("home1b") : TEXT("home0a"), CX,CZ,82.f*Side+Farm*5.f,1.f,.21f);
+			for (int I=0; I<4; ++I) for (int J=0;J<5;++J)
+			{
+				const float X=CX+Side*(11.f+I*7.f)+Orchard.FRandRange(-1.f,1.f);
+				const float Z=CZ+7.f*(J-2)+Orchard.FRandRange(-1.f,1.f);
+				if (FMath::Abs(X-Ground::ChannelX(Z))<Ground::ChannelWidth(Z)+9.f || Orchard.FRand()<.13f) continue;
+				Kit.Stand((I+J)%2 ? TEXT("olive_a"):TEXT("olive_b"),X,Z,Orchard.FRand()*360.f,Orchard.FRandRange(.72f,1.35f),.11f);
+			}
+		}
+		for (int Side : {-1,1}) for (int I=0; I<152; ++I)
+		{
+			const float Z=Orchard.FRandRange(329.f,793.f);
+			const float X=Ground::ChannelX(Z)+Side*(Ground::ChannelWidth(Z)+Orchard.FRandRange(6.f,22.f));
+			if (FMath::Abs(X)<212.f || FMath::Sin(.053f*Z+2.f*Side)<-.25f) continue;
+			Kit.Stand(I%3?TEXT("olive_a"):TEXT("olive_b"),X,Z,Orchard.FRand()*360.f,Orchard.FRandRange(.78f,1.83f),.18f);
+		}
+		// Riparian shelves alternate between reed beds, open gravel and hedges.
+		FRandomStream Bank(3701);
+		for (int Side : {-1,1}) for (int K=0; K<440; ++K)
+		{
+			const float Z=Bank.FRandRange(333.f,792.f);
+			const float X=Ground::ChannelX(Z)+Side*(Ground::ChannelWidth(Z)+Bank.FRandRange(-4.f,6.f));
+			const float H=EarthAt(X,Z);
+			if (H<TideLow-.44f || H>TideLow+1.25f || FMath::Sin(Z*.071f+Side)<-.34f) continue;
+			Kit.Stand(TEXT("reeds"), X,Z,Bank.FRand()*360.f,Bank.FRandRange(.61f,1.24f),.045f);
+		}
+		for (int Side : {-1,1}) for (int Row=0;Row<6;++Row) for (int K=0;K<16;++K)
+		{
+			const float X=Side*(201.f+17.4f*K), Z=363.f+55.f*Row+.08f*X+1.4f*FMath::Sin(.052f*X);
+			if (Bank.FRand()<.22f || FMath::Abs(X-Ground::ChannelX(Z))<Ground::ChannelWidth(Z)+23.f) continue;
+			Kit.Stand(K%2 ? TEXT("hedge_a") : TEXT("hedge_b"),X,Z,-85.f,Bank.FRandRange(.84f,1.06f),.23f,true);
+		}
 	}
 	// reeds round the pools that the river leaves under the bridge
 	for (int32 K = 0; K < 11000; ++K)

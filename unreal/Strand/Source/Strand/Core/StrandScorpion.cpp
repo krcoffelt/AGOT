@@ -28,11 +28,11 @@ const std::vector<FMount>& FScorpions::Mounts()
 			const float C = std::cos(Turn), S = std::sin(Turn);
 			M.push_back({{X + Scale * (East * C + South * S), Y + Scale * High, Z + Scale * (East * S - South * C)}, std::atan2(-S, C)});
 		};
-		constexpr float Gate = Pi, Keep = 166.f * Pi / 180.f;
-		const float Hill = HeightAt(83.f, 751.f);
-		for (float Side : {-1.f, 1.f}) Put(0.f, 11.f, 633.f, Gate, 1.14f, Side * 8.f, 0.f, 13.f);
-		for (float Side : {-1.f, 1.f}) Put(83.f, Hill, 751.f, Keep, 1.07f, Side * 26.f, -20.f, 15.f);
-		for (float Side : {-1.f, 1.f}) Put(83.f, Hill, 751.f, Keep, 1.07f, Side * 12.f, -10.f, 27.f);
+		constexpr float Gate = Pi, Keep = Town::KeepYaw * Pi / 180.f;
+		const float Hill = Town::KeepY;
+		for (float Side : {-1.f, 1.f}) Put(0.f, 11.f, 633.f, Gate, 1.f, Side * 8.f, 0.f, 14.5f);
+		for (float Side : {-1.f, 1.f}) Put(Town::KeepX, Hill, Town::KeepZ, Keep, Town::KeepScale, Side * 26.f, -20.f, 15.f);
+		for (float Side : {-1.f, 1.f}) Put(Town::KeepX, Hill, Town::KeepZ, Keep, Town::KeepScale, Side * 26.f, 0.f, 11.4f);
 		return M;
 	}();
 	return List;

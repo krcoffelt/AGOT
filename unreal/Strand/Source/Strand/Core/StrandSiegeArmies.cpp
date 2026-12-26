@@ -6,10 +6,9 @@
 
 namespace Strand {
 namespace {
-constexpr float HalfTurn=3.14159265f, RampartZ=633, TowerDeck=23.1f;
+constexpr float HalfTurn=3.14159265f, RampartZ=633;
 // Free ground in the town, in the order in which it is filled: the lane behind the wall and the squares between the houses.
-constexpr float Yards[][2]={{-78,667},{62,664},{-106,664},{92,664},{-135,668},{122,672},{30,722},{-32,728},{-62,728},{0,742},{-90,697},{140,700},{-120,722},{34,746},{-34,752},{-140,697},{-70,758},{0,765},{-110,758},{142,664}};
-constexpr float Tents[2]={410,428};
+constexpr float Yards[][2]={{-78,667},{62,664},{-106,664},{92,664},{-135,668},{122,672},{34,672},{-32,728},{-62,728},{0,742},{-90,697},{153,698},{-120,722},{-78,740},{-34,752},{-140,697},{-70,758},{0,765},{-110,758},{142,664}};
 FVec Stood(float X,float Z) { return {X,HeightAt(X,Z),Z}; }
 float Lanes(int N,int Of,float Lo,float Hi) { return Of<2 ? (Lo+Hi)*.5f : Lo+(Hi-Lo)*(N+.5f)/Of; }
 }
@@ -61,6 +60,7 @@ void FSiege::Array()
         else if(N<6) Send(Bows[1][N],ECorps::Wing,N%2 ? (N<4 ? 96.f : 144.f) : (N<4 ? -110.f : -175.f),616,4);
         else { const int K=N-6; Send(Bows[1][N],ECorps::UnderWall,(K%2?1.f:-1.f)*(48.f+27.f*float(K/2)),651,0); }
 
+    std::vector<FVec> Moved;
     for(int S=0;S<2;++S)
     {
         std::vector<FStation> Stand; std::vector<int> Who; std::vector<std::vector<FPlace>> Places;
@@ -87,24 +87,27 @@ void FSiege::Array()
             {
                 const int I=U.First+M; B.PlaceRight[I]=Places[K][M].Right; B.PlaceAhead[I]=Places[K][M].Ahead;
                 float X,Z; B.SlotOf(U,I,X,Z);
-                for(int T=0;T<6 && (PierPush(X,Z,.4f) || Town::Push(X,Z,.45f,0));++T) {}
-                if(!S && Z>Tents[0] && Z<Tents[1] && std::abs(X)<104 && std::abs(X)>11) Z=Z<419?Tents[0]-B.Seed[I]*2:Tents[1]+B.Seed[I]*2;
+                // A tent, a house or a tree stands where he would: he takes the nearest free ground that nobody has taken.
+                for(int T=0;T<240;++T)
+                {
+                    const float Far=.42f*std::sqrt(float(T)), Way=2.39996f*T, TryX=X+Far*std::cos(Way), TryZ=Z+Far*std::sin(Way);
+                    float GoX=TryX, GoZ=TryZ;
+                    if(PierPush(GoX,GoZ,.4f) || Town::Push(GoX,GoZ,.45f,0)) continue;
+                    if(T && std::any_of(Moved.begin(),Moved.end(),[&](const FVec& P){ return std::hypot(P.X-TryX,P.Z-TryZ)<.55f; })) continue;
+                    if(T) { X=TryX; Z=TryZ; Moved.push_back({X,0,Z}); }
+                    break;
+                }
                 X=std::clamp(X,-232.f,232.f); Z=std::max(Z,291.f+B.Seed[I]*3);
                 Homes[I]=Stood(X,Z); B.X[I]=X; B.Z[I]=Z; B.Y[I]=Homes[I].Y; B.Yaw[I]=U.Yaw+(B.Seed[I]-.5f)*.3f;
             }
         }
     }
-    // Two companies of bowmen stand on the walk and on the roofs of the towers, clear of the ladders and of the engine.
+    // The new towers have pitched roofs. Fit both full companies on the walk, ahead of the guards.
     std::vector<FVec> Spots[2];
-    for(int S:{-1,1}) for(int T=0;T<3;++T)
+    for(int S:{-1,1}) for(int Row=0;Row<5;++Row) for(float X=16;X<70;X+=.91f)
     {
-        Spots[S>0].push_back({S*(79.f+41*T),TowerDeck,RampartZ});
-        for(int K=0;K<13;++K) { const float A=K*2*HalfTurn/13+Dice.Next()*.3f; Spots[S>0].push_back({S*(79.f+41*T)+3.1f*std::sin(A),TowerDeck,RampartZ+3.1f*std::cos(A)}); }
-    }
-    for(int S:{-1,1}) for(int Row=0;Row<3;++Row) for(float X=16;X<70;X+=1.05f)
-    {
-        const float A=S*(X+Dice.Around(.25f)+(Row&1)*.5f), Z=634.1f+Row*1.25f+Dice.Around(.3f);
-        if(std::abs(X-38)<4.5f || (S>0 && std::abs(X-50)<5) || (S<0 && X<22) || (Row==2 && std::abs(X-27)<4)) continue;
+        const float A=S*(X+Dice.Around(.075f)+(Row&1)*.42f), Z=633.56f+Row*.88f+Dice.Around(.045f);
+        if(std::abs(X-38)<4.5f || (S>0 && std::abs(X-50)<5) || (S<0 && X<22) || (Row==4 && std::abs(X-27)<3)) continue;
         Spots[S>0].push_back({A,Town::WalkY,Z});
     }
     for(int Id=0;Id<int(Corps.size());++Id) if(Corps[Id].Kind==ECorps::OnWall)
@@ -113,7 +116,7 @@ void FSiege::Array()
         for(int M=0;M<U.Men && M<int(P.size());++M)
         {
             const int I=U.First+M; Homes[I]=P[M]; B.X[I]=P[M].X; B.Y[I]=P[M].Y; B.Z[I]=P[M].Z;
-            Feet[I].Deck=P[M].Y>20 ? EDeck::Post : EDeck::Walk;
+            Feet[I].Deck=EDeck::Walk;
         }
     }
 }
@@ -129,9 +132,17 @@ void FSiege::Order(int Id)
     if(U.Side)
     {
         if(C.Kind==ECorps::Town)
-        {      // once the doors are down they close in on the square
-            U.Leash=Stage<6 ? 20 : Stage<8 ? 48 : 75;
-            if(Stage>=6) { U.PostX=C.X*.7f; U.PostZ=694+(C.Z-694)*.75f; }
+        {
+            // A company fills the narrow High Street by itself. Hold the
+            // approaches as well as the cross, leaving a route to the sept.
+            U.Leash=Stage<6 ? 20 : Stage<8 ? 28 : 52;
+            if(Stage>=6)
+            {
+                constexpr float Posts[][2]={{138,783},{-40,825},{-108,841},{-9,728},
+                    {69,817},{-20,825},{-47,890},{-112,795}};
+                const auto& Post=Posts[Id%std::size(Posts)];
+                U.PostX=Post[0]; U.PostZ=Post[1];
+            }
             return;
         }
         // the wings keep the attackers off the walls, and press after them when they turn for home
@@ -153,7 +164,7 @@ void FSiege::Order(int Id)
     }
     if(bEntry && (C.Kind==ECorps::Centre || bClear))
     {      // through the arch and out into the streets on both sides of the square
-        const auto& P=Yards[(Id*5)%12]; U.PostX=P[0]*.8f; U.PostZ=P[1]; U.Leash=60; U.Stride=3.9f; return;
+        U.PostX=Id%4==0 && Stage>=7?145.f:Market.X+(Id%7-3)*8.f; U.PostZ=U.PostX>100?781.f:Market.Z; U.Leash=60; U.Stride=3.9f; return;
     }
     if(C.Kind==ECorps::Wing) { U.PostZ=bClear ? 588.f-C.Row*14 : 560; U.Leash=95; return; }
     // the centre waits behind the burning ditch, clear of the lane that the horse will take

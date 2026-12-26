@@ -33,6 +33,9 @@ private:
 	void Arrows(const Strand::FBattle& Battle, const FVector& Look);
 	void Leave(const Strand::FScorch& Mark);
 	void GroundDetail(const Strand::FVec& Camera);
+	void DrawTimber();
+	UInstancedStaticMeshComponent* Splinters = nullptr;
+	TArray<FTransform> TimberPoses;
 	Strand::FRandom Scatter{51731};
 	float WindTime = 0.f;
 	TArray<Strand::FBattleEvent, TInlineAllocator<16>> Impacts;
