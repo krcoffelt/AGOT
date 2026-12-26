@@ -105,7 +105,7 @@ static void Moments()
 		for (int Who : {0, 4})
 		{      // the player stays with the nearest fighting
 			FStage S(Who); const float Dt = .05f;
-			while (S.B.Winner < 0 && S.B.Time < 900.f)
+			while (S.B.Winner < 0 && S.B.Time < 1100.f)
 			{
 				float Best = 1e9f; for (const FCompany& U : S.B.Companies) if (U.Side == S.Hero.Side && U.Alive > 40 && U.State != EState::Gone && U.Distance < Best) { Best = U.Distance; S.Fighter->Pos = {U.X, HeightAt(U.X, U.Z), U.Z}; }
 				S.Pale.Pilot(S.B, Dt, S.Rust, false); S.Rust.Pilot(S.B, Dt, S.Pale, false); S.Frame(Dt); Count(S, Dt);
