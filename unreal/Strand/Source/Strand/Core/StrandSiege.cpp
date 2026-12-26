@@ -789,7 +789,7 @@ void FSiege::Flight(float Dt)
         FVec Tents; int Men=0;
         for(int I:Active) if(Cohort[I]==6) { Tents=Tents+Homes[I]; ++Men; }
         Tents=Tents*(1.f/std::max(1,Men));
-        const float X=Tents.X-188+Age*20,Z=Tents.Z+8;
+        const float X=Tents.X-188+Age*20,Z=Tents.Z-8;
         Fly(1,{X,HeightAt(X,Z)+33,Z},{1,-.05f,0},Age>6 && Age<11,Floor(X+26,Z-6));
         if(Age>=12 && Camp)
         {
