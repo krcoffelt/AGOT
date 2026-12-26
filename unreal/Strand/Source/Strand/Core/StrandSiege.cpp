@@ -1,4 +1,5 @@
 #include "StrandSiege.h"
+#include "StrandGround.h"
 #include "StrandClimb.h"
 #include <algorithm>
 #include <cmath>
@@ -64,7 +65,7 @@ FSiege::FSiege(FBattle& Battle,int Index,FDragon* A,FDragon* R) : B(Battle),Side
 {
     B.Story=this; B.OpenNow=0; B.bGateShut=true;
     Mount[0]=A; Mount[1]=R; Sky[0].Player=Index==3;
-    Sky[2].At={-28,14,744};
+    Sky[2].At=Floor(-182,788); Sky[2].At.Y+=3;      // the resting dragon lies in the open under the west wall, clear of every roof
     Ladders[0].X=-38; Ladders[1].X=38;
     B.Points={{{"Wolf ladders",-38,628,10},{"Gate",0,633,8},{"Postern",166,735,8},{"Market",0,688,12},{"Shelter",-40,688,8}}};
     for(auto& P:B.Points) { P.Owner=1; P.Y=HeightAt(P.X,P.Z); }
@@ -651,6 +652,13 @@ void FSiege::Ignite(FVec Hit,int By,float Heat)
         if(Hit.Z<450) Camp=true;
     }
 }
+// the middle of the street from the north gate to the market, as far as the gate and the market and straight on beyond them
+static float HighStreet(float Z)
+{
+    constexpr float Line[][2]={{0,633},{-2,668},{-6,703},{-9,728},{-13,769},{-16,804},{-20,825}};
+    for(int I=0;I<6;++I) if(Z<Line[I+1][1]) return Line[I][0]+(Line[I+1][0]-Line[I][0])*std::max(0.f,Z-Line[I][1])/(Line[I+1][1]-Line[I][1]);
+    return Line[6][0];
+}
 void FSiege::Flight(float Dt)
 {
     FireNow=false;FireClock-=Dt;
@@ -660,8 +668,11 @@ void FSiege::Flight(float Dt)
         {
             const float L=std::max(.01f,std::hypot(Dir.X,Dir.Z)),X=Dir.X/L,Z=Dir.Z/L;
             float Floor=-1000;
-            for(int S=-60;S<=60;S+=4) for(int W=-20;W<=20;W+=5)
-                Floor=std::max(Floor,Town::RoofAt(Pos.X+X*S+Z*W,Pos.Z+Z*S-X*W)+9-.45f*std::max(0,std::abs(S)-6));
+            for(int S=-60;S<=60;S+=4) for(int W=-27;W<=27;W+=6)
+            {
+                const float PX=Pos.X+X*S+Z*W,PZ=Pos.Z+Z*S-X*W;
+                Floor=std::max(Floor,std::max(Town::RoofAt(PX,PZ),Ground::Canopy(PX,PZ))+9-.45f*std::max(0,std::abs(S)-6));
+            }
             if(Pos.Y<Floor) { const auto& Was=Sky[Id].At; const bool On=Sky[Id].Flying && std::hypot(Pos.X-Was.X,Pos.Z-Was.Z)<4 && Dt>0; Pos.Y=Floor; if(On) Dir.Y=L*std::clamp((Pos.Y-Was.Y)/(31*Dt),-.45f,.45f); }
         }
         auto& M=Sky[Id]; M.At=Pos; M.Flying=true; M.Heading=std::atan2(Dir.X,Dir.Z);
@@ -673,7 +684,7 @@ void FSiege::Flight(float Dt)
             // It leans into its turns and eases from one course to the next. A new pass begins somewhere else, so nothing is carried over.
             const float Climb=std::atan2(Dir.Y,std::hypot(Dir.X,Dir.Z)), Off=std::atan2(std::sin(M.Heading-D->Yaw),std::cos(M.Heading-D->Yaw));
             const bool Fresh=(Pos-D->Pos).Length()>12.f || Dt<=0.f; const float Ease=Fresh?1.f:1.f-std::exp(-3.5f*Dt);
-            D->YawRate=Fresh?0.f:std::clamp(Off/Dt,-.6f,.6f);
+            D->YawRate=Fresh?0.f:D->YawRate+(std::clamp(Off/Dt,-.6f,.6f)-D->YawRate)*(1.f-std::exp(-3.f*Dt));
             D->Pos=Pos; D->Yaw=M.Heading; D->Pitch+=(Climb-D->Pitch)*Ease;
             const float Lean=.05f*std::sin(B.Time*.44f)-std::atan(D->YawRate*31/23.f);
             D->Vel=Dir.Unit()*31; D->Speed=31; D->Roll+=(Lean-D->Roll)*Ease;
@@ -706,7 +717,7 @@ void FSiege::Flight(float Dt)
         {
             const float T=std::fmod(Age,13.f);
             const bool Strip=Age<13 || Timber>0;
-            const float X=Strip?38.f:0.f;
+            const float X=Strip?Ladders[1].X:B.Points[1].X;
             const bool Attack=T>=5 && T<=7.7f && (Strip || Cleared) && ForceMiss<=0;
             const float Z=440+T*26;
             Fly(0,{X,39,Z},{0,-.12f,1},Attack,{X,Strip?18.9f:14.f,633});
@@ -745,8 +756,12 @@ void FSiege::Flight(float Dt)
     if(Stage==7)
     {
         if(Age>=4.8f && !Shock) { Shock=true; Sky[1].Allegiance=-1; Shout("Back! He is lining up on the tents! Break ranks!"); }
-        float X=-145+Age*20;
-        Fly(1,{X,39,411},{1,-.05f,0},Age>6 && Age<11,{X+26,1,405});
+        // along the reserve, wherever it stands, from west to east
+        FVec Tents; int Men=0;
+        for(int I:Active) if(Cohort[I]==6) { Tents=Tents+Homes[I]; ++Men; }
+        Tents=Tents*(1.f/std::max(1,Men));
+        const float X=Tents.X-188+Age*20,Z=Tents.Z+8;
+        Fly(1,{X,HeightAt(X,Z)+33,Z},{1,-.05f,0},Age>6 && Age<11,Floor(X+26,Z-6));
         if(Age>=12 && Camp)
         {
             for(int I:Active) if(Cohort[I]==6 && Live(B,I))
@@ -764,8 +779,10 @@ void FSiege::Flight(float Dt)
         if(N>=4)
         {
             Relief=true; Sky[3].Flying=true;
-            Sky[3].At={-120+(Age-52)*24,65,616}; Sky[3].Heading=1.57f;
-            Fly(1,{(Age-52)*34,66+(Age-52)*4,670},{1,.14f,0},false,{});
+            Sky[3].At={-240+(Age-52)*38,65,616}; Sky[3].Heading=1.57f;
+            // he comes out of his last pass in a wide turn to the east, and is gone
+            const float Way=(Age-52)*34,Turn=std::min(.09f+Way/60,1.5708f),On=std::max(0.f,Way-60*1.4808f);
+            Fly(1,{85-60*std::cos(Turn)+On,47+(Age-52)*7,674-60*std::sin(Turn)},{std::sin(Turn),.2f,-std::cos(Turn)},false,{});
             if(Age>=60) Advance(9);
             return;
         }
@@ -776,10 +793,16 @@ void FSiege::Flight(float Dt)
             B.Emit(EEvent::Charge,B.EarX,HeightAt(B.EarX,B.EarZ)+1.65f,B.EarZ,1);
         }
         const bool Flame=T>4.2f && T<9.f && !Passed;
-        const float Z=845-T*22;
-        if(N==0) Fly(1,{-170+T*23,44,634},{1,-.04f,0},Flame,{-146+T*23,19,634});
-        else if(N==2) Fly(1,{-11,43,480+T*25},{0,-.08f,1},Flame,{-11,11,507+T*25});
-        else Fly(1,{N==1?11.f:27.f,45,Z},{0,-.08f,-1},Flame,{N==1?11.f:27.f,11,Z-28});
+        // Along the wall walk, down the east side of the High Street, across the lanes by the market from the river, and back north over the workshops.
+        auto Pass=[&](auto Way,float Far,float Mark)
+        {
+            const FVec P=Way(Far),Burn=Way(Far+24),Dir=(Way(Far+18)-Way(Far-18)).Unit();      // round the bends of the wall and the street, not from one length to the next
+            Fly(1,{P.X,Mark+31,P.Z},{Dir.X,-.06f,Dir.Z},Flame,{Burn.X,N==0?Town::WalkY:HeightAt(Burn.X,Burn.Z),Burn.Z});
+        };
+        if(N==0) Pass([](float S){ return FVec{-170+S,0,Town::WallZ(-170+S)}; },T*23,14);
+        else if(N==1) Pass([](float S){ return FVec{HighStreet(524+S)+10,0,524+S}; },T*22,13);
+        else if(N==2) Pass([](float S){ return FVec{-205+S,0,806}; },T*25,13);
+        else Pass([](float S){ return FVec{HighStreet(955-S)+27,0,955-S}; },T*22,13);
         if(Age>24 && !ClearedFront) { Rubble=true; ClearedFront=true; Shout("The west frontage is down! Use the other lane or clear the beams."); }
     }
     else if(Stage==9)
