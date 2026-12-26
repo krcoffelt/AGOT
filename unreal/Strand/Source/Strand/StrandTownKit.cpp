@@ -23,7 +23,7 @@ constexpr FPart Castle[] = {
 	{TEXT("castle_wall_a"), 26, 0, -10.2f, -90}, {TEXT("castle_wall_b"), 26, 0, 0, -90}, {TEXT("castle_wall_a"), 26, 0, 10.2f, -90},
 	{TEXT("castle_wall_b"), -26, 0, -10.2f, 90}, {TEXT("castle_wall_a"), -26, 0, 0, 90}, {TEXT("castle_wall_b"), -26, 0, 10.2f, 90},
 	{TEXT("castle_wall_a"), -15.9f, 0, -20, 180}, {TEXT("castle_wall_b"), -5.3f, 0, -20, 180}, {TEXT("castle_wall_a"), 5.3f, 0, -20, 180}, {TEXT("castle_wall_b"), 15.9f, 0, -20, 180},
-	{TEXT("castle_tower_deck"), 26, 0, 20, 0}, {TEXT("castle_tower_deck"), -26, 0, 20, 130}, {TEXT("castle_tower_roof"), 26, 0, -20, 70}, {TEXT("castle_tower_roof"), -26, 0, -20, 220},
+	{TEXT("castle_tower_deck"), 26, 0, 20, 0}, {TEXT("castle_tower_deck"), -26, 0, 20, 130}, {TEXT("castle_tower_deck"), 26, 0, -20, 70}, {TEXT("castle_tower_deck"), -26, 0, -20, 220},
 	{TEXT("hall_side"), 0, 0, 0, 0}, {TEXT("hall_side"), 0, 0, 0, 180}, {TEXT("hall_end"), 0, 0, 0, 0}, {TEXT("hall_end"), 0, 0, 0, 180}, {TEXT("hall_roof"), 0, 0, 0, 0},
 	{TEXT("hall_tower_deck"), 12, 0, 10, 0}, {TEXT("hall_tower_deck"), -12, 0, 10, 90}, {TEXT("hall_tower_roof"), -12, 0, -12, 180}, {TEXT("hall_tower_roof"), 12, 0, -12, -90},
 	{TEXT("banner_long"), 8.3f, 9.3f, 21.6f, 0}, {TEXT("banner_long"), -8.3f, 9.3f, 21.6f, 0}, {TEXT("banner_long"), 10.f, 21.4f, 14.2f, 0}, {TEXT("banner_long"), -10.f, 21.4f, 14.2f, 0},
