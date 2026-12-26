@@ -84,8 +84,8 @@ class Fit:
             if n not in rig.IX: continue
             w = W[:, rig.IX[n]]; i = np.flatnonzero(w)
             if len(i): m = A(1 if n.endswith('_l') else -1, 1, 1); out[i] += w[i, None] * ((p[i] * m) @ M.T + o) * m
-        # the withers rise to meet the saddle, which was made for a higher back
-        out[:, 1] += .80 * np.exp(-((out[:, 2] - 2.4) / 1.45) ** 2 - (out[:, 0] / 1.05) ** 2) * sstep(6.4, 8.0, out[:, 1])
+        # the withers rise to meet the saddle, which was made for a higher back: a narrow ridge, so that the flaps of rider_saddle.smesh hang clear of it
+        out[:, 1] += .60 * np.exp(-((out[:, 2] - 2.4) / 1.20) ** 2 - (out[:, 0] / .60) ** 2) * sstep(6.4, 8.0, out[:, 1])
         return out
     def chain(s, x, names, t, soft):
         """Weights along a chain of joints: x runs along it and joint i begins at t[i]. soft is how far each hands over, as a part of the bone."""

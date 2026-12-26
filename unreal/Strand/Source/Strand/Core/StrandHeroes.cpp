@@ -66,13 +66,9 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 	Speed = Toward(Speed, std::max(13.f,Cruise - std::sin(Pitch)*15.f - 5.5f*Load*Load), .9f, Dt);
 	Roll = Toward(Roll, -std::atan(YawRate*Speed/23.f), 3.5f, Dt);
 	// Check the projected path before pulling out of a dive. Allow extra room
-	// under the banked wing and start climbing before reaching the bridge deck.
+	// under the banked wing and start climbing before it is needed.
 	auto Clearance = [&](float X, float Z) {
 		float H = std::max({HeightAt(X, Z), Battle.Tide, Ground::Canopy(X,Z)});      // the town's roofs are part of the canopy
-		// Approach the protected deck height gradually from the river
-		// and both ends of the bridge. Keep the entire deck at full height.
-		const float Outside=std::max({0.f,std::abs(X)-9.f,BridgeZ0-Z,Z-(Battle.Story?264.f:BridgeZ1)});
-		H=std::max(H,BridgeDeck-.28f*Outside);
 		return H;
 	};
 	const FVec Forward = Heading(Yaw, 0.f);
@@ -106,7 +102,7 @@ void FDragon::Fly(FBattle& Battle, float Dt, float WantYaw, float WantPitch, flo
 	if (bByPlayer) { Battle.Champion(Side * 4 + 3, Side); Battle.Presence(Pos.X, Pos.Z, 1.f - Health / MaxHealth, Down <= 0.f); }
 	const float Floor = FloorAt(Pos.X, Pos.Z);
 	if (Pos.Y < Floor) { Pos.Y = std::min(Floor, Pos.Y + 16.f * Dt); Pitch = std::max(Pitch, 0.f); Vel.Y = std::max(Vel.Y, 0.f); }      // up from a leap or a stoop it climbs clear, not in one jump
-	Pos.Y = std::min(Pos.Y, SkyCeiling); Pos.X = std::clamp(Pos.X, -HalfW + 60.f, HalfW - 60.f); Pos.Z = std::clamp(Pos.Z, -HalfD + 40.f, HalfD + 200.f);
+	Pos.Y = std::min(Pos.Y, SkyCeiling); Pos.X = std::clamp(Pos.X, -HalfW + 60.f, HalfW - 60.f); Pos.Z = std::clamp(Pos.Z, FieldZ0 - 200.f, FieldZ1 + 200.f);
 	const float Beat = std::max(0.f, Pitch)*2.6f + Throttle*.75f + .18f + .34f*Load*Load;
 	Flap = std::fmod(Flap + Dt * (2.f + Beat * 2.9f), 6.2831853f);
 	FlapAmount = Toward(FlapAmount,std::min(1.f,.26f + Beat*.52f),2.f,Dt);
@@ -283,9 +279,8 @@ void FFighter::Spawn()
 	for (const FCompany& U : Battle.Companies) if (U.Side == Hero.Side && U.State < EState::Rout && U.Alive > 40 && !U.bFalling) { const float S = std::min(U.Distance, 400.f) + std::fabs(U.X) * .5f - U.Z * Armies[U.Side].Dir * .4f + (U.State == EState::Melee ? 25.f : 0.f); if (S < Score) { Score = S; Best = &U; } }
 	const float Way = Best ? Best->Yaw : Armies[Hero.Side].Dir > 0.f ? 0.f : 2.f * HalfPi, Ahead = Best && Best->State == EState::Melee ? -9.f : 9.5f;
 	Pos.X = (Best ? Best->X : 0.f) + std::sin(Way) * Ahead; Pos.Z = (Best ? Best->Z : -200.f * Armies[Hero.Side].Dir) + std::cos(Way) * Ahead; LookYaw = Yaw = Way; LookPitch = -.1f;
-	if (std::fabs(Pos.X) < 8.f && Pos.Z < Town::NearZ) Pos.X = Pos.X < 0.f ? -8.f : 8.f;      // not with a pier of the bridge in their face
 	for (int I = 0; I < 6 && Town::Push(Pos.X, Pos.Z, .5f, Battle.Open()); ++I) {}
-	PierPush(Pos.X, Pos.Z, .4f);
+	Ground::Clear(Pos.X, Pos.Z, .4f);
 	PendingGuard=false; StrikeBrake=GuardRecoil=0.f; Health = Hero.Health; Stamina = 1.f; Dead = Attack = Draw = Dodge = VX = VZ = 0;
 	Guard = GuardFor = Rest = Phase = Amp = 0.f; SinceHit = 9; Wait = 0; Sync();
     if(Battle.Story) Battle.Story->Spawn(*this);
@@ -423,7 +418,7 @@ void FFighter::Update(float Dt, const FHeroInput& In, FDragon& EnemyDragon)
 	VX += OutX * Contact; VZ += OutZ * Contact;
 	if(Battle.Story) Battle.Story->Move(Battle.Player,Pos.X,Pos.Y,Pos.Z,VX,VZ,Dt);
 	else if (Battle.Storm.Player(Battle, In.Forward, LookYaw, Dt, Pos.X, Pos.Y, Pos.Z)) { VX = VZ = Attack = Draw = 0.f; }
-    else MoveOnGround(Pos.X, Pos.Y, Pos.Z, VX, VZ, Dt, .4f, HalfW - 90.f, 150.f - HalfD, HalfD - 8.f, Battle.Open());
+    else MoveOnGround(Pos.X, Pos.Y, Pos.Z, VX, VZ, Dt, .4f, HalfW - 90.f, FieldZ0 + 8.f, FieldZ1 - 8.f, Battle.Open());
 	Battle.PlacePlayer(Pos.X, Pos.Z, Hero.Side);
     if(Battle.Story || Battle.Climbing(Battle.Player)) Battle.Y[Battle.Player]=Pos.Y;
 	Battle.Presence(Pos.X, Pos.Z, 1.f - Health / Hero.Health, true);

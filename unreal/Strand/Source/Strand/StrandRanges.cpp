@@ -1,7 +1,7 @@
 #include "StrandRanges.h"
 #include "Core/StrandPlanGround.h"
 #include "Core/StrandSim.h"
-#include "Core/StrandGround.h"
+#include "Core/StrandPlace.h"
 #include "StrandAssets.h"
 #include "StrandTownKit.h"
 #include "Components/StaticMeshComponent.h"
@@ -83,7 +83,7 @@ void BuildRanges(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	constexpr int Rings = 113;
 	constexpr float Wide = 1200.f, Deep = 800.f;
 	const FVector2f Rim[] = {{-Wide,-Deep}, {Wide,-Deep}, {Wide,Deep}, {-Wide,Deep}};
-	const FVector Middle = ToUnreal(Ground::MarketX,Ground::Raised,Ground::MarketZ);
+	const FVector Middle = ToUnreal(Place::X(0),Place::Lift,Place::Z(0));
 	for (int Side = 0; Side < 4; ++Side)
 	{
 		const int Steps = Side%2 ? 208 : 312, Row = Steps+1;

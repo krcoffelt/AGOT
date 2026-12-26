@@ -45,6 +45,7 @@ struct FBeastWish
 	float Fire = 0, Beat = 0, Coil = 0, Jaw = 0;         // Beat: hard wing strokes; Coil: -1 neck drawn back, 1 thrown forward; Jaw: 0 shut, 1 wide
 	float Thrash = 0, Limp = 0, Crouch = 0;              // Thrash: shaking what is in the jaws; Limp: hurt and hanging; Crouch: before a leap
 	FVec Look{0, 0, 1}; bool bGrip = false; FVec Grip; float GripPull = 0;      // Look: a direction. Grip: a point the mouth should be at, and how firmly
+	std::array<FVec, 4> Claw{}; std::array<float, 4> ClawPull{}, Clench{};      // for each leg: a point its talons should be at, how firmly, and the toes: -1 spread wide, 1 shut
 	float Ridden = 0;                                    // 1 while the player looks out from its back: the wings then keep clear of the eye
 	std::function<float(float, float)> GroundAt;
 };
@@ -67,13 +68,17 @@ public:
 	const FBeastRig* Rig = nullptr; float Size = 1; FAxes Frame; FVec Spot;      // where to draw it: Spot is under its feet
 	std::vector<FFootfall> Footfalls;      // feet that came down in the last step
 	bool Planted(int Leg) const { return Feet[size_t(Leg)].Swing < 0.f; } FVec Sole(int Leg) const { return Feet[size_t(Leg)].At; }
+	FVec Talon(int Leg) const { const size_t F = size_t(Rig->Legs[size_t(Leg)].Foot); return ToWorld(Place[F] + Spun(Turn[F], Grip(size_t(Leg)))); }      // the middle of what this foot can close on
+	float LegReach(int Leg) const { return LegSpan[size_t(Leg)] * Size; }      // from its hip to its ankle at full stretch, metres
 	FVec Up(int Joint, const FVec& V) const;      // turns a direction from a joint's rest pose into the battle's axes
 private:
 	struct FSpring { float X = 0, V = 0; void To(float Goal, float Stiff, float Damp, float Dt) { V += ((Goal - X) * Stiff - V * Damp) * Dt; X += V * Dt; } };
 	struct FFoot { FVec At, From; float Swing = -1, Length = 0.4f, Rest = 0; };
 	void Blend(float Dt, const FBeastWish& W); void Forward(int From = 0); void Bend(int Joint, const FVec& Axis, float Angle); void Aim(int Joint, const FVec& Was, const FVec& Now, float Most = 9.f);
+	FVec Grip(size_t Leg) const; static FVec Spun(const FQuatf4& Q, const FVec& V); void Stretch(size_t Leg, const FVec& To, float Firm, const FQuatf4& Foot); void Clutch(float Dt, const FBeastWish& W);
 	void Limbs(float Dt, const FBeastWish& W); void Walk(float Dt, const FBeastWish& W); void Trail(float Dt, const FBeastWish& W); void Seize(const FBeastWish& W, float Dt); void Clear(const FBeastWish& W);
 	std::vector<FQuatf4> Local, Turn; std::vector<FVec> Place, Offset; std::vector<float> Out; FVec MouthAt, SaddleAt, Shove, WasPos, WasVel, Pull;
+	std::vector<FVec> Palm, Fist; std::vector<float> LegSpan; std::array<FVec, 4> ClawAt{}; std::array<float, 4> ClawMix{}, Shut{};
 	std::vector<FFoot> Feet; std::vector<FVec> Bead, WasBead, TailRest, Home; std::vector<FQuatf4> HomeTurn; FVec GripAt; std::vector<float> Links; FSpring NeckYaw, NeckPitch, HeadYaw, HeadPitch, JawAt, Squat, Sway, Twist, Hang; std::vector<FSpring> LegSwing, LegSpread; FSpring Tip[2], Wrist[2], Lift[2];
 	float Load = 0, LegLong = 4, Clock = 0, Gait = 0, Stride = 0, HandWas[2] = {0, 0}, FlyRow = 0, FlyMix = 0, DiveMix = 0, FireMix = 0, Grab = 0, LastH = 0; bool bFresh = true;
 };

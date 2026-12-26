@@ -53,7 +53,7 @@ private:
 	FRequest Pending;
 	FVec Ear;      // where the player is, not the camera
 	int Player = 0, Kills = 0, Burnt[2] = {};
-	float Clock = 0, FreeAt = 0, Health = 0, DragonHealth[2] = {}, NextCompany = 0, NextTide = 0;
+	float Clock = 0, FreeAt = 0, Health = 0, DragonHealth[2] = {}, NextCompany = 0;
 	float Ready[10] = {}, Rest[11] = {};
 	bool WasSurging = false, Flame[2] = {}, Finished = false;
 };

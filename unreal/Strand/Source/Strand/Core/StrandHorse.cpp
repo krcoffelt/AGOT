@@ -62,7 +62,7 @@ void FHorse::Step(const FHorseAsk& Ask, float Dt, unsigned Open)
 	// the way ahead: chest and quarters are pushed out of walls and stone separately, which also swings the horse along them
 	float NX = X, NY = Y, NZ = Z, WX = VX(), WZ = VZ(); const float Hx = std::sin(Yaw) * Half, Hz = std::cos(Yaw) * Half;
 	float CX = X + Hx, CZ = Z + Hz, QX = X - Hx, QZ = Z - Hz, Dummy = 0, AX = WX, AZ = WZ, BX = WX, BZ = WZ;
-	MoveOnGround(CX, Dummy, CZ, AX, AZ, Dt, Girth, HalfW - 6.f, -HalfD + 6.f, HalfD - 6.f, Open); MoveOnGround(QX, Dummy, QZ, BX, BZ, Dt, Girth, HalfW - 6.f, -HalfD + 6.f, HalfD - 6.f, Open);
+	MoveOnGround(CX, Dummy, CZ, AX, AZ, Dt, Girth, HalfW - 6.f, FieldZ0 + 6.f, FieldZ1 - 6.f, Open); MoveOnGround(QX, Dummy, QZ, BX, BZ, Dt, Girth, HalfW - 6.f, FieldZ0 + 6.f, FieldZ1 - 6.f, Open);
 	NX = (CX + QX) / 2; NZ = (CZ + QZ) / 2; const float Moved = ((NX - X) * std::sin(Yaw) + (NZ - Z) * std::cos(Yaw)) / Dt; bBlocked = std::fabs(Speed) > .5f && Moved * (Speed > 0 ? 1.f : -1.f) < std::fabs(Speed) * .55f;
 	if (std::hypot(CX - QX, CZ - QZ) > .3f) { const float To = std::atan2(CX - QX, CZ - QZ); Yaw = Wrap(Yaw + std::clamp(Wrap(To - Yaw), -2.2f * Dt, 2.2f * Dt)); }
 	const float Height = HeightAt(NX, NZ);

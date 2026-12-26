@@ -134,7 +134,7 @@ struct FCountry
 		for (const FGrove& G : Woods) for (int I = 0; I < G.Many; ++I)
 		{
 			const float A = I * 2.39996f, R = std::sqrt((I + .45f) / G.Many) * (.9f + .16f * std::sin(A * 3.f)), X = G.X + G.W * R * std::cos(A), Z = G.Z + G.D * R * std::sin(A), Size = .72f + .53f * Dice.Next();
-			if (Plan::Road(X, Z) < 10.f || Plan::Crops(X, Z).In > .12f || Plan::Height(X, Z) < 2.f || Plan::PlotDetail::Wall(X, Z) > -65.f) continue;
+			if (Plan::Road(X, Z) < 10.f || Plan::Crops(X, Z).In > .12f || Plan::Height(X, Z) < 2.f || Plan::WallGap(X, Z) > -65.f) continue;
 			Tree(I % 6 == 0 ? EKind::Elm : I % 3 ? EKind::Oak : EKind::OliveB, X, Z, I * 139.f, Size);
 		}
 	}
@@ -165,7 +165,7 @@ struct FCountry
 			const float Wide = (P.Kind == Town::Keep ? 34.f : P.Kind == Town::Gate ? 15.f : 7.f) + 7.f;
 			for (int J = Row(P.Z - Wide); J <= Row(P.Z + Wide) + 1; ++J) for (int I = Column(P.X - Wide); I <= Column(P.X + Wide) + 1; ++I)
 			{
-				const float Top = P.Y + (P.Kind == Town::Keep ? (std::hypot(MinX + I * Cell - P.X, MinZ + J * Cell - P.Z) < 27.f ? 46.f : 21.f) : P.Kind == Town::Gate ? 27.f : P.Kind == Town::Tower ? 24.f : P.Kind == Town::Wall ? 8.5f : P.Kind == Town::Home2 || P.Kind == Town::Home3 ? 15.f : P.Kind >= Town::Cart ? 5.f : 14.f);
+				const float Top = P.Y + (P.Kind == Town::Keep ? (std::hypot(MinX + I * Cell - P.X, MinZ + J * Cell - P.Z) < 27.f ? 46.f : 21.f) : P.Kind == Town::Gate ? 27.f : P.Kind == Town::Tower ? 24.f : P.Kind == Town::Wall ? 8.5f * P.Tall : P.Kind == Town::Home2 || P.Kind == Town::Home3 ? 15.f : P.Kind >= Town::Cart ? 5.f : 14.f);
 				float& Corner = Tops[J * (Columns + 1) + I]; Corner = std::max(Corner, Top);
 			}
 		}
@@ -209,7 +209,7 @@ float Lane(float X, float Z) { const FSpot P = ToPlan(X, Z); return Plan::Road(P
 bool Paved(float X, float Z)
 {
 	const FSpot P = ToPlan(X, Z);
-	if (Plan::PlotDetail::Wall(P.X, P.Z) < 0.f) return false;
+	if (Plan::WallGap(P.X, P.Z) < 0.f) return false;
 	const Plan::FLanes Ways = Plan::Lanes(P.X, P.Z);
 	return Ways.High < 1.9f || Ways.Square < -2.2f;
 }
@@ -218,7 +218,7 @@ float Trampled(float X, float Z)
 {
 	const float Fray = 1.5f * std::sin(.31f * X + .23f * Z) + .8f * std::sin(.83f * Z - .57f * X);
 	const FSpot P = ToPlan(X, Z);
-	if (Plan::PlotDetail::Wall(P.X, P.Z) > 0.f) return 0.f;
+	if (Plan::WallGap(P.X, P.Z) > 0.f) return 0.f;
 	float Worn = 0.f;
 	// before the north gate, and before the side gate where the ram comes in
 	const float Tuft = std::sin(.061f * X + 1.3f * std::sin(.047f * Z)) * std::sin(.067f * Z + 1.1f * std::sin(.053f * X + 2.f)) + .3f * std::sin(.19f * X + .13f * Z);

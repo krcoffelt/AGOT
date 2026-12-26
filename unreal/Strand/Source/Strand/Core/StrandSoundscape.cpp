@@ -1,4 +1,6 @@
 #include "StrandSoundscape.h"
+#include "StrandPlace.h"
+#include "StrandPlanGround.h"
 #include "StrandGround.h"
 #include "StrandSiege.h"
 
@@ -78,6 +80,7 @@ void FSoundscape::Soldiers(const FBattle& B)
 		const float A = B.X[I] - EX, C = B.Z[I] - EZ, D2 = A * A + C * C; if (D2 > Near * Near || B.Out[I] || B.Dead[I] > 0.f) continue;
 		const FVec Foot{B.X[I], B.Y[I], B.Z[I]}, Chest = Foot + FVec{0, 1.4f, 0};
 		// two footfalls to a stride: where the phase passes half a turn and a whole one
+		if (B.Aloft(I)) continue;
 		if (B.Climbing(I)) { if (D2 < 900.f && Rand.Next() < 0.02f) Add(ESound::Rung, Foot, 0.8f); continue; }
 		if (D2 < 900.f && B.Amp[I] > 0.12f && (Phase < OldPhase || (OldPhase < Pi && Phase >= Pi))) { Add(StepOn(B, Foot.X, Foot.Y, Foot.Z), Foot, 0.5f + 0.5f * B.Amp[I]); if (D2 < 200.f && Rand.Next() < 0.3f) Add(ESound::Mail, Chest); }
 		if (B.Act[I] == EAct::Swing && (ActT < OldAct || OldAct == 0.f) && ActT > 0.f && Rand.Next() < 0.2f) Add(Rand.Next() < 0.2f ? ESound::Shout : ESound::Grunt, Chest, 0.5f + 0.35f * Rand.Next(), 0.1f);
@@ -222,10 +225,10 @@ void FSoundscape::Land(const FBattle& B, const FDragon* const Both[2], float Dt)
 	const float EX = Ears.Pos.X, EZ = Ears.Pos.Z, Earth = HeightAt(EX, EZ), Up = std::max(0.f, Ears.Pos.Y - std::max(B.Tide, Earth)); float Rush = 0; if (Ears.Riding >= 0) Rush = std::clamp((Both[Ears.Riding]->Speed - 15.f) / 40.f, 0.f, 1.f);
 	Ease(EBed::Wind, std::min(1.f, 0.14f + Up / 260.f + 0.6f * Rush) * (1.f - 0.3f * Heat), 1.5f, Dt);
 	const float Quiet = Ears.bField ? std::clamp(1.f - 1.6f * Heat - 1.6f * Bed(EBed::CrowdFar).Loud - 2.f * Alight, 0.f, 1.f) : 1.f; Ease(EBed::Meadow, 0.45f * Quiet * std::clamp(1.f - Up / 60.f, 0.f, 1.f) * (Town::Within(EX, EZ) ? 0.3f : 1.f), 0.5f, Dt);      // the birds stop when the armies meet
-	// the water lies between the shore, which creeps toward the camp as the river rises, and the foot of the town. At first the middle is dry: the river is heard to either side of it
-	const float Shore = ShoreZ(B.Tide), Rise = std::clamp((B.Tide - TideLow) / (TideHigh - TideLow), 0.f, 1.f), Bare = 150.f * (1.f - Rise), WX = std::fabs(EX) < Bare ? (EX < 0.f ? -Bare : Bare) : EX, WZ = std::clamp(EZ, std::min(Shore + 15.f, 575.f), 580.f);
-	FVec& River = Bed(EBed::River).At; const FVec To{WX, B.Tide, WZ}; River = Bed(EBed::River).Loud < 0.01f ? To : River + (To - River) * std::min(1.f, Dt * 0.8f); Ease(EBed::River, (0.45f + 0.2f * Rise) * (1.f - 0.4f * Heat), 1.f, Dt);
-	Bed(EBed::Ford).At = {0.f, B.Tide, 560.f}; Ease(EBed::Ford, (0.2f + 0.45f * Rise) * (1.f - 0.3f * Heat), 1.f, Dt);
+	// The river runs past the west of the town: it is heard from its nearest bend, and the west ford from its shallows.
+	const float North = Place::PlanZ(EZ), WZ = std::clamp(North, -250.f, 780.f), WX = Plan::RiverX(WZ);
+	FVec& River = Bed(EBed::River).At; const FVec To{Place::X(WX), B.Tide, Place::Z(WZ)}; River = Bed(EBed::River).Loud < 0.01f ? To : River + (To - River) * std::min(1.f, Dt * 0.8f); Ease(EBed::River, 0.45f * (1.f - 0.4f * Heat), 1.f, Dt);
+	Bed(EBed::Ford).At = {Place::X(-560.f), B.Tide, Place::Z(-25.f)}; Ease(EBed::Ford, 0.4f * (1.f - 0.3f * Heat), 1.f, Dt);
 	const float Deep = B.Tide - Earth; Ease(EBed::Wading, Up < 6.f && Deep > 0.02f ? std::min(0.6f, 0.25f + Deep * 0.4f) : 0.f, 2.f, Dt);
 }
 // behind the wall: the bell that calls the garrison out, the alarm, and the fire

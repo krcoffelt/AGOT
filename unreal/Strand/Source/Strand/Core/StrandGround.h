@@ -1,15 +1,15 @@
 // What stands and lies on the country round the town: trees, the attackers' camp, the ways that feet and wheels have worn.
 // The scene and the rules read the same lists, so nothing is drawn that can be walked or flown through.
-// Everything here is in the battle's metres. The town map (StrandPlanGround.h) counts from its market square, with north positive.
+// Everything here is in the battle's metres.
 #pragma once
+#include "StrandPlace.h"
 #include <vector>
 
 namespace Strand::Ground
 {
 struct FSpot { float X, Z; };
-constexpr float MarketX = -20.f, MarketZ = 825.f, Raised = 5.f;      // where the map's middle and its water level lie in the battle
-constexpr FSpot FromPlan(float East, float North) { return {East + MarketX, MarketZ - North}; }
-constexpr FSpot ToPlan(float X, float Z) { return {X - MarketX, MarketZ - Z}; }
+constexpr FSpot FromPlan(float East, float North) { return {Place::X(East), Place::Z(North)}; }
+constexpr FSpot ToPlan(float X, float Z) { return {Place::PlanX(X), Place::PlanZ(Z)}; }
 
 // The way of the ram: from the yard where it was built, west of the camp, round the corner of the wall, past the River Gate and in to the side gate.
 // The last nineteen metres run straight at the gate.

@@ -43,7 +43,6 @@ void FDialogue::Begin(int InPlayer)
 	Player = InPlayer;
 	Clock = FreeAt = 0;
 	NextCompany = 6.f;
-	NextTide = TideStart + 35.f;
 	Kills = 0;
 	Health = Heroes[Player].Health;
 	WasSurging = Finished = false;
@@ -182,11 +181,6 @@ FUtterance FDialogue::Update(float Dt, const FBattle& B, const FFighter* Fighter
 		DragonHealth[S] = D.Health;
 		Flame[S] = D.bBreathing;
 		Burnt[S] = D.FireKills;
-	}
-	if (B.Time >= NextTide && B.Time < TideFull && B.Tide > TideLow && Ear.Z > ShoreZ(B.Tide) - 200.f && HearsMan(B, Heroes[Player].Side))
-	{
-		NextTide = B.Time + 40.f + 25.f * Random.Next();
-		Offer(8 + Heroes[Player].Side, ECall::Tide, 5);
 	}
 	if (Clock >= NextCompany)
 	{

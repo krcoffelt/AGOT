@@ -42,6 +42,55 @@ inline float Channel(float Z)
 }
 }
 
+// The town wall is an oval of 480 by 385 m, except before the north gate. There it runs dead straight for 158 m, between
+// two corner towers, and joins the oval by one straight length on either side.
+struct FRimLine { float NX, NZ, D; };      // outward normal, and its distance from the market
+inline constexpr float FrontZ = 192.f, FrontWest = -59.f, FrontEast = 99.f;
+inline constexpr float JoinWestX = -109.2297f, JoinWestZ = 171.4074f, JoinEastX = 168.4388f, JoinEastZ = 137.1266f;      // where the straight lengths touch the oval
+inline bool BeforeFront(float X, float Z) { return Z>100.f && X*JoinWestZ>JoinWestX*Z && X*JoinEastZ<JoinEastX*Z; }
+inline const FRimLine* RimLines()
+{
+    static const auto Lines=[]{
+        struct { FRimLine L[3]; } R;
+        auto Make=[](float AX,float AZ,float BX,float BZ){
+            const float U=BX-AX,V=BZ-AZ,L=std::sqrt(U*U+V*V);
+            FRimLine N{-V/L,U/L,0}; N.D=N.NX*AX+N.NZ*AZ; return N;
+        };
+        R.L[0]={0,1,FrontZ};
+        R.L[1]=Make(JoinWestX,JoinWestZ,FrontWest,FrontZ);
+        R.L[2]=Make(FrontEast,FrontZ,JoinEastX,JoinEastZ);
+        return R;
+    }();
+    return Lines.L;
+}
+// 0 at the market, 1 on the wall, more outside it.
+inline float Rim(float X, float Z)
+{
+    const float Oval=Landform::Radius(X/240.f,Z/192.5f);
+    if (!BeforeFront(X,Z)) return Oval;
+    const FRimLine* L=RimLines();
+    float Front=0;
+    for (int I=0;I<3;++I) Front=std::max(Front,(L[I].NX*X+L[I].NZ*Z)/L[I].D);
+    return std::min(Oval,Front);
+}
+// Metres from the middle of the wall, positive inside the town. Exact beside it.
+inline float WallGap(float X, float Z)
+{
+    const float U=X/240.f, V=Z/192.5f, Oval=Landform::Radius(U,V);
+    if (BeforeFront(X,Z))
+    {
+        const FRimLine* L=RimLines();
+        float Front=0, Gap=0;
+        for (int I=0;I<3;++I)
+        {
+            const float Along=L[I].NX*X+L[I].NZ*Z;
+            if (Along/L[I].D>Front) { Front=Along/L[I].D; Gap=L[I].D-Along; }
+        }
+        if (Front<Oval) return Gap;
+    }
+    return (1.f-Oval)*Oval/std::max(1e-6f,Landform::Radius(U/240.f,V/192.5f));
+}
+
 inline float RiverX(float Z) { return Landform::Channel(Z); }
 
 // Horizontal half-width, including the apparent widening where the river turns west.
@@ -68,7 +117,7 @@ inline float Approach(float X)
 inline float Height(float X, float Z)
 {
     using namespace Landform;
-    const float Town = Radius(X / 240.f, Z / 192.5f);
+    const float Town = Rim(X, Z);
     const float Fields = Ease(1.f, 2.25f, Town);
     const float East = Ease(390, 1000, X);
     const float North = Ease(387, 810, Z) * Ease(150, 590, std::abs(X));

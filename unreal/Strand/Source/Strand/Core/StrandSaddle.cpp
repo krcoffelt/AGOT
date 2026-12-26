@@ -18,7 +18,7 @@ void FSaddle::Muster(const FFighter& F, uint32_t Seed)
 {
 	OnFoot = nullptr; *this = FSaddle{}; Rand = FRandom(Seed); bHorse = true; Coat = F.Hero.Side == Attacker ? 2 : 4;
 	// it waits a few steps to the right, turned the same way
-	const float S = std::sin(F.LookYaw), C = std::cos(F.LookYaw); float X = F.Pos.X - C * 4.2f - S * 1.5f, Z = F.Pos.Z + S * 4.2f - C * 1.5f; PierPush(X, Z, .8f); Horse.Place(X, Z, F.LookYaw);
+	const float S = std::sin(F.LookYaw), C = std::cos(F.LookYaw); float X = F.Pos.X - C * 4.2f - S * 1.5f, Z = F.Pos.Z + S * 4.2f - C * 1.5f; Ground::Clear(X, Z, .8f); Horse.Place(X, Z, F.LookYaw);
 }
 
 void FSaddle::Leave(FBattle& B) { if (bTaken) { B.OnPlayerHit = OnFoot; OnFoot = nullptr; bTaken = false; } State = EMount::Foot; }
@@ -91,9 +91,9 @@ void FSaddle::Step(FBattle& B, FFighter& F, FCavalry& C, FDragon& Foe, const FHe
 			bWhistled = true; Call = 14.f;
 			if (!bHorse || Horse.IsDown() || std::hypot(Horse.X - F.Pos.X, Horse.Z - F.Pos.Z) > 130.f)
 			{      // too far to hear, or dead: one is sent up from behind
-				const float A = F.LookYaw + Pi + .5f * (Rand.Next() - .5f); float X = std::clamp(F.Pos.X + std::sin(A) * 42.f, -HalfW + 20.f, HalfW - 20.f), Z = std::clamp(F.Pos.Z + std::cos(A) * 42.f, -HalfD + 20.f, HalfD - 20.f);
+				const float A = F.LookYaw + Pi + .5f * (Rand.Next() - .5f); float X = std::clamp(F.Pos.X + std::sin(A) * 42.f, -HalfW + 20.f, HalfW - 20.f), Z = std::clamp(F.Pos.Z + std::cos(A) * 42.f, FieldZ0 + 20.f, FieldZ1 - 20.f);
 				if (HeightAt(X, Z) < B.Tide - .8f || !B.Reachable(X, Z, F.Pos.X, F.Pos.Z)) { X = F.Pos.X + std::sin(A) * 9.f; Z = F.Pos.Z + std::cos(A) * 9.f; }
-				PierPush(X, Z, .8f); Horse.Place(X, Z, A - Pi); bHorse = true;
+				Ground::Clear(X, Z, .8f); Horse.Place(X, Z, A - Pi); bHorse = true;
 			}
 		}
 		if (bHorse)
@@ -131,7 +131,7 @@ void FSaddle::Step(FBattle& B, FFighter& F, FCavalry& C, FDragon& Foe, const FHe
 	case EMount::Riding: Ride(B, F, C, Foe, In, Ask, Dt); break;
 	case EMount::Thrown:
 	{      // thrown clear over the shoulder, then up on one knee
-		T = std::min(1.f, T + Dt / ThrownFor); Horse.Step({}, Dt, B.Open()); Fly = Near0(Fly, 0.f, 7.f * Dt); float X = F.Pos.X, Y = F.Pos.Y, Z = F.Pos.Z, VX = std::sin(Horse.Yaw + .5f) * Fly, VZ = std::cos(Horse.Yaw + .5f) * Fly; MoveOnGround(X, Y, Z, VX, VZ, Dt, .4f, HalfW - 90.f, 150.f - HalfD, HalfD - 8.f, B.Open()); F.Pos = {X, HeightAt(X, Z), Z}; B.PlacePlayer(X, Z, F.Hero.Side); if (T >= 1.f) { F.Yaw = F.LookYaw; ToFoot(B, F, false); } return;
+		T = std::min(1.f, T + Dt / ThrownFor); Horse.Step({}, Dt, B.Open()); Fly = Near0(Fly, 0.f, 7.f * Dt); float X = F.Pos.X, Y = F.Pos.Y, Z = F.Pos.Z, VX = std::sin(Horse.Yaw + .5f) * Fly, VZ = std::cos(Horse.Yaw + .5f) * Fly; MoveOnGround(X, Y, Z, VX, VZ, Dt, .4f, HalfW - 90.f, FieldZ0 + 8.f, FieldZ1 - 8.f, B.Open()); F.Pos = {X, HeightAt(X, Z), Z}; B.PlacePlayer(X, Z, F.Hero.Side); if (T >= 1.f) { F.Yaw = F.LookYaw; ToFoot(B, F, false); } return;
 	}
 	default: break;
 	}

@@ -1,7 +1,7 @@
 #include "StrandTownKit.h"
 #include "Core/StrandGround.h"
 #include "Core/StrandPlanGround.h"
-#include "Core/StrandPlanPlots.h"
+#include "Core/StrandPlace.h"
 #include "Core/StrandSim.h"
 #include "Core/StrandTown.h"
 #include "StrandAssets.h"
@@ -295,7 +295,7 @@ void WarCamp(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 	for (int32 Side : {-1, 1}) for (int32 K = 0; K < 4; ++K)
 	{
 		// down the outer lip of the dry ditch, which follows the wall round
-		const float East = -Ground::MarketX + Side * (98.f + 17.f * K), North = 192.5f * 1.1f * FMath::Sqrt(FMath::Max(0.f, 1.f - FMath::Square(East / 264.f)));
+		const float East = Place::East + Side * (98.f + 17.f * K), North = 192.5f * 1.1f * FMath::Sqrt(FMath::Max(0.f, 1.f - FMath::Square(East / 264.f)));
 		const auto At = Ground::FromPlan(East, North);
 		if (Ground::Lane(At.X, At.Z) > 9.f) Kit.Stand(TEXT("stakes"), At.X, At.Z, 90.f + FMath::RadiansToDegrees(FMath::Atan(.642f * East / FMath::Sqrt(FMath::Max(1.f, 264.f * 264.f - East * East)))) + R.FRandRange(-6.f, 6.f), 1.f, 0.f, true);
 	}
@@ -308,7 +308,7 @@ void WarCamp(AActor* Owner, TArray<TObjectPtr<UObject>>& Keep)
 		{
 			const float X = CX + R.FRandRange(-4.5f, 4.5f), Z = CZ + R.FRandRange(-3.f, 3.f), Size = (Q ? .3f : .62f) * R.FRandRange(.35f, 1.f);
 			const auto P = Ground::ToPlan(X, Z);
-			if (EarthAt(X, Z) < Ground::Raised + .6f || Ground::Trodden(X, Z) > .3f || Plan::PlotDetail::Wall(P.X, P.Z) > -7.f) continue;
+			if (EarthAt(X, Z) < Place::Lift + .6f || Ground::Trodden(X, Z) > .3f || Plan::WallGap(P.X, P.Z) > -7.f) continue;
 			Kit.Stand(Boulders[(K + Q) % 3], X, Z, R.FRand() * 360.f, Size, .12f * Size, true);
 		}
 	}
