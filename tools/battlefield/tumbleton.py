@@ -244,8 +244,6 @@ def pavilion(seed, a, b):
     """A two-mast striped marquee, or a shorter single-mast bell tent."""
     s = Piece(seed)
     command = seed not in (253, 363)
-    if seed == 361:  # The siege catalogue still passes the old red livery.
-        a, b = (.048, .235, .155), (1.12, 1.04, .84)
     green, linen = A(*a), A(*b)
     span, radius, eave, peak = (.88, 1.94, 2.15, 4.24) if command else (0., 1.45, 1.34, 2.17)
     gold = A(.96, .61, .19)

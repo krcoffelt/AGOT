@@ -36,6 +36,9 @@ def lime_wall(s, a, b, y, high, out, front, tone, oak, door, dye):
         if end > start:
             panel(s, a + e*start + UP*bottom, e*(end-start), UP*(top-bottom), tone, bulge=.026)
 
+    # A dark inner skin behind the door and the panes: the daub is laid in separate pieces, and daylight showed through the joints.
+    panel(s, a - out*.12, e*length, UP*high, A(.2,.17,.14), bulge=0., cell=1.2)
+
     # Retain the old timber bay spacing for the door and doorstep.
     bays = max(2, round(length / 1.45))
     bay = length / bays

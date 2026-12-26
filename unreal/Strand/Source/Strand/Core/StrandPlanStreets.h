@@ -10,6 +10,7 @@ namespace Strand::Plan
 struct FLanes
 {
     float High=12, Cart=12, Foot=12, Square=12;
+    float Side=12;      // as Cart, but negative on one side of the way
     float Verge() const { return std::min({High-2.96f,Cart-1.91f,Foot-.87f,Square}); }
 };
 namespace StreetDetail
@@ -80,9 +81,13 @@ inline FLanes Lanes(float X,float Z)
     for(const auto& L:Net.Cells[Net.Row(Z)*32+Net.Col(X)])
     {
         float& W=L.Kind==StreetDetail::EWay::High?H:L.Kind==StreetDetail::EWay::Cart?C:F;
-        W=std::min(W,PlotDetail::SegmentSq(X,Z,L.A,L.B));
+        const float Sq=PlotDetail::SegmentSq(X,Z,L.A,L.B);
+        if(Sq>=W) continue;
+        W=Sq;
+        if(L.Kind==StreetDetail::EWay::Cart)
+            D.Side=(X-L.A.X)*(L.B.Z-L.A.Z)-(Z-L.A.Z)*(L.B.X-L.A.X)<0.f?-1.f:1.f;
     }
-    D.High=std::sqrt(H); D.Cart=std::sqrt(C); D.Foot=std::sqrt(F);
+    D.High=std::sqrt(H); D.Cart=std::sqrt(C); D.Side=std::copysign(D.Cart,D.Side); D.Foot=std::sqrt(F);
     // The temporary south shelter opens into a packed-earth working yard.
     D.Foot=std::min(D.Foot,PlotDetail::Length(PlotDetail::Positive(std::abs(X)-5.9f),
                                               PlotDetail::Positive(std::abs(Z+146)-6.4f)));
