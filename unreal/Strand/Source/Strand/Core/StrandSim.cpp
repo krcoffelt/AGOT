@@ -787,6 +787,8 @@ void FBattle::Guard(int Id, float Dt)
 	if (Front >= InMarket && U.Line == InMarket && U.State == EState::Melee) U.Morale -= .011f * Dt;
 	// Cut off on the way back, with the enemy all round them, they lose heart.
 	if (U.bFalling && U.Zone == 1 && U.NearFoe < 12.f) U.Morale -= .025f * Dt;
+	// Before the castle there is nowhere left to go back to. Whoever has lost many tires of it first, and a bold captain holds his men longest.
+	if (Front >= InCastle && U.Zone == 1 && U.NearFoe < 70.f) U.Morale -= (U.State == EState::Form ? .018f : .009f) * (.5f + 1.6f * (1.f - float(U.Alive) / U.Men)) * (1.3f - .6f * U.Mind.Temper.Bold) * Dt;
 	const bool bShutOut = (Front >= AtDitch && U.Z > 575.f && U.Line >= AtWalls && !(OpenNow & Town::Entries) && !Town::Within(U.X, U.Z + 2.5f)) || (U.Line == InCastle && !(OpenNow >> Town::CastleGate & 1u) && !Town::InBailey(U.X, U.Z));
 	if (bShutOut)
 	{
@@ -836,19 +838,21 @@ void FBattle::Assault(int Id, float Dt)
 	{
 		const FCompany& E = Companies[V]; if (E.Side == U.Side || E.State >= EState::Rout) continue; FSighting& S = View[size_t(V)];
 		const float D = std::hypot(E.X - U.X, E.Z - U.Z); if (U.Arm == Bow ? D > 165.f : U.Zone != E.Zone || (D > 150.f && (E.Line > Front || U.bWest))) S.bGone = true;
-		else if (U.Arm != Bow && Front >= AtDitch && D > 8.f)
+		else if (U.Arm != Bow && Front >= AtDitch)
 		{      // where there is no room to fight side by side, those behind leave it to those in front and press on to the wall or the square
-			int Before = 0; const float Mine = D - (U.Foe == V ? 5.f : 0.f); for (const FCompany& F : Companies) if (F.Side == U.Side && &F != &U && F.State < EState::Rout && F.Arm != Bow && F.Zone == E.Zone && std::hypot(F.X - E.X, F.Z - E.Z) < Mine) ++Before;
+			int Before = 0; const float Mine = D - (U.Foe == V ? 5.f : 0.f); for (const FCompany& F : Companies) if (F.Side == U.Side && &F != &U && F.State < EState::Rout && F.Arm != Bow && F.Zone == E.Zone && std::hypot(F.X - E.X, F.Z - E.Z) - (F.Foe == V ? 5.f : 0.f) < Mine) ++Before;
 			if (Before > 1 + E.Counted / 60) S.bGone = true;
 		}
 		if (E.bFalling) S.Claims += 3;      // go for the line that matters now, not for those who are leaving it
 	}
-	FWill Will; const int Best = Consult(Id, Dt, Will); const bool bAway = Will.Plan == EPlan::Scatter || Will.Plan == EPlan::GiveGround;
+	// Nobody halts in a way in, or the whole army behind them stands outside: they go through and leave the thinking for the far side.
+	bool bGap = false; if (Front >= InMarket && U.NearFoe > 26.f) for (int P = 0; P < Town::Portals && !bGap; ++P) if (OpenNow & Town::Entries & 1u << P) { float Right, Ahead; Measure(Town::Portal[P], U.X, U.Z, Right, Ahead); bGap = Ahead > -75.f && Ahead < 40.f && std::fabs(Right) < (Ahead < 0.f ? 70.f : 24.f); }
+	FWill Will; const int Best = Consult(Id, Dt, Will); const bool bAway = !bGap && (Will.Plan == EPlan::Scatter || Will.Plan == EPlan::GiveGround);
 	Shape(U, Best, bAway); if (U.State == EState::Melee) { U.Yaw += std::clamp(Wrap(Will.Yaw - U.Yaw), -.6f * Dt, .6f * Dt); return; }
 	float TX, TZ, Speed = Front == InField ? 2.1f : 3.3f;      // once the field is won they press on
 	if (bAway) { TX = Will.X; TZ = Will.Z; Speed = U.Zone && Will.Plan == EPlan::Scatter ? 0.f : Will.Pace; }
-	else if (Best >= 0 && U.Arm == Bow) { TX = Companies[Best].X; TZ = Companies[Best].Z; if (U.Distance < (Front >= AtWalls ? 110.f : 145.f)) Speed = 0.f; }
-	else if (Best >= 0) { const bool bOwn = Will.Foe == Best; TX = bOwn ? Will.X : Companies[Best].X; TZ = bOwn ? Will.Z : Companies[Best].Z; Speed = !bOwn ? 3.7f : Will.Pace <= 0.f || U.Distance < 75.f ? Will.Pace : std::max(Will.Pace, Front == InField ? 0.f : 3.3f); }
+	else if (Best >= 0 && !bGap && U.Arm == Bow) { TX = Companies[Best].X; TZ = Companies[Best].Z; if (U.Distance < (Front >= AtWalls ? 110.f : 145.f)) Speed = 0.f; }
+	else if (Best >= 0 && !bGap) { const bool bOwn = Will.Foe == Best; TX = bOwn ? Will.X : Companies[Best].X; TZ = bOwn ? Will.Z : Companies[Best].Z; Speed = !bOwn ? 3.7f : Will.Pace <= 0.f || U.Distance < 75.f ? Will.Pace : std::max(Will.Pace, Front == InField ? 0.f : 3.3f); }
 	else if (U.bWest && Front == InField && Time < WestWaits) { TX = U.X; TZ = U.Z; Speed = 0.f; }      // the second force waits for the field to be won, but not for ever
 	else if (Front <= AtDitch && !U.bWest) { const FHoldPoint& P = Points[Front == InField ? 1 : 2]; TX = P.X + (U.X - P.X) * (Front == InField ? .75f : .5f); TZ = P.Z; }
 	else if (Storm.Post(*this, Id, TX, TZ)) { Speed = 3.2f; U.Open += std::clamp(.85f - U.Open, -.7f * Dt, 0.f); }
@@ -863,7 +867,7 @@ void FBattle::Assault(int Id, float Dt)
 			if (Front <= InMarket && !U.bWest && !U.bRound && Id % 3)
 			{
 				const float RoundX = Id % 3 == 1 ? -100.f : 62.f, RoundZ = Id % 3 == 1 ? 742.f : 752.f;
-				if (std::hypot(U.X - RoundX, U.Z - RoundZ) < 28.f || U.Z > 790.f) U.bRound = true; else { TX = RoundX; TZ = RoundZ; }
+				if (std::hypot(U.X - RoundX, U.Z - RoundZ) < 45.f || U.Z > 790.f) U.bRound = true; else { TX = RoundX; TZ = RoundZ; }
 			}
 			 if (Front >= InCastle && !(OpenNow >> Town::CastleGate & 1u)) Beside(Town::Portal[Town::CastleGate], float(Id % 5 - 2) * 3.f, -5.f - float(Id % 3) * 5.f, TX, TZ); }
 		else if (U.Arm == Bow) { const Town::FPortal& G = Town::Portal[U.bWest ? Town::SideGate : Town::MainGate]; float Right, Ahead; Measure(G, U.X, U.Z, Right, Ahead); Beside(G, std::clamp(Right, -48.f, 48.f), -105.f, TX, TZ); if (Ahead > -133.f && std::fabs(Right) < 60.f) Speed = 0.f; }
@@ -1229,7 +1233,7 @@ void FBattle::Think(int I, float Dt)
 			float SX, SZ; SlotOf(U, I, SX, SZ); float A = SX - PX, B = SZ - PZ; const float L = std::hypot(A, B); if (L > 5.f && (Story ? Town::Within(PX, PZ) || Town::Within(SX, SZ) : Town::Near(PX, PZ) || L > 14.f))
 			{
 				// Close to the rank a man walks straight to his place. Otherwise he goes where the company is bound, round the houses and through the gate.
-				float WX, WZ, Enter; if ((L > 18.f || Town::Blocks(PX, Y[I] + 1.f, PZ, A, 0.f, B, OpenNow, Enter)) && Path(PX, PZ, std::hypot(U.DestX - PX, U.DestZ - PZ) > 20.f ? U.DestX : SX, std::hypot(U.DestX - PX, U.DestZ - PZ) > 20.f ? U.DestZ : SZ, WX, WZ)) { A = WX * L; B = WZ * L; }
+				const float ToX = U.Speed > 0.f ? U.DestX : U.GoalX, ToZ = U.Speed > 0.f ? U.DestZ : U.GoalZ; float WX, WZ, Enter; if ((L > 18.f || Town::Blocks(PX, Y[I] + 1.f, PZ, A, 0.f, B, OpenNow, Enter)) && std::hypot(ToX - PX, ToZ - PZ) > 9.f && Path(PX, PZ, ToX, ToZ, WX, WZ)) { A = WX * L; B = WZ * L; }      // all of a company ask for one way, or there would be more ways to work out than time to do it
 			}
 			if (L > 0.35f) { const float V = std::min(L * 1.3f, U.Speed + 1.6f); DX = A / L * V; DZ = B / L * V; }
 			Face(I, L > 2.5f ? std::atan2(A, B) : bSees && Far < 10.f + 12.f * Seed[I] ? std::atan2(X[Player] - PX, Z[Player] - PZ) : U.Yaw, Dt * 4.f); if (T == Bow && U.Foe >= 0 && U.Distance < 165.f && U.Distance > 13.f && Cooldown[I] <= 0.f && Act[I] == EAct::Ready && Time >= U.Delay) Loose(I, U);

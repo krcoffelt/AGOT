@@ -48,7 +48,7 @@ enum class EAct : uint8_t { Ready, Swing, Loose, Parry, Dodge, Stagger, Down, Ri
 
 constexpr float FieldW = 2400.f, FieldD = 1600.f, HalfW = 1200.f, HalfD = 800.f, FieldZ0 = 25.f, FieldZ1 = FieldZ0 + FieldD;      // the plan of Tumbleton, moved by StrandPlace.h
 constexpr float TideLow = 5.f, WadeMost = 1.f, Gravity = 9.8f;      // the river's level, and how deep a man will go into it
-constexpr float Nightfall = 1320.f;      // the defenders win if the castle is still theirs
+constexpr float Nightfall = 1080.f;      // the defenders win if the castle is still theirs
 // The army that holds Tumbleton. Everything about attack and defence follows from this one number.
 constexpr int Holder = 1, Attacker = 1 - Holder;
 // The lines of the defence, in the order in which they are given up
