@@ -11,12 +11,13 @@ namespace Strand::Town
 struct FWayGrid
 {
 	enum : uint8_t { Solid, Free, Door };      // Door + P: behind portal P
-	static constexpr uint8_t Tight = 128;      // beside something solid; people keep off it where there is room
+	static constexpr uint8_t Tight = 128, Rough = 64, Marks = Tight | Rough;      // Tight: beside something solid; people keep off it where there is room. Rough: something solid reaches into it
 	float Cell = 2, X0 = 0, Z0 = 0; int NX = 0, NZ = 0;
-	std::vector<uint8_t> Kind;
+	std::vector<uint8_t> Kind, Shut;      // Shut: 1 when something thin stands between a cell and the next one along x, 2 along z
 	bool Holds(float X, float Z) const { return X > X0 && Z > Z0 && X < X0 + Cell * NX && Z < Z0 + Cell * NZ; }
 	int At(float X, float Z) const;
-	bool Open(int I, unsigned Doors) const { const int K = Kind[size_t(I)] & ~Tight; return K == Free || (K >= Door && Doors >> (K - Door) & 1u); }
+	bool Open(int I, unsigned Doors) const { const int K = Kind[size_t(I)] & ~Marks; return K == Free || (K >= Door && Doors >> (K - Door) & 1u); }
+	bool Joined(int A, int B) const { if (Shut.empty()) return true; const int Low = A < B ? A : B, D = A < B ? B - A : A - B; return !(Shut[size_t(Low)] & (D == 1 ? 1 : 2)); }      // two cells side by side
 	bool Clear(int A, int B, unsigned Doors) const;      // a man can walk straight from one cell to the other
 	void Edge();                                         // marks the tight cells
 };

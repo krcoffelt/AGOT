@@ -8,7 +8,6 @@ namespace Strand::Town
 {
 namespace
 {
-constexpr float Wade = .95f;      // deeper than this nobody walks
 constexpr float MidX = -20.f, MidZ = 825.f, WideX = 240.f, WideZ = 192.5f;      // the oval of the town wall
 float Oval(float X, float Z) { return std::hypot((X - MidX) / WideX, (Z - MidZ) / WideZ); }
 bool Deep(float X, float Z) { return HeightAt(X, Z) < TideLow - WadeMost; }
@@ -28,6 +27,24 @@ FWayGrid MakeStreets()
 		if (!Stops(X, Z, 0u)) { K = FWayGrid::Free; continue; }
 		if (Stops(X, Z, All)) continue;
 		for (int P = 0; P < Portals; ++P) if (Stops(X, Z, All & ~(1u << P))) K = uint8_t(FWayGrid::Door + P);
+	}
+	// Fences and thin walls can pass between the middles of two cells.
+	auto Hits = [&](float X, float Z, unsigned Open) { return Push(X, Z, .35f, Open); };
+	G.Shut.assign(G.Kind.size(), 0);
+	for (int J = 0; J + 1 < G.NZ; ++J) for (int I = 0; I + 1 < G.NX; ++I)
+	{
+		const int At = J * G.NX + I; if (G.Kind[size_t(At)] == FWayGrid::Solid) continue; const float X = G.X0 + (I + .5f) * G.Cell, Z = G.Z0 + (J + .5f) * G.Cell;
+		for (int Way = 0; Way < 2; ++Way)
+		{
+			const float A = Way ? 0.f : 1.f, B = Way ? 1.f : 0.f; uint8_t& Next = G.Kind[size_t(At + (Way ? G.NX : 1))]; if (Next == FWayGrid::Solid) continue; unsigned Bars = 0;
+			for (float S = .6f; S < 1.5f; S += .4f)
+			{
+				if (Hits(X + A * S, Z + B * S, All)) { G.Shut[size_t(At)] |= uint8_t(1 << Way); break; }
+				if (Hits(X + A * S, Z + B * S, 0u)) for (unsigned P = 0; P < unsigned(Portals); ++P) if (Hits(X + A * S, Z + B * S, All & ~(1u << P))) Bars = FWayGrid::Door + P;
+			}
+			if (Bars && Next == FWayGrid::Free && G.Kind[size_t(At)] == FWayGrid::Free) Next = uint8_t(Bars);
+		}
+		for (int S = 0; S < 8; ++S) if (Hits(X + (S < 3 ? -.8f : S < 5 ? 0.f : .8f), Z + (S == 0 || S == 3 || S == 5 ? -.8f : S == 1 || S == 6 ? 0.f : .8f), All)) { G.Kind[size_t(At)] |= FWayGrid::Rough; break; }
 	}
 	G.Edge(); return G;
 }
@@ -61,7 +78,8 @@ bool FWayGrid::Clear(int A, int B, unsigned Doors) const
 	for (int S = 1; S < N; ++S)
 	{
 		const float U = AX + float(DX) * S / N, V = AZ + float(DZ) * S / N; const int U0 = int(std::floor(U + .001f)), U1 = int(std::ceil(U - .001f)), V0 = int(std::floor(V + .001f)), V1 = int(std::ceil(V - .001f));
-		if (!Open(V0 * NX + U0, Doors) || !Open(V0 * NX + U1, Doors) || !Open(V1 * NX + U0, Doors) || !Open(V1 * NX + U1, Doors)) return false;
+		for (const int C : {V0 * NX + U0, V0 * NX + U1, V1 * NX + U0, V1 * NX + U1}) if (!Open(C, Doors) || (Kind[size_t(C)] & Rough && C != A)) return false;
+		if ((U0 != U1 && (!Joined(V0 * NX + U0, V0 * NX + U1) || !Joined(V1 * NX + U0, V1 * NX + U1))) || (V0 != V1 && (!Joined(V0 * NX + U0, V1 * NX + U0) || !Joined(V0 * NX + U1, V1 * NX + U1)))) return false;
 	}
 	return true;
 }
@@ -69,7 +87,7 @@ void FWayGrid::Edge()
 {
 	for (int J = 0; J < NZ; ++J) for (int I = 0; I < NX; ++I)
 	{
-		if (!(Kind[size_t(J) * NX + I] & ~Tight)) continue; bool bBeside = false;
+		if (!(Kind[size_t(J) * NX + I] & ~Marks)) continue; bool bBeside = false;
 		for (int B = std::max(0, J - 1); B <= std::min(NZ - 1, J + 1); ++B) for (int A = std::max(0, I - 1); A <= std::min(NX - 1, I + 1); ++A) bBeside |= Kind[size_t(B) * NX + A] == Solid;
 		if (bBeside) Kind[size_t(J) * NX + I] |= Tight;
 	}
@@ -107,9 +125,9 @@ bool FWays::Fill(FMap& M, int& Cells)
 		if (Cells <= 0) return false;
 		const int At = R.back(); R.pop_back(); --M.Left; if (M.Far[size_t(At)] != M.Now) continue;
 		--Cells; const int I = At % G.NX, J = At / G.NX; bool Side[4]; constexpr int SX[4] = {-1, 1, 0, 0}, SZ[4] = {0, 0, -1, 1};
-		auto Reach = [&](int To, int Go) { if (G.Kind[size_t(To)] & FWayGrid::Tight) Go += 3; if (const int D = M.Now + Go; D < int(M.Far[size_t(To)]) && D < int(Unknown)) { M.Far[size_t(To)] = uint16_t(D); M.Ring[size_t(D % Rings)].push_back(To); ++M.Left; } };
-		for (int S = 0; S < 4; ++S) { const int A = I + SX[S], B = J + SZ[S]; Side[S] = A >= 0 && B >= 0 && A < G.NX && B < G.NZ && G.Open(B * G.NX + A, M.Doors); if (Side[S]) Reach(B * G.NX + A, 5); }
-		for (int A = 0; A < 2; ++A) for (int B = 2; B < 4; ++B) if (Side[A] && Side[B]) if (const int To = At + SX[A] + SZ[B] * G.NX; G.Open(To, M.Doors)) Reach(To, 7);
+		auto Reach = [&](int To, int Go) { if (G.Kind[size_t(To)] & FWayGrid::Marks) Go += 3; if (const int D = M.Now + Go; D < int(M.Far[size_t(To)]) && D < int(Unknown)) { M.Far[size_t(To)] = uint16_t(D); M.Ring[size_t(D % Rings)].push_back(To); ++M.Left; } };
+		for (int S = 0; S < 4; ++S) { const int A = I + SX[S], B = J + SZ[S]; Side[S] = A >= 0 && B >= 0 && A < G.NX && B < G.NZ && G.Open(B * G.NX + A, M.Doors) && G.Joined(At, B * G.NX + A); if (Side[S]) Reach(B * G.NX + A, 5); }
+		for (int A = 0; A < 2; ++A) for (int B = 2; B < 4; ++B) if (Side[A] && Side[B]) if (const int To = At + SX[A] + SZ[B] * G.NX; G.Open(To, M.Doors) && G.Joined(To, At + SX[A]) && G.Joined(To, At + SZ[B] * G.NX)) Reach(To, 7);
 	}
 	return M.bDone = true;
 }
@@ -140,7 +158,7 @@ FWays::EAnswer FWays::Follow(bool bField, float X, float Z, float ToX, float ToZ
 			int Next = At, Least = M.Far[size_t(At)]; const int I = At % G.NX, J = At / G.NX;
 			for (int B = std::max(0, J - 1); B <= std::min(G.NZ - 1, J + 1); ++B) for (int A = std::max(0, I - 1); A <= std::min(G.NX - 1, I + 1); ++A)
 			{
-				const int C = B * G.NX + A; if (int(M.Far[size_t(C)]) >= Least || (A != I && B != J && (!G.Open(J * G.NX + A, M.Doors) || !G.Open(B * G.NX + I, M.Doors)))) continue; Least = M.Far[size_t(C)]; Next = C;
+				const int C = B * G.NX + A; if (int(M.Far[size_t(C)]) >= Least || (A != I && B != J ? !G.Open(J * G.NX + A, M.Doors) || !G.Open(B * G.NX + I, M.Doors) || !G.Joined(At, J * G.NX + A) || !G.Joined(At, B * G.NX + I) || !G.Joined(C, J * G.NX + A) || !G.Joined(C, B * G.NX + I) : !G.Joined(At, C))) continue; Least = M.Far[size_t(C)]; Next = C;
 			}
 			if (Next == At) break;
 			At = Next; if (S == 0 || G.Clear(From, At, M.Doors)) Aim = At; else break;

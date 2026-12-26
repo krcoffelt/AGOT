@@ -8,9 +8,17 @@ namespace Strand
 namespace
 {
 constexpr float Rate = .205f, Spacing = .215f;      // how much of the ladder a man climbs in a second, and what he leaves free before him
-constexpr float Places[FStorm::Many] = {-38.f, 38.f, -92.f, 92.f};
+constexpr float Places[FStorm::Many] = {-30.f, 30.f, -52.f, 52.f};
 static_assert(LadderLong == FClimb::Reach && LadderUp == FClimb::Rise && LadderIn == FClimb::Run, "Men climb the ladder that is drawn");
 constexpr float Carried = 3.9f;
+// The King's Road, down which the ram comes: x for each z from the camp to the gate.
+float RoadX(float Z)
+{
+	constexpr float Bend[5][2] = {{374.f, 92.f}, {411.f, 58.f}, {484.f, 48.f}, {562.f, 14.f}, {633.f, 0.f}};
+	if (Z <= Bend[0][0]) return Bend[0][1];
+	for (int I = 1; I < 5; ++I) if (Z < Bend[I][0]) { const float T = (Z - Bend[I - 1][0]) / (Bend[I][0] - Bend[I - 1][0]); return Bend[I - 1][1] + T * (Bend[I][1] - Bend[I - 1][1]); }
+	return 0.f;
+}
 }
 
 float FLadder::Place(int Pair) const
@@ -87,16 +95,16 @@ void FStorm::Muster(const FBattle& B)
 		for (int T = 0; T < 3; ++T) { FootY[N] = HeightAt(L.X, FootZ[N]); Rise[N] = Top - FootY[N]; FootZ[N] = Wall - 1.45f - Rise[N] * LadderIn / LadderUp; }
 	}
 	// Companies of the third line carry them, so that they reach the wall behind the men who clear the way.
-	std::vector<int> Foot; for (int I = 0; I < int(B.Companies.size()); ++I) if (B.Companies[size_t(I)].Side == Attacker && B.Companies[size_t(I)].Arm != Bow) Foot.push_back(I);
+	std::vector<int> Foot; for (int I = 0; I < int(B.Companies.size()); ++I) if (B.Companies[size_t(I)].Side == Attacker && B.Companies[size_t(I)].Arm != Bow && !B.Companies[size_t(I)].bWest) Foot.push_back(I);
 	if (Foot.size() < 10) return;
 	const size_t Third = Foot.size() * 2 / 3, Left = Foot.size() - Third; const float Share[Many + 1] = {.36f, .64f, .15f, .85f, .5f};
 	for (int K = 0; K <= Many; ++K) Bearer[size_t(K)] = Foot[Third + size_t(float(Left) * Share[K])];
 	for (int K = 0; K < Many; ++K) { const FCompany& U = B.Companies[size_t(Bearer[size_t(K)])]; Ladders[size_t(K)].X = U.X; Ladders[size_t(K)].Z = U.Z; }
-	const FCompany& U = B.Companies[size_t(Bearer[Ram])]; RamX = U.X; RamZ = U.Z;
+	const FCompany& U = B.Companies[size_t(Bearer[Ram])]; RamZ = U.Z; RamX = RoadX(RamZ);
 }
 bool FStorm::Post(const FBattle& B, int Id, float& X, float& Z) const
 {
-	const int K = Task(Id); if (K < 0 || B.Front < AtWalls || B.Open() & 7u) return false;
+	const int K = Task(Id); if (K < 0 || B.Front < AtWalls || B.Open() & Town::Entries) return false;
 	const FCompany& U = B.Companies[size_t(Id)];
 	if (K == Ram) { X = 0.f; Z = Town::Portal[Town::MainGate].Z - 9.f - U.Front * U.Open; return true; }
 	X = Places[K]; Z = FootZ[size_t(K)] - 1.5f - U.Front * U.Open; return true;
@@ -138,10 +146,10 @@ void FStorm::Carry(FBattle& B, float Dt)
 		int& Id = Bearer[size_t(K)]; if (Id < 0) continue; const float AtX = K == Ram ? RamX : Ladders[size_t(K)].X, AtZ = K == Ram ? RamZ : Ladders[size_t(K)].Z;
 		if (const FCompany& U = B.Companies[size_t(Id)]; U.State >= EState::Rout || U.Counted < 24)
 		{
-			int Best = -1; float Least = 1e9f; for (int V = 0; V < int(B.Companies.size()); ++V) { const FCompany& E = B.Companies[size_t(V)]; if (E.Side != Attacker || E.Arm == Bow || E.State >= EState::Rout || E.Counted < 60 || E.Zone || Task(V) >= 0) continue; const float D = std::hypot(E.X - AtX, E.Z - AtZ) + (E.State == EState::Melee ? 60.f : 0.f); if (D < Least) { Least = D; Best = V; } }
+			int Best = -1; float Least = 1e9f; for (int V = 0; V < int(B.Companies.size()); ++V) { const FCompany& E = B.Companies[size_t(V)]; if (E.Side != Attacker || E.Arm == Bow || E.State >= EState::Rout || E.Counted < 60 || E.Zone || E.bWest || Task(V) >= 0) continue; const float D = std::hypot(E.X - AtX, E.Z - AtZ) + (E.State == EState::Melee ? 60.f : 0.f); if (D < Least) { Least = D; Best = V; } }
 			if (Best < 0) continue; Id = Best;
 		}
-		const FCompany& U = B.Companies[size_t(Id)]; const bool bWall = B.Front >= AtWalls && !(B.Open() & 7u);
+		const FCompany& U = B.Companies[size_t(Id)]; const bool bWall = B.Front >= AtWalls && !(B.Open() & Town::Entries);
 		if (K < Many)
 		{
 			FLadder& L = Ladders[size_t(K)]; L.Pace = L.Drift = 0.f; Held[size_t(K)] = std::clamp(Held[size_t(K)] + (Lifted[size_t(K)] ? 2.4f : -2.4f) * Dt, 0.f, 1.f);
@@ -155,9 +163,9 @@ void FStorm::Carry(FBattle& B, float Dt)
 		}
 		else
 		{
-			// It is too wide for the arches, so it goes beside the bridge until it is past the last pier.
-			float X = std::fabs(U.X) < 14.f && RamZ < 588.f ? std::copysign(14.f, RamX) : U.X, Z = U.Z; const bool bNear = bWall && RamZ > 470.f;
-			if (bNear) { X = RamZ < 588.f ? std::copysign(14.f, RamX) : 0.f; Z = RamZ < 588.f ? 590.f : Town::Portal[Town::MainGate].Z - 6.6f; if (std::hypot(U.X - RamX, U.Z - RamZ) > 34.f) Z = RamZ; }
+			// It keeps to the King's Road, level with its company, and goes on to the gate once the fight is at the wall.
+			const bool bNear = bWall && RamZ > 470.f && std::hypot(U.X - RamX, U.Z - RamZ) < 34.f; float Z = bNear ? Town::Portal[Town::MainGate].Z - 6.6f : std::min(U.Z, 596.f), X = bNear && RamZ > 600.f ? 0.f : RoadX(std::clamp(Z, RamZ - 8.f, RamZ + 8.f));
+			if (bWall && !bNear) Z = RamZ;
 			const float A = X - RamX, C = Z - RamZ, D = std::hypot(A, C), Go = std::min(D, 3.4f * Dt * std::min(1.f, .3f + D * .3f)); if (D > .05f) { RamX += A / D * Go; RamZ += C / D * Go; Ground::Clear(RamX, RamZ, 1.7f); }
 			const float Way = D > 2.f ? std::atan2(A, C) : 0.f; RamYaw += std::clamp(std::remainder(Way - RamYaw, 6.2831853f), -.7f * Dt, .7f * Dt);
 		}
@@ -165,7 +173,7 @@ void FStorm::Carry(FBattle& B, float Dt)
 }
 void FStorm::Step(FBattle& B, float Dt)
 {
-	Carry(B, Dt); const bool bEntry = (B.Open() & 7u) != 0u, bWall = B.Front >= AtWalls && !bEntry;
+	Carry(B, Dt); const bool bEntry = (B.Open() & Town::Entries) != 0u, bWall = B.Front >= AtWalls && !bEntry;
 	// up the rungs, one behind the other
 	for (size_t N = 0; N < Climbs.size();)
 	{

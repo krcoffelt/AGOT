@@ -52,7 +52,7 @@ constexpr float Nightfall = 1320.f;      // the defenders win if the castle is s
 // The army that holds Tumbleton. Everything about attack and defence follows from this one number.
 constexpr int Holder = 1, Attacker = 1 - Holder;
 // The lines of the defence, in the order in which they are given up
-enum ELine { AtBridge, AtFord, AtWalls, InMarket, InCastle };
+enum ELine { InField, AtDitch, AtWalls, InMarket, InCastle };
 
 class FRandom
 {
@@ -86,7 +86,7 @@ struct FCompany
 	int Zone = 0;                                        // 0 in the field, 1 in the town, 2 in the castle yard
 	// The defenders' place: which line, where on it, and how far they will go from it to meet an enemy. Attackers use Line for the breach they were sent to.
 	bool bTold = false; float Stride = 2.2f;             // bTold: the siege tells every man of it what to do, so it has no captain. Stride: the pace at which it goes to its post
-	int Line = AtBridge; float DestX = 0, DestZ = 0; /* where the company is bound; the goal moves toward it */ float PostX = 0, PostZ = 0, PostYaw = 0, Leash = 60; bool bFalling = false; bool bPost = false;      // bPost: these must stand exactly on their post (archers on the wall, the castle gate)
+	int Line = InField; float DestX = 0, DestZ = 0; /* where the company is bound; the goal moves toward it */ float PostX = 0, PostZ = 0, PostYaw = 0, Leash = 60; bool bFalling = false; bool bPost = false, bWest = false, bRound = false;      // bRound: has gone round by its lane. bWest: of the second force, which comes over the west ford. bPost: these must stand exactly on their post (archers on the wall, the castle gate)
 
 };
 struct FHoldPoint { const char* Name; float X, Z, R; float Y = 0, Hold = 0; int Owner = -1; bool bFlooded = false; };
@@ -145,8 +145,8 @@ public:
 	unsigned Open() const { return OpenNow; }
 	void Batter(float AtX, float AtZ, float Radius, float Work);      // Work in man-seconds of hewing
 	bool Reachable(float FromX, float FromZ, float ToX, float ToZ) const;
-	std::array<float, Town::Portals> Portal{1.f, 1.f, 1.f, 1.f};
-	int Front = AtBridge;      // the line now being fought for
+	std::array<float, Town::Portals> Portal{1.f, 1.f, 1.f, 1.f, 1.f};
+	int Front = InField;      // the line now being fought for
 	bool bGateShut = false;
 	void Drain(int ForSide, float Amount) { Drained[ForSide] += Amount; }
 	int NearestFoe(float AtX, float AtZ, int ForSide, float Radius) const;
@@ -237,7 +237,7 @@ private:
 	std::vector<uint8_t> Struck, Pressed, Swinging;      // Pressed: how many have chosen this man; Swinging: how many blows are on their way to him
 	int Frame = 0, KillsSeen = 0, HeroZone = 0;
 	std::vector<FSighting> Seen, View; std::vector<FDanger> Known, KnownFar; std::array<FDanger, 16> Dangers{}; std::array<float, 16> DangerUntil{}; float HeroX = 0, HeroZ = 0, HeroWounds = 0; bool bHeroUp = false;
-	unsigned OpenNow = 1u << Town::MainGate | 1u << Town::CastleGate; std::array<int, 5> Posted{}; std::array<int, Town::Portals> Sent{}; float Struck0 = 0;
+	unsigned OpenNow = 1u << Town::MainGate | 1u << Town::CastleGate; std::array<int, 5> Posted{}; std::array<int, Town::Portals> Sent{}; std::array<int, 5> Mustered{}; int GateGuard = 0; float Struck0 = 0;
 	mutable Town::FWays Ways;
 	mutable FRandom Rand;
 };

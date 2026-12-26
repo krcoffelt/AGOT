@@ -81,7 +81,7 @@ void FSiege::Array()
             if(C.Kind==ECorps::Wing && C.X>0) C.X=std::min(C.X,170.f-U.HalfWide);
             U.Yaw=Stand[K].Yaw; U.SinYaw=std::sin(U.Yaw); U.CosYaw=std::cos(U.Yaw);
             U.X=U.GoalX=U.DestX=U.PostX=C.X; U.Z=U.GoalZ=U.DestZ=U.PostZ=C.Z; U.PostYaw=U.Yaw; U.Delay=Dice.Next()*2;
-            U.Line=C.Kind==ECorps::OnWall || C.Kind==ECorps::UnderWall ? AtWalls : S ? InMarket : AtBridge;
+            U.Line=C.Kind==ECorps::OnWall || C.Kind==ECorps::UnderWall ? AtWalls : S ? InMarket : InField;
             U.Front=7; for(const auto& Q:Places[K]) U.Front=std::max(U.Front,Q.Ahead);
             for(int M=0;M<U.Men;++M)
             {
