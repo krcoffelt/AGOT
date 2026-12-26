@@ -788,7 +788,7 @@ void FBattle::Guard(int Id, float Dt)
 	// Cut off on the way back, with the enemy all round them, they lose heart.
 	if (U.bFalling && U.Zone == 1 && U.NearFoe < 12.f) U.Morale -= .025f * Dt;
 	// Before the castle there is nowhere left to go back to. Whoever has lost many tires of it first, and a bold captain holds his men longest.
-	if (Front >= InCastle && U.Zone == 1 && U.NearFoe < 70.f) U.Morale -= (U.State == EState::Form ? .018f : .009f) * (.5f + 1.6f * (1.f - float(U.Alive) / U.Men)) * (1.3f - .6f * U.Mind.Temper.Bold) * Dt;
+	if (Front >= InCastle && U.Zone == 1 && U.NearFoe < 70.f) U.Morale -= (U.State == EState::Form ? .0145f : .0072f) * (.5f + 1.6f * (1.f - float(U.Alive) / U.Men)) * (1.3f - .6f * U.Mind.Temper.Bold) * Dt;
 	const bool bShutOut = (Front >= AtDitch && U.Z > 575.f && U.Line >= AtWalls && !(OpenNow & Town::Entries) && !Town::Within(U.X, U.Z + 2.5f)) || (U.Line == InCastle && !(OpenNow >> Town::CastleGate & 1u) && !Town::InBailey(U.X, U.Z));
 	if (bShutOut)
 	{
