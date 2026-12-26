@@ -787,6 +787,8 @@ void FBattle::Guard(int Id, float Dt)
 	if (Front >= InMarket && U.Line == InMarket && U.State == EState::Melee) U.Morale -= .011f * Dt;
 	// Cut off on the way back, with the enemy all round them, they lose heart.
 	if (U.bFalling && U.Zone == 1 && U.NearFoe < 12.f) U.Morale -= .025f * Dt;
+	// Before the castle there is nowhere left to go back to. Whoever has lost many tires of it first, and a bold captain holds his men longest.
+	if (Front >= InCastle && U.Zone == 1 && U.NearFoe < 70.f) U.Morale -= (U.State == EState::Form ? .018f : .009f) * (.5f + 1.6f * (1.f - float(U.Alive) / U.Men)) * (1.3f - .6f * U.Mind.Temper.Bold) * Dt;
 	const bool bShutOut = (Front >= AtDitch && U.Z > 575.f && U.Line >= AtWalls && !(OpenNow & Town::Entries) && !Town::Within(U.X, U.Z + 2.5f)) || (U.Line == InCastle && !(OpenNow >> Town::CastleGate & 1u) && !Town::InBailey(U.X, U.Z));
 	if (bShutOut)
 	{
@@ -836,9 +838,9 @@ void FBattle::Assault(int Id, float Dt)
 	{
 		const FCompany& E = Companies[V]; if (E.Side == U.Side || E.State >= EState::Rout) continue; FSighting& S = View[size_t(V)];
 		const float D = std::hypot(E.X - U.X, E.Z - U.Z); if (U.Arm == Bow ? D > 165.f : U.Zone != E.Zone || (D > 150.f && (E.Line > Front || U.bWest))) S.bGone = true;
-		else if (U.Arm != Bow && Front >= AtDitch && D > 8.f)
+		else if (U.Arm != Bow && Front >= AtDitch)
 		{      // where there is no room to fight side by side, those behind leave it to those in front and press on to the wall or the square
-			int Before = 0; const float Mine = D - (U.Foe == V ? 5.f : 0.f); for (const FCompany& F : Companies) if (F.Side == U.Side && &F != &U && F.State < EState::Rout && F.Arm != Bow && F.Zone == E.Zone && std::hypot(F.X - E.X, F.Z - E.Z) < Mine) ++Before;
+			int Before = 0; const float Mine = D - (U.Foe == V ? 5.f : 0.f); for (const FCompany& F : Companies) if (F.Side == U.Side && &F != &U && F.State < EState::Rout && F.Arm != Bow && F.Zone == E.Zone && std::hypot(F.X - E.X, F.Z - E.Z) - (F.Foe == V ? 5.f : 0.f) < Mine) ++Before;
 			if (Before > 1 + E.Counted / 60) S.bGone = true;
 		}
 		if (E.bFalling) S.Claims += 3;      // go for the line that matters now, not for those who are leaving it
@@ -865,7 +867,7 @@ void FBattle::Assault(int Id, float Dt)
 			if (Front <= InMarket && !U.bWest && !U.bRound && Id % 3)
 			{
 				const float RoundX = Id % 3 == 1 ? -100.f : 62.f, RoundZ = Id % 3 == 1 ? 742.f : 752.f;
-				if (std::hypot(U.X - RoundX, U.Z - RoundZ) < 28.f || U.Z > 790.f) U.bRound = true; else { TX = RoundX; TZ = RoundZ; }
+				if (std::hypot(U.X - RoundX, U.Z - RoundZ) < 45.f || U.Z > 790.f) U.bRound = true; else { TX = RoundX; TZ = RoundZ; }
 			}
 			 if (Front >= InCastle && !(OpenNow >> Town::CastleGate & 1u)) Beside(Town::Portal[Town::CastleGate], float(Id % 5 - 2) * 3.f, -5.f - float(Id % 3) * 5.f, TX, TZ); }
 		else if (U.Arm == Bow) { const Town::FPortal& G = Town::Portal[U.bWest ? Town::SideGate : Town::MainGate]; float Right, Ahead; Measure(G, U.X, U.Z, Right, Ahead); Beside(G, std::clamp(Right, -48.f, 48.f), -105.f, TX, TZ); if (Ahead > -133.f && std::fabs(Right) < 60.f) Speed = 0.f; }
